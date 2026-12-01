@@ -1,0 +1,306 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\UnifiedOrderStatus;
+use App\Models\Channel;
+use App\Models\InventoryMovement;
+use App\Models\MasterSku;
+use App\Models\OmnichannelOrder;
+use App\Models\SyncLog;
+use App\Services\Channels\ChannelRegistry;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+/**
+ * Manajemen stok master pusat, bundle BOM, buku besar mutasi stok (ledger),
+ * dan push stok terhitung (effectiveStock - safety_buffer) ke seluruh kanal.
+ */
+class InventoryService
+{
+    public function __construct(
+        private readonly ChannelRegistry $registry,
+        private readonly CrmSettingsService $settings,
+    ) {}
+
+    /**
+     * @throws ValidationException
+     */
+    public function adjustStock(
+        MasterSku $sku,
+        int $delta,
+        string $source,
+        ?string $referenceId = null,
+        ?string $note = null,
+        ?Channel $skipChannel = null,
+        bool $idempotent = false,
+    ): ?MasterSku {
+        if ($sku->is_bundle) {
+            throw ValidationException::withMessages([
+                'delta' => 'Stok SKU bundle dihitung otomatis dari komponen penyusunnya.',
+            ]);
+        }
+
+        $updated = DB::transaction(function () use ($sku, $delta, $source, $referenceId, $note, $idempotent): ?MasterSku {
+            if ($idempotent && $referenceId !== null) {
+                $alreadyExists = InventoryMovement::query()
+                    ->where('master_sku_id', $sku->id)
+                    ->where('source', $source)
+                    ->where('reference_id', $referenceId)
+                    ->exists();
+
+                if ($alreadyExists) {
+                    return null;
+                }
+            }
+
+            /** @var MasterSku $locked */
+            $locked = MasterSku::query()->whereKey($sku->id)->lockForUpdate()->firstOrFail();
+            $before = $locked->stock_on_hand;
+            $after = max(0, $before + $delta);
+            $actualDelta = $after - $before;
+
+            $locked->update(['stock_on_hand' => $after]);
+
+            InventoryMovement::query()->create([
+                'master_sku_id' => $locked->id,
+                'delta' => $actualDelta,
+                'stock_after' => $after,
+                'source' => $source,
+                'reference_id' => $referenceId,
+                'note' => $note,
+                'created_at' => now(),
+            ]);
+
+            return $locked->refresh();
+        });
+
+        if ($updated !== null && $this->settings->get('auto_sync_stock')) {
+            $this->pushSkuAndParentBundles($updated, skipChannel: $skipChannel);
+        }
+
+        return $updated;
+    }
+
+    /**
+     * Kurangi stok pusat (atau komponen jika order memuat SKU bundle) saat pesanan
+     * berstatus aktif/dibayar secara idempoten dengan kunci reference SKU yang deterministik.
+     */
+    public function deductForOrder(OmnichannelOrder $order, ?Channel $originChannel = null): void
+    {
+        if (! in_array($order->status_unified, [
+            UnifiedOrderStatus::ReadyToShip,
+            UnifiedOrderStatus::Processing,
+            UnifiedOrderStatus::Shipped,
+            UnifiedOrderStatus::Completed,
+        ], true)) {
+            return;
+        }
+
+        $order->loadMissing('channel', 'items.masterSku.bundleItems.component');
+        $channelCode = $order->channel?->code->value ?? 'unknown';
+        $source = 'order_'.$channelCode;
+
+        foreach ($this->aggregateSkuDeductions($order) as $entry) {
+            /** @var MasterSku $sku */
+            $sku = $entry['sku'];
+
+            $this->adjustStock(
+                sku: $sku,
+                delta: -$entry['qty'],
+                source: $source,
+                referenceId: $entry['reference_id'],
+                note: $entry['note'],
+                skipChannel: $originChannel,
+                idempotent: true,
+            );
+        }
+    }
+
+    /**
+     * Kembalikan stok yang sebelumnya terpotong apabila pesanan dibatalkan.
+     */
+    public function restoreForCancelledOrder(OmnichannelOrder $order, ?Channel $originChannel = null): void
+    {
+        if ($order->status_unified !== UnifiedOrderStatus::Cancelled) {
+            return;
+        }
+
+        $order->loadMissing('channel', 'items.masterSku.bundleItems.component');
+        $channelCode = $order->channel?->code->value ?? 'unknown';
+        $deductSource = 'order_'.$channelCode;
+        $restoreSource = 'order_cancel_'.$channelCode;
+
+        foreach ($this->aggregateSkuDeductions($order) as $entry) {
+            /** @var MasterSku $sku */
+            $sku = $entry['sku'];
+
+            $wasDeducted = InventoryMovement::query()
+                ->where('master_sku_id', $sku->id)
+                ->where('source', $deductSource)
+                ->where('reference_id', $entry['reference_id'])
+                ->exists();
+
+            if ($wasDeducted) {
+                $this->adjustStock(
+                    sku: $sku,
+                    delta: $entry['qty'],
+                    source: $restoreSource,
+                    referenceId: $entry['reference_id'],
+                    note: 'Batal '.$entry['note'],
+                    skipChannel: $originChannel,
+                    idempotent: true,
+                );
+            }
+        }
+    }
+
+    /**
+     * Dorong stok terhitung (effectiveStock - safety_buffer) SKU & semua bundle
+     * yang memakai komponen tersebut ke seluruh kanal aktif.
+     *
+     * @return array{pushed: int, failed: int}
+     */
+    public function pushSkuAndParentBundles(MasterSku $sku, ?Channel $onlyChannel = null, ?Channel $skipChannel = null): array
+    {
+        $sku->loadMissing('usedInBundles.bundle');
+        $targets = collect([$sku]);
+
+        foreach ($sku->usedInBundles as $usage) {
+            if ($usage->bundle !== null) {
+                $targets->push($usage->bundle);
+            }
+        }
+
+        $summary = ['pushed' => 0, 'failed' => 0];
+
+        foreach ($targets->unique('id') as $targetSku) {
+            $res = $this->pushSkuToChannels($targetSku, $onlyChannel, $skipChannel);
+            $summary['pushed'] += $res['pushed'];
+            $summary['failed'] += $res['failed'];
+        }
+
+        return $summary;
+    }
+
+    /**
+     * @return array{pushed: int, failed: int}
+     */
+    public function pushSkuToChannels(MasterSku $sku, ?Channel $onlyChannel = null, ?Channel $skipChannel = null): array
+    {
+        $available = max(0, $sku->effectiveStock() - $sku->safety_buffer);
+        $pushed = 0;
+        $failed = 0;
+
+        $listings = $sku->listings()
+            ->with('channel')
+            ->where('sync_stock', true)
+            ->get();
+
+        foreach ($listings as $listing) {
+            $channel = $listing->channel;
+            if ($channel === null || ! $channel->is_active) {
+                continue;
+            }
+
+            if ($onlyChannel !== null && $channel->id !== $onlyChannel->id) {
+                continue;
+            }
+
+            if ($skipChannel !== null && $channel->id === $skipChannel->id) {
+                continue;
+            }
+
+            $adapter = $this->registry->resolve($channel->code);
+            $ok = false;
+            $message = null;
+
+            try {
+                $ok = $adapter->pushStock($channel, $listing, $available);
+                $message = $ok
+                    ? "Stok {$sku->sku} disinkronkan ke {$channel->code->label()} ({$available})."
+                    : "Channel {$channel->code->label()} menolak pembaruan stok {$sku->sku}.";
+            } catch (Throwable $e) {
+                $ok = false;
+                $message = "Gagal push stok {$sku->sku} ke {$channel->code->label()}: {$e->getMessage()}";
+            }
+
+            if ($ok) {
+                $listing->update([
+                    'last_synced_stock' => $available,
+                    'last_synced_at' => now(),
+                ]);
+                $pushed++;
+            } else {
+                $failed++;
+            }
+
+            SyncLog::query()->create([
+                'channel_id' => $channel->id,
+                'direction' => 'outbound',
+                'topic' => 'stock.push',
+                'external_id' => $sku->sku,
+                'status' => $ok ? 'success' : 'failed',
+                'message' => $message,
+                'payload' => ['sku' => $sku->sku, 'available_stock' => $available],
+                'created_at' => now(),
+            ]);
+        }
+
+        return ['pushed' => $pushed, 'failed' => $failed];
+    }
+
+    /**
+     * Gabungkan pemakaian stok per SKU fisik menggunakan reference_id deterministik
+     * agar sync ulang order tidak pernah memotong stok dua kali meski baris order_items diganti.
+     *
+     * @return list<array{sku: MasterSku, qty: int, reference_id: string, note: string}>
+     */
+    private function aggregateSkuDeductions(OmnichannelOrder $order): array
+    {
+        $buckets = [];
+
+        foreach ($order->items as $item) {
+            $sku = $item->masterSku;
+            if ($sku === null) {
+                continue;
+            }
+
+            if ($sku->is_bundle) {
+                foreach ($sku->bundleItems as $bundleItem) {
+                    $comp = $bundleItem->component;
+                    if ($comp === null || $bundleItem->qty <= 0) {
+                        continue;
+                    }
+
+                    $key = $comp->id;
+                    if (! isset($buckets[$key])) {
+                        $buckets[$key] = [
+                            'sku' => $comp,
+                            'qty' => 0,
+                            'reference_id' => $order->order_number.':sku:'.$comp->sku,
+                            'note' => 'Order '.$order->order_number,
+                        ];
+                    }
+                    $buckets[$key]['qty'] += $bundleItem->qty * $item->qty;
+                }
+
+                continue;
+            }
+
+            $key = $sku->id;
+            if (! isset($buckets[$key])) {
+                $buckets[$key] = [
+                    'sku' => $sku,
+                    'qty' => 0,
+                    'reference_id' => $order->order_number.':sku:'.$sku->sku,
+                    'note' => 'Order '.$order->order_number,
+                ];
+            }
+            $buckets[$key]['qty'] += $item->qty;
+        }
+
+        return array_values($buckets);
+    }
+}

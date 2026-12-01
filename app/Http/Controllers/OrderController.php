@@ -1,0 +1,166 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\ChannelCode;
+use App\Enums\UnifiedOrderStatus;
+use App\Models\Channel;
+use App\Models\OmnichannelOrder;
+use App\Models\OmnichannelOrderItem;
+use App\Services\OmnichannelSyncService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+use Throwable;
+
+class OrderController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        $channelCode = (string) $request->query('channel', 'all');
+        $status = (string) $request->query('status', 'all');
+        $search = trim((string) $request->query('search', ''));
+
+        $orders = OmnichannelOrder::query()
+            ->with(['channel:id,code,name', 'items'])
+            ->when($channelCode !== 'all', function ($q) use ($channelCode): void {
+                $q->whereHas('channel', fn ($ch) => $ch->where('code', $channelCode));
+            })
+            ->when($status !== 'all', fn ($q) => $q->where('status_unified', $status))
+            ->when($search !== '', function ($q) use ($search): void {
+                $q->where(function ($sub) use ($search): void {
+                    $sub->where('order_number', 'like', "%{$search}%")
+                        ->orWhere('buyer_name', 'like', "%{$search}%")
+                        ->orWhere('airwaybill_number', 'like', "%{$search}%");
+                });
+            })
+            ->latest('ordered_at')
+            ->paginate(20)
+            ->withQueryString()
+            ->through(fn (OmnichannelOrder $order): array => [
+                'id' => $order->id,
+                'order_number' => $order->order_number,
+                'channel_code' => $order->channel?->code->value,
+                'channel_name' => $order->channel?->name,
+                'status_unified' => $order->status_unified->value,
+                'status_label' => $order->status_unified->label(),
+                'status_raw' => $order->status_raw,
+                'buyer_name' => $order->buyer_name,
+                'shipping_city' => $order->shipping_city,
+                'items_count' => $order->items->sum('qty'),
+                'gross_amount' => $order->gross_amount,
+                'platform_fee' => $order->platform_fee,
+                'net_payout' => $order->net_payout,
+                'airwaybill_number' => $order->airwaybill_number,
+                'ordered_at' => $order->ordered_at->toIso8601String(),
+            ]);
+
+        $statusCounts = OmnichannelOrder::query()
+            ->selectRaw('status_unified, count(*) as total')
+            ->groupBy('status_unified')
+            ->pluck('total', 'status_unified')
+            ->all();
+
+        return Inertia::render('orders/index', [
+            'orders' => $orders,
+            'filters' => [
+                'channel' => $channelCode,
+                'status' => $status,
+                'search' => $search,
+            ],
+            'channels' => array_map(fn (ChannelCode $c): array => [
+                'value' => $c->value,
+                'label' => $c->label(),
+            ], ChannelCode::cases()),
+            'statuses' => array_map(fn (UnifiedOrderStatus $s): array => [
+                'value' => $s->value,
+                'label' => $s->label(),
+                'count' => (int) ($statusCounts[$s->value] ?? 0),
+            ], UnifiedOrderStatus::cases()),
+        ]);
+    }
+
+    public function show(OmnichannelOrder $order): Response
+    {
+        $order->load(['channel', 'customer', 'items']);
+
+        return Inertia::render('orders/show', [
+            'order' => [
+                'id' => $order->id,
+                'external_order_id' => $order->external_order_id,
+                'order_number' => $order->order_number,
+                'channel_code' => $order->channel?->code->value,
+                'channel_name' => $order->channel?->name,
+                'status_unified' => $order->status_unified->value,
+                'status_label' => $order->status_unified->label(),
+                'status_raw' => $order->status_raw,
+                'subtotal' => $order->subtotal,
+                'discount_amount' => $order->discount_amount,
+                'platform_fee' => $order->platform_fee,
+                'shipping_cost' => $order->shipping_cost,
+                'gross_amount' => $order->gross_amount,
+                'net_payout' => $order->net_payout,
+                'voucher_code' => $order->voucher_code,
+                'shipping_provider' => $order->shipping_provider,
+                'shipping_service' => $order->shipping_service,
+                'airwaybill_number' => $order->airwaybill_number,
+                'buyer_name' => $order->buyer_name,
+                'buyer_phone' => $order->buyer_phone,
+                'shipping_city' => $order->shipping_city,
+                'ordered_at' => $order->ordered_at->toIso8601String(),
+                'shipped_at' => $order->shipped_at?->toIso8601String(),
+                'completed_at' => $order->completed_at?->toIso8601String(),
+                'cancelled_at' => $order->cancelled_at?->toIso8601String(),
+                'customer' => $order->customer === null ? null : [
+                    'id' => $order->customer->id,
+                    'name' => $order->customer->name,
+                    'rfm_segment' => $order->customer->rfm_segment->label(),
+                ],
+                'items' => $order->items->map(fn (OmnichannelOrderItem $item): array => [
+                    'id' => $item->id,
+                    'sku' => $item->sku,
+                    'product_name' => $item->product_name,
+                    'variant_name' => $item->variant_name,
+                    'qty' => $item->qty,
+                    'unit_price' => $item->unit_price,
+                    'line_total' => $item->line_total,
+                ])->values()->all(),
+                'raw_payload' => $order->raw_payload,
+            ],
+        ]);
+    }
+
+    public function ship(OmnichannelOrder $order, OmnichannelSyncService $sync): RedirectResponse
+    {
+        $res = $sync->shipOrder($order);
+
+        return back()->with($res['ok'] ? 'success' : 'error', $res['message']);
+    }
+
+    public function syncAll(OmnichannelSyncService $sync): RedirectResponse
+    {
+        $sync->ensureDefaultChannels();
+        $totalOrders = 0;
+        $errors = [];
+
+        foreach (Channel::query()->where('is_active', true)->get() as $channel) {
+            try {
+                if ($channel->code === ChannelCode::WebJunso) {
+                    $sync->syncProducts($channel);
+                    $sync->syncCustomersFromWeb($channel);
+                }
+                $res = $sync->syncOrders($channel);
+                $totalOrders += $res['synced'];
+            } catch (Throwable $e) {
+                $errors[] = "{$channel->name}: {$e->getMessage()}";
+            }
+        }
+
+        if ($errors !== []) {
+            return back()->with('error', "Sinkron selesai ({$totalOrders} pesanan), kendala: ".implode(' | ', $errors));
+        }
+
+        return back()->with('success', "Berhasil sinkron {$totalOrders} pesanan dari seluruh kanal aktif.");
+    }
+}

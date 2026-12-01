@@ -1,0 +1,320 @@
+<?php
+
+namespace App\Services\Channels;
+
+use App\Contracts\MarketplaceChannelInterface;
+use App\Enums\ChannelCode;
+use App\Enums\UnifiedOrderStatus;
+use App\Models\Channel;
+use App\Models\ChannelListing;
+use App\Models\OmnichannelOrder;
+use App\Services\CrmSettingsService;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
+use Throwable;
+
+/**
+ * Adapter Shopee Open Platform API v2 (OAuth, HMAC-SHA256, Sync Stok/Order, Resi).
+ * Berjalan dalam mode Sandbox Simulasi secara otomatis bila Partner ID/Key belum diisi.
+ */
+class ShopeeAdapter implements MarketplaceChannelInterface
+{
+    public function __construct(private readonly CrmSettingsService $settings) {}
+
+    public function code(): ChannelCode
+    {
+        return ChannelCode::Shopee;
+    }
+
+    public function isConfigured(Channel $channel): bool
+    {
+        $partnerId = (string) $this->settings->get('shopee_partner_id');
+        $partnerKey = (string) $this->settings->get('shopee_partner_key');
+
+        return $partnerId !== '' && $partnerKey !== '' && (string) $channel->access_token !== '' && (string) $channel->external_shop_id !== '';
+    }
+
+    public function authorizationUrl(string $redirectUri): ?string
+    {
+        $partnerId = (string) $this->settings->get('shopee_partner_id');
+        $partnerKey = (string) $this->settings->get('shopee_partner_key');
+
+        if ($partnerId === '' || $partnerKey === '') {
+            return null;
+        }
+
+        $path = '/api/v2/shop/auth_partner';
+        $timestamp = time();
+        $sign = hash_hmac('sha256', $partnerId.$path.$timestamp, $partnerKey);
+
+        return $this->baseUrl().$path.'?'.http_build_query([
+            'partner_id' => (int) $partnerId,
+            'timestamp' => $timestamp,
+            'sign' => $sign,
+            'redirect' => $redirectUri,
+        ]);
+    }
+
+    public function testConnection(Channel $channel): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return [
+                'ok' => true,
+                'mode' => 'sandbox',
+                'message' => 'Shopee berjalan dalam mode Sandbox/Simulasi (isi Partner ID, Partner Key & OAuth Token di Pengaturan untuk Live API).',
+            ];
+        }
+
+        try {
+            $res = $this->callShopApi($channel, 'GET', '/api/v2/shop/get_shop_info');
+
+            return [
+                'ok' => empty($res['error']),
+                'mode' => (string) $this->settings->get('shopee_env'),
+                'message' => empty($res['error'])
+                    ? 'Terhubung ke toko Shopee: '.($res['shop_name'] ?? $channel->external_shop_id)
+                    : 'Shopee error: '.($res['message'] ?? $res['error']),
+                'details' => $res,
+            ];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'mode' => 'live', 'message' => $e->getMessage()];
+        }
+    }
+
+    public function fetchProducts(Channel $channel): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return [];
+        }
+
+        $list = $this->callShopApi($channel, 'GET', '/api/v2/product/get_item_list', [
+            'offset' => 0,
+            'page_size' => 50,
+            'item_status' => 'NORMAL',
+        ]);
+
+        $ids = array_column((array) ($list['response']['item'] ?? []), 'item_id');
+        if ($ids === []) {
+            return [];
+        }
+
+        $info = $this->callShopApi($channel, 'GET', '/api/v2/product/get_item_base_info', [
+            'item_id_list' => implode(',', $ids),
+        ]);
+
+        $products = [];
+        foreach ((array) ($info['response']['item_list'] ?? []) as $item) {
+            $products[] = [
+                'external_product_id' => (string) $item['item_id'],
+                'external_variant_id' => '',
+                'external_sku' => (string) ($item['item_sku'] ?? ''),
+                'name' => (string) ($item['item_name'] ?? ''),
+                'product_name' => (string) ($item['item_name'] ?? ''),
+                'variant_name' => null,
+                'category_name' => null,
+                'image_url' => $item['image']['image_url_list'][0] ?? null,
+                'price' => (int) ($item['price_info'][0]['current_price'] ?? 0),
+                'weight_grams' => (int) round(((float) ($item['weight'] ?? 0.2)) * 1000),
+                'stock' => (int) ($item['stock_info_v2']['summary_info']['total_available_stock'] ?? 0),
+                'is_active' => ($item['item_status'] ?? 'NORMAL') === 'NORMAL',
+                'junso_variant_id' => null,
+            ];
+        }
+
+        return $products;
+    }
+
+    public function fetchOrders(Channel $channel, ?Carbon $since = null): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return [];
+        }
+
+        $from = ($since ?? now()->subDays(7))->timestamp;
+        $list = $this->callShopApi($channel, 'GET', '/api/v2/order/get_order_list', [
+            'time_range_field' => 'update_time',
+            'time_from' => $from,
+            'time_to' => time(),
+            'page_size' => 50,
+        ]);
+
+        $sns = array_column((array) ($list['response']['order_list'] ?? []), 'order_sn');
+        if ($sns === []) {
+            return [];
+        }
+
+        $detail = $this->callShopApi($channel, 'GET', '/api/v2/order/get_order_detail', [
+            'order_sn_list' => implode(',', $sns),
+            'response_optional_fields' => 'buyer_username,recipient_address,item_list,total_amount,shipping_carrier,package_list',
+        ]);
+
+        return array_map(
+            fn (array $row): array => $this->normalizeOrder($row),
+            (array) ($detail['response']['order_list'] ?? [])
+        );
+    }
+
+    public function pushStock(Channel $channel, ChannelListing $listing, int $availableStock): bool
+    {
+        if (! $this->isConfigured($channel)) {
+            // Mode sandbox: tetap catat sebagai sukses tersinkronisasi untuk uji alur.
+            return true;
+        }
+
+        $res = $this->callShopApi($channel, 'POST', '/api/v2/product/update_stock', [], [
+            'item_id' => (int) $listing->external_product_id,
+            'stock_list' => [[
+                'model_id' => $listing->external_variant_id !== '' ? (int) $listing->external_variant_id : 0,
+                'seller_stock' => [['stock' => max(0, $availableStock)]],
+            ]],
+        ]);
+
+        return empty($res['error']);
+    }
+
+    public function shipOrder(Channel $channel, OmnichannelOrder $order, array $options = []): array
+    {
+        if (! $this->isConfigured($channel)) {
+            $awb = 'SHP-JNS-'.strtoupper(substr(md5($order->order_number.time()), 0, 10));
+
+            return [
+                'ok' => true,
+                'airwaybill' => $awb,
+                'message' => 'Pengiriman Shopee (Sandbox) berhasil diproses. Resi: '.$awb,
+            ];
+        }
+
+        $res = $this->callShopApi($channel, 'POST', '/api/v2/logistics/ship_order', [], [
+            'order_sn' => $order->external_order_id,
+            'dropoff' => $options['dropoff'] ?? [],
+        ]);
+
+        if (! empty($res['error'])) {
+            return ['ok' => false, 'airwaybill' => null, 'message' => (string) ($res['message'] ?? $res['error'])];
+        }
+
+        $track = $this->callShopApi($channel, 'GET', '/api/v2/logistics/get_tracking_number', [
+            'order_sn' => $order->external_order_id,
+        ]);
+
+        $awb = $track['response']['tracking_number'] ?? null;
+
+        return [
+            'ok' => true,
+            'airwaybill' => is_string($awb) && $awb !== '' ? $awb : null,
+            'message' => 'Resi Shopee diterbitkan.',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    public function normalizeOrder(array $row): array
+    {
+        $raw = (string) ($row['order_status'] ?? 'UNPAID');
+        $unified = match ($raw) {
+            'UNPAID' => UnifiedOrderStatus::Unpaid,
+            'READY_TO_SHIP' => UnifiedOrderStatus::ReadyToShip,
+            'PROCESSED' => UnifiedOrderStatus::Processing,
+            'SHIPPED' => UnifiedOrderStatus::Shipped,
+            'COMPLETED' => UnifiedOrderStatus::Completed,
+            'CANCELLED', 'IN_CANCEL' => UnifiedOrderStatus::Cancelled,
+            default => UnifiedOrderStatus::Processing,
+        };
+
+        $items = [];
+        $subtotal = 0;
+        foreach ((array) ($row['item_list'] ?? []) as $item) {
+            $qty = (int) ($item['model_quantity_purchased'] ?? 1);
+            $price = (int) round((float) ($item['model_discounted_price'] ?? 0));
+            $line = $qty * $price;
+            $subtotal += $line;
+
+            $items[] = [
+                'sku' => (string) ($item['model_sku'] ?: $item['item_sku'] ?: ''),
+                'product_name' => (string) ($item['item_name'] ?? ''),
+                'variant_name' => $item['model_name'] ?? null,
+                'qty' => $qty,
+                'unit_price' => $price,
+                'line_total' => $line,
+            ];
+        }
+
+        $total = (int) round((float) ($row['total_amount'] ?? $subtotal));
+        $fee = (int) round($total * 0.065); // estimasi admin fee Shopee jika escrow belum terbit
+
+        return [
+            'external_order_id' => (string) $row['order_sn'],
+            'order_number' => (string) $row['order_sn'],
+            'status_unified' => $unified,
+            'status_raw' => $raw,
+            'subtotal' => $subtotal,
+            'discount_amount' => max(0, $subtotal - $total),
+            'platform_fee' => $fee,
+            'shipping_cost' => (int) round((float) ($row['actual_shipping_fee'] ?? 0)),
+            'gross_amount' => $total,
+            'net_payout' => max(0, $total - $fee),
+            'shipping_provider' => 'shopee',
+            'shipping_service' => $row['shipping_carrier'] ?? null,
+            'airwaybill_number' => $row['package_list'][0]['tracking_number'] ?? null,
+            'buyer_name' => (string) ($row['recipient_address']['name'] ?? $row['buyer_username'] ?? 'Pembeli Shopee'),
+            'buyer_phone' => $row['recipient_address']['phone'] ?? null,
+            'shipping_city' => $row['recipient_address']['city'] ?? null,
+            'ordered_at' => isset($row['create_time']) ? Carbon::createFromTimestamp((int) $row['create_time'])->toIso8601String() : now()->toIso8601String(),
+            'items' => $items,
+            'raw_payload' => $row,
+        ];
+    }
+
+    public function verifyWebhookSignature(string $url, string $rawBody, string $signatureHeader): bool
+    {
+        $partnerKey = (string) $this->settings->get('shopee_partner_key');
+        if ($partnerKey === '') {
+            return false;
+        }
+
+        $expected = hash_hmac('sha256', $url.'|'.$rawBody, $partnerKey);
+
+        return hash_equals($expected, $signatureHeader);
+    }
+
+    /**
+     * @param  array<string, mixed>  $query
+     * @param  array<string, mixed>|null  $body
+     * @return array<string, mixed>
+     */
+    private function callShopApi(Channel $channel, string $method, string $path, array $query = [], ?array $body = null): array
+    {
+        $partnerId = (string) $this->settings->get('shopee_partner_id');
+        $partnerKey = (string) $this->settings->get('shopee_partner_key');
+        $accessToken = (string) $channel->access_token;
+        $shopId = (string) $channel->external_shop_id;
+        $timestamp = time();
+
+        $sign = hash_hmac('sha256', $partnerId.$path.$timestamp.$accessToken.$shopId, $partnerKey);
+
+        $params = array_merge($query, [
+            'partner_id' => (int) $partnerId,
+            'timestamp' => $timestamp,
+            'access_token' => $accessToken,
+            'shop_id' => (int) $shopId,
+            'sign' => $sign,
+        ]);
+
+        $url = $this->baseUrl().$path.'?'.http_build_query($params);
+
+        $response = strtoupper($method) === 'POST'
+            ? Http::timeout(15)->post($url, $body ?? [])
+            : Http::timeout(15)->get($url);
+
+        return (array) ($response->json() ?? []);
+    }
+
+    private function baseUrl(): string
+    {
+        return $this->settings->get('shopee_env') === 'production'
+            ? (string) config('services.shopee.production_url')
+            : (string) config('services.shopee.sandbox_url');
+    }
+}
