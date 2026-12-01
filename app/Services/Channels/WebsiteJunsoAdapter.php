@@ -30,20 +30,21 @@ class WebsiteJunsoAdapter implements MarketplaceChannelInterface
     {
         try {
             $res = $this->signedRequest('GET', '/api/bridge/health');
+            $json = $res->json();
 
-            if ($res->failed()) {
+            if ($res->failed() || ! is_array($json) || ($json['status'] ?? null) !== 'ok') {
                 return [
                     'ok' => false,
                     'mode' => 'live',
-                    'message' => 'Gagal terhubung ke junso.id (HTTP '.$res->status().'). Pastikan URL & Bridge Secret cocok.',
+                    'message' => 'Gagal terhubung ke junso.id (HTTP '.$res->status().'). Pastikan URL, router server, & Bridge Secret cocok.',
                 ];
             }
 
             return [
                 'ok' => true,
                 'mode' => 'live',
-                'message' => 'Terhubung ke '.($res->json('store') ?? 'junso.id'),
-                'details' => $res->json() ?? [],
+                'message' => 'Terhubung ke '.($json['store'] ?? 'junso.id'),
+                'details' => $json,
             ];
         } catch (Throwable $e) {
             return [
