@@ -1,0 +1,48 @@
+<IfModule mod_rewrite.c>
+    <IfModule mod_negotiation.c>
+        Options -MultiViews -Indexes
+    </IfModule>
+
+    RewriteEngine On
+
+    # Handle Authorization Header
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Handle X-XSRF-Token Header
+    RewriteCond %{HTTP:x-xsrf-token} .
+    RewriteRule .* - [E=HTTP_X_XSRF_TOKEN:%{HTTP:X-XSRF-Token}]
+
+    # /shop adalah route Laravel (katalog). Folder fisik shop/ di sini adalah
+    # doc-root subdomain shop.junso.id — jangan biarkan folder itu membajak
+    # route: matikan redirect-slash otomatis lalu paksa /shop masuk front
+    # controller sebelum cek direktori.
+    DirectorySlash Off
+    RewriteRule ^shop$ index.php [L]
+
+    # Redirect Trailing Slashes If Not A Folder...
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} (.+)/$
+    RewriteRule ^ %1 [L,R=301]
+
+    # Send Requests To Front Controller...
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+# Kompresi teks (HTML/CSS/JS/JSON/SVG) — pangkas ukuran transfer signifikan,
+# sebelumnya tidak ada gzip/brotli sama sekali di respons produksi.
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/css text/plain text/xml \
+        application/xml application/xhtml+xml application/javascript \
+        application/x-javascript application/json image/svg+xml
+</IfModule>
+
+# Cache 1 tahun untuk aset hasil build Vite (nama file di-hash, aman di-cache
+# lama) & gambar/font statis.
+<IfModule mod_headers.c>
+    <FilesMatch "\.(js|css|webp|png|jpg|jpeg|gif|ico|svg|woff2?|eot|ttf|otf)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+</IfModule>

@@ -1,0 +1,1 @@
+import{u as e}from"./jsx-runtime-srqQy0Ky.js";function t(){return!!e().props.auth.user?.is_admin}export{t};

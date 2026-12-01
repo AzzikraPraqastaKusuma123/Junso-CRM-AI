@@ -1,0 +1,217 @@
+UPDATE LOG - JUNSO E-COMMERCE
+
+15/06/2026
+
+1. Setup proyek (Laravel + React) & sistem akun pelanggan: daftar, masuk, lupa password, verifikasi email, pengaman 2 langkah
+2. Penerapan identitas visual Junso: warna navy, font elegan untuk judul, sudut kotak tegas, latar putih, dark mode dimatikan
+3. Pembuatan database toko: produk & stok, keranjang, pesanan & status, alamat, bukti bayar, poin Junso Club, pengaturan
+4. Pengisian 5 produk awal Junso lengkap (harga, kode produk, barcode, berat, ukuran)
+5. Area admin (/admin) aktif & terkunci hanya untuk admin + 1 akun admin awal
+6. Ikon situs sementara: huruf "J" putih di kotak navy
+7. Halaman utama: banner, hero "Junso Precision System", jajaran 5 produk, filosofi brand, panduan 3 langkah, ajakan Junso Club
+
+16/06/2026
+
+1. Halaman katalog "Shop" + tombol saring per kategori
+2. Halaman detail produk: foto, keunggulan, harga, pilih jumlah, tombol beli, tombol "Stok Habis" bila habis
+3. Kerangka semua halaman: header logo & menu, footer kontak & sosmed, tombol WhatsApp mengambang
+4. Foto produk sementara: kotak abu "Foto segera hadir"
+5. Keranjang belanja berfungsi: panel samping muncul, tambah/kurang jumlah, hapus, total
+6. Halaman keranjang penuh + ikon tas dengan angka jumlah barang
+7. Keranjang tidak hilang saat login — otomatis tergabung ke akun
+8. Pengaman stok: tidak bisa memasukkan barang melebihi stok tersedia
+
+17/06/2026
+
+1. Halaman checkout: pilih alamat, pilih layanan kurir + ongkir, ringkasan biaya; checkout wajib login
+2. Hitung ongkos kirim otomatis via agregator Biteship (banyak kurir: JNE, J&T, SiCepat, Lion Parcel, dll; sementara simulasi sampai akun Biteship & data gudang resmi masuk)
+3. Gratis ongkir pesanan pertama berjalan, bisa dinyalakan/dimatikan dari pengaturan
+4. Diskon member otomatis untuk belanja di atas ambang (sementara Rp 2.000.000)
+5. Halaman konfirmasi & instruksi pembayaran; stok otomatis berkurang saat pesanan masuk
+6. Simpan alamat pengiriman dari checkout untuk dipakai ulang
+7. Unggah bukti pembayaran (foto/PDF maks 5 MB); tersimpan aman, hanya admin yang bisa melihat
+8. Pembatalan otomatis pesanan yang tidak dibayar melewati batas (sementara 24 jam), stok dikembalikan
+
+18/06/2026
+
+1. Ruang kerja admin + Dashboard ringkasan (pesanan baru, menunggu verifikasi, omzet bulan ini, produk terlaris)
+2. Kelola pesanan: lihat bukti, terima/tolak pembayaran (disertai alasan), buat resi, tandai selesai
+3. Poin Junso Club masuk otomatis saat pesanan selesai (sementara 1 poin tiap Rp 10.000)
+4. Kelola produk (tambah/ubah/hapus) lengkap dengan varian: harga, SKU, barcode, berat, ukuran, stok
+5. Unggah & atur foto produk dari halaman produk
+6. Halaman Pengaturan toko: rekening, gudang asal, batas bayar, gratis ongkir, aturan poin, diskon member, nomor WhatsApp
+7. Kelola member Junso Club: daftar, detail, riwayat pesanan & poin, penyesuaian poin manual dengan alasan
+8. Laporan penjualan per rentang tanggal + unduh CSV
+
+19/06/2026
+
+1. Halaman Akun pelanggan: Pesanan (status & pelacakan resi), Alamat, Poin
+2. Halaman Junso Club + menu "Club" di header
+3. Notifikasi email otomatis: pesanan dibuat, pembayaran diterima/ditolak, pesanan dikirim + nomor resi
+4. Halaman informasi (Tentang, Kontak, Privasi, S&K, Pengiriman) + sitemap + slot Google Analytics & Meta Pixel
+5. Pesanan dikirim otomatis jadi "selesai" setelah batas hari (sementara 7 hari), poin langsung diberikan
+6. Fix tombol Checkout di panel keranjang + menu hamburger di tampilan mobile
+7. Login disederhanakan jadi email & password saja (passkey dihapus, 2FA tetap ada)
+8. Setelah login/daftar diarahkan ke beranda; tombol Junso Club diperbaiki; dark mode dihapus
+9. Area "Akun" dirapikan jadi satu tempat: Pesanan, Alamat, Poin, Profil, Keamanan, Keluar
+
+20/06/2026
+
+1. Peninjauan keamanan + header keamanan; checkout otomatis kembali ke halaman semula setelah login
+2. Pengaturan toko ditambah: Analytics (Google Analytics 4 & Meta Pixel) dan Email pengirim (SMTP)
+3. Banner pengumuman (tulisan di atas header) bisa diganti & dinyalakan/dimatikan sendiri dari Pengaturan
+4. Rekening pembayaran bisa lebih dari satu (tambah/hapus); pelanggan tinggal transfer ke salah satunya
+5. Branding bisa diatur dari admin: nama brand, logo, favicon, dan judul tab browser; sisa logo & tulisan bawaan "Laravel" dibersihkan dari semua halaman
+
+21/06/2026
+
+1. Sistem pengiriman kini memakai agregator Biteship (banyak kurir dalam satu sistem: JNE, J&T, SiCepat, Lion Parcel, AnterAja, dll), menggantikan integrasi tunggal Lion Parcel
+2. Pengaturan toko ditambah bagian Pengiriman: API key Biteship (dengan tombol Lihat/Sembunyikan), daftar kurir aktif, kontak pengirim, dan ID area gudang — semua diisi sendiri dari admin tanpa bantuan developer
+3. Pilihan cara serah paket ke kurir (dijemput kurir / diantar ke gerai) bisa diatur dari Pengaturan
+4. Tombol & email pengiriman dibuat netral (tidak lagi menyebut satu kurir tertentu) mengikuti sistem banyak kurir
+5. Halaman konfirmasi pesanan: batas waktu pembayaran kini tampil sebagai hitung mundur berjalan (jam, menit, detik)
+6. Pembuatan resi Biteship disesuaikan dengan dokumentasi resmi: data pengirim & alamat gudang (dari Pengaturan) kini ikut dikirim — semua tetap diisi dari admin tanpa bantuan developer
+7. Pilihan cara serah paket (dijemput kurir / diantar ke gerai) kini dikirim ke Biteship lewat kolom resminya, bukan sekadar catatan
+8. Pelacakan resi diperbaiki agar status pengiriman tampil akurat untuk semua kurir
+9. Pengaturan toko: tombol "Cek Saldo" Biteship menampilkan sisa saldo akun (saldo dipakai untuk cek ongkir & pelacakan; muncul peringatan bila habis agar segera diisi)
+10. Pengamanan tambahan: upload logo & favicon kini hanya menerima format gambar biasa (PNG/JPG/WEBP/ICO), file SVG ditolak untuk mencegah penyisipan kode berbahaya
+11. Pengamanan tambahan: kolom ID Google Analytics & Meta Pixel dibatasi hanya huruf/angka/tanda hubung agar tidak bisa disusupi kode
+12. Pengamanan tambahan: aturan keamanan halaman (Content-Security-Policy) diperketat sehingga hanya skrip resmi aplikasi yang boleh berjalan
+13. Status pengiriman kini bisa diperbarui otomatis dari Biteship: saat kurir melaporkan paket "terkirim", pesanan otomatis ditandai selesai dan poin pelanggan langsung diberikan (tanpa menunggu batas hari)
+14. Status kurir terakhir (mis. dijemput, dalam perjalanan, terkirim) ikut tampil di halaman detail pesanan admin
+15. Catatan go-live: agar update otomatis ini aktif, isi token webhook Biteship yang sama di dashboard Biteship dan di aplikasi (alamat tujuan: /webhooks/biteship)
+16. Token webhook Biteship kini diisi langsung dari Pengaturan → Pengiriman (kolom rahasia dengan tombol Lihat/Sembunyikan), tidak perlu lagi minta bantuan developer
+17. Penyederhanaan teknis: seluruh kredensial & opsi toko (Biteship, rekening, gudang, WhatsApp, Analytics, email SMTP) kini terpusat di Pengaturan admin — pengaturan server (file .env) tinggal hal teknis dasar saja
+
+22/06/2026
+
+1. Pelanggan kini bisa membatalkan pesanannya sendiri selama masih "menunggu pembayaran" (tombol Batalkan Pesanan di detail pesanan); stok produk otomatis dikembalikan
+2. Halaman error (404 tidak ditemukan, 500 gangguan, sedang pemeliharaan, dll) kini tampil dengan desain Junso — tidak lagi halaman bawaan polos
+3. Halaman Shop diperkaya: kolom pencarian produk, pengurutan (Terbaru / Nama A–Z / Harga Termurah / Termahal), dan navigasi halaman (12 produk per halaman) — filter kategori, pencarian, dan urutan saling menyatu
+4. Halaman Pengaturan admin dirapikan jadi tab (Branding, Pembayaran, Pengiriman, Membership & Ongkir, Tampilan & Kontak, Integrasi) agar tidak menumpuk; kalau ada isian yang salah, tab terkait otomatis terbuka
+5. Halaman detail produk: galeri foto kini punya tombol panah maju/mundur, nomor urut foto (mis. 2/5), dan saat foto diklik tampil layar penuh (lightbox) yang bisa digeser dengan panah atau tombol panah keyboard
+6. Form produk admin: saat memilih beberapa foto sekaligus, kini muncul pratinjau foto-foto yang akan ditambahkan beserta jumlahnya sebelum disimpan
+
+23/06/2026
+
+1. Saat admin login, langsung diarahkan ke Dashboard Admin (pelanggan biasa tetap ke beranda); jika tadinya hendak membuka halaman tertentu, tetap dilanjutkan ke halaman itu
+2. Saat admin membuka halaman depan toko: muncul bar "Mode admin" dengan tombol "Kembali ke Dashboard", dan tombol Akun di header mengarah ke Dashboard Admin (bukan ke halaman akun pelanggan)
+3. Di sidebar admin ditambahkan tautan "Lihat Halaman Depan" (di atas nama akun) untuk berpindah ke tampilan toko
+4. Akun admin tidak dapat berbelanja: tombol "Tambah ke Keranjang", ikon keranjang, dan checkout disembunyikan saat login sebagai admin (dan ditolak di server sebagai pengaman) — admin adalah pengelola toko, bukan pembeli
+5. Tombol pilih berkas (unggah logo, favicon, foto produk, dan bukti pembayaran) kini seragam bergaya Junso (kotak bergaris navy) di semua halaman
+6. Pendaftaran Junso Skin Club kini langsung di website (sebelumnya lewat Tally): pelanggan isi form (no. HP & alamat lengkap wajib; jenis kulit, tujuan kulit, ketertarikan, tanggal lahir opsional), lalu muncul instruksi transfer iuran Rp150.000 ke rekening BCA + tombol kirim bukti via WhatsApp
+7. Keanggotaan Skin Club berbayar (tier VIP, berlaku 1 tahun) bersifat opsional — pelanggan tetap bisa belanja/checkout tanpa menjadi member berbayar
+8. Setelah admin memverifikasi pembayaran (via WhatsApp) dan mengaktifkan, pelanggan mendapat kartu keanggotaan digital (nama, nomor kartu, tipe VIP, status, masa berlaku, dan QR) di halaman Akun → Skin Club
+9. Panel admin: menu "Keanggotaan" baru untuk melihat daftar pendaftar Skin Club, detail beserta data survei, lalu mengaktifkan atau menolak (dengan alasan)
+10. Pengaturan toko ditambah bagian "Junso Skin Club": iuran, masa berlaku, teks benefit, dan rekening tujuan iuran — semua bisa diubah sendiri dari admin
+11. Member Skin Club aktif kini dapat potongan 10% di SETIAP belanja: cukup masukkan nomor member saat checkout (otomatis terisi untuk member). Diskon lama (otomatis untuk belanja di atas Rp2.000.000) tetap berlaku untuk semua pembeli; keduanya tidak digabung (potongan dihitung sekali)
+12. Email otomatis ke pelanggan saat keanggotaan Skin Club diaktifkan (berisi nomor kartu & masa berlaku) atau ditolak (berisi alasan)
+13. Keanggotaan Skin Club otomatis ditandai "kedaluwarsa" begitu lewat masa berlaku (status di admin tetap akurat)
+14. Dashboard admin: muncul peringatan jumlah pendaftar Skin Club yang menunggu verifikasi (bisa diklik langsung ke daftarnya) + kartu jumlah member aktif
+15. Form alamat (di Akun & saat checkout) kini pakai pencarian wilayah: pelanggan cukup ketik nama kecamatan/kota lalu pilih dari daftar, dan Provinsi/Kota/Kecamatan/Kode Pos terisi otomatis — mempercepat pengisian sekaligus mencegah salah ketik kode pos yang bisa membuat ongkir gagal dihitung
+16. Bagian atas beranda (hero) kini menampilkan foto lineup produk Junso sebagai latar — tampil di sisi kanan pada layar besar dan di bawah teks pada ponsel, dengan teks tetap jelas terbaca
+17. Bagian "Filosofi" di beranda kini berlatar foto lini produksi Junso (hitam-putih) dengan teks putih, memberi kesan presisi dan klinis
+18. Bagian "Junso Club" di beranda kini menampilkan contoh kartu member VIP di sampingnya, supaya calon member langsung melihat wujud kartunya
+19. Pembuatan resi kini otomatis menyesuaikan cara serah paket (dijemput/antar ke gerai) dengan yang didukung kurir terpilih, sehingga resi tetap bisa dibuat tanpa gagal walau kurirnya berbeda-beda
+20. Pengaturan pengiriman disederhanakan: pilihan "cara serah paket" dan kolom "ID Area Gudang" dihapus karena sistem kini menentukannya otomatis — mengurangi risiko salah isi yang bisa menggagalkan pembuatan resi
+21. Detail pesanan admin: bukti pembayaran kini tampil sebagai pratinjau gambar; klik untuk memperbesar (tampilan layar penuh). Berkas PDF tetap bisa dibuka di tab baru.
+22. Foto yang diunggah (foto produk & logo) kini otomatis dihemat ukurannya: diperkecil bila terlalu besar dan diubah ke format WebP — foto 1 MB bisa turun jadi puluhan KB — sehingga halaman lebih ringan dan cepat dibuka, tanpa terlihat beda di layar (bukti pembayaran tetap disimpan apa adanya)
+23. Sidebar admin kini menampilkan lencana merah berisi jumlah item yang menunggu tindakan: di menu "Pesanan" (pesanan menunggu verifikasi pembayaran atau menunggu dibuatkan resi) dan menu "Keanggotaan" (pendaftar Skin Club menunggu verifikasi) — saat sidebar disusutkan jadi ikon, lencana tampil sebagai bulatan merah
+24. Navigasi halaman (pagination) dipastikan aktif & seragam di semua daftar yang bisa membesar: Produk, Pesanan, Member, Keanggotaan (admin) serta Pesanan & Poin (akun pelanggan) — daftar dipecah per halaman dengan tombol nomor halaman, sehingga tetap ringan saat datanya sudah banyak
+25. Detail member admin: Riwayat Pesanan dan Riwayat Poin kini punya navigasi halaman sendiri-sendiri (sebelumnya hanya menampilkan sebagian terbaru) — seluruh riwayat member bisa ditelusuri walau sudah banyak
+26. Pengaturan branding: pemilih berkas logo & favicon tidak lagi menawarkan format SVG (sebelumnya tampil di daftar pilih tapi ditolak saat disimpan) — kini hanya menampilkan format yang memang diterima (PNG/JPG/WEBP untuk logo, PNG/ICO untuk favicon)
+27. Pengiriman email diaktifkan: akun pengirim customercare@junso.id (SMTP Hostinger) dipasang lewat Pengaturan dan email tes berhasil terkirim — notifikasi pesanan/pembayaran/pengiriman serta tautan reset password kini benar-benar masuk ke email pelanggan
+28. Perbaikan teknis email: pilihan enkripsi SSL/TLS di Pengaturan kini diterjemahkan dengan benar ke server email, sehingga koneksi SMTP SSL (mis. Hostinger port 465) berhasil — sebelumnya pilihan ini tidak dikenali server dan email gagal terkirim
+29. Fitur "Lupa Password" untuk pelanggan kini lengkap & berbahasa Indonesia: dari halaman masuk → klik "Lupa password?" → masukkan email → menerima email berisi tautan untuk membuat password baru. Halaman lupa/atur ulang password diterjemahkan ke bahasa Indonesia
+30. Email "Lupa Password" kini ber-branding Junso (header navy) dan berbahasa Indonesia, lengkap dengan tombol "Atur Ulang Password" dan masa berlaku tautan — sebelumnya memakai template bawaan polos berbahasa Inggris
+31. Seluruh halaman & menu akun kini berbahasa Indonesia: Masuk, Daftar, Verifikasi Email, Konfirmasi Password, autentikasi dua langkah (2FA) beserta kode pemulihannya, serta menu pengguna (Pengaturan/Keluar) — sebelumnya sebagian masih berbahasa Inggris bawaan sistem
+32. Ongkir & pembuatan resi kini memakai kode area persis dari pencarian alamat (bukan sekadar kode pos): saat pelanggan memilih wilayah, area yang dipilih dipakai langsung ke kurir, sehingga tarif & resi lebih akurat untuk kode pos yang menaungi banyak zona
+33. Daftar hasil pencarian alamat dirapikan: tampil dari yang paling spesifik ke umum dan menampilkan nama kelurahan bila tersedia, dengan kode pos yang jelas di tiap entri agar mudah dibedakan
+34. Tautan toko kini tampil rapi saat dibagikan (WhatsApp/Instagram/sosial media) dan di hasil pencarian Google: ada judul, deskripsi singkat, dan gambar pratinjau — semuanya bisa diatur sendiri dari Pengaturan → Branding (bagian baru "SEO & Pratinjau Share"). Sebelumnya saat link dibagikan hanya muncul tulisan "Junso" tanpa deskripsi maupun gambar
+35. Deploy, Testing serta konfigurasi pada server hosting untuk memastikan semua berjalan sesuai dengan fitur dan fungsinya
+
+26/06/2026
+1. Bagian atas beranda (hero) kini bisa menampilkan banner bergambar yang berganti otomatis (carousel) seperti di marketplace: gambar berpindah sendiri tiap beberapa detik, panah maju/mundur muncul saat kursor diarahkan ke banner, dan ada titik indikator di bawah
+2. Banner beranda diatur sendiri dari Pengaturan → Banner Hero: admin bisa mengunggah beberapa gambar, mengatur urutannya, dan menambahkan link tujuan opsional tiap banner (ke halaman dalam toko atau situs luar) — saat diklik banner mengarah ke tautan tersebut
+3. Bila belum ada banner yang diunggah, beranda otomatis memakai tampilan hero brand bawaan seperti sebelumnya
+4. Banner hero kini tampil dengan latar putih dan sudut membulat (rounded), serta sedikit lebih tinggi (rasio 16:6) agar lebih lega
+5. Gambar banner yang diunggah admin kini otomatis dipaskan ke ukuran 1600×600 (rasio 16:6) dengan mengambil bagian tengah — apa pun ukuran aslinya, banner langsung rapi tanpa perlu memotong sendiri
+6. Di bawah banner beranda kini ada baris pintasan kategori (Semua Produk, Acne Spot, Face Cleanser, dll) — sekali klik langsung membuka katalog yang sudah tersaring sesuai kategori tersebut. Di layar HP, baris kategori bisa digeser dengan tombol bulat panah kiri/kanan yang muncul di tepi
+27/06/2026
+1. Syarat password saat daftar/atur ulang dipermudah: cukup minimal 8 karakter, tidak lagi wajib mengandung huruf besar, angka, atau simbol — agar pelanggan lebih gampang mendaftar
+2. Email tujuan pemberitahuan pesanan baru ke admin kini bisa diatur sendiri dari Pengaturan → Tampilan & Kontak (kolom "Email Notifikasi Pesanan Baru"): setiap ada pesanan masuk, pemberitahuan dikirim ke email tersebut — sebelumnya alamatnya terkunci di sistem. Dikosongkan = otomatis memakai default customercare@junso.id
+
+28/06/2026
+1. Fitur baru "Halaman" di panel admin: admin bisa membuat sendiri halaman statis dengan alamat (URL) kustom, mis. junso.id/kebijakan-kami atau junso.id/daftar — buat, ubah, dan hapus tanpa perlu developer
+2. Isi tiap halaman disusun dari blok yang bisa ditambah, diurutkan (naik/turun), dan dihapus: Heading (judul), Paragraf, Gambar (unggah langsung), dan Tombol berisi tautan — plus banner gambar lebar opsional di bagian atas halaman
+3. Halaman ini sengaja TIDAK muncul di menu navigasi toko; tautannya dibagikan langsung. Tiap halaman bisa diatur Aktif/Nonaktif dan punya pengaturan SEO (judul & deskripsi untuk Google/saat link dibagikan)
+4. Saat pelanggan mengunggah bukti pembayaran di halaman konfirmasi pesanan, gambar yang dipilih kini langsung tampil pratinjaunya sebelum dikirim (file PDF tampil sebagai nama berkas) — agar pelanggan yakin file yang benar sudah dipilih
+5. Di halaman "Pesanan Saya" → detail pesanan, pelanggan kini bisa melihat foto bukti pembayaran yang sudah ia unggah (klik untuk memperbesar; file PDF tampil sebagai tautan) — sebelumnya hanya muncul status tanpa gambar
+6. Saat pelanggan (dan admin) menekan "Keluar", kini muncul pop-up konfirmasi dulu agar tidak keluar akun karena tidak sengaja terklik
+7. Di detail pesanan pada panel admin kini ada bagian "Lacak Pengiriman" yang menampilkan timeline status kurir berdasarkan nomor resi — sama seperti yang dilihat pelanggan, jadi admin bisa memantau pengiriman tanpa pindah halaman
+8. Di halaman "Pesanan Saya", tiap baris pesanan kini punya penanda jelas bahwa bisa diklik: muncul label "Detail" + ikon panah di kanan, nomor pesanan & panah berubah warna saat disorot — agar pelanggan tahu baris itu bisa dibuka ke detail
+
+29/06/2026
+1. Form pendaftaran akun kini lebih singkat: kolom "Konfirmasi Password" dihilangkan — pelanggan cukup mengisi password sekali saja
+2. Halaman Junso Club: section "Keuntungan Member" diperlengkap menjadi 9 poin ber-ikon dalam satu grid — selain 3 poin lama (Kartu Member Digital, Hak Istimewa, Berlaku 12 Bulan, kini berikon), ditambah 6 keuntungan baru: Harga Khusus Member, Promo & Bundling Khusus Member, Hadiah & Reward Gratis, Pengalaman Prioritas, Uji Produk Lebih Awal, dan Rekomendasi Kulit Personal
+3. Fitur baru "Testimoni" di panel admin: kelola testimoni pelanggan (nama, kutipan, caption produk) lengkap dengan dua foto before/after yang bisa diunggah — tambah, ubah, hapus, atur urutan & status aktif. Testimoni tampil di halaman depan (home) dan halaman Junso Club; bila lebih dari 3 yang aktif, otomatis berubah jadi slider geser (auto-jalan, panah muncul saat disorot). 3 testimoni awal sudah diisikan (foto menyusul lewat panel)
+
+30/06/2026
+1. Ikon situs (favicon — gambar kecil di tab browser & saat disimpan ke layar HP) yang sebelumnya masih memakai logo bawaan sistem, kini diganti menjadi inisial "J" putih di kotak navy sesuai warna Junso
+2. Tombol "Hapus" pada daftar Testimoni di panel admin kini memunculkan pop-up konfirmasi bergaya Junso (sebelumnya memakai kotak konfirmasi bawaan browser) — lebih rapi dan seragam dengan tampilan situs
+3. Pop-up konfirmasi bergaya Junso yang sama kini juga dipakai saat menghapus Produk dan Halaman Statis di panel admin (sebelumnya masih kotak konfirmasi bawaan browser)
+4. Perbaikan: tombol "Keluar" pada menu profil di bagian atas halaman sebelumnya tidak berfungsi — kini menampilkan pop-up konfirmasi keluar dengan benar, sama seperti di menu samping
+
+01/07/2026
+1. Perbaikan tampilan banner utama halaman depan di HP: foto produk yang sebelumnya tampil kecil dengan ruang kosong menganga di tengah, kini tampil lebar penuh sebagai latar di bawah teks dengan gradasi lembut sehingga produk seolah muncul perlahan dari latar — tanpa garis batas yang kaku (tampilan di komputer tetap sama seperti sebelumnya)
+2. Pintasan kategori di bawah banner (tombol-tombol loncat ke kategori produk) kini hanya muncul bila banner carousel diisi; saat banner belum diisi dan halaman depan memakai tampilan brand bawaan, pintasan kategori ini disembunyikan agar tampilan tetap rapi
+3. Alamat website utama toko sekarang junso.id (sebelumnya shop.junso.id) — alamat lama tetap aktif dan kini menampilkan halaman perkenalan Junso
+4. Form daftar Junso Skin Club kini menampilkan info "dapat 1 free facewash senilai Rp279.000", alamat diisi lewat pencarian wilayah agar ongkir kirim facewash-nya dihitung asli sesuai kurir, lalu digabung otomatis dengan biaya keanggotaan jadi satu total bayar. Promo ini bisa dinyalakan/dimatikan admin dari Pengaturan — saat dimatikan, form kembali ke versi sederhana tanpa ongkir
+5. Perbaikan tombol "Buat Resi" di panel admin yang sebelumnya bisa gagal dengan layar error kosong — sekarang kalau gagal, muncul pesan jelas penyebabnya (mis. alamat gudang belum lengkap)
+6. Optimasi kecepatan website: halaman kini dimuat sekitar 3-4x lebih cepat (pengaturan toko tidak lagi dibaca berulang-ulang tiap halaman dibuka, ukuran data yang dikirim ke browser dipadatkan/dikompres, dan pencarian produk dipercepat)
+
+02/07/2026
+1. Banner carousel di halaman depan kini tampil utuh di HP dengan rasio yang sama seperti di komputer — sebelumnya sisi kiri-kanan gambar terpotong saat dibuka di layar kecil
+2. Font judul/display website diganti dari Cormorant Garamond ke Alethia Pro (font resmi dari klien) — berlaku di seluruh halaman toko termasuk halaman error; font teks biasa (Inter) tetap. File font dilayani dari server sendiri dan dipadatkan agar tetap cepat
+3. Perbaikan tombol "Buat Resi": bila pembuatan resi pernah gagal lalu dicoba lagi, sistem Biteship menolak karena nomor pesanan dianggap sudah terpakai — sekarang otomatis dicoba ulang dengan penanda tambahan sehingga resi tetap bisa dibuat (status kiriman dari kurir tetap masuk ke pesanan yang benar)
+4. Penyempurnaan "Buat Resi": bila ternyata resi untuk pesanan itu sudah pernah terbit di Biteship (mis. karena klik ganda), sistem memakai resi yang sudah ada — tidak membuat kiriman duplikat yang menagih ongkir dua kali
+5. Pengaturan baru "Latitude & Longitude Gudang" di tab Pengiriman: titik koordinat gudang (disalin dari Google Maps) kini dikirim saat membuat resi — kurir Lion Parcel mewajibkan koordinat ini untuk penjemputan paket, tanpa ini pembuatan resi Lion selalu gagal
+6. Tombol aksi di detail pesanan admin (Terima Pembayaran, Buat Resi, Tandai Selesai) kini menampilkan animasi berputar saat diproses dan terkunci otomatis — mencegah aksi terkirim dobel karena tombol diklik berkali-kali saat menunggu (proses Buat Resi bisa belasan detik karena menghubungi kurir)
+7. Perbaikan darurat: checkout sempat gagal ("nomor pesanan sudah dipakai") setelah pesanan testing dihapus — penomoran pesanan kini melanjutkan dari nomor tertinggi hari itu, bukan dari jumlah pesanan, sehingga tidak bisa tabrakan lagi
+8. Detail pesanan admin dirombak: ada stepper visual alur status (Menunggu Pembayaran → Verifikasi → Diproses → Dikirim → Selesai; pesanan batal tampil sebagai panel merah beralasan), tombol "Batalkan Pesanan" dengan konfirmasi + alasan (stok otomatis dikembalikan; hanya sebelum paket dikirim), dan tombol "Print Resi" yang membuka label pengiriman siap cetak (ukuran A6: resi, alamat penerima/pengirim, isi paket, berat)
+9. Label print resi disempurnakan mengikuti panduan resmi Biteship: kini menampilkan Routing Code (kode sortir kurir, diambil otomatis dari Biteship) dan nama kurir resmi — elemen yang diwajibkan Biteship untuk label buatan sendiri
+
+03/07/2026
+1. Perbaikan shop.junso.id yang sempat menampilkan halaman "404 tidak ditemukan" — halaman perkenalan Junso di alamat itu sudah tampil normal kembali, dan halaman katalog junso.id/shop dipastikan tetap berfungsi
+2. Ikon Junso (favicon) kini tampil di tab browser saat membuka shop.junso.id — sebelumnya kosong karena halaman perkenalan belum memasang ikon
+3. Kendala "Buat Resi" kurir Lion Parcel yang kemarin selalu gagal sudah teratasi: Lion mewajibkan titik koordinat gudang, dan koordinat gudang (Jl. P. Tubagus Angke, Pejagalan) kini sudah terisi di Pengaturan — disarankan admin mengecek/menyempurnakan titiknya lewat Pengaturan → Pengiriman agar penjemputan paket makin akurat
+
+04/08/2026
+1. Perbaikan formulir pendaftaran Junso Skin Club: sebelumnya setelah pelanggan mencari & memilih wilayah pengiriman, isian nomor HP/WhatsApp dan alamat yang sudah diketik ikut kosong lagi — sekarang seluruh isian tetap tersimpan saat memilih wilayah, sambil daftar kurir & ongkir tetap muncul seperti biasa
+
+09/08/2026
+1. Perbaikan link "junso-club" (alamat lama di barcode banner cetak) yang sempat menampilkan halaman "404 tidak ditemukan" — sekarang otomatis diarahkan ke halaman Junso Club (junso.id/club)
+
+15/08/2026
+1. Pendaftaran Junso Skin Club kini bisa diatur agar ongkir pengiriman free facewash ditanggung Junso (gratis untuk member, tidak ditambahkan ke total bayar) — bisa dinyalakan/dimatikan admin kapan saja lewat Pengaturan → Membership & Ongkir
+
+01/09/2026
+1. Pembayaran pesanan kini otomatis lewat DOKU: setelah checkout, pembeli diarahkan ke halaman pembayaran resmi DOKU (bisa transfer VA semua bank, QRIS, kartu kredit, atau e-wallet) — begitu bayar, pesanan otomatis lanjut diproses tanpa perlu menunggu admin verifikasi bukti transfer secara manual lagi
+2. Halaman pesanan otomatis memperbarui diri begitu pembayaran diterima, tanpa perlu pelanggan refresh halaman
+3. Pengaturan baru "Pembayaran Otomatis (DOKU)" di halaman Pengaturan admin — Client ID, Secret Key, dan kanal pembayaran aktif diisi di sini (perlu diisi dulu oleh admin sebelum fitur ini aktif; sebelum diisi, halaman pembayaran akan menampilkan pesan belum dikonfigurasi)
+
+02/09/2026
+1. Ongkir gratis pengiriman free facewash pendaftaran Junso Skin Club (fitur 15/08) resmi diaktifkan
+2. Iuran pendaftaran Junso Skin Club kini juga otomatis lewat DOKU (VA, QRIS, kartu kredit, atau e-wallet) — begitu bayar, keanggotaan langsung aktif tanpa menunggu admin verifikasi; pendaftaran yang sudah berjalan di alur transfer manual sebelumnya tidak terpengaruh
+3. Halaman Pengaturan admin disederhanakan: field "Kanal Pembayaran Aktif" untuk DOKU dihapus karena rawan salah isi; sekarang kanal pembayaran (transfer VA, QRIS, kartu, dsb) otomatis mengikuti apa yang aktif di akun DOKU, tanpa perlu diisi manual
+
+04/09/2026
+1. Perbaikan masa berlaku halaman pembayaran DOKU: sebelumnya link/nomor VA diam-diam hangus hanya 1 jam setelah dibuat, padahal pelanggan diberi tahu punya waktu 24 jam — sekarang benar-benar berlaku 24 jam sesuai batas bayar di Pengaturan, sehingga pembeli yang mencatat nomor VA untuk dibayar nanti tidak lagi menemukan nomornya sudah mati
+2. Perbaikan tombol "Bayar" pada pesanan/pendaftaran yang belum lunas: sebelumnya bisa mengarahkan pelanggan ke halaman pembayaran yang sudah kedaluwarsa, sekarang otomatis dibuatkan halaman pembayaran baru
+
+23/09/2026
+1. Fitur baru Kode Voucher: di halaman checkout kini ada kolom "Kode Voucher", pembeli cukup ketik kode lalu tekan Pakai dan potongannya langsung tampil di ringkasan pesanan, email, halaman DOKU, dan laporan penjualan
+2. Setiap kode voucher hanya bisa dipakai satu kali; kalau pesanan yang memakainya dibatalkan atau tidak dibayar sampai batas waktu, kode otomatis bisa dipakai lagi
+3. Voucher bisa digabung dengan diskon member Skin Club, hanya memotong harga produk (bukan ongkir), dan minimal belanja dihitung dari total harga produk sebelum diskon
+4. Menu baru "Voucher" di dashboard admin: buat kelompok voucher (nominal, minimal belanja, tanggal berlaku, aktif/nonaktif), tempel daftar kode langsung dari Excel, lihat kode mana yang sudah dipakai beserta nomor pesanannya, dan unduh daftarnya dalam bentuk file Excel (CSV)
+5. Kode voucher partner sudah dimasukkan: 300 kode potongan Rp 25.000 (tanpa minimal), 200 kode potongan Rp 50.000 (minimal belanja Rp 500.000), dan 50 kode potongan Rp 100.000 (tanpa minimal)

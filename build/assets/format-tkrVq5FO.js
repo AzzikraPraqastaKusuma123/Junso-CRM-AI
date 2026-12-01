@@ -1,0 +1,1 @@
+function e(e){return`Rp ${new Intl.NumberFormat(`id-ID`,{maximumFractionDigits:0}).format(e)}`}export{e as t};

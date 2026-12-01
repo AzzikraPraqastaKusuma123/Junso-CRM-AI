@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Favicon sementara: "J" serif putih di kotak navy (design-system §8),
+       sampai klien mengirim logo resmi -->
+  <rect width="64" height="64" fill="#09103A"/>
+  <text x="32" y="46" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="44" font-weight="600" fill="#FFFFFF">J</text>
+</svg>

@@ -1,0 +1,17 @@
+# Environment, backups & database dumps containing secrets/PII
+.env
+.env.*
+!.env.example
+*.sql
+
+# Runtime logs, sessions, cache, and compiled views
+laravel_app/storage/logs/*.log
+laravel_app/storage/framework/cache/data/
+laravel_app/storage/framework/sessions/*
+!laravel_app/storage/framework/sessions/.gitignore
+laravel_app/storage/framework/views/*
+!laravel_app/storage/framework/views/.gitignore
+
+# Duplicate static landing archive (kept in archive/ or shop/)
+_shop_landing_static/
+.DS_Store

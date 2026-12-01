@@ -1,0 +1,14 @@
+21/06/2026 
+1. Pada bagian admin order, itu di detail pada bukti pembayaran, harusnya bisa ditampilkan juga untuk preview gambarnya, jadi pas di klik dia bisa show gede atau show detail, ✅
+2. setiap gambar yang di upload itu harus ada format webp untuk optimasi asset ✅
+3. ketika itu dia ada pesanan, harusnya ada bullet merah dibagian sidebar yang menandakan bahwa ada pesanan yang perlu di tangani ✅
+4. Jadi ketika nanti barang, pesanan, member dll itu udah banyak bisa di pakai atau difungsikan paginationnya ✅
+
+25/06/2026
+1. Jadi ketika user klik detail pesanannya, dia akan ke detail pesanan, nah disana harusnya ada foto dari bukti pembayarannya ✅
+2. menu keluar pada bagian user biasa harusnya ada pop up konfirmasi ✅
+3. Tambahin menu pelacakan di admin sama seperti yang ada di halaman depan ✅
+4. Di dalam pesanan saya pada user , itu harusnya ada tombol atau semacam penanda kalo itu bisa di klik detail ✅
+
+01 juli
+tambahin untuk bagian pagination seperti jumatao
