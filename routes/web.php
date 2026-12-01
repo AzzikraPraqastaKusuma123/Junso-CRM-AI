@@ -26,6 +26,7 @@ Route::middleware('auth')->group(function (): void {
 
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
     Route::post('/ai-summary', [DashboardController::class, 'aiSummary'])->name('dashboard.ai-summary');
+    Route::get('/reports/export', [DashboardController::class, 'exportCsv'])->name('reports.export');
 
     Route::get('/channels', [ChannelController::class, 'index'])->name('channels.index');
     Route::patch('/channels/{channel}', [ChannelController::class, 'update'])->name('channels.update');

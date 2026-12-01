@@ -133,7 +133,7 @@ class OmnichannelSyncService
 
                     $createdSkus++;
                 } else {
-                    $sku->update([
+                    $updatePayload = [
                         'name' => $item['name'] ?: $sku->name,
                         'product_name' => $item['product_name'] ?: $sku->product_name,
                         'variant_name' => $item['variant_name'] ?? $sku->variant_name,
@@ -141,8 +141,28 @@ class OmnichannelSyncService
                         'image_url' => $item['image_url'] ?? $sku->image_url,
                         'price' => $item['price'] > 0 ? $item['price'] : $sku->price,
                         'weight_grams' => $item['weight_grams'] > 0 ? $item['weight_grams'] : $sku->weight_grams,
+                        'is_active' => (bool) ($item['is_active'] ?? $sku->is_active),
                         'junso_variant_id' => $item['junso_variant_id'] ?? $sku->junso_variant_id,
-                    ]);
+                    ];
+
+                    // Jika sumber adalah Website junso.id dan stok berbeda (belum pernah disesuaikan manual),
+                    // sejajarkan stok fisik Hub agar akurat dengan database produk website.
+                    if ($channel->code === ChannelCode::WebJunso && ! $sku->is_bundle && $sku->stock_on_hand !== $item['stock']) {
+                        $delta = $item['stock'] - $sku->stock_on_hand;
+                        $updatePayload['stock_on_hand'] = $item['stock'];
+
+                        InventoryMovement::query()->create([
+                            'master_sku_id' => $sku->id,
+                            'delta' => $delta,
+                            'stock_after' => $item['stock'],
+                            'source' => 'reconcile_'.$channel->code->value,
+                            'reference_id' => $skuCode,
+                            'note' => 'Penyelarasan stok dengan '.$channel->name,
+                            'created_at' => now(),
+                        ]);
+                    }
+
+                    $sku->update($updatePayload);
                 }
 
                 ChannelListing::query()->updateOrCreate(
@@ -190,7 +210,14 @@ class OmnichannelSyncService
         $count = 0;
 
         foreach ($rows as $row) {
-            $this->upsertNormalizedOrder($channel, $row);
+            // Order historis dari web_junso sebelum webhook/sinkronisasi sudah mengurangi stok di DB website,
+            // sehingga hanya order terbaru (atau via webhook real-time) yang memicu pemotongan stok Hub.
+            $orderedAt = Carbon::parse((string) ($row['ordered_at'] ?? now()->toIso8601String()));
+            $isHistoricalWebPull = $channel->code === ChannelCode::WebJunso
+                && $since === null
+                && $orderedAt->lt($channel->created_at ?? now());
+
+            $this->upsertNormalizedOrder($channel, $row, affectStock: ! $isHistoricalWebPull);
             $count++;
         }
 
@@ -277,7 +304,7 @@ class OmnichannelSyncService
     /**
      * @param  array<string, mixed>  $row
      */
-    public function upsertNormalizedOrder(Channel $channel, array $row): OmnichannelOrder
+    public function upsertNormalizedOrder(Channel $channel, array $row, bool $affectStock = true): OmnichannelOrder
     {
         /** @var array{order: OmnichannelOrder, customer: CrmCustomer} $result */
         $result = DB::transaction(function () use ($channel, $row): array {
@@ -368,7 +395,7 @@ class OmnichannelSyncService
         });
 
         $order = $result['order']->fresh(['channel', 'items.masterSku']);
-        if ($order !== null) {
+        if ($order !== null && $affectStock) {
             if ($order->status_unified === UnifiedOrderStatus::Cancelled) {
                 $this->inventory->restoreForCancelledOrder($order, $channel);
             } else {
@@ -506,7 +533,7 @@ class OmnichannelSyncService
                         'category_name' => 'Cleanser',
                         'price' => 279000,
                         'weight_grams' => 100,
-                        'stock_on_hand' => 100,
+                        'stock_on_hand' => 85,
                         'safety_buffer' => 2,
                     ]
                 ),

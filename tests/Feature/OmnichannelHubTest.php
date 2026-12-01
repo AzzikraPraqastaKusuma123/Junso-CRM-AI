@@ -309,4 +309,133 @@ class OmnichannelHubTest extends TestCase
         Http::assertSent(fn ($request) => str_contains($request->url(), '/api/bridge/variants/JUNSOSS/stock')
             && $request['stock'] === 13);
     }
+
+    public function test_dashboard_excludes_unpaid_and_cancelled_from_revenue_and_exports_csv(): void
+    {
+        $user = User::factory()->create();
+        $sync = app(OmnichannelSyncService::class);
+        $sync->ensureDefaultChannels();
+
+        $web = Channel::query()->where('code', ChannelCode::WebJunso->value)->firstOrFail();
+        $shopee = Channel::query()->where('code', ChannelCode::Shopee->value)->firstOrFail();
+
+        $sync->upsertNormalizedOrder($web, [
+            'external_order_id' => '101',
+            'order_number' => 'JNS-PAID-1',
+            'status_unified' => UnifiedOrderStatus::Completed,
+            'status_raw' => 'selesai',
+            'subtotal' => 279000,
+            'gross_amount' => 279000,
+            'net_payout' => 279000,
+            'buyer_name' => 'Pembeli Lunas',
+            'ordered_at' => now()->toIso8601String(),
+            'items' => [['sku' => 'JUNSOFW', 'product_name' => 'Daily Face Cleanser', 'qty' => 2, 'unit_price' => 279000, 'line_total' => 558000]],
+        ], affectStock: false);
+
+        $sync->upsertNormalizedOrder($shopee, [
+            'external_order_id' => '102',
+            'order_number' => 'SHP-CANCEL-1',
+            'status_unified' => UnifiedOrderStatus::Cancelled,
+            'status_raw' => 'CANCELLED',
+            'subtotal' => 389000,
+            'gross_amount' => 389000,
+            'net_payout' => 0,
+            'buyer_name' => 'Pembeli Batal',
+            'ordered_at' => now()->toIso8601String(),
+            'items' => [['sku' => 'JUNSOSS', 'product_name' => 'Sun Shield', 'qty' => 1, 'unit_price' => 389000, 'line_total' => 389000]],
+        ], affectStock: false);
+
+        $sync->upsertNormalizedOrder($shopee, [
+            'external_order_id' => '103',
+            'order_number' => 'SHP-UNPAID-1',
+            'status_unified' => UnifiedOrderStatus::Unpaid,
+            'status_raw' => 'UNPAID',
+            'subtotal' => 398000,
+            'gross_amount' => 398000,
+            'net_payout' => 0,
+            'buyer_name' => 'Pembeli Unpaid',
+            'ordered_at' => now()->toIso8601String(),
+        ], affectStock: false);
+
+        $this->actingAs($user)
+            ->get('/')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('dashboard')
+                ->where('kpis.gross_revenue', 279000)
+                ->where('kpis.total_orders', 1)
+                ->where('kpis.cancelled_count', 1)
+                ->where('kpis.unpaid_count', 1)
+                ->where('bestSellers.0.sku', 'JUNSOFW')
+                ->where('bestSellers.0.qty', 2));
+
+        $csv = $this->actingAs($user)->get('/reports/export');
+        $csv->assertOk();
+        $content = $csv->streamedContent();
+        $this->assertStringContainsString('JNS-PAID-1', $content);
+        $this->assertStringNotContainsString('SHP-CANCEL-1', $content);
+        $this->assertStringNotContainsString('SHP-UNPAID-1', $content);
+    }
+
+    public function test_historical_web_sync_reconciles_stock_without_double_deducting_past_orders(): void
+    {
+        app(CrmSettingsService::class)->update([
+            'junso_web_base_url' => 'http://127.0.0.1:8000',
+            'junso_bridge_secret' => 'sec-123',
+        ]);
+
+        $sync = app(OmnichannelSyncService::class);
+        $sync->ensureDefaultChannels();
+        $web = Channel::query()->where('code', ChannelCode::WebJunso->value)->firstOrFail();
+
+        Http::fake([
+            '127.0.0.1:8000/api/bridge/products' => Http::response([
+                'data' => [[
+                    'id' => 1,
+                    'name' => 'Junso Daily Face Cleanser',
+                    'slug' => 'face-cleanser',
+                    'is_active' => true,
+                    'category' => 'Cleanser',
+                    'variants' => [[
+                        'id' => 1,
+                        'name' => '100 ml',
+                        'sku' => 'JUNSOFW',
+                        'price' => 279000,
+                        'weight_grams' => 100,
+                        'stock' => 85,
+                        'is_active' => true,
+                    ]],
+                ]],
+            ], 200),
+            '127.0.0.1:8000/api/bridge/orders*' => Http::response([
+                'data' => [[
+                    'id' => 5,
+                    'order_number' => 'JNS-20260805-0001',
+                    'status' => 'selesai',
+                    'subtotal' => 1395000,
+                    'member_discount' => 139500,
+                    'voucher_discount' => 0,
+                    'shipping_cost' => 8500,
+                    'total' => 1264000,
+                    'customer' => ['user_id' => 5, 'name' => 'Samuel'],
+                    'items' => [[
+                        'product_variant_id' => 1,
+                        'product_name' => 'Junso Daily Face Cleanser',
+                        'sku' => 'JUNSOFW',
+                        'price' => 279000,
+                        'qty' => 5,
+                        'line_total' => 1395000,
+                    ]],
+                    'created_at' => now()->subMonths(3)->toIso8601String(),
+                ]],
+                'meta' => ['current_page' => 1, 'last_page' => 1, 'total' => 1],
+            ], 200),
+        ]);
+
+        $sync->syncProducts($web);
+        $sync->syncOrders($web);
+
+        // Stok website 85 tidak boleh terpotong ulang oleh order historis 3 bulan lalu
+        $this->assertSame(85, MasterSku::query()->where('sku', 'JUNSOFW')->value('stock_on_hand'));
+    }
 }
