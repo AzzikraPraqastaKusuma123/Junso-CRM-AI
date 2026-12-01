@@ -16,15 +16,15 @@ export default function Login() {
         <>
             <Head title="Masuk" />
             <div className="flex min-h-screen items-center justify-center bg-surface-muted px-4 py-8">
-                <div className="w-full max-w-md rounded-2xl border border-border-subtle bg-surface p-7 shadow-sm sm:p-8">
+                <div className="w-full max-w-md rounded-2xl border border-border-subtle bg-surface p-7 shadow-[0_12px_36px_rgba(91,76,228,0.08)] sm:p-8">
                     <div className="mb-7 flex flex-col items-center text-center">
                         <img
                             src="/icons/junso-app-icon.svg"
                             alt="Junso CRM"
-                            className="mb-3 h-12 w-12 rounded-xl shadow-sm"
+                            className="mb-3 h-12 w-12 rounded-2xl shadow-md"
                         />
-                        <h1 className="text-xl font-bold tracking-tight text-text-primary">
-                            Junso Omnichannel & CRM
+                        <h1 className="text-xl font-extrabold tracking-tight text-text-primary">
+                            JUNSO<span className="text-navy">CRM</span>
                         </h1>
                         <p className="mt-1 text-xs text-text-muted">
                             Website junso.id · Shopee · TikTok Shop
@@ -45,7 +45,7 @@ export default function Login() {
                                     form.setData('email', e.target.value)
                                 }
                                 placeholder="admin@junso.id"
-                                className="w-full rounded-lg border border-border-subtle bg-surface px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-navy"
+                                className="w-full rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-navy"
                             />
                             {form.errors.email && (
                                 <p className="mt-1 text-xs text-danger">
@@ -66,7 +66,7 @@ export default function Login() {
                                     form.setData('password', e.target.value)
                                 }
                                 placeholder="••••••••"
-                                className="w-full rounded-lg border border-border-subtle bg-surface px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-navy"
+                                className="w-full rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-navy"
                             />
                             {form.errors.password && (
                                 <p className="mt-1 text-xs text-danger">
@@ -90,9 +90,9 @@ export default function Login() {
                         <button
                             type="submit"
                             disabled={form.processing}
-                            className="w-full rounded-lg bg-navy py-3 text-sm font-semibold text-white transition-colors hover:bg-navy-hover disabled:opacity-60"
+                            className="w-full rounded-xl bg-navy py-3 text-sm font-bold text-white shadow-[0_6px_18px_rgba(91,76,228,0.28)] transition-colors hover:bg-navy-hover disabled:opacity-60"
                         >
-                            {form.processing ? 'Memproses...' : 'Masuk ke Dasbor'}
+                            {form.processing ? 'Memproses...' : 'Masuk ke Dashboard'}
                         </button>
                     </form>
                 </div>

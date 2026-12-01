@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import {
     channelColorHex,
     formatGrowth,
@@ -8,98 +8,197 @@ import {
 import type { PeriodReportRow } from '@/types';
 
 const CHANNEL_SERIES = [
-    { key: 'web_junso' as const, label: 'Website junso.id', color: '#133A2E' },
-    { key: 'shopee' as const, label: 'Shopee', color: '#C85A32' },
-    { key: 'tiktok' as const, label: 'TikTok Shop', color: '#4B5550' },
+    { key: 'web_junso' as const, label: 'Website junso.id', color: '#5B4CE4' },
+    { key: 'shopee' as const, label: 'Shopee', color: '#EC4899' },
+    { key: 'tiktok' as const, label: 'TikTok Shop', color: '#A3B82B' },
 ];
 
-export function SalesReportChart({
+export function MiniSparkline({
+    values,
+    color,
+    variant = 'line',
+}: {
+    values: number[];
+    color: string;
+    variant?: 'line' | 'bars' | 'area';
+}) {
+    const gradId = useId().replace(/:/g, '');
+    const pts = values.length >= 2 ? values : [0, ...(values.length ? values : [1, 2])];
+    const max = Math.max(1, ...pts);
+    const min = Math.min(0, ...pts);
+    const span = Math.max(1, max - min);
+
+    if (variant === 'bars') {
+        const bars = pts.length < 8 ? [...Array(8 - pts.length).fill(0), ...pts] : pts.slice(-12);
+        const w = 140;
+        const h = 44;
+        const gap = w / bars.length;
+        return (
+            <svg viewBox={`0 0 ${w} ${h}`} className="h-11 w-full" aria-hidden="true">
+                {bars.map((val, idx) => {
+                    const barH = Math.max(4, Math.round(((val - min) / span) * (h - 6)));
+                    return (
+                        <rect
+                            key={idx}
+                            x={idx * gap + 2}
+                            y={h - barH}
+                            width={Math.max(4, gap - 5)}
+                            height={barH}
+                            rx="2"
+                            fill={color}
+                            opacity={val > 0 ? 0.88 : 0.25}
+                        />
+                    );
+                })}
+            </svg>
+        );
+    }
+
+    const w = 160;
+    const h = 44;
+    const coords = pts.map((val, idx) => {
+        const x = (idx / Math.max(1, pts.length - 1)) * w;
+        const y = h - 5 - ((val - min) / span) * (h - 12);
+        return { x, y };
+    });
+
+    const linePath = coords
+        .map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
+        .join(' ');
+    const areaPath = `${linePath} L ${w} ${h} L 0 ${h} Z`;
+
+    return (
+        <svg viewBox={`0 0 ${w} ${h}`} className="h-11 w-full overflow-visible" aria-hidden="true">
+            <defs>
+                <linearGradient id={`spark-${gradId}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={color} stopOpacity={variant === 'area' ? 0.28 : 0.14} />
+                    <stop offset="100%" stopColor={color} stopOpacity="0" />
+                </linearGradient>
+            </defs>
+            <path d={areaPath} fill={`url(#spark-${gradId})`} />
+            <path
+                d={linePath}
+                fill="none"
+                stroke={color}
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+        </svg>
+    );
+}
+
+export function DualTrendAreaChart({
     rows,
-    metric,
+    chartType = 'line',
 }: {
     rows: PeriodReportRow[];
-    metric: 'gross' | 'net';
+    chartType?: 'line' | 'bar';
 }) {
-    const [selectedIdx, setSelectedIdx] = useState<number>(
-        Math.max(0, rows.length - 1),
-    );
+    const gradId = useId().replace(/:/g, '');
+    const [selectedIdx, setSelectedIdx] = useState<number>(Math.max(0, rows.length - 1));
 
     useEffect(() => {
         if (rows.length === 0) {
             setSelectedIdx(0);
             return;
         }
-        const lastWithOrders = [...rows]
-            .reverse()
-            .findIndex((r) => r.orders_count > 0);
-        if (lastWithOrders >= 0) {
-            setSelectedIdx(rows.length - 1 - lastWithOrders);
-        } else {
-            setSelectedIdx(rows.length - 1);
-        }
+        const revIdx = [...rows].reverse().findIndex((r) => r.orders_count > 0);
+        setSelectedIdx(revIdx >= 0 ? rows.length - 1 - revIdx : rows.length - 1);
     }, [rows]);
 
     if (rows.length === 0) {
         return (
-            <div className="flex h-56 items-center justify-center rounded-xl border border-dashed border-border-subtle bg-surface-muted/40 px-4 text-center text-xs text-text-muted">
-                Belum ada transaksi lunas pada rentang periode ini. Pesanan
-                berstatus batal atau belum dibayar tidak ditampilkan ke omzet.
+            <div className="flex h-56 items-center justify-center rounded-xl border border-dashed border-border-subtle bg-surface-muted/50 px-4 text-center text-xs text-text-muted">
+                Belum ada pesanan terbayar pada rentang periode ini. Order berstatus batal atau belum dibayar tidak masuk ke grafik omzet.
             </div>
         );
     }
 
-    // Jika baris terlalu banyak (misal 30 hari), tampilkan maksimal 16 bar terbaru di diagram agar tetap lega di layar HP & desktop;
-    // seluruh baris tetap bisa dilihat di tabel rekap tepat di bawah diagram.
-    const visibleRows = rows.length > 16 ? rows.slice(-16) : rows;
+    const visibleRows = rows.length > 14 ? rows.slice(-14) : rows;
     const safeIdx = Math.min(selectedIdx, visibleRows.length - 1);
     const activeRow = visibleRows[Math.max(0, safeIdx)];
 
-    const getRowValue = (r: PeriodReportRow): number =>
-        metric === 'gross' ? r.gross_amount : r.net_payout;
+    const maxVal = Math.max(
+        100_000,
+        ...visibleRows.map((r) => Math.max(r.gross_amount, r.net_payout)),
+    );
 
-    const getChannelValue = (
-        r: PeriodReportRow,
-        ch: 'web_junso' | 'shopee' | 'tiktok',
-    ): number =>
-        metric === 'gross' ? r.channels[ch].gross : r.channels[ch].net;
-
-    const maxVal = Math.max(100_000, ...visibleRows.map(getRowValue));
-
-    const width = 720;
-    const height = 250;
-    const padLeft = 72;
-    const padRight = 18;
-    const padTop = 26;
-    const padBottom = 38;
+    const width = 680;
+    const height = 240;
+    const padLeft = 68;
+    const padRight = 24;
+    const padTop = 28;
+    const padBottom = 34;
     const plotW = width - padLeft - padRight;
     const plotH = height - padTop - padBottom;
-
     const ticks = [0, 0.33, 0.66, 1].map((ratio) => Math.round(maxVal * ratio));
+
+    const getX = (idx: number): number => {
+        if (visibleRows.length === 1) {
+            return padLeft + plotW / 2;
+        }
+        if (chartType === 'bar') {
+            const slotW = plotW / visibleRows.length;
+            return padLeft + slotW * idx + slotW / 2;
+        }
+        return padLeft + (idx / (visibleRows.length - 1)) * plotW;
+    };
+
+    const getY = (val: number): number => padTop + plotH - (val / maxVal) * plotH;
+
+    const grossPoints = visibleRows.map((r, i) => ({ x: getX(i), y: getY(r.gross_amount) }));
+    const netPoints = visibleRows.map((r, i) => ({ x: getX(i), y: getY(r.net_payout) }));
+
+    const grossPath = grossPoints
+        .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+        .join(' ');
+    const netPath = netPoints
+        .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+        .join(' ');
+
+    const grossAreaPath =
+        visibleRows.length === 1
+            ? ''
+            : `${grossPath} L ${grossPoints[grossPoints.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${grossPoints[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
+
     const slotW = plotW / visibleRows.length;
-    const barW = Math.min(48, Math.max(14, slotW * 0.56));
-    const showTopValues = visibleRows.length <= 12;
+    const barW = Math.min(44, Math.max(14, slotW * 0.54));
 
     return (
         <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-4 text-xs">
-                    {CHANNEL_SERIES.map((ch) => (
-                        <span
-                            key={ch.key}
-                            className="inline-flex items-center gap-1.5 font-medium text-text-primary"
-                        >
-                            <span
-                                className="h-2.5 w-2.5 rounded-sm"
-                                style={{ backgroundColor: ch.color }}
-                            />
-                            {ch.label}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                {chartType === 'line' ? (
+                    <div className="flex items-center gap-4">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
+                            <span className="h-2.5 w-2.5 rounded-full bg-[#5B4CE4]" />
+                            Omzet Bruto
                         </span>
-                    ))}
-                </div>
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
+                            <span className="h-2.5 w-2.5 rounded-full bg-[#EC4899]" />
+                            Net Payout
+                        </span>
+                    </div>
+                ) : (
+                    <div className="flex flex-wrap items-center gap-3.5">
+                        {CHANNEL_SERIES.map((ch) => (
+                            <span
+                                key={ch.key}
+                                className="inline-flex items-center gap-1.5 font-semibold text-text-primary"
+                            >
+                                <span
+                                    className="h-2.5 w-2.5 rounded-full"
+                                    style={{ backgroundColor: ch.color }}
+                                />
+                                {ch.label}
+                            </span>
+                        ))}
+                    </div>
+                )}
+
                 {rows.length > visibleRows.length && (
                     <span className="text-[11px] text-text-muted">
-                        Menampilkan {visibleRows.length} periode terakhir di
-                        diagram (semua {rows.length} baris ada di tabel)
+                        Menampilkan {visibleRows.length} periode terbaru
                     </span>
                 )}
             </div>
@@ -107,12 +206,19 @@ export function SalesReportChart({
             <div className="overflow-x-auto">
                 <svg
                     viewBox={`0 0 ${width} ${height}`}
-                    className="h-auto w-full min-w-[460px] select-none"
+                    className="h-auto w-full min-w-[440px] select-none"
                     role="img"
-                    aria-label="Diagram penjualan per periode"
+                    aria-label="Diagram tren omzet penjualan"
                 >
+                    <defs>
+                        <linearGradient id={`area-${gradId}`} x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#5B4CE4" stopOpacity="0.22" />
+                            <stop offset="100%" stopColor="#5B4CE4" stopOpacity="0.01" />
+                        </linearGradient>
+                    </defs>
+
                     {ticks.map((val, idx) => {
-                        const y = padTop + plotH - (val / maxVal) * plotH;
+                        const y = getY(val);
                         return (
                             <g key={idx}>
                                 <line
@@ -120,16 +226,16 @@ export function SalesReportChart({
                                     x2={width - padRight}
                                     y1={y}
                                     y2={y}
-                                    stroke="#E6E3DC"
+                                    stroke="#EBEDF5"
                                     strokeDasharray={idx === 0 ? undefined : '4 4'}
                                     strokeWidth="1"
                                 />
                                 <text
-                                    x={padLeft - 8}
+                                    x={padLeft - 10}
                                     y={y + 4}
                                     textAnchor="end"
                                     fontSize="10.5"
-                                    fill="#626863"
+                                    fill="#7B8199"
                                     className="tabular-nums"
                                 >
                                     {val === 0 ? 'Rp 0' : formatRupiahCompact(val)}
@@ -138,111 +244,174 @@ export function SalesReportChart({
                         );
                     })}
 
-                    {visibleRows.map((row, i) => {
-                        const centerX = padLeft + slotW * i + slotW / 2;
-                        const x = centerX - barW / 2;
-                        const totalVal = getRowValue(row);
-                        const isSelected = i === safeIdx;
-
-                        let currentTopY = padTop + plotH;
-                        const segments = CHANNEL_SERIES.map((ch) => {
-                            const val = getChannelValue(row, ch.key);
-                            const segH = val > 0 ? (val / maxVal) * plotH : 0;
-                            const y = currentTopY - segH;
-                            currentTopY = y;
-                            return { ...ch, val, segH, y };
-                        }).filter((s) => s.segH > 0);
-
-                        return (
-                            <g
-                                key={row.key}
-                                className="cursor-pointer"
-                                onMouseEnter={() => setSelectedIdx(i)}
-                                onClick={() => setSelectedIdx(i)}
-                            >
-                                <rect
-                                    x={padLeft + slotW * i + 2}
-                                    y={padTop}
-                                    width={Math.max(10, slotW - 4)}
-                                    height={plotH}
-                                    rx="6"
-                                    fill={
-                                        isSelected
-                                            ? 'rgba(19, 58, 46, 0.05)'
-                                            : 'transparent'
-                                    }
-                                />
-
-                                {segments.length === 0 ? (
-                                    <rect
-                                        x={x}
-                                        y={padTop + plotH - 3}
-                                        width={barW}
-                                        height={3}
-                                        rx="1.5"
-                                        fill="#DEDAD0"
+                    {chartType === 'line' ? (
+                        <>
+                            {grossAreaPath && (
+                                <path d={grossAreaPath} fill={`url(#area-${gradId})`} />
+                            )}
+                            {visibleRows.length > 1 && (
+                                <>
+                                    <path
+                                        d={grossPath}
+                                        fill="none"
+                                        stroke="#5B4CE4"
+                                        strokeWidth="2.5"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
                                     />
-                                ) : (
-                                    segments.map((seg, sIdx) => (
-                                        <rect
-                                            key={seg.key}
-                                            x={x}
-                                            y={seg.y}
-                                            width={barW}
-                                            height={Math.max(2, seg.segH)}
-                                            rx={
-                                                sIdx === segments.length - 1
-                                                    ? 4
-                                                    : 0
-                                            }
-                                            fill={seg.color}
-                                            opacity={isSelected ? 1 : 0.85}
-                                        />
-                                    ))
-                                )}
+                                    <path
+                                        d={netPath}
+                                        fill="none"
+                                        stroke="#EC4899"
+                                        strokeWidth="2"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                    />
+                                </>
+                            )}
 
-                                {showTopValues && totalVal > 0 && (
-                                    <text
-                                        x={centerX}
-                                        y={Math.max(12, currentTopY - 6)}
-                                        textAnchor="middle"
-                                        fontSize="10"
-                                        fontWeight="600"
-                                        fill="#171C19"
-                                        className="tabular-nums"
+                            {visibleRows.map((row, i) => {
+                                const cx = getX(i);
+                                const cyGross = getY(row.gross_amount);
+                                const cyNet = getY(row.net_payout);
+                                const isSelected = i === safeIdx;
+
+                                return (
+                                    <g
+                                        key={row.key}
+                                        className="cursor-pointer"
+                                        onMouseEnter={() => setSelectedIdx(i)}
+                                        onClick={() => setSelectedIdx(i)}
                                     >
-                                        {formatRupiahCompact(totalVal)}
-                                    </text>
-                                )}
+                                        <rect
+                                            x={cx - Math.max(18, slotW / 2)}
+                                            y={padTop}
+                                            width={Math.max(36, slotW)}
+                                            height={plotH}
+                                            fill="transparent"
+                                        />
+                                        {isSelected && (
+                                            <line
+                                                x1={cx}
+                                                x2={cx}
+                                                y1={padTop}
+                                                y2={padTop + plotH}
+                                                stroke="#94A3B8"
+                                                strokeDasharray="3 3"
+                                                strokeWidth="1"
+                                            />
+                                        )}
+                                        <circle
+                                            cx={cx}
+                                            cy={cyNet}
+                                            r={isSelected ? 5 : 3.5}
+                                            fill="#FFFFFF"
+                                            stroke="#EC4899"
+                                            strokeWidth="2"
+                                        />
+                                        <circle
+                                            cx={cx}
+                                            cy={cyGross}
+                                            r={isSelected ? 5.5 : 4}
+                                            fill="#FFFFFF"
+                                            stroke="#5B4CE4"
+                                            strokeWidth="2.5"
+                                        />
+                                        <text
+                                            x={cx}
+                                            y={height - 10}
+                                            textAnchor="middle"
+                                            fontSize="10.5"
+                                            fontWeight={isSelected ? '700' : '500'}
+                                            fill={isSelected ? '#5B4CE4' : '#7B8199'}
+                                        >
+                                            {row.short_label}
+                                        </text>
+                                    </g>
+                                );
+                            })}
+                        </>
+                    ) : (
+                        visibleRows.map((row, i) => {
+                            const cx = getX(i);
+                            const x = cx - barW / 2;
+                            const isSelected = i === safeIdx;
+                            let currentTopY = padTop + plotH;
 
-                                <text
-                                    x={centerX}
-                                    y={height - 14}
-                                    textAnchor="middle"
-                                    fontSize="10.5"
-                                    fontWeight={isSelected ? '700' : '500'}
-                                    fill={isSelected ? '#133A2E' : '#626863'}
+                            const segments = CHANNEL_SERIES.map((ch) => {
+                                const val = row.channels[ch.key].gross;
+                                const segH = val > 0 ? (val / maxVal) * plotH : 0;
+                                const y = currentTopY - segH;
+                                currentTopY = y;
+                                return { ...ch, segH, y };
+                            }).filter((s) => s.segH > 0);
+
+                            return (
+                                <g
+                                    key={row.key}
+                                    className="cursor-pointer"
+                                    onMouseEnter={() => setSelectedIdx(i)}
+                                    onClick={() => setSelectedIdx(i)}
                                 >
-                                    {row.short_label}
-                                </text>
-                            </g>
-                        );
-                    })}
+                                    <rect
+                                        x={padLeft + slotW * i + 2}
+                                        y={padTop}
+                                        width={Math.max(10, slotW - 4)}
+                                        height={plotH}
+                                        rx="8"
+                                        fill={isSelected ? 'rgba(91, 76, 228, 0.06)' : 'transparent'}
+                                    />
+                                    {segments.length === 0 ? (
+                                        <rect
+                                            x={x}
+                                            y={padTop + plotH - 3}
+                                            width={barW}
+                                            height={3}
+                                            rx="1.5"
+                                            fill="#E2E5F0"
+                                        />
+                                    ) : (
+                                        segments.map((seg, sIdx) => (
+                                            <rect
+                                                key={seg.key}
+                                                x={x}
+                                                y={seg.y}
+                                                width={barW}
+                                                height={Math.max(3, seg.segH)}
+                                                rx={sIdx === segments.length - 1 ? 5 : 0}
+                                                fill={seg.color}
+                                                opacity={isSelected ? 1 : 0.88}
+                                            />
+                                        ))
+                                    )}
+                                    <text
+                                        x={cx}
+                                        y={height - 10}
+                                        textAnchor="middle"
+                                        fontSize="10.5"
+                                        fontWeight={isSelected ? '700' : '500'}
+                                        fill={isSelected ? '#5B4CE4' : '#7B8199'}
+                                    >
+                                        {row.short_label}
+                                    </text>
+                                </g>
+                            );
+                        })
+                    )}
                 </svg>
             </div>
 
             {activeRow && (
-                <div className="grid gap-3 rounded-xl border border-border-subtle bg-surface-muted/60 p-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-3 rounded-xl border border-border-subtle bg-surface-muted/75 p-3.5 sm:grid-cols-3">
                     <div>
                         <p className="text-[11px] font-medium text-text-muted">
-                            Periode Dipilih
+                            Periode Terpilih
                         </p>
                         <p className="mt-0.5 text-sm font-bold text-text-primary">
                             {activeRow.label}
                         </p>
                         <p className="tabular-nums text-[11px] text-text-muted">
-                            {activeRow.orders_count} order ·{' '}
-                            {activeRow.units_sold} pcs terjual
+                            {activeRow.orders_count} order · {activeRow.units_sold} pcs
                             {activeRow.growth_pct !== null && (
                                 <span
                                     className={`ml-1.5 font-semibold ${
@@ -259,7 +428,7 @@ export function SalesReportChart({
 
                     <div>
                         <p className="text-[11px] font-medium text-text-muted">
-                            Omzet & Net Payout
+                            Omzet Bruto &amp; Net Payout
                         </p>
                         <p className="tabular-nums mt-0.5 text-sm font-bold text-navy">
                             {formatRupiah(activeRow.gross_amount)}
@@ -270,36 +439,27 @@ export function SalesReportChart({
                         </p>
                     </div>
 
-                    <div className="sm:col-span-2 lg:col-span-2">
+                    <div>
                         <p className="text-[11px] font-medium text-text-muted">
-                            Rincian Per Kanal
+                            Kontribusi Kanal
                         </p>
-                        <div className="mt-1 grid grid-cols-3 gap-2">
+                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] tabular-nums">
                             {CHANNEL_SERIES.map((ch) => (
-                                <div
+                                <span
                                     key={ch.key}
-                                    className="rounded-lg bg-surface px-2.5 py-1.5 shadow-[0_1px_1px_rgba(0,0,0,0.03)]"
+                                    className="inline-flex items-center gap-1 font-medium text-text-primary"
                                 >
-                                    <p className="flex items-center gap-1 text-[10px] font-medium text-text-muted">
-                                        <span
-                                            className="h-2 w-2 rounded-full"
-                                            style={{ backgroundColor: ch.color }}
-                                        />
-                                        {ch.key === 'web_junso'
-                                            ? 'Website'
-                                            : ch.key === 'shopee'
-                                              ? 'Shopee'
-                                              : 'TikTok'}
-                                    </p>
-                                    <p className="tabular-nums text-xs font-semibold text-text-primary">
-                                        {formatRupiahCompact(
-                                            activeRow.channels[ch.key].gross,
-                                        )}
-                                    </p>
-                                    <p className="tabular-nums text-[10px] text-text-muted">
-                                        {activeRow.channels[ch.key].orders} order
-                                    </p>
-                                </div>
+                                    <span
+                                        className="h-2 w-2 rounded-full"
+                                        style={{ backgroundColor: ch.color }}
+                                    />
+                                    {ch.key === 'web_junso'
+                                        ? 'Web'
+                                        : ch.key === 'shopee'
+                                          ? 'Shopee'
+                                          : 'TikTok'}
+                                    : {formatRupiahCompact(activeRow.channels[ch.key].gross)}
+                                </span>
                             ))}
                         </div>
                     </div>
@@ -322,7 +482,11 @@ export function ChannelShareDonut({
     }>;
 }) {
     const total = channels.reduce((acc, c) => acc + c.gross_amount, 0);
-    const radius = 52;
+    const sorted = [...channels].sort((a, b) => b.gross_amount - a.gross_amount);
+    const topPct =
+        total > 0 && sorted[0] ? Math.round((sorted[0].gross_amount / total) * 100) : 0;
+
+    const radius = 44;
     const circumference = 2 * Math.PI * radius;
 
     let cumulative = 0;
@@ -341,16 +505,35 @@ export function ChannelShareDonut({
     });
 
     return (
-        <div className="flex flex-col items-center gap-5 sm:flex-row">
-            <div className="relative h-36 w-36 shrink-0">
-                <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90">
+        <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0 flex-1 space-y-2">
+                {slices.map((s) => (
+                    <div key={s.id} className="flex items-center gap-2 text-xs">
+                        <span
+                            className="font-bold"
+                            style={{ color: s.color }}
+                        >
+                            →
+                        </span>
+                        <span className="truncate font-medium text-text-muted">
+                            {s.name === 'Website junso.id' ? 'Website' : s.name}:
+                        </span>
+                        <span className="tabular-nums font-bold text-text-primary">
+                            {formatRupiahCompact(s.gross_amount)}
+                        </span>
+                    </div>
+                ))}
+            </div>
+
+            <div className="relative h-28 w-28 shrink-0">
+                <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
                     <circle
-                        cx="70"
-                        cy="70"
+                        cx="60"
+                        cy="60"
                         r={radius}
                         fill="none"
-                        stroke="#ECE9E0"
-                        strokeWidth="18"
+                        stroke="#EBEDF5"
+                        strokeWidth="16"
                     />
                     {total > 0 &&
                         slices.map(
@@ -358,12 +541,12 @@ export function ChannelShareDonut({
                                 slice.dash > 0 && (
                                     <circle
                                         key={slice.id}
-                                        cx="70"
-                                        cy="70"
+                                        cx="60"
+                                        cy="60"
                                         r={radius}
                                         fill="none"
                                         stroke={slice.color}
-                                        strokeWidth="18"
+                                        strokeWidth="16"
                                         strokeDasharray={`${slice.dash} ${circumference}`}
                                         strokeDashoffset={slice.offset}
                                     />
@@ -371,41 +554,13 @@ export function ChannelShareDonut({
                         )}
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                    <span className="text-[10px] font-medium text-text-muted">
-                        Total Omzet
+                    <span className="tabular-nums text-sm font-extrabold text-text-primary">
+                        {topPct}%
                     </span>
-                    <span className="tabular-nums text-xs font-bold text-text-primary">
-                        {formatRupiahCompact(total)}
+                    <span className="text-[9px] font-medium text-text-muted">
+                        Dominan
                     </span>
                 </div>
-            </div>
-
-            <div className="w-full min-w-0 flex-1 space-y-2.5">
-                {slices.map((s) => (
-                    <div key={s.id} className="space-y-1">
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="flex min-w-0 items-center gap-2 font-medium text-text-primary">
-                                <span
-                                    className="h-2.5 w-2.5 shrink-0 rounded-sm"
-                                    style={{ backgroundColor: s.color }}
-                                />
-                                <span className="truncate">{s.name}</span>
-                            </span>
-                            <span className="tabular-nums shrink-0 font-semibold text-text-primary">
-                                {s.pct}% · {formatRupiah(s.gross_amount)}
-                            </span>
-                        </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
-                            <div
-                                className="h-full rounded-full transition-all"
-                                style={{
-                                    width: `${s.gross_amount > 0 ? Math.max(4, s.pct) : 0}%`,
-                                    backgroundColor: s.color,
-                                }}
-                            />
-                        </div>
-                    </div>
-                ))}
             </div>
         </div>
     );

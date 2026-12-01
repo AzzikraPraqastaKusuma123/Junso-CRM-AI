@@ -1,12 +1,17 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     Activity,
+    Bell,
     Boxes,
     Download,
-    LayoutDashboard,
+    FileSpreadsheet,
+    LayoutGrid,
     LogOut,
     Menu,
+    Plus,
     Radio,
+    RefreshCw,
+    Search,
     Settings,
     ShoppingBag,
     Smartphone,
@@ -36,6 +41,9 @@ export default function CrmLayout({
 }) {
     const { url, props } = usePage<SharedProps>();
     const [mobileOpen, setMobileOpen] = useState(false);
+    const [quickSheetOpen, setQuickSheetOpen] = useState(false);
+    const [notifOpen, setNotifOpen] = useState(false);
+    const [searchTerm, setSearchTerm] = useState('');
     const [installPrompt, setInstallPrompt] =
         useState<InstallPromptEvent | null>(null);
     const [showInstallHelp, setShowInstallHelp] = useState(false);
@@ -76,12 +84,25 @@ export default function CrmLayout({
         setShowInstallHelp(true);
     };
 
-    const navItems: NavItem[] = [
+    const handleSearchSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        const q = searchTerm.trim();
+        if (!q) {
+            return;
+        }
+        if (q.toUpperCase().startsWith('JUNSO') && !q.includes('-202')) {
+            router.get('/inventory', { search: q });
+            return;
+        }
+        router.get('/orders', { search: q });
+    };
+
+    const primarySidebarItems: NavItem[] = [
         {
-            label: 'Ringkasan & Laporan',
-            shortLabel: 'Laporan',
+            label: 'Dashboard',
+            shortLabel: 'Dashboard',
             href: '/',
-            icon: LayoutDashboard,
+            icon: LayoutGrid,
         },
         {
             label: 'Kanal Jualan',
@@ -90,24 +111,28 @@ export default function CrmLayout({
             icon: Radio,
             badge: props.navStats?.connectedChannels,
         },
+    ];
+
+    const reportSidebarItems: NavItem[] = [
         {
-            label: 'Inventori & SKU',
-            shortLabel: 'Stok',
-            href: '/inventory',
-            icon: Boxes,
-        },
-        {
-            label: 'Pesanan Lintas Kanal',
+            label: 'Pesanan & Resi',
             shortLabel: 'Order',
             href: '/orders',
             icon: ShoppingBag,
             badge: props.navStats?.readyToShip,
         },
         {
-            label: 'Pelanggan & CRM',
+            label: 'Pelanggan CRM',
             shortLabel: 'CRM',
             href: '/customers',
             icon: Users,
+        },
+        {
+            label: 'Inventori & SKU',
+            shortLabel: 'Stok',
+            href: '/inventory',
+            icon: Boxes,
+            badge: props.navStats?.lowStock,
         },
         {
             label: 'Log Sinkronisasi',
@@ -123,13 +148,6 @@ export default function CrmLayout({
         },
     ];
 
-    const mobilePrimaryTabs: NavItem[] = [
-        navItems[0],
-        navItems[3],
-        navItems[2],
-        navItems[4],
-    ];
-
     const isActive = (href: string): boolean => {
         if (href === '/') {
             return url === '/' || url.startsWith('/?');
@@ -138,33 +156,46 @@ export default function CrmLayout({
         return url.startsWith(href);
     };
 
-    const navContent = (
-        <div className="flex h-full flex-col justify-between">
-            <div>
-                <div className="border-b border-white/10 px-5 py-5">
+    const alertCount =
+        (props.navStats?.readyToShip ?? 0) +
+        (props.navStats?.lowStock ?? 0) +
+        (props.navStats?.pendingVips ?? 0);
+
+    const initials = (props.auth.user?.name ?? 'Admin Junso')
+        .split(' ')
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() ?? '')
+        .join('');
+
+    const sidebarLinkClass = (active: boolean): string =>
+        `flex items-center justify-between rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition-all ${
+            active
+                ? 'bg-navy text-white shadow-[0_6px_16px_rgba(91,76,228,0.28)]'
+                : 'text-text-muted hover:bg-surface-muted hover:text-text-primary'
+        }`;
+
+    const sidebarContent = (
+        <div className="flex h-full flex-col justify-between bg-surface p-4">
+            <div className="space-y-5 overflow-y-auto pr-0.5">
+                <div className="flex items-center justify-between px-2 pt-1">
                     <Link
                         href="/"
                         onClick={() => setMobileOpen(false)}
-                        className="flex items-center gap-3"
+                        className="flex items-center gap-2.5"
                     >
                         <img
                             src="/icons/junso-app-icon.svg"
-                            alt="Junso"
-                            className="h-9 w-9 shrink-0 rounded-lg border border-white/15"
+                            alt="Junso CRM"
+                            className="h-8 w-8 rounded-xl shadow-xs"
                         />
-                        <div>
-                            <p className="text-base font-bold tracking-tight text-white">
-                                Junso Hub
-                            </p>
-                            <p className="text-[11px] font-medium text-white/60">
-                                Omnichannel & CRM
-                            </p>
-                        </div>
+                        <span className="text-lg font-extrabold tracking-tight text-text-primary">
+                            JUNSO<span className="text-navy">CRM</span>
+                        </span>
                     </Link>
                 </div>
 
-                <nav className="space-y-1 p-3">
-                    {navItems.map((item) => {
+                <nav className="space-y-1">
+                    {primarySidebarItems.map((item) => {
                         const Icon = item.icon;
                         const active = isActive(item.href);
 
@@ -173,11 +204,7 @@ export default function CrmLayout({
                                 key={item.href}
                                 href={item.href}
                                 onClick={() => setMobileOpen(false)}
-                                className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-[13px] font-medium transition-colors ${
-                                    active
-                                        ? 'bg-white text-navy shadow-sm'
-                                        : 'text-white/75 hover:bg-white/10 hover:text-white'
-                                }`}
+                                className={sidebarLinkClass(active)}
                             >
                                 <span className="flex items-center gap-3">
                                     <Icon className="h-4 w-4 shrink-0" />
@@ -186,10 +213,10 @@ export default function CrmLayout({
                                 {typeof item.badge === 'number' &&
                                     item.badge > 0 && (
                                         <span
-                                            className={`tabular-nums rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                            className={`tabular-nums rounded-full px-2 py-0.5 text-[10px] font-bold ${
                                                 active
-                                                    ? 'bg-navy text-white'
-                                                    : 'bg-white/15 text-white'
+                                                    ? 'bg-white/20 text-white'
+                                                    : 'bg-surface-muted text-text-muted'
                                             }`}
                                         >
                                             {item.badge}
@@ -199,38 +226,66 @@ export default function CrmLayout({
                         );
                     })}
                 </nav>
+
+                <div>
+                    <p className="px-3.5 pb-2 text-[10px] font-bold tracking-[0.12em] text-text-muted uppercase">
+                        Laporan &amp; Operasi
+                    </p>
+                    <nav className="space-y-1">
+                        {reportSidebarItems.map((item) => {
+                            const Icon = item.icon;
+                            const active = isActive(item.href);
+
+                            return (
+                                <Link
+                                    key={item.href}
+                                    href={item.href}
+                                    onClick={() => setMobileOpen(false)}
+                                    className={sidebarLinkClass(active)}
+                                >
+                                    <span className="flex items-center gap-3">
+                                        <Icon className="h-4 w-4 shrink-0" />
+                                        {item.label}
+                                    </span>
+                                    {typeof item.badge === 'number' &&
+                                        item.badge > 0 && (
+                                            <span
+                                                className={`tabular-nums rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                                    active
+                                                        ? 'bg-white/20 text-white'
+                                                        : 'bg-rose-50 text-rose-600'
+                                                }`}
+                                            >
+                                                {item.badge}
+                                            </span>
+                                        )}
+                                </Link>
+                            );
+                        })}
+                    </nav>
+                </div>
             </div>
 
-            <div className="space-y-2.5 border-t border-white/10 p-4">
-                {!isStandalone && (
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setMobileOpen(false);
-                            handleInstallClick();
-                        }}
-                        className="flex w-full items-center justify-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-white/20"
+            <div className="space-y-3 pt-4">
+                <div className="rounded-2xl bg-gradient-to-br from-[#F45D96] via-[#D9468F] to-[#7C3AED] p-4 text-center text-white shadow-[0_8px_22px_rgba(236,72,153,0.22)]">
+                    <p className="text-xs font-bold">Ekspor Laporan Penjualan</p>
+                    <p className="mt-1 text-[11px] leading-snug text-white/90">
+                        Rekap Harian, Bulanan &amp; Tahunan lintas Website,
+                        Shopee &amp; TikTok.
+                    </p>
+                    <a
+                        href="/reports/export?mode=monthly"
+                        className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-[11px] font-bold text-[#BE185D] shadow-xs transition-transform hover:scale-[1.02]"
                     >
-                        <Smartphone className="h-3.5 w-3.5" />
-                        Pasang Aplikasi HP / Desktop
-                    </button>
-                )}
-
-                {props.auth.user && (
-                    <div className="rounded-lg bg-black/15 px-3 py-2">
-                        <p className="truncate text-xs font-semibold text-white">
-                            {props.auth.user.name}
-                        </p>
-                        <p className="truncate text-[11px] text-white/60">
-                            {props.auth.user.email}
-                        </p>
-                    </div>
-                )}
+                        <Download className="h-3 w-3" />
+                        Unduh CSV
+                    </a>
+                </div>
 
                 <button
                     type="button"
                     onClick={() => router.post('/logout')}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-xs font-medium text-white/90 transition-colors hover:bg-white/10"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-border-subtle px-3 py-2 text-xs font-semibold text-text-muted transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
                 >
                     <LogOut className="h-3.5 w-3.5" />
                     Keluar
@@ -241,41 +296,45 @@ export default function CrmLayout({
 
     return (
         <div className="flex min-h-screen bg-surface-muted text-text-primary">
-            <aside className="hidden w-64 shrink-0 bg-[#122B23] lg:block">
-                <div className="sticky top-0 h-screen">{navContent}</div>
+            {/* Desktop Sidebar (CRMX Light Style) */}
+            <aside className="hidden w-60 shrink-0 border-r border-border-subtle bg-surface lg:block">
+                <div className="sticky top-0 h-screen">{sidebarContent}</div>
             </aside>
 
+            {/* Mobile Drawer */}
             {mobileOpen && (
                 <div className="fixed inset-0 z-50 flex lg:hidden">
                     <div
-                        className="fixed inset-0 bg-black/50 backdrop-blur-[1px]"
+                        className="fixed inset-0 bg-slate-950/40 backdrop-blur-[2px]"
                         onClick={() => setMobileOpen(false)}
                     />
-                    <aside className="relative z-10 w-72 max-w-[82vw] bg-[#122B23] shadow-2xl">
+                    <aside className="relative z-10 w-72 max-w-[84vw] bg-surface shadow-2xl">
                         <button
                             type="button"
                             onClick={() => setMobileOpen(false)}
-                            className="absolute top-4 right-4 rounded-lg p-1.5 text-white/80 hover:bg-white/10 hover:text-white"
+                            className="absolute top-4 right-4 z-20 rounded-xl p-1.5 text-text-muted hover:bg-surface-muted"
                             aria-label="Tutup menu"
                         >
                             <X className="h-5 w-5" />
                         </button>
-                        {navContent}
+                        {sidebarContent}
                     </aside>
                 </div>
             )}
 
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border-subtle bg-surface/95 px-4 backdrop-blur-md lg:px-8">
-                    <div className="flex min-w-0 items-center gap-2.5">
+                {/* Top Header Bar (Desktop & Mobile) */}
+                <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border-subtle bg-surface/95 px-4 backdrop-blur-md lg:px-8">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
                         <button
                             type="button"
                             onClick={() => setMobileOpen(true)}
-                            className="rounded-lg p-1.5 text-navy hover:bg-surface-muted lg:hidden"
+                            className="rounded-xl p-2 text-text-primary hover:bg-surface-muted lg:hidden"
                             aria-label="Buka menu"
                         >
                             <Menu className="h-5 w-5" />
                         </button>
+
                         <Link
                             href="/"
                             className="flex items-center gap-2 lg:hidden"
@@ -283,38 +342,124 @@ export default function CrmLayout({
                             <img
                                 src="/icons/junso-app-icon.svg"
                                 alt="Junso"
-                                className="h-6 w-6 rounded-md"
+                                className="h-7 w-7 rounded-lg"
                             />
-                            <span className="truncate text-sm font-bold text-navy">
-                                Junso Hub
+                            <span className="text-sm font-extrabold text-text-primary">
+                                JUNSO<span className="text-navy">CRM</span>
                             </span>
                         </Link>
-                        <span className="hidden truncate text-xs font-medium text-text-muted lg:inline">
-                            {props.appName} · Pusat Kendali Omnichannel
-                        </span>
+
+                        <form
+                            onSubmit={handleSearchSubmit}
+                            className="relative hidden max-w-md flex-1 lg:block"
+                        >
+                            <input
+                                type="search"
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                                placeholder="Cari no. pesanan, SKU produk, atau nama pembeli..."
+                                className="w-full rounded-xl border border-border-subtle bg-surface-muted/80 py-2 pr-10 pl-4 text-xs font-medium text-text-primary placeholder:text-text-muted focus:border-navy focus:bg-surface focus:outline-none"
+                            />
+                            <button
+                                type="submit"
+                                aria-label="Cari"
+                                className="absolute top-1/2 right-3 -translate-y-1/2 text-text-muted hover:text-navy"
+                            >
+                                <Search className="h-4 w-4" />
+                            </button>
+                        </form>
                     </div>
 
-                    <div className="flex items-center gap-2 sm:gap-3">
+                    <div className="relative flex items-center gap-2 sm:gap-3">
                         {!isStandalone && (
                             <button
                                 type="button"
                                 onClick={handleInstallClick}
-                                className="hidden items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs font-medium text-text-primary transition-colors hover:border-navy hover:text-navy sm:inline-flex"
+                                className="hidden items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-navy transition-colors hover:bg-navy/5 sm:inline-flex"
                             >
-                                <Download className="h-3.5 w-3.5" />
-                                Install App
+                                <Smartphone className="h-3.5 w-3.5" />
+                                Pasang App
                             </button>
                         )}
-                        <Link
-                            href="/orders?status=ready_to_ship"
-                            className="tabular-nums inline-flex items-center gap-1.5 rounded-lg bg-navy px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-navy-hover"
+
+                        <button
+                            type="button"
+                            onClick={() => setNotifOpen((prev) => !prev)}
+                            className="relative rounded-xl border border-border-subtle bg-surface p-2 text-text-primary transition-colors hover:bg-surface-muted"
+                            aria-label="Notifikasi"
                         >
-                            <span className="hidden sm:inline">
-                                Siap Kirim:
-                            </span>
-                            <span>
-                                {props.navStats?.readyToShip ?? 0} Order
-                            </span>
+                            <Bell className="h-4 w-4" />
+                            {alertCount > 0 && (
+                                <span className="tabular-nums absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-navy px-1 text-[9px] font-bold text-white">
+                                    {alertCount}
+                                </span>
+                            )}
+                        </button>
+
+                        {notifOpen && (
+                            <div className="absolute top-12 right-0 z-50 w-72 rounded-2xl border border-border-subtle bg-surface p-3 shadow-xl">
+                                <div className="mb-2 flex items-center justify-between px-1">
+                                    <p className="text-xs font-bold text-text-primary">
+                                        Notifikasi Operasional
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={() => setNotifOpen(false)}
+                                        className="text-[11px] text-text-muted hover:text-text-primary"
+                                    >
+                                        Tutup
+                                    </button>
+                                </div>
+                                <div className="space-y-1.5 text-xs">
+                                    <Link
+                                        href="/orders?status=ready_to_ship"
+                                        onClick={() => setNotifOpen(false)}
+                                        className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
+                                    >
+                                        <span>Pesanan perlu dikirim</span>
+                                        <span className="tabular-nums font-bold text-navy">
+                                            {props.navStats?.readyToShip ?? 0}
+                                        </span>
+                                    </Link>
+                                    <Link
+                                        href="/inventory?filter=low"
+                                        onClick={() => setNotifOpen(false)}
+                                        className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
+                                    >
+                                        <span>SKU di batas buffer stok</span>
+                                        <span className="tabular-nums font-bold text-rose-600">
+                                            {props.navStats?.lowStock ?? 0}
+                                        </span>
+                                    </Link>
+                                    <Link
+                                        href="/customers"
+                                        onClick={() => setNotifOpen(false)}
+                                        className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
+                                    >
+                                        <span>Member VIP pending</span>
+                                        <span className="tabular-nums font-bold text-amber-600">
+                                            {props.navStats?.pendingVips ?? 0}
+                                        </span>
+                                    </Link>
+                                </div>
+                            </div>
+                        )}
+
+                        <Link
+                            href="/settings"
+                            className="flex items-center gap-2.5 rounded-xl border border-transparent p-1 pr-2 transition-colors hover:border-border-subtle hover:bg-surface-muted/60"
+                        >
+                            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#5B4CE4] to-[#EC4899] text-xs font-bold text-white shadow-xs">
+                                {initials || 'AJ'}
+                            </div>
+                            <div className="hidden text-left sm:block">
+                                <p className="text-xs font-bold leading-none text-text-primary">
+                                    {props.auth.user?.name ?? 'Admin Junso'}
+                                </p>
+                                <p className="mt-0.5 text-[10px] font-medium text-text-muted">
+                                    Admin · Omnichannel
+                                </p>
+                            </div>
                         </Link>
                     </div>
                 </header>
@@ -327,72 +472,188 @@ export default function CrmLayout({
                             </div>
                         )}
                         {props.flash.error && (
-                            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800">
+                            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
                                 {props.flash.error}
                             </div>
                         )}
                     </div>
                 )}
 
-                <main className="mx-auto w-full max-w-[1380px] flex-1 p-4 pb-24 lg:p-8 lg:pb-10">
+                <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 pb-28 lg:p-7 lg:pb-10">
                     {children}
                 </main>
             </div>
 
-            {/* Bottom Navigation Bar untuk pengalaman aplikasi mobile */}
+            {/* Mobile Floating Bottom Navigation Bar dengan Center + FAB (sesuai referensi mobile app) */}
             <nav
                 aria-label="Navigasi Mobile"
-                className="pb-safe fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border-subtle bg-surface/95 backdrop-blur-md lg:hidden"
+                className="pb-safe fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 items-end border-t border-border-subtle bg-surface/95 px-2 pt-1.5 shadow-[0_-6px_24px_rgba(23,26,47,0.08)] backdrop-blur-md lg:hidden"
             >
-                {mobilePrimaryTabs.map((item) => {
-                    const Icon = item.icon;
-                    const active = isActive(item.href);
-
-                    return (
-                        <Link
-                            key={item.href}
-                            href={item.href}
-                            className={`relative flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium transition-colors ${
-                                active
-                                    ? 'text-navy'
-                                    : 'text-text-muted hover:text-text-primary'
-                            }`}
-                        >
-                            <div className="relative">
-                                <Icon className="h-5 w-5" />
-                                {typeof item.badge === 'number' &&
-                                    item.badge > 0 && (
-                                        <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold text-white">
-                                            {item.badge}
-                                        </span>
-                                    )}
-                            </div>
-                            <span>{item.shortLabel}</span>
-                        </Link>
-                    );
-                })}
-
-                <button
-                    type="button"
-                    onClick={() => setMobileOpen(true)}
-                    className="flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-medium text-text-muted hover:text-text-primary"
+                <Link
+                    href="/"
+                    className={`flex flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-semibold transition-colors ${
+                        isActive('/')
+                            ? 'text-navy'
+                            : 'text-text-muted hover:text-text-primary'
+                    }`}
                 >
-                    <Menu className="h-5 w-5" />
-                    <span>Menu</span>
-                </button>
+                    <LayoutGrid className="h-5 w-5" />
+                    <span>Dashboard</span>
+                </Link>
+
+                <Link
+                    href="/orders"
+                    className={`relative flex flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-semibold transition-colors ${
+                        isActive('/orders')
+                            ? 'text-navy'
+                            : 'text-text-muted hover:text-text-primary'
+                    }`}
+                >
+                    <div className="relative">
+                        <ShoppingBag className="h-5 w-5" />
+                        {(props.navStats?.readyToShip ?? 0) > 0 && (
+                            <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold text-white">
+                                {props.navStats.readyToShip}
+                            </span>
+                        )}
+                    </div>
+                    <span>Pesanan</span>
+                </Link>
+
+                <div className="flex flex-col items-center justify-center">
+                    <button
+                        type="button"
+                        onClick={() => setQuickSheetOpen(true)}
+                        aria-label="Aksi Cepat"
+                        className="-mt-6 mb-1.5 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-[#5B4CE4] to-[#4334C8] text-white ring-4 ring-surface shadow-[0_8px_20px_rgba(91,76,228,0.42)] transition-transform active:scale-95"
+                    >
+                        <Plus className="h-6 w-6" />
+                    </button>
+                </div>
+
+                <Link
+                    href="/inventory"
+                    className={`relative flex flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-semibold transition-colors ${
+                        isActive('/inventory')
+                            ? 'text-navy'
+                            : 'text-text-muted hover:text-text-primary'
+                    }`}
+                >
+                    <div className="relative">
+                        <Boxes className="h-5 w-5" />
+                        {(props.navStats?.lowStock ?? 0) > 0 && (
+                            <span className="absolute -top-1 -right-1.5 h-2 w-2 rounded-full bg-rose-500" />
+                        )}
+                    </div>
+                    <span>Stok</span>
+                </Link>
+
+                <Link
+                    href="/customers"
+                    className={`flex flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-semibold transition-colors ${
+                        isActive('/customers')
+                            ? 'text-navy'
+                            : 'text-text-muted hover:text-text-primary'
+                    }`}
+                >
+                    <Users className="h-5 w-5" />
+                    <span>CRM</span>
+                </Link>
             </nav>
 
+            {/* Mobile Quick Action Bottom Sheet (dipicu tombol + tengah) */}
+            {quickSheetOpen && (
+                <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 lg:hidden">
+                    <div
+                        className="fixed inset-0"
+                        onClick={() => setQuickSheetOpen(false)}
+                    />
+                    <div className="pb-safe relative z-10 w-full rounded-t-3xl bg-surface p-5 shadow-2xl">
+                        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-slate-200" />
+                        <div className="mb-3 flex items-center justify-between">
+                            <h3 className="text-sm font-bold text-text-primary">
+                                Aksi Cepat Junso CRM
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => setQuickSheetOpen(false)}
+                                className="rounded-lg p-1 text-text-muted"
+                            >
+                                <X className="h-4 w-4" />
+                            </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2.5 text-xs font-semibold">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setQuickSheetOpen(false);
+                                    router.post('/orders/sync-all');
+                                }}
+                                className="flex items-center gap-2 rounded-xl bg-navy px-3.5 py-3 text-white"
+                            >
+                                <RefreshCw className="h-4 w-4 shrink-0" />
+                                Sinkron Semua Kanal
+                            </button>
+                            <Link
+                                href="/channels"
+                                onClick={() => setQuickSheetOpen(false)}
+                                className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                            >
+                                <Radio className="h-4 w-4 shrink-0 text-navy" />
+                                Kanal Shopee/TikTok
+                            </Link>
+                            <a
+                                href="/reports/export?mode=daily"
+                                onClick={() => setQuickSheetOpen(false)}
+                                className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                            >
+                                <FileSpreadsheet className="h-4 w-4 shrink-0 text-emerald-600" />
+                                CSV Harian
+                            </a>
+                            <a
+                                href="/reports/export?mode=monthly"
+                                onClick={() => setQuickSheetOpen(false)}
+                                className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                            >
+                                <FileSpreadsheet className="h-4 w-4 shrink-0 text-accent" />
+                                CSV Bulanan
+                            </a>
+                            <a
+                                href="/reports/export?mode=yearly"
+                                onClick={() => setQuickSheetOpen(false)}
+                                className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                            >
+                                <Download className="h-4 w-4 shrink-0 text-navy" />
+                                CSV Tahunan
+                            </a>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setQuickSheetOpen(false);
+                                    handleInstallClick();
+                                }}
+                                className="flex items-center gap-2 rounded-xl border border-navy/25 bg-navy/5 px-3.5 py-3 text-navy"
+                            >
+                                <Smartphone className="h-4 w-4 shrink-0" />
+                                Pasang App HP
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {showInstallHelp && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
                     <div className="w-full max-w-md rounded-2xl border border-border-subtle bg-surface p-6 shadow-xl">
                         <div className="flex items-start justify-between gap-3">
                             <div>
-                                <h3 className="text-base font-semibold text-text-primary">
+                                <h3 className="text-base font-bold text-text-primary">
                                     Pasang Junso CRM sebagai Aplikasi
                                 </h3>
                                 <p className="mt-1 text-xs text-text-muted">
-                                    Akses cepat layar penuh langsung dari HP
-                                    atau Desktop Anda.
+                                    Buka langsung dari layar utama HP Android,
+                                    iPhone, maupun Desktop.
                                 </p>
                             </div>
                             <button
@@ -406,31 +667,30 @@ export default function CrmLayout({
 
                         <div className="mt-4 space-y-3 rounded-xl bg-surface-muted p-4 text-xs text-text-primary">
                             <div>
-                                <p className="font-semibold">
+                                <p className="font-bold">
                                     Android (Chrome / Edge):
                                 </p>
                                 <p className="text-text-muted">
                                     Ketuk menu <strong>⋮</strong> di kanan atas
-                                    browser → pilih{' '}
-                                    <strong>Tambahkan ke layar utama</strong>{' '}
-                                    atau <strong>Install app</strong>.
+                                    → pilih <strong>Tambahkan ke layar utama</strong>{' '}
+                                    / <strong>Install app</strong>.
                                 </p>
                             </div>
                             <div>
-                                <p className="font-semibold">iPhone / iPad (Safari):</p>
+                                <p className="font-bold">
+                                    iPhone / iPad (Safari):
+                                </p>
                                 <p className="text-text-muted">
-                                    Ketuk ikon <strong>Bagikan (Share)</strong>{' '}
-                                    → pilih <strong>Add to Home Screen</strong>.
+                                    Ketuk tombol <strong>Share (Bagikan)</strong> →{' '}
+                                    <strong>Add to Home Screen</strong>.
                                 </p>
                             </div>
                             <div>
-                                <p className="font-semibold">
-                                    Windows / Mac (Chrome / Edge):
-                                </p>
+                                <p className="font-bold">Desktop Browser:</p>
                                 <p className="text-text-muted">
-                                    Klik ikon install di sisi kanan address bar
-                                    browser. *(Memerlukan HTTPS saat online atau
-                                    `localhost` di perangkat lokal.)*
+                                    Klik ikon install di sebelah kanan address
+                                    bar. (Aktif penuh di `localhost` atau
+                                    domain ber-HTTPS).
                                 </p>
                             </div>
                         </div>
@@ -438,7 +698,7 @@ export default function CrmLayout({
                         <button
                             type="button"
                             onClick={() => setShowInstallHelp(false)}
-                            className="mt-4 w-full rounded-lg bg-navy py-2.5 text-xs font-semibold text-white hover:bg-navy-hover"
+                            className="mt-4 w-full rounded-xl bg-navy py-2.5 text-xs font-bold text-white hover:bg-navy-hover"
                         >
                             Mengerti
                         </button>

@@ -6,8 +6,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#F5F4EE",
-  "theme_color": "#133A2E",
+  "background_color": "#F5F6FB",
+  "theme_color": "#5B4CE4",
   "lang": "id",
   "icons": [
     {
@@ -31,14 +31,14 @@
   ],
   "shortcuts": [
     {
-      "name": "Laporan Penjualan",
-      "short_name": "Laporan",
+      "name": "Dashboard & Laporan",
+      "short_name": "Dashboard",
       "url": "/",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
     },
     {
       "name": "Pesanan Lintas Kanal",
-      "short_name": "Pesanan",
+      "short_name": "Order",
       "url": "/orders",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
     },

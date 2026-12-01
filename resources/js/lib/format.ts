@@ -46,11 +46,11 @@ export function formatGrowth(value: number | null | undefined): string {
 export function channelBadgeClass(code: string | null | undefined): string {
     switch (code) {
         case 'web_junso':
-            return 'border-[#133A2E]/20 bg-[#133A2E] text-white';
+            return 'border-[#5B4CE4]/20 bg-[#F0EEFF] text-[#493AD1]';
         case 'shopee':
-            return 'border-[#C85A32]/25 bg-[#FFF4EE] text-[#A8421E]';
+            return 'border-[#EC4899]/25 bg-[#FDF2F8] text-[#BE185D]';
         case 'tiktok':
-            return 'border-[#272E2A]/20 bg-[#1F2522] text-white';
+            return 'border-slate-200 bg-slate-100 text-slate-800';
         default:
             return 'border-border-subtle bg-surface-muted text-text-muted';
     }
@@ -59,13 +59,13 @@ export function channelBadgeClass(code: string | null | undefined): string {
 export function channelColorHex(code: string | null | undefined): string {
     switch (code) {
         case 'web_junso':
-            return '#133A2E';
+            return '#5B4CE4';
         case 'shopee':
-            return '#C85A32';
+            return '#EC4899';
         case 'tiktok':
-            return '#4B5550';
+            return '#A3B82B';
         default:
-            return '#9CA39F';
+            return '#94A3B8';
     }
 }
 
@@ -73,15 +73,15 @@ export function statusBadgeClass(status: string): string {
     switch (status) {
         case 'completed':
         case 'success':
-            return 'border-emerald-200 bg-emerald-50 text-emerald-800';
+            return 'border-emerald-200 bg-emerald-50 text-emerald-700';
         case 'shipped':
-            return 'border-sky-200 bg-sky-50 text-sky-800';
+            return 'border-indigo-200 bg-indigo-50 text-indigo-700';
         case 'ready_to_ship':
         case 'processing':
-            return 'border-amber-200 bg-amber-50 text-amber-800';
+            return 'border-amber-200 bg-amber-50 text-amber-700';
         case 'cancelled':
         case 'failed':
-            return 'border-red-200 bg-red-50 text-red-700';
+            return 'border-rose-200 bg-rose-50 text-rose-700';
         default:
             return 'border-border-subtle bg-surface-muted text-text-muted';
     }
@@ -90,15 +90,15 @@ export function statusBadgeClass(status: string): string {
 export function rfmBadgeClass(segment: string): string {
     switch (segment) {
         case 'champions':
-            return 'border-[#133A2E] bg-[#133A2E] text-white';
+            return 'border-[#5B4CE4]/25 bg-[#5B4CE4] text-white';
         case 'loyal_vip':
-            return 'border-emerald-200 bg-emerald-50 text-emerald-900';
+            return 'border-[#EC4899]/25 bg-[#FDF2F8] text-[#BE185D]';
         case 'potential_loyalist':
-            return 'border-teal-200 bg-teal-50 text-teal-800';
+            return 'border-emerald-200 bg-emerald-50 text-emerald-700';
         case 'at_risk':
-            return 'border-amber-200 bg-amber-50 text-amber-800';
+            return 'border-amber-200 bg-amber-50 text-amber-700';
         case 'hibernating':
-            return 'border-red-200 bg-red-50 text-red-700';
+            return 'border-rose-200 bg-rose-50 text-rose-700';
         default:
             return 'border-border-subtle bg-surface-muted text-text-muted';
     }

@@ -19,9 +19,9 @@ export function Pagination({
                     key={index}
                     href={link.url ?? '#'}
                     preserveScroll
-                    className={`min-w-9 rounded-lg border px-3 py-1.5 text-center text-xs font-medium transition-colors ${
+                    className={`min-w-9 rounded-xl border px-3 py-1.5 text-center text-xs font-medium transition-colors ${
                         link.active
-                            ? 'border-navy bg-navy text-white'
+                            ? 'border-navy bg-navy text-white shadow-xs'
                             : 'border-border-subtle bg-surface text-text-muted hover:border-navy hover:text-navy'
                     } ${!link.url ? 'pointer-events-none opacity-40' : ''}`}
                     dangerouslySetInnerHTML={{ __html: link.label }}
@@ -46,11 +46,11 @@ export function SectionCard({
 }) {
     return (
         <section
-            className={`rounded-xl border border-border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(19,58,46,0.04)] sm:p-5 ${className}`}
+            className={`rounded-2xl border border-border-subtle bg-surface p-4 shadow-[0_6px_24px_rgba(23,26,47,0.04)] sm:p-5 ${className}`}
         >
-            <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-border-subtle pb-3.5">
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <h2 className="text-sm font-semibold tracking-[-0.01em] text-text-primary">
+                    <h2 className="text-sm font-bold tracking-[-0.01em] text-text-primary sm:text-[15px]">
                         {title}
                     </h2>
                     {subtitle && (

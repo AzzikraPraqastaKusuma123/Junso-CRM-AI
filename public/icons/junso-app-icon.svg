@@ -1,6 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="112" fill="#133A2E"/>
-  <rect x="28" y="28" width="456" height="456" rx="90" stroke="#F5F4EE" stroke-opacity="0.14" stroke-width="4"/>
-  <path d="M294 128H346V282C346 346 303 388 238 388C194 388 158 368 140 336L182 304C194 326 213 338 238 338C272 338 294 316 294 278V128Z" fill="#F5F4EE"/>
-  <circle cx="336" cy="348" r="24" fill="#D97736"/>
+  <defs>
+    <linearGradient id="junsoViolet" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6C5CE7"/>
+      <stop offset="100%" stop-color="#4A3AD1"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="120" fill="url(#junsoViolet)"/>
+  <circle cx="256" cy="256" r="144" stroke="#FFFFFF" stroke-width="38" stroke-linecap="round" stroke-dasharray="680 240" transform="rotate(-35 256 256)"/>
+  <circle cx="348" cy="176" r="26" fill="#F45D96"/>
 </svg>

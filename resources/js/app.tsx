@@ -11,6 +11,6 @@ createInertiaApp({
     title: (title) => (title ? `${title} — Junso CRM` : 'Junso CRM'),
     layout: (name) => (name.startsWith('auth/') ? undefined : CrmLayout),
     progress: {
-        color: '#133A2E',
+        color: '#5B4CE4',
     },
 });

@@ -76,6 +76,8 @@ export type SharedProps = {
     navStats: {
         readyToShip: number;
         connectedChannels: number;
+        lowStock?: number;
+        pendingVips?: number;
     };
     [key: string]: unknown;
 };
