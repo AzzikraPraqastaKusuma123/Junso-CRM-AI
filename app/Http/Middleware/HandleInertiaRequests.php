@@ -7,6 +7,7 @@ use App\Models\Channel;
 use App\Models\CrmCustomer;
 use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Middleware;
@@ -25,14 +26,23 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        /** @var User|null $user */
+        $user = $request->user();
+        $role = $user?->userRole();
+
         return [
             ...parent::share($request),
             'appName' => config('app.name', 'Junso CRM AI'),
             'auth' => [
-                'user' => $request->user() === null ? null : [
-                    'id' => $request->user()->id,
-                    'name' => $request->user()->name,
-                    'email' => $request->user()->email,
+                'user' => $user === null ? null : [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'role' => $role?->value ?? 'karyawan',
+                    'role_label' => $role?->label() ?? 'Karyawan',
+                    'can_view_reports' => $role?->canViewFinancialReports() ?? false,
+                    'can_manage_users' => $role?->canManageUsers() ?? false,
+                    'can_manage_settings' => $role?->canManageSettings() ?? false,
                 ],
             ],
             'flash' => [

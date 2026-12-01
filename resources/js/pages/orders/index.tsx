@@ -21,9 +21,9 @@ type OrderRow = {
     buyer_name: string;
     shipping_city: string | null;
     items_count: number;
-    gross_amount: number;
-    platform_fee: number;
-    net_payout: number;
+    gross_amount: number | null;
+    platform_fee: number | null;
+    net_payout: number | null;
     airwaybill_number: string | null;
     ordered_at: string;
 };
@@ -36,8 +36,9 @@ type OrdersProps = SharedProps & {
 };
 
 export default function OrdersIndex() {
-    const { orders, filters, channels, statuses } =
+    const { auth, orders, filters, channels, statuses } =
         usePage<OrdersProps>().props;
+    const canViewReports = Boolean(auth.user?.can_view_reports);
     const [search, setSearch] = useState(filters.search);
 
     const navigate = (patch: Partial<OrdersProps['filters']>) => {
@@ -227,15 +228,26 @@ export default function OrdersIndex() {
                                             </p>
                                         </td>
                                         <td className="px-4 py-3 text-right">
-                                            <p className="font-semibold">
-                                                {formatRupiah(
-                                                    order.gross_amount,
-                                                )}
-                                            </p>
-                                            <p className="text-[10px] text-text-muted">
-                                                Net{' '}
-                                                {formatRupiah(order.net_payout)}
-                                            </p>
+                                            {canViewReports &&
+                                            order.gross_amount !== null ? (
+                                                <>
+                                                    <p className="font-semibold">
+                                                        {formatRupiah(
+                                                            order.gross_amount,
+                                                        )}
+                                                    </p>
+                                                    <p className="text-[10px] text-text-muted">
+                                                        Net{' '}
+                                                        {formatRupiah(
+                                                            order.net_payout,
+                                                        )}
+                                                    </p>
+                                                </>
+                                            ) : (
+                                                <span className="text-[11px] text-text-muted">
+                                                    Operasional
+                                                </span>
+                                            )}
                                         </td>
                                         <td className="px-4 py-3 font-mono text-[11px]">
                                             {order.airwaybill_number || '—'}

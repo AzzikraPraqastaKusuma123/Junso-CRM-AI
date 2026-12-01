@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Enums\ChannelCode;
+use App\Enums\UserRole;
 use App\Models\Channel;
 use App\Models\User;
 use App\Services\OmnichannelSyncService;
@@ -14,14 +15,38 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        User::query()->firstOrCreate(
-            ['email' => 'admin@junso.id'],
+        $defaultPassword = (string) env('SEED_ADMIN_PASSWORD', 'password');
+
+        $accounts = [
             [
-                'name' => 'Admin Junso CRM',
-                'password' => Hash::make((string) env('SEED_ADMIN_PASSWORD', 'password')),
-                'email_verified_at' => now(),
-            ]
-        );
+                'email' => 'admin@junso.id',
+                'name' => 'Administrator Junso',
+                'role' => UserRole::Administrator,
+            ],
+            [
+                'email' => 'owner@junso.id',
+                'name' => 'Owner Junso',
+                'role' => UserRole::Owner,
+            ],
+            [
+                'email' => 'karyawan@junso.id',
+                'name' => 'Staf Operasional Junso',
+                'role' => UserRole::Karyawan,
+            ],
+        ];
+
+        foreach ($accounts as $acc) {
+            User::query()->updateOrCreate(
+                ['email' => $acc['email']],
+                [
+                    'name' => $acc['name'],
+                    'role' => $acc['role'],
+                    'is_active' => true,
+                    'password' => Hash::make($defaultPassword),
+                    'email_verified_at' => now(),
+                ]
+            );
+        }
 
         /** @var OmnichannelSyncService $sync */
         $sync = app(OmnichannelSyncService::class);

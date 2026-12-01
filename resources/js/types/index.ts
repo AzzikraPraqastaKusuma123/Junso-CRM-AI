@@ -1,3 +1,5 @@
+export type UserRoleCode = 'administrator' | 'owner' | 'karyawan';
+
 export type ChannelCode = 'web_junso' | 'shopee' | 'tiktok';
 
 export type UnifiedOrderStatus =
@@ -67,6 +69,11 @@ export type SharedProps = {
             id: number;
             name: string;
             email: string;
+            role: UserRoleCode;
+            role_label: string;
+            can_view_reports: boolean;
+            can_manage_users: boolean;
+            can_manage_settings: boolean;
         } | null;
     };
     flash: {

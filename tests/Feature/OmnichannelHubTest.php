@@ -5,19 +5,23 @@ namespace Tests\Feature;
 use App\Enums\ChannelCode;
 use App\Enums\RfmSegment;
 use App\Enums\UnifiedOrderStatus;
+use App\Enums\UserRole;
 use App\Models\Channel;
 use App\Models\ChannelListing;
 use App\Models\CrmCustomer;
 use App\Models\InventoryMovement;
+use App\Models\LoginAuditLog;
 use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\SkuBundleItem;
 use App\Models\User;
+use App\Services\CaptchaService;
 use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
 use App\Services\OmnichannelSyncService;
 use App\Services\RfmAnalyzerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -516,5 +520,174 @@ class OmnichannelHubTest extends TestCase
         $yearlyCsv = $this->actingAs($user)->get('/reports/export?mode=yearly');
         $yearlyCsv->assertOk();
         $this->assertStringContainsString('2026,2,3,300000,450000,0,750000', $yearlyCsv->streamedContent());
+    }
+
+    public function test_login_requires_valid_captcha_blocks_brute_force_and_logs_audit(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Owner Aman',
+            'email' => 'owner-safe@junso.id',
+            'role' => UserRole::Owner,
+            'is_active' => true,
+            'password' => 'Aman12345',
+        ]);
+
+        // Endpoint gambar CAPTCHA harus menghasilkan PNG & headers keamanan
+        $captchaResp = $this->get('/auth/captcha');
+        $captchaResp->assertOk();
+        $this->assertSame('image/png', $captchaResp->headers->get('Content-Type'));
+        $this->assertSame('SAMEORIGIN', $captchaResp->headers->get('X-Frame-Options'));
+        $this->assertSame('nosniff', $captchaResp->headers->get('X-Content-Type-Options'));
+
+        // CAPTCHA salah ditolak & tercatat di audit log
+        $this->post('/login', [
+            'email' => 'owner-safe@junso.id',
+            'password' => 'Aman12345',
+            'captcha' => 'SALAH',
+        ])->assertSessionHasErrors('captcha');
+        $this->assertGuest();
+        $this->assertSame(1, LoginAuditLog::query()->where('event', 'captcha_failed')->count());
+
+        // Uji CAPTCHA valid sekali pakai + proteksi brute-force 5x gagal
+        $captchaService = app(CaptchaService::class);
+        for ($i = 0; $i < 4; $i++) {
+            $code = $captchaService->issue($this->app['session.store']);
+            $this->post('/login', [
+                'email' => 'owner-safe@junso.id',
+                'password' => 'WrongPass123',
+                'captcha' => $code,
+            ])->assertSessionHasErrors('email');
+        }
+
+        // Percobaan ke-6 harus terkunci oleh RateLimiter walaupun CAPTCHA valid
+        $code6 = $captchaService->issue($this->app['session.store']);
+        $this->post('/login', [
+            'email' => 'owner-safe@junso.id',
+            'password' => 'Aman12345',
+            'captcha' => $code6,
+        ])->assertSessionHasErrors('email');
+        $this->assertGuest();
+        $this->assertSame(1, LoginAuditLog::query()->where('event', 'locked_out')->count());
+
+        // Email baru dengan CAPTCHA valid & akun aktif berhasil masuk
+        $activeCode = $captchaService->issue($this->app['session.store']);
+        $this->post('/login', [
+            'email' => 'owner-safe@junso.id',
+            'password' => 'Aman12345',
+            'captcha' => $activeCode,
+        ], ['REMOTE_ADDR' => '10.10.0.55'])->assertRedirect('/');
+
+        $this->assertAuthenticatedAs($user);
+        $this->assertNotNull($user->fresh()->last_login_at);
+        $this->assertSame(1, LoginAuditLog::query()->where('event', 'login_success')->count());
+
+        // Akun yang dinonaktifkan ditolak di tengah sesi
+        $user->update(['is_active' => false]);
+        $this->get('/')->assertRedirect('/login');
+        $this->assertGuest();
+    }
+
+    public function test_role_permissions_restrict_karyawan_from_financial_reports_settings_and_users(): void
+    {
+        $admin = User::query()->create([
+            'name' => 'Admin Utama',
+            'email' => 'admin-rbac@junso.id',
+            'role' => UserRole::Administrator,
+            'password' => 'Admin1234',
+        ]);
+        $owner = User::query()->create([
+            'name' => 'Owner Bisnis',
+            'email' => 'owner-rbac@junso.id',
+            'role' => UserRole::Owner,
+            'password' => 'Owner1234',
+        ]);
+        $karyawan = User::query()->create([
+            'name' => 'Staf Packing',
+            'email' => 'staff-rbac@junso.id',
+            'role' => UserRole::Karyawan,
+            'password' => 'Staff1234',
+        ]);
+
+        $sync = app(OmnichannelSyncService::class);
+        $sync->ensureDefaultChannels();
+        $web = Channel::query()->where('code', ChannelCode::WebJunso->value)->firstOrFail();
+
+        $sync->upsertNormalizedOrder($web, [
+            'external_order_id' => '900',
+            'order_number' => 'JNS-RBAC-1',
+            'status_unified' => UnifiedOrderStatus::ReadyToShip,
+            'status_raw' => 'dibayar',
+            'subtotal' => 279000,
+            'platform_fee' => 10000,
+            'gross_amount' => 279000,
+            'net_payout' => 269000,
+            'buyer_name' => 'Pembeli Uji',
+            'ordered_at' => now()->toIso8601String(),
+            'items' => [['sku' => 'JUNSOFW', 'product_name' => 'Cleanser', 'qty' => 1, 'unit_price' => 279000, 'line_total' => 279000]],
+        ], affectStock: false);
+
+        // Karyawan: operasional boleh, data finansial & admin diblokir/dimask
+        $this->actingAs($karyawan)
+            ->get('/')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('dashboard')
+                ->where('financialsRestricted', true)
+                ->where('kpis.gross_revenue', 0)
+                ->where('executiveSummary', null)
+                ->where('recentOrders.0.gross_amount', null));
+
+        $this->actingAs($karyawan)
+            ->get('/orders')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('orders.data.0.gross_amount', null)
+                ->where('orders.data.0.net_payout', null));
+
+        $this->actingAs($karyawan)->get('/reports/export')->assertForbidden();
+        $this->actingAs($karyawan)->post('/ai-summary')->assertForbidden();
+        $this->actingAs($karyawan)->get('/settings')->assertForbidden();
+        $this->actingAs($karyawan)->get('/users')->assertForbidden();
+        $this->actingAs($karyawan)->get('/sync-logs')->assertForbidden();
+
+        // Karyawan boleh ganti sandi sendiri
+        $this->actingAs($karyawan)->get('/account/security')->assertOk();
+        $this->actingAs($karyawan)->put('/account/password', [
+            'current_password' => 'Staff1234',
+            'password' => 'BaruStaff99',
+            'password_confirmation' => 'BaruStaff99',
+        ])->assertRedirect();
+        $this->assertTrue(Hash::check('BaruStaff99', (string) $karyawan->fresh()->password));
+
+        // Owner: lihat penuh laporan & audit user, tapi diblokir mengubah pengaturan API & buat user
+        $this->actingAs($owner)
+            ->get('/')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('financialsRestricted', false)
+                ->where('kpis.gross_revenue', 279000));
+        $this->actingAs($owner)->get('/reports/export?mode=monthly')->assertOk();
+        $this->actingAs($owner)->get('/users')->assertOk();
+        $this->actingAs($owner)->post('/users', [
+            'name' => 'Ilegal',
+            'email' => 'x@junso.id',
+            'role' => 'karyawan',
+            'password' => 'Pass1234',
+            'password_confirmation' => 'Pass1234',
+        ])->assertForbidden();
+        $this->actingAs($owner)->get('/settings')->assertForbidden();
+
+        // Administrator: penuh kelola settings & buat/edit akun baru
+        $this->actingAs($admin)->get('/settings')->assertOk();
+        $this->actingAs($admin)->post('/users', [
+            'name' => 'CS Baru',
+            'email' => 'cs-baru@junso.id',
+            'role' => 'karyawan',
+            'password' => 'AmanCS2026',
+            'password_confirmation' => 'AmanCS2026',
+        ])->assertRedirect();
+
+        $created = User::query()->where('email', 'cs-baru@junso.id')->firstOrFail();
+        $this->assertSame(UserRole::Karyawan, $created->userRole());
     }
 }

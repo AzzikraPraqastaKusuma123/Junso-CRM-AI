@@ -18,6 +18,7 @@ class OrderController extends Controller
 {
     public function index(Request $request): Response
     {
+        $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
         $channelCode = (string) $request->query('channel', 'all');
         $status = (string) $request->query('status', 'all');
         $search = trim((string) $request->query('search', ''));
@@ -49,9 +50,9 @@ class OrderController extends Controller
                 'buyer_name' => $order->buyer_name,
                 'shipping_city' => $order->shipping_city,
                 'items_count' => $order->items->sum('qty'),
-                'gross_amount' => $order->gross_amount,
-                'platform_fee' => $order->platform_fee,
-                'net_payout' => $order->net_payout,
+                'gross_amount' => $canViewFinancials ? $order->gross_amount : null,
+                'platform_fee' => $canViewFinancials ? $order->platform_fee : null,
+                'net_payout' => $canViewFinancials ? $order->net_payout : null,
                 'airwaybill_number' => $order->airwaybill_number,
                 'ordered_at' => $order->ordered_at->toIso8601String(),
             ]);
@@ -81,8 +82,9 @@ class OrderController extends Controller
         ]);
     }
 
-    public function show(OmnichannelOrder $order): Response
+    public function show(Request $request, OmnichannelOrder $order): Response
     {
+        $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
         $order->load(['channel', 'customer', 'items']);
 
         return Inertia::render('orders/show', [
@@ -95,12 +97,12 @@ class OrderController extends Controller
                 'status_unified' => $order->status_unified->value,
                 'status_label' => $order->status_unified->label(),
                 'status_raw' => $order->status_raw,
-                'subtotal' => $order->subtotal,
-                'discount_amount' => $order->discount_amount,
-                'platform_fee' => $order->platform_fee,
-                'shipping_cost' => $order->shipping_cost,
-                'gross_amount' => $order->gross_amount,
-                'net_payout' => $order->net_payout,
+                'subtotal' => $canViewFinancials ? $order->subtotal : null,
+                'discount_amount' => $canViewFinancials ? $order->discount_amount : null,
+                'platform_fee' => $canViewFinancials ? $order->platform_fee : null,
+                'shipping_cost' => $canViewFinancials ? $order->shipping_cost : null,
+                'gross_amount' => $canViewFinancials ? $order->gross_amount : null,
+                'net_payout' => $canViewFinancials ? $order->net_payout : null,
                 'voucher_code' => $order->voucher_code,
                 'shipping_provider' => $order->shipping_provider,
                 'shipping_service' => $order->shipping_service,
@@ -123,10 +125,10 @@ class OrderController extends Controller
                     'product_name' => $item->product_name,
                     'variant_name' => $item->variant_name,
                     'qty' => $item->qty,
-                    'unit_price' => $item->unit_price,
-                    'line_total' => $item->line_total,
+                    'unit_price' => $canViewFinancials ? $item->unit_price : null,
+                    'line_total' => $canViewFinancials ? $item->line_total : null,
                 ])->values()->all(),
-                'raw_payload' => $order->raw_payload,
+                'raw_payload' => $canViewFinancials ? $order->raw_payload : null,
             ],
         ]);
     }

@@ -27,7 +27,7 @@ type CustomerShowProps = SharedProps & {
         membership_status: string | null;
         points_balance: number;
         orders_count: number;
-        total_spent: number;
+        total_spent: number | null;
         last_order_at: string | null;
         rfm_segment: string;
         rfm_label: string;
@@ -40,14 +40,15 @@ type CustomerShowProps = SharedProps & {
         channel_name: string | null;
         status_unified: string;
         status_label: string;
-        gross_amount: number;
+        gross_amount: number | null;
         ordered_at: string;
         items_summary: string;
     }>;
 };
 
 export default function CustomerShow() {
-    const { customer, orders } = usePage<CustomerShowProps>().props;
+    const { auth, customer, orders } = usePage<CustomerShowProps>().props;
+    const canViewReports = Boolean(auth.user?.can_view_reports);
     const [insight, setInsight] = useState<CustomerInsight | null>(null);
     const [loading, setLoading] = useState(false);
     const [copied, setCopied] = useState(false);
@@ -241,8 +242,11 @@ export default function CustomerShow() {
                                         Total Pesanan & Belanja
                                     </dt>
                                     <dd className="font-semibold text-navy">
-                                        {customer.orders_count}x ·{' '}
-                                        {formatRupiah(customer.total_spent)}
+                                        {customer.orders_count}x
+                                        {canViewReports &&
+                                        customer.total_spent !== null
+                                            ? ` · ${formatRupiah(customer.total_spent)}`
+                                            : ''}
                                     </dd>
                                 </div>
                                 <div>
@@ -341,9 +345,12 @@ export default function CustomerShow() {
                                         </div>
                                         <div className="text-right">
                                             <p className="text-xs font-semibold text-navy">
-                                                {formatRupiah(
-                                                    order.gross_amount,
-                                                )}
+                                                {canViewReports &&
+                                                order.gross_amount !== null
+                                                    ? formatRupiah(
+                                                          order.gross_amount,
+                                                      )
+                                                    : 'Operasional'}
                                             </p>
                                             <span
                                                 className={`mt-1 inline-block border px-1.5 py-0.5 text-[9px] font-medium uppercase ${statusBadgeClass(order.status_unified)}`}

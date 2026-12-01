@@ -1,0 +1,628 @@
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import {
+    KeyRound,
+    ShieldAlert,
+    ShieldCheck,
+    Trash2,
+    UserPlus,
+} from 'lucide-react';
+import { useState } from 'react';
+import { SectionCard } from '@/components/ui';
+import { formatDateTime } from '@/lib/format';
+import type { SharedProps, UserRoleCode } from '@/types';
+
+type UserRow = {
+    id: number;
+    name: string;
+    email: string;
+    role: UserRoleCode;
+    role_label: string;
+    is_active: boolean;
+    last_login_at: string | null;
+    last_login_ip: string | null;
+    password_changed_at: string | null;
+    created_at: string | null;
+};
+
+type AuditRow = {
+    id: number;
+    email: string;
+    role: string | null;
+    event: string;
+    ip_address: string | null;
+    user_agent: string | null;
+    note: string | null;
+    created_at: string | null;
+};
+
+type UsersPageProps = SharedProps & {
+    users: UserRow[];
+    auditLogs: AuditRow[];
+    roleOptions: Array<{ value: UserRoleCode; label: string }>;
+    currentUserId: number;
+};
+
+export default function UsersIndex() {
+    const { auth, users, auditLogs, roleOptions, currentUserId } =
+        usePage<UsersPageProps>().props;
+
+    const canManageUsers = Boolean(auth.user?.can_manage_users);
+    const [resetTarget, setResetTarget] = useState<UserRow | null>(null);
+
+    const createForm = useForm({
+        name: '',
+        email: '',
+        role: 'karyawan' as UserRoleCode,
+        password: '',
+        password_confirmation: '',
+    });
+
+    const resetForm = useForm({
+        password: '',
+        password_confirmation: '',
+    });
+
+    const submitCreate = (e: React.FormEvent) => {
+        e.preventDefault();
+        createForm.post('/users', {
+            onSuccess: () => {
+                createForm.reset();
+                createForm.setData('role', 'karyawan');
+            },
+        });
+    };
+
+    const submitReset = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!resetTarget) return;
+        resetForm.post(`/users/${resetTarget.id}/reset-password`, {
+            onSuccess: () => {
+                resetForm.reset();
+                setResetTarget(null);
+            },
+        });
+    };
+
+    const roleBadge = (role: UserRoleCode) => {
+        switch (role) {
+            case 'administrator':
+                return 'border-navy/30 bg-navy text-white';
+            case 'owner':
+                return 'border-pink-200 bg-pink-50 text-pink-800';
+            default:
+                return 'border-slate-200 bg-slate-100 text-slate-700';
+        }
+    };
+
+    const eventBadge = (event: string) => {
+        switch (event) {
+            case 'login_success':
+            case 'password_changed':
+                return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+            case 'logout':
+                return 'border-slate-200 bg-slate-100 text-slate-700';
+            case 'captcha_failed':
+            case 'login_failed':
+                return 'border-amber-200 bg-amber-50 text-amber-800';
+            default:
+                return 'border-rose-200 bg-rose-50 text-rose-700';
+        }
+    };
+
+    return (
+        <>
+            <Head title="Akun, Role & Audit Keamanan" />
+
+            <div className="space-y-6">
+                <div className="flex flex-wrap items-end justify-between gap-4">
+                    <div>
+                        <h1 className="text-xl font-extrabold tracking-tight text-text-primary sm:text-2xl">
+                            Manajemen Akun, Role &amp; Audit Login
+                        </h1>
+                        <p className="mt-0.5 text-xs text-text-muted sm:text-sm">
+                            Pemisahan hak akses laporan untuk Karyawan, Owner,
+                            dan Administrator beserta riwayat login CAPTCHA.
+                        </p>
+                    </div>
+                    <Link
+                        href="/account/security"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-navy hover:border-navy"
+                    >
+                        <KeyRound className="h-3.5 w-3.5" />
+                        Ubah Sandi Saya
+                    </Link>
+                </div>
+
+                {/* Matriks Penjelasan 3 Role */}
+                <div className="grid gap-3 md:grid-cols-3">
+                    <div className="rounded-2xl border border-navy/25 bg-surface p-4">
+                        <span className="inline-block rounded-lg bg-navy px-2.5 py-0.5 text-[10px] font-bold text-white uppercase">
+                            Administrator
+                        </span>
+                        <p className="mt-2 text-xs text-text-muted">
+                            Akses penuh semua laporan omzet, ekspor CSV,
+                            pengaturan API Key / Bridge Secret, serta kelola &amp;
+                            reset akun seluruh user.
+                        </p>
+                    </div>
+                    <div className="rounded-2xl border border-pink-200 bg-surface p-4">
+                        <span className="inline-block rounded-lg border border-pink-200 bg-pink-50 px-2.5 py-0.5 text-[10px] font-bold text-pink-800 uppercase">
+                            Owner
+                        </span>
+                        <p className="mt-2 text-xs text-text-muted">
+                            Akses penuh laporan omzet Harian, Bulanan &amp;
+                            Tahunan, Net Payout, Fee, Ekspor CSV, AI Summary,
+                            serta memantau Audit Log Login.
+                        </p>
+                    </div>
+                    <div className="rounded-2xl border border-border-subtle bg-surface p-4">
+                        <span className="inline-block rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-700 uppercase">
+                            Karyawan
+                        </span>
+                        <p className="mt-2 text-xs text-text-muted">
+                            Fokus operasional harian: packing &amp; kirim resi
+                            pesanan, cek/update stok SKU, dan layanan CRM.
+                            Laporan omzet, profit &amp; setelan sistem diblokir.
+                        </p>
+                    </div>
+                </div>
+
+                {/* Form Tambah Akun (Hanya Administrator) */}
+                {canManageUsers && (
+                    <SectionCard
+                        title="Tambah Akun Pengguna Baru"
+                        subtitle="Password wajib minimal 8 karakter dan mengandung kombinasi huruf serta angka"
+                    >
+                        <form
+                            onSubmit={submitCreate}
+                            className="grid gap-3 md:grid-cols-5"
+                        >
+                            <div>
+                                <label className="mb-1 block text-xs font-semibold">
+                                    Nama Lengkap
+                                </label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={createForm.data.name}
+                                    onChange={(e) =>
+                                        createForm.setData(
+                                            'name',
+                                            e.target.value,
+                                        )
+                                    }
+                                    placeholder="Budi Santoso"
+                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                />
+                                {createForm.errors.name && (
+                                    <p className="mt-1 text-[11px] text-danger">
+                                        {createForm.errors.name}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div>
+                                <label className="mb-1 block text-xs font-semibold">
+                                    Email Login
+                                </label>
+                                <input
+                                    type="email"
+                                    required
+                                    value={createForm.data.email}
+                                    onChange={(e) =>
+                                        createForm.setData(
+                                            'email',
+                                            e.target.value,
+                                        )
+                                    }
+                                    placeholder="staff@junso.id"
+                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                />
+                                {createForm.errors.email && (
+                                    <p className="mt-1 text-[11px] text-danger">
+                                        {createForm.errors.email}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div>
+                                <label className="mb-1 block text-xs font-semibold">
+                                    Role Akses
+                                </label>
+                                <select
+                                    value={createForm.data.role}
+                                    onChange={(e) =>
+                                        createForm.setData(
+                                            'role',
+                                            e.target.value as UserRoleCode,
+                                        )
+                                    }
+                                    className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs font-semibold outline-none focus:border-navy"
+                                >
+                                    {roleOptions.map((opt) => (
+                                        <option
+                                            key={opt.value}
+                                            value={opt.value}
+                                        >
+                                            {opt.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="mb-1 block text-xs font-semibold">
+                                    Kata Sandi
+                                </label>
+                                <input
+                                    type="password"
+                                    required
+                                    value={createForm.data.password}
+                                    onChange={(e) =>
+                                        createForm.setData(
+                                            'password',
+                                            e.target.value,
+                                        )
+                                    }
+                                    placeholder="Min. 8 huruf + angka"
+                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                />
+                                {createForm.errors.password && (
+                                    <p className="mt-1 text-[11px] text-danger">
+                                        {createForm.errors.password}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="flex flex-col justify-between gap-2">
+                                <div>
+                                    <label className="mb-1 block text-xs font-semibold">
+                                        Konfirmasi Sandi
+                                    </label>
+                                    <input
+                                        type="password"
+                                        required
+                                        value={
+                                            createForm.data
+                                                .password_confirmation
+                                        }
+                                        onChange={(e) =>
+                                            createForm.setData(
+                                                'password_confirmation',
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="Ulangi sandi"
+                                        className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                    />
+                                </div>
+                                <button
+                                    type="submit"
+                                    disabled={createForm.processing}
+                                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                >
+                                    <UserPlus className="h-3.5 w-3.5" />
+                                    Buat Akun
+                                </button>
+                            </div>
+                        </form>
+                    </SectionCard>
+                )}
+
+                {/* Daftar Akun */}
+                <SectionCard
+                    title="Daftar Akun Terdaftar"
+                    subtitle={
+                        canManageUsers
+                            ? 'Administrator dapat mengganti role, nonaktifkan akses, atau reset kata sandi'
+                            : 'Mode baca Owner (pengaturan & tambah user hanya oleh Administrator)'
+                    }
+                >
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                            <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
+                                <tr>
+                                    <th className="py-2.5 pr-3">Nama &amp; Email</th>
+                                    <th className="px-2 py-2.5">Role</th>
+                                    <th className="px-2 py-2.5">Status</th>
+                                    <th className="px-2 py-2.5">
+                                        Login Terakhir
+                                    </th>
+                                    {canManageUsers && (
+                                        <th className="py-2.5 pl-2 text-right">
+                                            Aksi
+                                        </th>
+                                    )}
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-border-subtle">
+                                {users.map((u) => (
+                                    <tr key={u.id}>
+                                        <td className="py-3 pr-3">
+                                            <p className="font-bold text-text-primary">
+                                                {u.name}
+                                                {u.id === currentUserId && (
+                                                    <span className="ml-1.5 text-[10px] font-semibold text-navy">
+                                                        (Anda)
+                                                    </span>
+                                                )}
+                                            </p>
+                                            <p className="text-[11px] text-text-muted">
+                                                {u.email}
+                                            </p>
+                                        </td>
+                                        <td className="px-2 py-3">
+                                            {canManageUsers &&
+                                            u.id !== currentUserId ? (
+                                                <select
+                                                    value={u.role}
+                                                    onChange={(e) =>
+                                                        router.patch(
+                                                            `/users/${u.id}`,
+                                                            {
+                                                                name: u.name,
+                                                                role: e.target
+                                                                    .value,
+                                                                is_active:
+                                                                    u.is_active,
+                                                            },
+                                                        )
+                                                    }
+                                                    className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs font-semibold outline-none focus:border-navy"
+                                                >
+                                                    {roleOptions.map((opt) => (
+                                                        <option
+                                                            key={opt.value}
+                                                            value={opt.value}
+                                                        >
+                                                            {opt.label}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            ) : (
+                                                <span
+                                                    className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold uppercase ${roleBadge(u.role)}`}
+                                                >
+                                                    {u.role_label}
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td className="px-2 py-3">
+                                            <span
+                                                className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                                    u.is_active
+                                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                        : 'border-rose-200 bg-rose-50 text-rose-700'
+                                                }`}
+                                            >
+                                                {u.is_active
+                                                    ? 'Aktif'
+                                                    : 'Nonaktif'}
+                                            </span>
+                                        </td>
+                                        <td className="px-2 py-3 text-[11px] text-text-muted">
+                                            <p>
+                                                {formatDateTime(
+                                                    u.last_login_at,
+                                                )}
+                                            </p>
+                                            {u.last_login_ip && (
+                                                <p className="font-mono text-[10px]">
+                                                    IP {u.last_login_ip}
+                                                </p>
+                                            )}
+                                        </td>
+                                        {canManageUsers && (
+                                            <td className="py-3 pl-2 text-right">
+                                                <div className="inline-flex flex-wrap justify-end gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setResetTarget(u)
+                                                        }
+                                                        className="rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-navy hover:border-navy"
+                                                    >
+                                                        Reset Sandi
+                                                    </button>
+                                                    {u.id !== currentUserId && (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    router.patch(
+                                                                        `/users/${u.id}`,
+                                                                        {
+                                                                            name: u.name,
+                                                                            role: u.role,
+                                                                            is_active:
+                                                                                !u.is_active,
+                                                                        },
+                                                                    )
+                                                                }
+                                                                className="rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-muted hover:text-text-primary"
+                                                            >
+                                                                {u.is_active
+                                                                    ? 'Nonaktifkan'
+                                                                    : 'Aktifkan'}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    if (
+                                                                        window.confirm(
+                                                                            `Hapus akun ${u.name}?`,
+                                                                        )
+                                                                    ) {
+                                                                        router.delete(
+                                                                            `/users/${u.id}`,
+                                                                        );
+                                                                    }
+                                                                }}
+                                                                className="rounded-lg border border-rose-200 px-2 py-1 text-rose-600 hover:bg-rose-50"
+                                                                aria-label="Hapus akun"
+                                                            >
+                                                                <Trash2 className="h-3.5 w-3.5" />
+                                                            </button>
+                                                        </>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        )}
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </SectionCard>
+
+                {/* Audit Log Login & Percobaan Gagal */}
+                <SectionCard
+                    title="Audit Log Keamanan Login"
+                    subtitle="Mencatat setiap keberhasilan login, salah CAPTCHA, salah password, pemblokiran brute-force, dan perubahan sandi"
+                    action={
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-navy">
+                            <ShieldCheck className="h-4 w-4" />
+                            40 Aktivitas Terbaru
+                        </span>
+                    }
+                >
+                    {auditLogs.length === 0 ? (
+                        <p className="py-6 text-center text-xs text-text-muted">
+                            Belum ada catatan aktivitas login.
+                        </p>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs">
+                                <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
+                                    <tr>
+                                        <th className="py-2 pr-3">Waktu</th>
+                                        <th className="px-2 py-2">Email &amp; Role</th>
+                                        <th className="px-2 py-2">Status</th>
+                                        <th className="px-2 py-2">IP Address</th>
+                                        <th className="py-2 pl-2">Keterangan</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-border-subtle">
+                                    {auditLogs.map((log) => (
+                                        <tr key={log.id}>
+                                            <td className="tabular-nums py-2.5 pr-3 whitespace-nowrap text-text-muted">
+                                                {formatDateTime(log.created_at)}
+                                            </td>
+                                            <td className="px-2 py-2.5">
+                                                <span className="font-semibold text-text-primary">
+                                                    {log.email}
+                                                </span>
+                                                {log.role && (
+                                                    <span className="ml-1.5 text-[10px] font-semibold text-navy uppercase">
+                                                        ({log.role})
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className="px-2 py-2.5">
+                                                <span
+                                                    className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${eventBadge(log.event)}`}
+                                                >
+                                                    {log.event}
+                                                </span>
+                                            </td>
+                                            <td className="px-2 py-2.5 font-mono text-[11px] text-text-muted">
+                                                {log.ip_address || '—'}
+                                            </td>
+                                            <td className="py-2.5 pl-2 text-text-muted">
+                                                {log.note || '—'}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </SectionCard>
+            </div>
+
+            {/* Modal Reset Password */}
+            {resetTarget && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+                    <form
+                        onSubmit={submitReset}
+                        className="w-full max-w-md rounded-2xl border border-border-subtle bg-surface p-6 shadow-xl"
+                    >
+                        <div className="flex items-center gap-2">
+                            <ShieldAlert className="h-5 w-5 text-navy" />
+                            <h3 className="text-sm font-bold text-text-primary">
+                                Reset Kata Sandi: {resetTarget.name}
+                            </h3>
+                        </div>
+                        <p className="mt-1 text-xs text-text-muted">
+                            Minimal 8 karakter dengan kombinasi huruf dan angka.
+                        </p>
+
+                        <div className="mt-4 space-y-3">
+                            <div>
+                                <label className="mb-1 block text-xs font-semibold">
+                                    Kata Sandi Baru
+                                </label>
+                                <input
+                                    type="password"
+                                    required
+                                    value={resetForm.data.password}
+                                    onChange={(e) =>
+                                        resetForm.setData(
+                                            'password',
+                                            e.target.value,
+                                        )
+                                    }
+                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                                />
+                                {resetForm.errors.password && (
+                                    <p className="mt-1 text-xs text-danger">
+                                        {resetForm.errors.password}
+                                    </p>
+                                )}
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-xs font-semibold">
+                                    Ulangi Kata Sandi Baru
+                                </label>
+                                <input
+                                    type="password"
+                                    required
+                                    value={
+                                        resetForm.data.password_confirmation
+                                    }
+                                    onChange={(e) =>
+                                        resetForm.setData(
+                                            'password_confirmation',
+                                            e.target.value,
+                                        )
+                                    }
+                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="mt-5 flex justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setResetTarget(null);
+                                    resetForm.reset();
+                                }}
+                                className="rounded-xl border border-border-subtle px-4 py-2 text-xs font-semibold text-text-muted"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={resetForm.processing}
+                                className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
+                            >
+                                Simpan Sandi Baru
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+        </>
+    );
+}

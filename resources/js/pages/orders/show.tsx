@@ -19,12 +19,12 @@ type OrderDetailProps = SharedProps & {
         status_unified: string;
         status_label: string;
         status_raw: string;
-        subtotal: number;
-        discount_amount: number;
-        platform_fee: number;
-        shipping_cost: number;
-        gross_amount: number;
-        net_payout: number;
+        subtotal: number | null;
+        discount_amount: number | null;
+        platform_fee: number | null;
+        shipping_cost: number | null;
+        gross_amount: number | null;
+        net_payout: number | null;
         voucher_code: string | null;
         shipping_provider: string | null;
         shipping_service: string | null;
@@ -47,15 +47,16 @@ type OrderDetailProps = SharedProps & {
             product_name: string;
             variant_name: string | null;
             qty: number;
-            unit_price: number;
-            line_total: number;
+            unit_price: number | null;
+            line_total: number | null;
         }>;
         raw_payload: unknown;
     };
 };
 
 export default function OrderShow() {
-    const { order } = usePage<OrderDetailProps>().props;
+    const { auth, order } = usePage<OrderDetailProps>().props;
+    const canViewReports = Boolean(auth.user?.can_view_reports);
 
     return (
         <>
@@ -132,41 +133,58 @@ export default function OrderShow() {
                                             {item.qty}
                                         </td>
                                         <td className="py-2.5 text-right">
-                                            {formatRupiah(item.unit_price)}
+                                            {canViewReports &&
+                                            item.unit_price !== null
+                                                ? formatRupiah(item.unit_price)
+                                                : '—'}
                                         </td>
                                         <td className="py-2.5 text-right font-semibold">
-                                            {formatRupiah(item.line_total)}
+                                            {canViewReports &&
+                                            item.line_total !== null
+                                                ? formatRupiah(item.line_total)
+                                                : '—'}
                                         </td>
                                     </tr>
                                 ))}
                             </tbody>
                         </table>
 
-                        <div className="mt-4 space-y-1.5 border-t border-border-subtle pt-4 text-xs">
-                            <Row label="Subtotal" value={formatRupiah(order.subtotal)} />
-                            <Row
-                                label="Diskon / Voucher"
-                                value={`-${formatRupiah(order.discount_amount)}${order.voucher_code ? ` (${order.voucher_code})` : ''}`}
-                            />
-                            <Row
-                                label="Ongkos Kirim"
-                                value={formatRupiah(order.shipping_cost)}
-                            />
-                            <Row
-                                label="Gross Pembeli"
-                                value={formatRupiah(order.gross_amount)}
-                                bold
-                            />
-                            <Row
-                                label="Biaya Platform / Komisi"
-                                value={`-${formatRupiah(order.platform_fee)}`}
-                            />
-                            <Row
-                                label="Net Payout Diterima"
-                                value={formatRupiah(order.net_payout)}
-                                bold
-                            />
-                        </div>
+                        {canViewReports && order.gross_amount !== null ? (
+                            <div className="mt-4 space-y-1.5 border-t border-border-subtle pt-4 text-xs">
+                                <Row
+                                    label="Subtotal"
+                                    value={formatRupiah(order.subtotal)}
+                                />
+                                <Row
+                                    label="Diskon / Voucher"
+                                    value={`-${formatRupiah(order.discount_amount)}${order.voucher_code ? ` (${order.voucher_code})` : ''}`}
+                                />
+                                <Row
+                                    label="Ongkos Kirim"
+                                    value={formatRupiah(order.shipping_cost)}
+                                />
+                                <Row
+                                    label="Gross Pembeli"
+                                    value={formatRupiah(order.gross_amount)}
+                                    bold
+                                />
+                                <Row
+                                    label="Biaya Platform / Komisi"
+                                    value={`-${formatRupiah(order.platform_fee)}`}
+                                />
+                                <Row
+                                    label="Net Payout Diterima"
+                                    value={formatRupiah(order.net_payout)}
+                                    bold
+                                />
+                            </div>
+                        ) : (
+                            <p className="mt-4 rounded-xl bg-surface-muted px-3 py-2 text-xs text-text-muted">
+                                Rincian nominal keuangan &amp; fee marketplace
+                                hanya ditampilkan untuk role Owner dan
+                                Administrator.
+                            </p>
+                        )}
                     </SectionCard>
 
                     <div className="space-y-6">
@@ -218,11 +236,13 @@ export default function OrderShow() {
                             </dl>
                         </SectionCard>
 
-                        <SectionCard title="Payload Mentah Kanal">
-                            <pre className="max-h-60 overflow-auto bg-surface-muted p-3 font-mono text-[11px] text-text-muted">
-                                {JSON.stringify(order.raw_payload, null, 2)}
-                            </pre>
-                        </SectionCard>
+                        {canViewReports && order.raw_payload !== null && (
+                            <SectionCard title="Payload Mentah Kanal">
+                                <pre className="max-h-60 overflow-auto bg-surface-muted p-3 font-mono text-[11px] text-text-muted">
+                                    {JSON.stringify(order.raw_payload, null, 2)}
+                                </pre>
+                            </SectionCard>
+                        )}
                     </div>
                 </div>
             </div>

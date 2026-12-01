@@ -8,6 +8,7 @@ use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SyncLogController;
+use App\Http\Controllers\UserManagementController;
 use App\Http\Controllers\WebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -16,25 +17,26 @@ Route::post('/webhooks/junso', [WebhookController::class, 'junso'])->name('webho
 Route::post('/webhooks/shopee', [WebhookController::class, 'shopee'])->name('webhooks.shopee');
 Route::post('/webhooks/tiktok', [WebhookController::class, 'tiktok'])->name('webhooks.tiktok');
 
+// Gambar CAPTCHA sekali pakai untuk halaman login & endpoint otentikasi.
+Route::get('/auth/captcha', [AuthController::class, 'captcha'])->name('auth.captcha');
+
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->name('login.store');
 });
 
-Route::middleware('auth')->group(function (): void {
+Route::middleware(['auth', 'role'])->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
+    // Rute operasional semua role aktif (Karyawan melihat mode operasional tanpa laporan keuangan).
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
-    Route::post('/ai-summary', [DashboardController::class, 'aiSummary'])->name('dashboard.ai-summary');
-    Route::get('/reports/export', [DashboardController::class, 'exportCsv'])->name('reports.export');
+    Route::get('/account/security', [UserManagementController::class, 'security'])->name('account.security');
+    Route::put('/account/password', [UserManagementController::class, 'updateOwnPassword'])->name('account.password');
 
-    Route::get('/channels', [ChannelController::class, 'index'])->name('channels.index');
-    Route::patch('/channels/{channel}', [ChannelController::class, 'update'])->name('channels.update');
-    Route::post('/channels/{channel}/test', [ChannelController::class, 'test'])->name('channels.test');
-    Route::post('/channels/{channel}/sync-products', [ChannelController::class, 'syncProducts'])->name('channels.sync-products');
-    Route::post('/channels/{channel}/sync-orders', [ChannelController::class, 'syncOrders'])->name('channels.sync-orders');
-    Route::post('/channels/{channel}/sync-customers', [ChannelController::class, 'syncCustomers'])->name('channels.sync-customers');
-    Route::post('/channels/{channel}/simulate-order', [ChannelController::class, 'simulateOrder'])->name('channels.simulate-order');
+    Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
+    Route::post('/orders/sync-all', [OrderController::class, 'syncAll'])->name('orders.sync-all');
+    Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
+    Route::post('/orders/{order}/ship', [OrderController::class, 'ship'])->name('orders.ship');
 
     Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
     Route::post('/inventory/skus', [InventoryController::class, 'storeSku'])->name('inventory.skus.store');
@@ -43,18 +45,37 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/inventory/skus/{masterSku}/push', [InventoryController::class, 'pushStock'])->name('inventory.skus.push');
     Route::patch('/inventory/listings/{listing}', [InventoryController::class, 'toggleListing'])->name('inventory.listings.toggle');
 
-    Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
-    Route::post('/orders/sync-all', [OrderController::class, 'syncAll'])->name('orders.sync-all');
-    Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
-    Route::post('/orders/{order}/ship', [OrderController::class, 'ship'])->name('orders.ship');
-
     Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
     Route::post('/customers/recalculate-rfm', [CustomerController::class, 'recalculateRfm'])->name('customers.recalculate-rfm');
     Route::get('/customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
     Route::post('/customers/{customer}/ai-insight', [CustomerController::class, 'aiInsight'])->name('customers.ai-insight');
 
-    Route::get('/sync-logs', [SyncLogController::class, 'index'])->name('sync-logs.index');
+    // Rute khusus Laporan Keuangan, AI Briefing, Kanal, Log Sinkronisasi & Audit Keamanan (Owner & Administrator).
+    Route::middleware('role:administrator,owner')->group(function (): void {
+        Route::post('/ai-summary', [DashboardController::class, 'aiSummary'])->name('dashboard.ai-summary');
+        Route::get('/reports/export', [DashboardController::class, 'exportCsv'])->name('reports.export');
 
-    Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
-    Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
+        Route::get('/channels', [ChannelController::class, 'index'])->name('channels.index');
+        Route::post('/channels/{channel}/test', [ChannelController::class, 'test'])->name('channels.test');
+        Route::post('/channels/{channel}/sync-products', [ChannelController::class, 'syncProducts'])->name('channels.sync-products');
+        Route::post('/channels/{channel}/sync-orders', [ChannelController::class, 'syncOrders'])->name('channels.sync-orders');
+        Route::post('/channels/{channel}/sync-customers', [ChannelController::class, 'syncCustomers'])->name('channels.sync-customers');
+        Route::post('/channels/{channel}/simulate-order', [ChannelController::class, 'simulateOrder'])->name('channels.simulate-order');
+
+        Route::get('/sync-logs', [SyncLogController::class, 'index'])->name('sync-logs.index');
+        Route::get('/users', [UserManagementController::class, 'index'])->name('users.index');
+    });
+
+    // Rute khusus Administrator (pengaturan API/Secret sistem & manajemen penuh akun user).
+    Route::middleware('role:administrator')->group(function (): void {
+        Route::patch('/channels/{channel}', [ChannelController::class, 'update'])->name('channels.update');
+
+        Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
+        Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
+
+        Route::post('/users', [UserManagementController::class, 'store'])->name('users.store');
+        Route::patch('/users/{user}', [UserManagementController::class, 'update'])->name('users.update');
+        Route::post('/users/{user}/reset-password', [UserManagementController::class, 'resetPassword'])->name('users.reset-password');
+        Route::delete('/users/{user}', [UserManagementController::class, 'destroy'])->name('users.destroy');
+    });
 });

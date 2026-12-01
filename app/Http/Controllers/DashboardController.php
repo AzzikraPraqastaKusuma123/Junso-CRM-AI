@@ -71,6 +71,7 @@ class DashboardController extends Controller
     ): Response {
         $sync->ensureDefaultChannels();
 
+        $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
         $period = $this->normalizePeriod((string) $request->query('period', 'all'));
         $rangeStart = $this->resolvePeriodStart($period);
         $metrics = $this->collectMetrics($period, $rangeStart, $shopee, $tiktok);
@@ -89,8 +90,8 @@ class DashboardController extends Controller
                 'buyer_name' => $order->buyer_name,
                 'status_unified' => $order->status_unified->value,
                 'status_label' => $order->status_unified->label(),
-                'gross_amount' => $order->gross_amount,
-                'net_payout' => $order->net_payout,
+                'gross_amount' => $canViewFinancials ? $order->gross_amount : null,
+                'net_payout' => $canViewFinancials ? $order->net_payout : null,
                 'ordered_at' => $order->ordered_at->toIso8601String(),
             ]);
 
@@ -112,25 +113,62 @@ class DashboardController extends Controller
             ->take(6)
             ->all();
 
-        $recentLogs = SyncLog::query()
-            ->with('channel:id,code,name')
-            ->latest('id')
-            ->limit(6)
-            ->get()
-            ->map(fn (SyncLog $log): array => [
-                'id' => $log->id,
-                'channel_name' => $log->channel?->name ?? 'System',
-                'direction' => $log->direction,
-                'topic' => $log->topic,
-                'status' => $log->status,
-                'message' => $log->message,
-                'created_at' => $log->created_at?->toIso8601String(),
+        $recentLogs = $canViewFinancials
+            ? SyncLog::query()
+                ->with('channel:id,code,name')
+                ->latest('id')
+                ->limit(6)
+                ->get()
+                ->map(fn (SyncLog $log): array => [
+                    'id' => $log->id,
+                    'channel_name' => $log->channel?->name ?? 'System',
+                    'direction' => $log->direction,
+                    'topic' => $log->topic,
+                    'status' => $log->status,
+                    'message' => $log->message,
+                    'created_at' => $log->created_at?->toIso8601String(),
+                ])
+                ->all()
+            : [];
+
+        if (! $canViewFinancials) {
+            return Inertia::render('dashboard', [
+                'period' => $period,
+                'financialsRestricted' => true,
+                'kpis' => [
+                    ...$metrics['kpis'],
+                    'gross_revenue' => 0,
+                    'net_payout' => 0,
+                    'platform_fees' => 0,
+                    'avg_order_value' => 0,
+                    'revenue_this_month' => 0,
+                ],
+                'periodComparison' => null,
+                'channelBreakdown' => array_map(fn (array $ch): array => [
+                    ...$ch,
+                    'gross_amount' => 0,
+                    'platform_fee' => 0,
+                    'net_payout' => 0,
+                ], $metrics['channel_breakdown']),
+                'bestSellers' => array_map(fn (array $b): array => [
+                    ...$b,
+                    'revenue' => 0,
+                ], $metrics['best_sellers']),
+                'salesTrend' => [],
+                'reports' => ['daily' => [], 'monthly' => [], 'yearly' => []],
+                'rfmBreakdown' => $metrics['rfm_breakdown'],
+                'recentOrders' => $recentOrders,
+                'lowStockItems' => $lowStockItems,
+                'recentLogs' => [],
+                'executiveSummary' => null,
             ]);
+        }
 
         $summary = $ai->generateExecutiveSummary($metrics['summary_input']);
 
         return Inertia::render('dashboard', [
             'period' => $period,
+            'financialsRestricted' => false,
             'kpis' => $metrics['kpis'],
             'periodComparison' => $metrics['period_comparison'],
             'channelBreakdown' => $metrics['channel_breakdown'],

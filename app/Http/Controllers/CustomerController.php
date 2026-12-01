@@ -17,6 +17,7 @@ class CustomerController extends Controller
 {
     public function index(Request $request): Response
     {
+        $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
         $segment = (string) $request->query('segment', 'all');
         $search = trim((string) $request->query('search', ''));
 
@@ -44,7 +45,7 @@ class CustomerController extends Controller
                 'membership_status' => $c->membership_status,
                 'points_balance' => $c->points_balance,
                 'orders_count' => $c->orders_count,
-                'total_spent' => $c->total_spent,
+                'total_spent' => $canViewFinancials ? $c->total_spent : null,
                 'last_order_at' => $c->last_order_at?->toIso8601String(),
                 'rfm_segment' => $c->rfm_segment->value,
                 'rfm_label' => $c->rfm_segment->label(),
@@ -70,8 +71,9 @@ class CustomerController extends Controller
         ]);
     }
 
-    public function show(CrmCustomer $customer): Response
+    public function show(Request $request, CrmCustomer $customer): Response
     {
+        $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
         $customer->load(['orders.channel:id,code,name', 'orders.items']);
 
         return Inertia::render('customers/show', [
@@ -90,7 +92,7 @@ class CustomerController extends Controller
                 'membership_status' => $customer->membership_status,
                 'points_balance' => $customer->points_balance,
                 'orders_count' => $customer->orders_count,
-                'total_spent' => $customer->total_spent,
+                'total_spent' => $canViewFinancials ? $customer->total_spent : null,
                 'last_order_at' => $customer->last_order_at?->toIso8601String(),
                 'rfm_segment' => $customer->rfm_segment->value,
                 'rfm_label' => $customer->rfm_segment->label(),
@@ -103,7 +105,7 @@ class CustomerController extends Controller
                 'channel_name' => $order->channel?->name,
                 'status_unified' => $order->status_unified->value,
                 'status_label' => $order->status_unified->label(),
-                'gross_amount' => $order->gross_amount,
+                'gross_amount' => $canViewFinancials ? $order->gross_amount : null,
                 'ordered_at' => $order->ordered_at->toIso8601String(),
                 'items_summary' => $order->items->map(fn ($i) => $i->product_name.' x'.$i->qty)->implode(', '),
             ])->values()->all(),

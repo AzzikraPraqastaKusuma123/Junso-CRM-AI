@@ -5,6 +5,7 @@ import {
     Boxes,
     Download,
     FileSpreadsheet,
+    KeyRound,
     LayoutGrid,
     LogOut,
     Menu,
@@ -13,6 +14,7 @@ import {
     RefreshCw,
     Search,
     Settings,
+    ShieldCheck,
     ShoppingBag,
     Smartphone,
     Users,
@@ -48,6 +50,10 @@ export default function CrmLayout({
         useState<InstallPromptEvent | null>(null);
     const [showInstallHelp, setShowInstallHelp] = useState(false);
     const [isStandalone, setIsStandalone] = useState(false);
+
+    const user = props.auth.user;
+    const canViewReports = Boolean(user?.can_view_reports);
+    const canManageSettings = Boolean(user?.can_manage_settings);
 
     useEffect(() => {
         if (typeof window === 'undefined') {
@@ -99,18 +105,22 @@ export default function CrmLayout({
 
     const primarySidebarItems: NavItem[] = [
         {
-            label: 'Dashboard',
+            label: canViewReports ? 'Dashboard' : 'Operasional',
             shortLabel: 'Dashboard',
             href: '/',
             icon: LayoutGrid,
         },
-        {
-            label: 'Kanal Jualan',
-            shortLabel: 'Kanal',
-            href: '/channels',
-            icon: Radio,
-            badge: props.navStats?.connectedChannels,
-        },
+        ...(canViewReports
+            ? [
+                  {
+                      label: 'Kanal Jualan',
+                      shortLabel: 'Kanal',
+                      href: '/channels',
+                      icon: Radio,
+                      badge: props.navStats?.connectedChannels,
+                  } satisfies NavItem,
+              ]
+            : []),
     ];
 
     const reportSidebarItems: NavItem[] = [
@@ -134,17 +144,37 @@ export default function CrmLayout({
             icon: Boxes,
             badge: props.navStats?.lowStock,
         },
+        ...(canViewReports
+            ? [
+                  {
+                      label: 'Log Sinkronisasi',
+                      shortLabel: 'Log',
+                      href: '/sync-logs',
+                      icon: Activity,
+                  } satisfies NavItem,
+                  {
+                      label: 'Akun & Audit Login',
+                      shortLabel: 'Akun',
+                      href: '/users',
+                      icon: ShieldCheck,
+                  } satisfies NavItem,
+              ]
+            : []),
+        ...(canManageSettings
+            ? [
+                  {
+                      label: 'Pengaturan Sistem',
+                      shortLabel: 'Setelan',
+                      href: '/settings',
+                      icon: Settings,
+                  } satisfies NavItem,
+              ]
+            : []),
         {
-            label: 'Log Sinkronisasi',
-            shortLabel: 'Log',
-            href: '/sync-logs',
-            icon: Activity,
-        },
-        {
-            label: 'Pengaturan',
-            shortLabel: 'Setelan',
-            href: '/settings',
-            icon: Settings,
+            label: 'Keamanan & Sandi',
+            shortLabel: 'Sandi',
+            href: '/account/security',
+            icon: KeyRound,
         },
     ];
 
@@ -159,9 +189,9 @@ export default function CrmLayout({
     const alertCount =
         (props.navStats?.readyToShip ?? 0) +
         (props.navStats?.lowStock ?? 0) +
-        (props.navStats?.pendingVips ?? 0);
+        (canViewReports ? (props.navStats?.pendingVips ?? 0) : 0);
 
-    const initials = (props.auth.user?.name ?? 'Admin Junso')
+    const initials = (user?.name ?? 'Admin Junso')
         .split(' ')
         .slice(0, 2)
         .map((part) => part[0]?.toUpperCase() ?? '')
@@ -229,7 +259,9 @@ export default function CrmLayout({
 
                 <div>
                     <p className="px-3.5 pb-2 text-[10px] font-bold tracking-[0.12em] text-text-muted uppercase">
-                        Laporan &amp; Operasi
+                        {canViewReports
+                            ? 'Laporan & Operasi'
+                            : 'Menu Operasional'}
                     </p>
                     <nav className="space-y-1">
                         {reportSidebarItems.map((item) => {
@@ -267,20 +299,34 @@ export default function CrmLayout({
             </div>
 
             <div className="space-y-3 pt-4">
-                <div className="rounded-2xl bg-gradient-to-br from-[#F45D96] via-[#D9468F] to-[#7C3AED] p-4 text-center text-white shadow-[0_8px_22px_rgba(236,72,153,0.22)]">
-                    <p className="text-xs font-bold">Ekspor Laporan Penjualan</p>
-                    <p className="mt-1 text-[11px] leading-snug text-white/90">
-                        Rekap Harian, Bulanan &amp; Tahunan lintas Website,
-                        Shopee &amp; TikTok.
-                    </p>
-                    <a
-                        href="/reports/export?mode=monthly"
-                        className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-[11px] font-bold text-[#BE185D] shadow-xs transition-transform hover:scale-[1.02]"
-                    >
-                        <Download className="h-3 w-3" />
-                        Unduh CSV
-                    </a>
-                </div>
+                {canViewReports ? (
+                    <div className="rounded-2xl bg-gradient-to-br from-[#F45D96] via-[#D9468F] to-[#7C3AED] p-4 text-center text-white shadow-[0_8px_22px_rgba(236,72,153,0.22)]">
+                        <p className="text-xs font-bold">
+                            Ekspor Laporan Penjualan
+                        </p>
+                        <p className="mt-1 text-[11px] leading-snug text-white/90">
+                            Rekap Harian, Bulanan &amp; Tahunan lintas Website,
+                            Shopee &amp; TikTok.
+                        </p>
+                        <a
+                            href="/reports/export?mode=monthly"
+                            className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-[11px] font-bold text-[#BE185D] shadow-xs transition-transform hover:scale-[1.02]"
+                        >
+                            <Download className="h-3 w-3" />
+                            Unduh CSV
+                        </a>
+                    </div>
+                ) : (
+                    <div className="rounded-2xl border border-border-subtle bg-surface-muted/70 p-3.5 text-center">
+                        <p className="text-xs font-bold text-text-primary">
+                            Mode Karyawan
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-text-muted">
+                            Fokus pengiriman pesanan, cek stok SKU &amp; layanan
+                            pelanggan.
+                        </p>
+                    </div>
+                )}
 
                 <button
                     type="button"
@@ -296,12 +342,10 @@ export default function CrmLayout({
 
     return (
         <div className="flex min-h-screen bg-surface-muted text-text-primary">
-            {/* Desktop Sidebar (CRMX Light Style) */}
             <aside className="hidden w-60 shrink-0 border-r border-border-subtle bg-surface lg:block">
                 <div className="sticky top-0 h-screen">{sidebarContent}</div>
             </aside>
 
-            {/* Mobile Drawer */}
             {mobileOpen && (
                 <div className="fixed inset-0 z-50 flex lg:hidden">
                     <div
@@ -323,7 +367,6 @@ export default function CrmLayout({
             )}
 
             <div className="flex min-w-0 flex-1 flex-col">
-                {/* Top Header Bar (Desktop & Mobile) */}
                 <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border-subtle bg-surface/95 px-4 backdrop-blur-md lg:px-8">
                     <div className="flex min-w-0 flex-1 items-center gap-3">
                         <button
@@ -422,7 +465,7 @@ export default function CrmLayout({
                                         </span>
                                     </Link>
                                     <Link
-                                        href="/inventory?filter=low"
+                                        href="/inventory?filter=low_stock"
                                         onClick={() => setNotifOpen(false)}
                                         className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
                                     >
@@ -431,33 +474,36 @@ export default function CrmLayout({
                                             {props.navStats?.lowStock ?? 0}
                                         </span>
                                     </Link>
-                                    <Link
-                                        href="/customers"
-                                        onClick={() => setNotifOpen(false)}
-                                        className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
-                                    >
-                                        <span>Member VIP pending</span>
-                                        <span className="tabular-nums font-bold text-amber-600">
-                                            {props.navStats?.pendingVips ?? 0}
-                                        </span>
-                                    </Link>
+                                    {canViewReports && (
+                                        <Link
+                                            href="/customers"
+                                            onClick={() => setNotifOpen(false)}
+                                            className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
+                                        >
+                                            <span>Member VIP pending</span>
+                                            <span className="tabular-nums font-bold text-amber-600">
+                                                {props.navStats?.pendingVips ??
+                                                    0}
+                                            </span>
+                                        </Link>
+                                    )}
                                 </div>
                             </div>
                         )}
 
                         <Link
-                            href="/settings"
+                            href="/account/security"
                             className="flex items-center gap-2.5 rounded-xl border border-transparent p-1 pr-2 transition-colors hover:border-border-subtle hover:bg-surface-muted/60"
                         >
                             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#5B4CE4] to-[#EC4899] text-xs font-bold text-white shadow-xs">
-                                {initials || 'AJ'}
+                                {initials || 'JN'}
                             </div>
                             <div className="hidden text-left sm:block">
                                 <p className="text-xs font-bold leading-none text-text-primary">
-                                    {props.auth.user?.name ?? 'Admin Junso'}
+                                    {user?.name ?? 'User'}
                                 </p>
-                                <p className="mt-0.5 text-[10px] font-medium text-text-muted">
-                                    Admin · Omnichannel
+                                <p className="mt-0.5 text-[10px] font-semibold text-navy">
+                                    {user?.role_label ?? 'Karyawan'}
                                 </p>
                             </div>
                         </Link>
@@ -484,7 +530,7 @@ export default function CrmLayout({
                 </main>
             </div>
 
-            {/* Mobile Floating Bottom Navigation Bar dengan Center + FAB (sesuai referensi mobile app) */}
+            {/* Mobile Floating Bottom Navigation Bar dengan Center + FAB */}
             <nav
                 aria-label="Navigasi Mobile"
                 className="pb-safe fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 items-end border-t border-border-subtle bg-surface/95 px-2 pt-1.5 shadow-[0_-6px_24px_rgba(23,26,47,0.08)] backdrop-blur-md lg:hidden"
@@ -561,7 +607,6 @@ export default function CrmLayout({
                 </Link>
             </nav>
 
-            {/* Mobile Quick Action Bottom Sheet (dipicu tombol + tengah) */}
             {quickSheetOpen && (
                 <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 lg:hidden">
                     <div
@@ -572,7 +617,7 @@ export default function CrmLayout({
                         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-slate-200" />
                         <div className="mb-3 flex items-center justify-between">
                             <h3 className="text-sm font-bold text-text-primary">
-                                Aksi Cepat Junso CRM
+                                Aksi Cepat ({user?.role_label})
                             </h3>
                             <button
                                 type="button"
@@ -593,40 +638,53 @@ export default function CrmLayout({
                                 className="flex items-center gap-2 rounded-xl bg-navy px-3.5 py-3 text-white"
                             >
                                 <RefreshCw className="h-4 w-4 shrink-0" />
-                                Sinkron Semua Kanal
+                                Sinkron Pesanan
                             </button>
+
                             <Link
-                                href="/channels"
+                                href="/account/security"
                                 onClick={() => setQuickSheetOpen(false)}
                                 className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
                             >
-                                <Radio className="h-4 w-4 shrink-0 text-navy" />
-                                Kanal Shopee/TikTok
+                                <KeyRound className="h-4 w-4 shrink-0 text-navy" />
+                                Ganti Kata Sandi
                             </Link>
-                            <a
-                                href="/reports/export?mode=daily"
-                                onClick={() => setQuickSheetOpen(false)}
-                                className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
-                            >
-                                <FileSpreadsheet className="h-4 w-4 shrink-0 text-emerald-600" />
-                                CSV Harian
-                            </a>
-                            <a
-                                href="/reports/export?mode=monthly"
-                                onClick={() => setQuickSheetOpen(false)}
-                                className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
-                            >
-                                <FileSpreadsheet className="h-4 w-4 shrink-0 text-accent" />
-                                CSV Bulanan
-                            </a>
-                            <a
-                                href="/reports/export?mode=yearly"
-                                onClick={() => setQuickSheetOpen(false)}
-                                className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
-                            >
-                                <Download className="h-4 w-4 shrink-0 text-navy" />
-                                CSV Tahunan
-                            </a>
+
+                            {canViewReports && (
+                                <>
+                                    <a
+                                        href="/reports/export?mode=daily"
+                                        onClick={() =>
+                                            setQuickSheetOpen(false)
+                                        }
+                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                    >
+                                        <FileSpreadsheet className="h-4 w-4 shrink-0 text-emerald-600" />
+                                        CSV Harian
+                                    </a>
+                                    <a
+                                        href="/reports/export?mode=monthly"
+                                        onClick={() =>
+                                            setQuickSheetOpen(false)
+                                        }
+                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                    >
+                                        <FileSpreadsheet className="h-4 w-4 shrink-0 text-accent" />
+                                        CSV Bulanan
+                                    </a>
+                                    <a
+                                        href="/reports/export?mode=yearly"
+                                        onClick={() =>
+                                            setQuickSheetOpen(false)
+                                        }
+                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                    >
+                                        <Download className="h-4 w-4 shrink-0 text-navy" />
+                                        CSV Tahunan
+                                    </a>
+                                </>
+                            )}
+
                             <button
                                 type="button"
                                 onClick={() => {
@@ -672,8 +730,9 @@ export default function CrmLayout({
                                 </p>
                                 <p className="text-text-muted">
                                     Ketuk menu <strong>⋮</strong> di kanan atas
-                                    → pilih <strong>Tambahkan ke layar utama</strong>{' '}
-                                    / <strong>Install app</strong>.
+                                    → pilih{' '}
+                                    <strong>Tambahkan ke layar utama</strong> /{' '}
+                                    <strong>Install app</strong>.
                                 </p>
                             </div>
                             <div>
@@ -681,7 +740,8 @@ export default function CrmLayout({
                                     iPhone / iPad (Safari):
                                 </p>
                                 <p className="text-text-muted">
-                                    Ketuk tombol <strong>Share (Bagikan)</strong> →{' '}
+                                    Ketuk tombol{' '}
+                                    <strong>Share (Bagikan)</strong> →{' '}
                                     <strong>Add to Home Screen</strong>.
                                 </p>
                             </div>

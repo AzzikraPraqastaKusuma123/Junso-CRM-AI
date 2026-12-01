@@ -20,7 +20,7 @@ type CustomerRow = {
     membership_status: string | null;
     points_balance: number;
     orders_count: number;
-    total_spent: number;
+    total_spent: number | null;
     last_order_at: string | null;
     rfm_segment: string;
     rfm_label: string;
@@ -33,8 +33,9 @@ type CustomersProps = SharedProps & {
 };
 
 export default function CustomersIndex() {
-    const { customers, filters, segments } =
+    const { auth, customers, filters, segments } =
         usePage<CustomersProps>().props;
+    const canViewReports = Boolean(auth.user?.can_view_reports);
     const [search, setSearch] = useState(filters.search);
 
     const navigate = (patch: Partial<CustomersProps['filters']>) => {
@@ -207,7 +208,10 @@ export default function CustomersIndex() {
                                             {c.orders_count}x
                                         </td>
                                         <td className="px-4 py-3 text-right font-semibold text-navy">
-                                            {formatRupiah(c.total_spent)}
+                                            {canViewReports &&
+                                            c.total_spent !== null
+                                                ? formatRupiah(c.total_spent)
+                                                : '—'}
                                         </td>
                                         <td className="px-4 py-3 text-text-muted">
                                             {formatDateTime(c.last_order_at)}
