@@ -16,6 +16,50 @@ export type RfmSegment =
     | 'hibernating'
     | 'new';
 
+export type DashboardPeriod =
+    | 'all'
+    | 'this_year'
+    | 'this_month'
+    | '30d'
+    | 'today';
+
+export type ReportGranularity = 'daily' | 'monthly' | 'yearly';
+
+export type PeriodChannelStats = {
+    orders: number;
+    gross: number;
+    net: number;
+};
+
+export type PeriodReportRow = {
+    key: string;
+    label: string;
+    short_label: string;
+    orders_count: number;
+    units_sold: number;
+    gross_amount: number;
+    platform_fee: number;
+    net_payout: number;
+    avg_order_value: number;
+    growth_pct: number | null;
+    channels: Record<ChannelCode, PeriodChannelStats>;
+};
+
+export type PeriodComparisonBucket = {
+    label: string;
+    gross: number;
+    net: number;
+    orders: number;
+    prev_gross: number;
+    growth_pct: number | null;
+};
+
+export type PeriodComparison = {
+    daily: PeriodComparisonBucket;
+    monthly: PeriodComparisonBucket;
+    yearly: PeriodComparisonBucket;
+};
+
 export type SharedProps = {
     appName: string;
     auth: {

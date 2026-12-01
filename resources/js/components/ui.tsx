@@ -13,13 +13,13 @@ export function Pagination({
     }
 
     return (
-        <div className="flex flex-wrap gap-1 pt-2">
+        <div className="flex flex-wrap gap-1.5 pt-3">
             {links.map((link, index) => (
                 <Link
                     key={index}
                     href={link.url ?? '#'}
                     preserveScroll
-                    className={`min-w-9 border px-3 py-1.5 text-center text-xs transition-colors ${
+                    className={`min-w-9 rounded-lg border px-3 py-1.5 text-center text-xs font-medium transition-colors ${
                         link.active
                             ? 'border-navy bg-navy text-white'
                             : 'border-border-subtle bg-surface text-text-muted hover:border-navy hover:text-navy'
@@ -46,11 +46,11 @@ export function SectionCard({
 }) {
     return (
         <section
-            className={`border border-border-subtle bg-surface p-5 ${className}`}
+            className={`rounded-xl border border-border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(19,58,46,0.04)] sm:p-5 ${className}`}
         >
-            <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-border-subtle pb-3">
-                <div>
-                    <h2 className="text-[11px] font-semibold tracking-[0.18em] text-navy uppercase">
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-border-subtle pb-3.5">
+                <div className="min-w-0">
+                    <h2 className="text-sm font-semibold tracking-[-0.01em] text-text-primary">
                         {title}
                     </h2>
                     {subtitle && (
@@ -59,7 +59,7 @@ export function SectionCard({
                         </p>
                     )}
                 </div>
-                {action}
+                {action && <div className="shrink-0">{action}</div>}
             </div>
             {children}
         </section>

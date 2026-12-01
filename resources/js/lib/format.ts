@@ -2,6 +2,24 @@ export function formatRupiah(value: number | null | undefined): string {
     return 'Rp ' + Number(value ?? 0).toLocaleString('id-ID');
 }
 
+export function formatRupiahCompact(value: number | null | undefined): string {
+    const n = Number(value ?? 0);
+    const abs = Math.abs(n);
+    const sign = n < 0 ? '-' : '';
+
+    if (abs >= 1_000_000_000) {
+        return `${sign}Rp ${(abs / 1_000_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} M`;
+    }
+    if (abs >= 1_000_000) {
+        return `${sign}Rp ${(abs / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt`;
+    }
+    if (abs >= 1_000) {
+        return `${sign}Rp ${Math.round(abs / 1_000).toLocaleString('id-ID')} rb`;
+    }
+
+    return `${sign}Rp ${abs.toLocaleString('id-ID')}`;
+}
+
 export function formatDateTime(value: string | null | undefined): string {
     if (!value) {
         return '—';
@@ -16,16 +34,38 @@ export function formatDateTime(value: string | null | undefined): string {
     });
 }
 
+export function formatGrowth(value: number | null | undefined): string {
+    if (value === null || value === undefined) {
+        return '—';
+    }
+
+    const prefix = value > 0 ? '+' : '';
+    return `${prefix}${value.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%`;
+}
+
 export function channelBadgeClass(code: string | null | undefined): string {
     switch (code) {
         case 'web_junso':
-            return 'border-navy/20 bg-navy text-white';
+            return 'border-[#133A2E]/20 bg-[#133A2E] text-white';
         case 'shopee':
-            return 'border-orange-200 bg-orange-50 text-orange-800';
+            return 'border-[#C85A32]/25 bg-[#FFF4EE] text-[#A8421E]';
         case 'tiktok':
-            return 'border-zinc-300 bg-zinc-900 text-white';
+            return 'border-[#272E2A]/20 bg-[#1F2522] text-white';
         default:
             return 'border-border-subtle bg-surface-muted text-text-muted';
+    }
+}
+
+export function channelColorHex(code: string | null | undefined): string {
+    switch (code) {
+        case 'web_junso':
+            return '#133A2E';
+        case 'shopee':
+            return '#C85A32';
+        case 'tiktok':
+            return '#4B5550';
+        default:
+            return '#9CA39F';
     }
 }
 
@@ -50,11 +90,11 @@ export function statusBadgeClass(status: string): string {
 export function rfmBadgeClass(segment: string): string {
     switch (segment) {
         case 'champions':
-            return 'border-navy bg-navy text-white';
+            return 'border-[#133A2E] bg-[#133A2E] text-white';
         case 'loyal_vip':
-            return 'border-indigo-200 bg-indigo-50 text-indigo-900';
+            return 'border-emerald-200 bg-emerald-50 text-emerald-900';
         case 'potential_loyalist':
-            return 'border-emerald-200 bg-emerald-50 text-emerald-800';
+            return 'border-teal-200 bg-teal-50 text-teal-800';
         case 'at_risk':
             return 'border-amber-200 bg-amber-50 text-amber-800';
         case 'hibernating':

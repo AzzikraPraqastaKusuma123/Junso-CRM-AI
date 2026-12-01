@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -26,6 +27,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DashboardController extends Controller
 {
+    private const REPORT_TZ = 'Asia/Jakarta';
+
     /**
      * Status pesanan terbayar ke atas — selaras dengan ReportService::paidStatuses()
      * di website utama junso.id (Unpaid dan Cancelled tidak dihitung sebagai omzet).
@@ -39,6 +42,26 @@ class DashboardController extends Controller
         UnifiedOrderStatus::Completed->value,
     ];
 
+    /**
+     * Bulan ringkas berbahasa Indonesia agar label diagram konsisten di semua OS/locale PHP.
+     *
+     * @var array<int, string>
+     */
+    private const ID_MONTHS_SHORT = [
+        1 => 'Jan',
+        2 => 'Feb',
+        3 => 'Mar',
+        4 => 'Apr',
+        5 => 'Mei',
+        6 => 'Jun',
+        7 => 'Jul',
+        8 => 'Agu',
+        9 => 'Sep',
+        10 => 'Okt',
+        11 => 'Nov',
+        12 => 'Des',
+    ];
+
     public function index(
         Request $request,
         OmnichannelSyncService $sync,
@@ -48,13 +71,9 @@ class DashboardController extends Controller
     ): Response {
         $sync->ensureDefaultChannels();
 
-        $period = (string) $request->query('period', 'all');
-        if (! in_array($period, ['all', 'this_month', '30d', 'today'], true)) {
-            $period = 'all';
-        }
-
+        $period = $this->normalizePeriod((string) $request->query('period', 'all'));
         $rangeStart = $this->resolvePeriodStart($period);
-        $metrics = $this->collectMetrics($rangeStart, $shopee, $tiktok);
+        $metrics = $this->collectMetrics($period, $rangeStart, $shopee, $tiktok);
 
         $recentOrders = OmnichannelOrder::query()
             ->with('channel:id,code,name')
@@ -113,9 +132,11 @@ class DashboardController extends Controller
         return Inertia::render('dashboard', [
             'period' => $period,
             'kpis' => $metrics['kpis'],
+            'periodComparison' => $metrics['period_comparison'],
             'channelBreakdown' => $metrics['channel_breakdown'],
             'bestSellers' => $metrics['best_sellers'],
             'salesTrend' => $metrics['sales_trend'],
+            'reports' => $metrics['reports'],
             'rfmBreakdown' => $metrics['rfm_breakdown'],
             'recentOrders' => $recentOrders,
             'lowStockItems' => $lowStockItems,
@@ -130,20 +151,73 @@ class DashboardController extends Controller
         ShopeeAdapter $shopee,
         TikTokShopAdapter $tiktok,
     ): JsonResponse {
-        $period = (string) $request->input('period', 'all');
-        $metrics = $this->collectMetrics($this->resolvePeriodStart($period), $shopee, $tiktok);
+        $period = $this->normalizePeriod((string) $request->input('period', 'all'));
+        $metrics = $this->collectMetrics($period, $this->resolvePeriodStart($period), $shopee, $tiktok);
 
         return response()->json($ai->generateExecutiveSummary($metrics['summary_input']));
     }
 
     /**
-     * Ekspor CSV pesanan terbayar lintas kanal (selaras dengan laporan admin public_html).
+     * Ekspor CSV pesanan terbayar atau rekap laporan Harian/Bulanan/Tahunan lintas kanal.
      */
     public function exportCsv(Request $request): StreamedResponse
     {
-        $period = (string) $request->query('period', 'all');
+        $period = $this->normalizePeriod((string) $request->query('period', 'all'));
+        $mode = (string) $request->query('mode', 'orders');
+        if (! in_array($mode, ['orders', 'daily', 'monthly', 'yearly'], true)) {
+            $mode = 'orders';
+        }
+
         $rangeStart = $this->resolvePeriodStart($period);
-        $filename = 'laporan-penjualan-omnichannel-'.now()->format('Ymd-His').'.csv';
+        $stamp = now(self::REPORT_TZ)->format('Ymd-His');
+
+        if ($mode !== 'orders') {
+            $orders = $this->queryPaidOrders($rangeStart)->get();
+            $rows = $this->buildPeriodReport($orders, $mode, $period);
+            $filename = "laporan-penjualan-{$mode}-{$stamp}.csv";
+
+            return response()->streamDownload(function () use ($rows): void {
+                $out = fopen('php://output', 'w');
+                if ($out === false) {
+                    return;
+                }
+
+                fwrite($out, "\xEF\xBB\xBF");
+                fputcsv($out, [
+                    'Periode',
+                    'Order Lunas',
+                    'Unit Terjual',
+                    'Website junso.id (Gross)',
+                    'Shopee (Gross)',
+                    'TikTok Shop (Gross)',
+                    'Total Gross Pembeli',
+                    'Fee Platform',
+                    'Net Payout',
+                    'Rata-rata Order',
+                    'Pertumbuhan (%)',
+                ]);
+
+                foreach ($rows as $row) {
+                    fputcsv($out, [
+                        $row['label'],
+                        $row['orders_count'],
+                        $row['units_sold'],
+                        $row['channels']['web_junso']['gross'],
+                        $row['channels']['shopee']['gross'],
+                        $row['channels']['tiktok']['gross'],
+                        $row['gross_amount'],
+                        $row['platform_fee'],
+                        $row['net_payout'],
+                        $row['avg_order_value'],
+                        $row['growth_pct'] === null ? '-' : $row['growth_pct'].'%',
+                    ]);
+                }
+
+                fclose($out);
+            }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }
+
+        $filename = 'laporan-penjualan-omnichannel-'.$stamp.'.csv';
 
         return response()->streamDownload(function () use ($rangeStart): void {
             $out = fopen('php://output', 'w');
@@ -177,7 +251,7 @@ class DashboardController extends Controller
                         fputcsv($out, [
                             $order->order_number,
                             $order->channel?->name ?? '-',
-                            $order->ordered_at->format('Y-m-d H:i'),
+                            $order->ordered_at->timezone(self::REPORT_TZ)->format('Y-m-d H:i'),
                             $order->buyer_name,
                             $order->status_unified->label(),
                             $order->subtotal,
@@ -195,41 +269,73 @@ class DashboardController extends Controller
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
+    private function normalizePeriod(string $period): string
+    {
+        return in_array($period, ['all', 'this_year', 'this_month', '30d', 'today'], true)
+            ? $period
+            : 'all';
+    }
+
     private function resolvePeriodStart(string $period): ?Carbon
     {
+        $nowWib = now(self::REPORT_TZ);
+
         return match ($period) {
-            'today' => today(),
-            'this_month' => now()->startOfMonth(),
-            '30d' => now()->subDays(30)->startOfDay(),
+            'today' => $nowWib->copy()->startOfDay()->utc(),
+            '30d' => $nowWib->copy()->subDays(29)->startOfDay()->utc(),
+            'this_month' => $nowWib->copy()->startOfMonth()->utc(),
+            'this_year' => $nowWib->copy()->startOfYear()->utc(),
             default => null,
         };
     }
 
     /**
+     * @return Builder<OmnichannelOrder>
+     */
+    private function queryPaidOrders(?Carbon $rangeStart): Builder
+    {
+        return OmnichannelOrder::query()
+            ->with(['channel:id,code', 'items:id,omnichannel_order_id,qty'])
+            ->whereIn('status_unified', self::PAID_STATUSES)
+            ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart))
+            ->orderBy('ordered_at');
+    }
+
+    /**
      * @return array{
      *   kpis: array<string, int>,
+     *   period_comparison: array<string, mixed>,
      *   channel_breakdown: list<array<string, mixed>>,
      *   best_sellers: list<array<string, mixed>>,
      *   sales_trend: list<array<string, mixed>>,
+     *   reports: array{daily: list<array<string, mixed>>, monthly: list<array<string, mixed>>, yearly: list<array<string, mixed>>},
      *   rfm_breakdown: list<array<string, mixed>>,
      *   summary_input: array<string, mixed>
      * }
      */
     private function collectMetrics(
+        string $period,
         ?Carbon $rangeStart,
         ShopeeAdapter $shopee,
         TikTokShopAdapter $tiktok,
     ): array {
-        $paidQuery = OmnichannelOrder::query()
-            ->whereIn('status_unified', self::PAID_STATUSES)
-            ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart));
+        $paidOrders = $this->queryPaidOrders($rangeStart)->get();
 
-        $grossRevenue = (int) (clone $paidQuery)->sum('gross_amount');
-        $netPayout = (int) (clone $paidQuery)->sum('net_payout');
-        $platformFees = (int) (clone $paidQuery)->sum('platform_fee');
-        $totalOrders = (int) (clone $paidQuery)->count();
+        $grossRevenue = (int) $paidOrders->sum('gross_amount');
+        $netPayout = (int) $paidOrders->sum('net_payout');
+        $platformFees = (int) $paidOrders->sum('platform_fee');
+        $totalOrders = $paidOrders->count();
+        $totalUnits = (int) $paidOrders->sum(fn (OmnichannelOrder $order): int => (int) $order->items->sum('qty'));
 
-        $newOrdersToday = OmnichannelOrder::query()->whereDate('ordered_at', today())->count();
+        $nowWib = now(self::REPORT_TZ);
+        $todayStartUtc = $nowWib->copy()->startOfDay()->utc();
+        $yesterdayStartUtc = $nowWib->copy()->subDay()->startOfDay()->utc();
+        $monthStartUtc = $nowWib->copy()->startOfMonth()->utc();
+        $lastMonthStartUtc = $nowWib->copy()->subMonthNoOverflow()->startOfMonth()->utc();
+        $yearStartUtc = $nowWib->copy()->startOfYear()->utc();
+        $lastYearStartUtc = $nowWib->copy()->subYear()->startOfYear()->utc();
+
+        $newOrdersToday = OmnichannelOrder::query()->where('ordered_at', '>=', $todayStartUtc)->count();
         $unpaidCount = OmnichannelOrder::query()->where('status_unified', UnifiedOrderStatus::Unpaid->value)->count();
         $readyToShip = OmnichannelOrder::query()->where('status_unified', UnifiedOrderStatus::ReadyToShip->value)->count();
         $cancelledCount = OmnichannelOrder::query()
@@ -237,15 +343,12 @@ class DashboardController extends Controller
             ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart))
             ->count();
 
-        $monthStart = now()->startOfMonth();
-        $revenueThisMonth = (int) OmnichannelOrder::query()
-            ->whereIn('status_unified', self::PAID_STATUSES)
-            ->where('ordered_at', '>=', $monthStart)
-            ->sum('gross_amount');
-        $ordersThisMonth = OmnichannelOrder::query()
-            ->whereIn('status_unified', self::PAID_STATUSES)
-            ->where('ordered_at', '>=', $monthStart)
-            ->count();
+        $todayPaid = $this->sumWindowStats($todayStartUtc, null);
+        $yesterdayPaid = $this->sumWindowStats($yesterdayStartUtc, $todayStartUtc);
+        $thisMonthPaid = $this->sumWindowStats($monthStartUtc, null);
+        $lastMonthPaid = $this->sumWindowStats($lastMonthStartUtc, $monthStartUtc);
+        $thisYearPaid = $this->sumWindowStats($yearStartUtc, null);
+        $lastYearPaid = $this->sumWindowStats($lastYearStartUtc, $yearStartUtc);
 
         $totalCustomers = CrmCustomer::query()->count();
         $activeVips = CrmCustomer::query()->where('membership_status', 'active')->count();
@@ -256,21 +359,14 @@ class DashboardController extends Controller
         $lowStockCount = $allSkus->filter(fn (MasterSku $sku): bool => $sku->effectiveStock() <= $sku->safety_buffer)->count();
 
         $channels = Channel::query()->withCount('listings')->orderBy('id')->get();
-        $channelBreakdown = $channels->map(function (Channel $ch) use ($rangeStart, $shopee, $tiktok): array {
-            $orders = $ch->orders()
-                ->whereIn('status_unified', self::PAID_STATUSES)
-                ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart));
+        $channelBreakdown = $channels->map(function (Channel $ch) use ($paidOrders, $rangeStart, $shopee, $tiktok): array {
+            $chOrders = $paidOrders->where('channel_id', $ch->id);
 
             $allChannelOrders = $ch->orders()
                 ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart))
                 ->count();
 
-            $unitsSold = (int) OmnichannelOrderItem::query()
-                ->whereHas('order', fn (Builder $q) => $q
-                    ->where('channel_id', $ch->id)
-                    ->whereIn('status_unified', self::PAID_STATUSES)
-                    ->when($rangeStart !== null, fn (Builder $sub) => $sub->where('ordered_at', '>=', $rangeStart)))
-                ->sum('qty');
+            $unitsSold = (int) $chOrders->sum(fn (OmnichannelOrder $o): int => (int) $o->items->sum('qty'));
 
             $isLiveConnected = match ($ch->code) {
                 ChannelCode::WebJunso => $ch->is_active && $ch->last_synced_at !== null,
@@ -286,12 +382,12 @@ class DashboardController extends Controller
                 'is_api_configured' => $isLiveConnected,
                 'is_active' => $ch->is_active,
                 'listings_count' => $ch->listings_count,
-                'orders_count' => (clone $orders)->count(),
+                'orders_count' => $chOrders->count(),
                 'all_orders_count' => $allChannelOrders,
                 'units_sold' => $unitsSold,
-                'gross_amount' => (int) (clone $orders)->sum('gross_amount'),
-                'platform_fee' => (int) (clone $orders)->sum('platform_fee'),
-                'net_payout' => (int) (clone $orders)->sum('net_payout'),
+                'gross_amount' => (int) $chOrders->sum('gross_amount'),
+                'platform_fee' => (int) $chOrders->sum('platform_fee'),
+                'net_payout' => (int) $chOrders->sum('net_payout'),
                 'last_synced_at' => $ch->last_synced_at?->toIso8601String(),
             ];
         })->values()->all();
@@ -319,20 +415,16 @@ class DashboardController extends Controller
             ->values()
             ->all();
 
-        $salesTrend = OmnichannelOrder::query()
-            ->whereIn('status_unified', self::PAID_STATUSES)
-            ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart))
-            ->orderBy('ordered_at')
-            ->get(['ordered_at', 'gross_amount', 'net_payout'])
-            ->groupBy(fn (OmnichannelOrder $order): string => $order->ordered_at->format('Y-m'))
-            ->map(fn ($group, string $month): array => [
-                'period' => Carbon::createFromFormat('Y-m', $month)?->translatedFormat('M Y') ?? $month,
-                'orders_count' => $group->count(),
-                'gross_amount' => (int) $group->sum('gross_amount'),
-                'net_payout' => (int) $group->sum('net_payout'),
-            ])
-            ->values()
-            ->all();
+        $dailyReport = $this->buildPeriodReport($paidOrders, 'daily', $period);
+        $monthlyReport = $this->buildPeriodReport($paidOrders, 'monthly', $period);
+        $yearlyReport = $this->buildPeriodReport($paidOrders, 'yearly', $period);
+
+        $salesTrend = array_map(fn (array $row): array => [
+            'period' => $row['label'],
+            'orders_count' => $row['orders_count'],
+            'gross_amount' => $row['gross_amount'],
+            'net_payout' => $row['net_payout'],
+        ], $monthlyReport);
 
         $rfmCounts = CrmCustomer::query()
             ->selectRaw('rfm_segment, count(*) as total')
@@ -355,21 +447,54 @@ class DashboardController extends Controller
                 'net_payout' => $netPayout,
                 'platform_fees' => $platformFees,
                 'total_orders' => $totalOrders,
+                'total_units' => $totalUnits,
+                'avg_order_value' => $totalOrders > 0 ? (int) round($grossRevenue / $totalOrders) : 0,
                 'new_orders_today' => $newOrdersToday,
                 'unpaid_count' => $unpaidCount,
                 'ready_to_ship' => $readyToShip,
                 'cancelled_count' => $cancelledCount,
-                'revenue_this_month' => $revenueThisMonth,
-                'orders_this_month' => $ordersThisMonth,
+                'revenue_this_month' => $thisMonthPaid['gross'],
+                'orders_this_month' => $thisMonthPaid['orders'],
                 'total_customers' => $totalCustomers,
                 'active_vips' => $activeVips,
                 'pending_vips' => $pendingVips,
                 'low_stock_count' => $lowStockCount,
                 'total_skus' => $allSkus->count(),
             ],
+            'period_comparison' => [
+                'daily' => [
+                    'label' => 'Hari Ini ('.$nowWib->format('d').' '.self::ID_MONTHS_SHORT[(int) $nowWib->format('n')].')',
+                    'gross' => $todayPaid['gross'],
+                    'net' => $todayPaid['net'],
+                    'orders' => $todayPaid['orders'],
+                    'prev_gross' => $yesterdayPaid['gross'],
+                    'growth_pct' => $this->calcGrowth($todayPaid['gross'], $yesterdayPaid['gross']),
+                ],
+                'monthly' => [
+                    'label' => 'Bulan Ini ('.self::ID_MONTHS_SHORT[(int) $nowWib->format('n')].' '.$nowWib->format('Y').')',
+                    'gross' => $thisMonthPaid['gross'],
+                    'net' => $thisMonthPaid['net'],
+                    'orders' => $thisMonthPaid['orders'],
+                    'prev_gross' => $lastMonthPaid['gross'],
+                    'growth_pct' => $this->calcGrowth($thisMonthPaid['gross'], $lastMonthPaid['gross']),
+                ],
+                'yearly' => [
+                    'label' => 'Tahun Ini ('.$nowWib->format('Y').')',
+                    'gross' => $thisYearPaid['gross'],
+                    'net' => $thisYearPaid['net'],
+                    'orders' => $thisYearPaid['orders'],
+                    'prev_gross' => $lastYearPaid['gross'],
+                    'growth_pct' => $this->calcGrowth($thisYearPaid['gross'], $lastYearPaid['gross']),
+                ],
+            ],
             'channel_breakdown' => $channelBreakdown,
             'best_sellers' => $bestSellers,
             'sales_trend' => $salesTrend,
+            'reports' => [
+                'daily' => $dailyReport,
+                'monthly' => $monthlyReport,
+                'yearly' => $yearlyReport,
+            ],
             'rfm_breakdown' => $rfmBreakdown,
             'summary_input' => [
                 'net_payout_total' => $netPayout,
@@ -381,5 +506,164 @@ class DashboardController extends Controller
                 'top_channel' => $topChannel,
             ],
         ];
+    }
+
+    /**
+     * @return array{gross: int, net: int, orders: int}
+     */
+    private function sumWindowStats(Carbon $startUtc, ?Carbon $endUtc): array
+    {
+        $query = OmnichannelOrder::query()
+            ->whereIn('status_unified', self::PAID_STATUSES)
+            ->where('ordered_at', '>=', $startUtc)
+            ->when($endUtc !== null, fn (Builder $q) => $q->where('ordered_at', '<', $endUtc));
+
+        return [
+            'gross' => (int) (clone $query)->sum('gross_amount'),
+            'net' => (int) (clone $query)->sum('net_payout'),
+            'orders' => (int) (clone $query)->count(),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, OmnichannelOrder>  $orders
+     * @return list<array<string, mixed>>
+     */
+    private function buildPeriodReport(Collection $orders, string $granularity, string $periodFilter): array
+    {
+        $buckets = [];
+
+        foreach ($orders as $order) {
+            $local = $order->ordered_at->timezone(self::REPORT_TZ);
+            $key = match ($granularity) {
+                'daily' => $local->format('Y-m-d'),
+                'yearly' => $local->format('Y'),
+                default => $local->format('Y-m'),
+            };
+
+            if (! isset($buckets[$key])) {
+                $buckets[$key] = $this->emptyPeriodBucket($key, $granularity);
+            }
+
+            $units = (int) $order->items->sum('qty');
+            $channelKey = $order->channel?->code->value ?? ChannelCode::WebJunso->value;
+            if (! isset($buckets[$key]['channels'][$channelKey])) {
+                $channelKey = ChannelCode::WebJunso->value;
+            }
+
+            $buckets[$key]['orders_count']++;
+            $buckets[$key]['units_sold'] += $units;
+            $buckets[$key]['gross_amount'] += $order->gross_amount;
+            $buckets[$key]['platform_fee'] += $order->platform_fee;
+            $buckets[$key]['net_payout'] += $order->net_payout;
+
+            $buckets[$key]['channels'][$channelKey]['orders']++;
+            $buckets[$key]['channels'][$channelKey]['gross'] += $order->gross_amount;
+            $buckets[$key]['channels'][$channelKey]['net'] += $order->net_payout;
+        }
+
+        // Pada filter rentang harian pendek (Hari Ini / Bulan Ini / 30 Hari), isi tanggal kalender agar grafik kontinyu.
+        if ($granularity === 'daily' && in_array($periodFilter, ['today', 'this_month', '30d'], true)) {
+            $nowWib = now(self::REPORT_TZ);
+            $cursor = match ($periodFilter) {
+                'today' => $nowWib->copy()->startOfDay(),
+                'this_month' => $nowWib->copy()->startOfMonth(),
+                default => $nowWib->copy()->subDays(29)->startOfDay(),
+            };
+            $end = $nowWib->copy()->startOfDay();
+
+            while ($cursor->lte($end)) {
+                $key = $cursor->format('Y-m-d');
+                if (! isset($buckets[$key])) {
+                    $buckets[$key] = $this->emptyPeriodBucket($key, 'daily');
+                }
+                $cursor->addDay();
+            }
+        }
+
+        ksort($buckets);
+
+        $rows = [];
+        $previousGross = null;
+
+        foreach ($buckets as $bucket) {
+            $bucket['avg_order_value'] = $bucket['orders_count'] > 0
+                ? (int) round($bucket['gross_amount'] / $bucket['orders_count'])
+                : 0;
+            $bucket['growth_pct'] = $this->calcGrowth($bucket['gross_amount'], $previousGross);
+            $previousGross = $bucket['gross_amount'];
+            $rows[] = $bucket;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function emptyPeriodBucket(string $key, string $granularity): array
+    {
+        [$label, $shortLabel] = $this->formatBucketLabel($key, $granularity);
+
+        return [
+            'key' => $key,
+            'label' => $label,
+            'short_label' => $shortLabel,
+            'orders_count' => 0,
+            'units_sold' => 0,
+            'gross_amount' => 0,
+            'platform_fee' => 0,
+            'net_payout' => 0,
+            'avg_order_value' => 0,
+            'growth_pct' => null,
+            'channels' => [
+                ChannelCode::WebJunso->value => ['orders' => 0, 'gross' => 0, 'net' => 0],
+                ChannelCode::Shopee->value => ['orders' => 0, 'gross' => 0, 'net' => 0],
+                ChannelCode::TikTok->value => ['orders' => 0, 'gross' => 0, 'net' => 0],
+            ],
+        ];
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function formatBucketLabel(string $key, string $granularity): array
+    {
+        if ($granularity === 'yearly') {
+            return [$key, $key];
+        }
+
+        if ($granularity === 'daily') {
+            $dt = Carbon::createFromFormat('Y-m-d', $key, self::REPORT_TZ);
+            if ($dt === false) {
+                return [$key, $key];
+            }
+            $mon = self::ID_MONTHS_SHORT[(int) $dt->format('n')];
+
+            return [
+                $dt->format('d').' '.$mon.' '.$dt->format('Y'),
+                $dt->format('d').' '.$mon,
+            ];
+        }
+
+        $dt = Carbon::createFromFormat('Y-m', $key, self::REPORT_TZ);
+        if ($dt === false) {
+            return [$key, $key];
+        }
+        $mon = self::ID_MONTHS_SHORT[(int) $dt->format('n')];
+
+        return [
+            $mon.' '.$dt->format('Y'),
+            $mon.' '.$dt->format('y'),
+        ];
+    }
+
+    private function calcGrowth(int $current, ?int $previous): ?float
+    {
+        if ($previous === null || $previous <= 0) {
+            return null;
+        }
+
+        return round((($current - $previous) / $previous) * 100, 1);
     }
 }

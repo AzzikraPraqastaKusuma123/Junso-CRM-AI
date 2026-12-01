@@ -438,4 +438,83 @@ class OmnichannelHubTest extends TestCase
         // Stok website 85 tidak boleh terpotong ulang oleh order historis 3 bulan lalu
         $this->assertSame(85, MasterSku::query()->where('sku', 'JUNSOFW')->value('stock_on_hand'));
     }
+
+    public function test_dashboard_aggregates_daily_monthly_yearly_reports_and_exports_period_csv(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Admin Test',
+            'email' => 'admin-report@junso.id',
+            'password' => bcrypt('password'),
+        ]);
+
+        $sync = app(OmnichannelSyncService::class);
+        $sync->ensureDefaultChannels();
+
+        $web = Channel::query()->where('code', ChannelCode::WebJunso->value)->firstOrFail();
+        $shopee = Channel::query()->where('code', ChannelCode::Shopee->value)->firstOrFail();
+
+        $sync->upsertNormalizedOrder($web, [
+            'external_order_id' => '201',
+            'order_number' => 'JNS-2025-1',
+            'status_unified' => UnifiedOrderStatus::Completed,
+            'status_raw' => 'selesai',
+            'subtotal' => 200000,
+            'gross_amount' => 200000,
+            'net_payout' => 200000,
+            'buyer_name' => 'Buyer 2025',
+            'ordered_at' => '2025-11-10T05:00:00Z',
+            'items' => [['sku' => 'JUNSOFW', 'product_name' => 'Cleanser', 'qty' => 1, 'unit_price' => 200000, 'line_total' => 200000]],
+        ], affectStock: false);
+
+        $sync->upsertNormalizedOrder($web, [
+            'external_order_id' => '202',
+            'order_number' => 'JNS-2026-07',
+            'status_unified' => UnifiedOrderStatus::Completed,
+            'status_raw' => 'selesai',
+            'subtotal' => 300000,
+            'gross_amount' => 300000,
+            'net_payout' => 300000,
+            'buyer_name' => 'Buyer Jul 2026',
+            'ordered_at' => '2026-07-02T05:00:00Z',
+            'items' => [['sku' => 'JUNSOFW', 'product_name' => 'Cleanser', 'qty' => 1, 'unit_price' => 300000, 'line_total' => 300000]],
+        ], affectStock: false);
+
+        $sync->upsertNormalizedOrder($shopee, [
+            'external_order_id' => '203',
+            'order_number' => 'SHP-2026-08',
+            'status_unified' => UnifiedOrderStatus::Completed,
+            'status_raw' => 'COMPLETED',
+            'subtotal' => 450000,
+            'platform_fee' => 25000,
+            'gross_amount' => 450000,
+            'net_payout' => 425000,
+            'buyer_name' => 'Buyer Agu 2026',
+            'ordered_at' => '2026-08-05T05:00:00Z',
+            'items' => [['sku' => 'JUNSOSS', 'product_name' => 'Sunscreen', 'qty' => 2, 'unit_price' => 225000, 'line_total' => 450000]],
+        ], affectStock: false);
+
+        $this->actingAs($user)
+            ->get('/')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('dashboard')
+                ->has('reports.daily', 3)
+                ->has('reports.monthly', 3)
+                ->has('reports.yearly', 2)
+                ->where('reports.yearly.0.key', '2025')
+                ->where('reports.yearly.0.gross_amount', 200000)
+                ->where('reports.yearly.1.key', '2026')
+                ->where('reports.yearly.1.gross_amount', 750000)
+                ->where('reports.yearly.1.channels.web_junso.gross', 300000)
+                ->where('reports.yearly.1.channels.shopee.gross', 450000)
+                ->where('reports.monthly.2.growth_pct', 50));
+
+        $monthlyCsv = $this->actingAs($user)->get('/reports/export?mode=monthly');
+        $monthlyCsv->assertOk();
+        $this->assertStringContainsString('Agu 2026', $monthlyCsv->streamedContent());
+
+        $yearlyCsv = $this->actingAs($user)->get('/reports/export?mode=yearly');
+        $yearlyCsv->assertOk();
+        $this->assertStringContainsString('2026,2,3,300000,450000,0,750000', $yearlyCsv->streamedContent());
+    }
 }

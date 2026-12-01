@@ -1,0 +1,58 @@
+{
+  "name": "Junso CRM — Omnichannel Hub",
+  "short_name": "Junso CRM",
+  "description": "Dasbor penjualan harian, bulanan, tahunan, kontrol stok SKU, dan CRM pelanggan lintas kanal (Website junso.id, Shopee, TikTok Shop).",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F5F4EE",
+  "theme_color": "#133A2E",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/junso-app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Laporan Penjualan",
+      "short_name": "Laporan",
+      "url": "/",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Pesanan Lintas Kanal",
+      "short_name": "Pesanan",
+      "url": "/orders",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Inventori & SKU",
+      "short_name": "Stok",
+      "url": "/inventory",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Pelanggan CRM",
+      "short_name": "CRM",
+      "url": "/customers",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
