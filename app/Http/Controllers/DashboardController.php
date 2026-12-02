@@ -178,9 +178,7 @@ class DashboardController extends Controller
 
         $all = (clone $query)->get(['id', 'status']);
         $tasks = (clone $query)
-            ->orderByRaw("CASE status WHEN 'revision' THEN 1 WHEN 'submitted' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'pending' THEN 4 ELSE 5 END")
-            ->orderByDesc('task_date')
-            ->latest('id')
+            ->orderByLatestActivity()
             ->limit(5)
             ->get()
             ->map(fn (DailyTask $t): array => [

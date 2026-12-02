@@ -84,10 +84,7 @@ class DailyTaskController extends Controller
                     $q->where('assigned_to', (int) $assignee);
                 }
             })
-            ->orderByDesc('is_pinned_note')
-            ->orderByDesc('task_date')
-            ->orderByRaw("CASE priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 ELSE 3 END")
-            ->latest('id')
+            ->orderByLatestActivity()
             ->get()
             ->map(function (DailyTask $task) use ($user): array {
                 $lastReadId = (int) ($task->reads->first()?->last_read_message_id ?? 0);

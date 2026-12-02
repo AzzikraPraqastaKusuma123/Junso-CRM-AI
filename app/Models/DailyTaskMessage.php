@@ -7,6 +7,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DailyTaskMessage extends Model
 {
+    /** @var list<string> */
+    protected $touches = ['task'];
+
     protected $fillable = [
         'daily_task_id',
         'user_id',

@@ -228,6 +228,7 @@ export default function TasksIndex() {
     >({});
     const sendingRef = useRef(false);
     const selectNewestRef = useRef(false);
+    const leftListRef = useRef<HTMLDivElement | null>(null);
     const chatEndRef = useRef<HTMLDivElement | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
 

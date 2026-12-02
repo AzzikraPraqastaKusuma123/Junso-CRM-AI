@@ -198,8 +198,7 @@ class HandleInertiaRequests extends Middleware
                                 ->orWhereNull('assigned_to');
                         });
                     })
-                    ->orderByRaw("CASE priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 ELSE 3 END")
-                    ->latest('id')
+                    ->orderByLatestActivity()
                     ->limit(5)
                     ->get()
                     ->map(function (DailyTask $task) use ($user, $hasReadsTable): array {

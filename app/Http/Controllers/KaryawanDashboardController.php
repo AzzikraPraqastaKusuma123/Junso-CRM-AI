@@ -78,9 +78,7 @@ class KaryawanDashboardController extends Controller
 
         $allMyTasks = (clone $taskQuery)->get(['id', 'status']);
         $myTasks = (clone $taskQuery)
-            ->orderByRaw("CASE status WHEN 'revision' THEN 1 WHEN 'pending' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'submitted' THEN 4 ELSE 5 END")
-            ->orderByDesc('task_date')
-            ->latest('id')
+            ->orderByLatestActivity()
             ->limit(6)
             ->get()
             ->map(fn (DailyTask $t): array => [

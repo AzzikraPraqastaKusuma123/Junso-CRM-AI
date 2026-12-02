@@ -1163,6 +1163,20 @@ class OmnichannelHubTest extends TestCase
                 }));
 
         // 4) Ketika Karyawan A membalas chat, barulah Owner mendapat unread_count = 1 dan navStats.pendingTasks bertambah
+        //    Sekaligus chat tersebut otomatis NAIK KE ATAS (tasks.0 & pinnedNotes.0)
+        $this->actingAs($karyawanA)
+            ->post("/tasks/{$task->id}/messages", [
+                'message' => 'Siap Owner, tugas lama ini kami balas sekarang agar naik ke atas.',
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($owner)
+            ->get('/tasks')
+            ->assertOk()
+            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+                ->where('tasks.0.id', $task->id)
+                ->where('pinnedNotes.0.id', $task->id));
+
         $this->actingAs($karyawanA)
             ->post("/tasks/{$pinnedWithFile->id}/messages", [
                 'message' => 'Siap Owner, panduan sudah kami baca.',
@@ -1174,11 +1188,26 @@ class OmnichannelHubTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
                 ->where('navStats.pendingTasks', fn ($n) => (int) $n >= 1)
+                ->where('tasks.0.id', $pinnedWithFile->id)
                 ->where('tasks', function ($items) use ($pinnedWithFile) {
                     $row = collect($items)->firstWhere('id', $pinnedWithFile->id);
 
                     return $row !== null && ($row['unread_count'] ?? -1) === 1;
                 }));
+
+        // 5) Ketika Owner balas di $task (yang sempat turun), $task naik lagi ke paling atas bagi Karyawan & Owner
+        $this->actingAs($owner)
+            ->post("/tasks/{$task->id}/messages", [
+                'message' => 'Sip, lanjutkan cek stok di rak sebelah.',
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($karyawanA)
+            ->get('/tasks')
+            ->assertOk()
+            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+                ->where('tasks.0.id', $task->id)
+                ->where('pinnedNotes.0.id', $task->id));
 
         // Owner dapat mengirim Note cepat cukup 1 kolom isi catatan tanpa field opsional
         $this->actingAs($owner)

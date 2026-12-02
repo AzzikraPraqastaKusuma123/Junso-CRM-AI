@@ -4,9 +4,11 @@ namespace App\Models;
 
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class DailyTask extends Model
 {
@@ -61,5 +63,23 @@ class DailyTask extends Model
     public function reads(): HasMany
     {
         return $this->hasMany(DailyTaskRead::class, 'daily_task_id');
+    }
+
+    /**
+     * Urutkan percakapan agar balasan chat terbaru dari Karyawan maupun Owner selalu naik ke atas.
+     *
+     * @param  Builder<DailyTask>  $query
+     * @return Builder<DailyTask>
+     */
+    public function scopeOrderByLatestActivity(Builder $query): Builder
+    {
+        return $query
+            ->orderByDesc(DB::raw(
+                'COALESCE((SELECT MAX(m.created_at) FROM daily_task_messages AS m WHERE m.daily_task_id = daily_tasks.id), daily_tasks.updated_at, daily_tasks.created_at)'
+            ))
+            ->orderByDesc(DB::raw(
+                'COALESCE((SELECT MAX(m.id) FROM daily_task_messages AS m WHERE m.daily_task_id = daily_tasks.id), 0)'
+            ))
+            ->orderByDesc('daily_tasks.id');
     }
 }
