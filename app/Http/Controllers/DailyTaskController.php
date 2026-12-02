@@ -123,6 +123,7 @@ class DailyTaskController extends Controller
 
         return Inertia::render('tasks/index', [
             'tasks' => $tasks,
+            'selectedTaskId' => $request->filled('task') ? (int) $request->query('task') : null,
             'canAssign' => $canAssign,
             'employees' => $employees,
             'todayDate' => $todayWib,

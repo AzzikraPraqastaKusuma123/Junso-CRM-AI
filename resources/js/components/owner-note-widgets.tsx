@@ -524,11 +524,10 @@ export function PinnedNotesBanner({
 
                                 <div className="flex items-center justify-between gap-2 border-t border-border-subtle pt-2">
                                     <Link
-                                        href="/tasks"
+                                        href={`/tasks?task=${note.id}`}
                                         className="text-[11px] font-bold text-navy hover:underline"
                                     >
-                                        Buka Tugas ({note.messages_count}{' '}
-                                        pesan)
+                                        Buka Chat ({note.messages_count})
                                     </Link>
                                     <button
                                         type="button"

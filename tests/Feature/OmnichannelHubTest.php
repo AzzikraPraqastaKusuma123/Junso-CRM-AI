@@ -784,12 +784,13 @@ class OmnichannelHubTest extends TestCase
             ->post("/tasks/{$task->id}/messages", ['message' => 'Menyelinap'])
             ->assertForbidden();
 
-        // Karyawan A melihat tugas & mengirim feedback
+        // Karyawan A melihat tugas (termasuk deep-link ?task=id untuk UI chat) & mengirim feedback
         $this->actingAs($karyawanA)
-            ->get('/tasks')
+            ->get("/tasks?task={$task->id}")
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('tasks/index')
+                ->where('selectedTaskId', $task->id)
                 ->has('tasks', 1)
                 ->where('tasks.0.id', $task->id));
 

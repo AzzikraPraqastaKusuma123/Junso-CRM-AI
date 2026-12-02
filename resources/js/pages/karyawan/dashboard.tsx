@@ -287,7 +287,7 @@ export default function KaryawanDashboard() {
                                                     </Link>
                                                 )}
                                             <Link
-                                                href="/tasks"
+                                                href={`/tasks?task=${t.id}`}
                                                 className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-primary"
                                             >
                                                 Balas

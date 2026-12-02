@@ -1050,7 +1050,7 @@ export default function OwnerDashboard() {
                                 {dailyTasks.slice(0, 4).map((t) => (
                                     <Link
                                         key={t.id}
-                                        href="/tasks"
+                                        href={`/tasks?task=${t.id}`}
                                         className="flex items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-muted/40 p-3 transition-colors hover:border-navy/40"
                                     >
                                         <div className="min-w-0">
