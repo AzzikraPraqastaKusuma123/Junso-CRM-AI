@@ -164,6 +164,7 @@ export function OwnerQuickNoteModal({
         attachment: null as File | null,
     });
     const [cameraOpen, setCameraOpen] = useState(false);
+    const [showOptions, setShowOptions] = useState(false);
     const noteFileRef = useRef<HTMLInputElement | null>(null);
 
     useEffect(() => {
@@ -172,6 +173,7 @@ export function OwnerQuickNoteModal({
         }
         const ctx = resolvePageContext(currentUrl);
         const today = getTodayWib();
+        setShowOptions(false);
         form.setData((prev) => ({
             ...prev,
             category: ctx.defaultCategory,
@@ -200,10 +202,18 @@ export function OwnerQuickNoteModal({
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        if (
+            !form.data.description.trim() &&
+            !form.data.title.trim() &&
+            !form.data.attachment
+        ) {
+            return;
+        }
         form.transform((data) => ({
             ...data,
             assigned_to:
                 data.assigned_to === '' ? null : Number(data.assigned_to),
+            due_time: showOptions ? data.due_time : '',
         }));
         form.post('/tasks', {
             forceFormData: Boolean(form.data.attachment),
@@ -216,6 +226,8 @@ export function OwnerQuickNoteModal({
         });
     };
 
+    const noteError = form.errors.title || form.errors.description;
+
     return (
         <div
             className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
@@ -224,14 +236,14 @@ export function OwnerQuickNoteModal({
             aria-labelledby="owner-quick-note-title"
         >
             <div className="fixed inset-0" onClick={onClose} />
-            <div className="relative z-10 max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-border-subtle bg-surface p-5 shadow-2xl sm:rounded-2xl sm:p-6">
+            <div className="relative z-10 max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-border-subtle bg-surface p-5 shadow-2xl sm:rounded-2xl sm:p-6">
                 <div className="flex items-start justify-between gap-3">
                     <div>
                         <h2
                             id="owner-quick-note-title"
                             className="text-base font-bold text-text-primary"
                         >
-                            Buat Note Karyawan
+                            Kirim Note
                         </h2>
                         <p className="mt-0.5 text-xs text-text-muted">
                             Halaman: <strong>{context.label}</strong>
@@ -249,141 +261,116 @@ export function OwnerQuickNoteModal({
 
                 <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
                     <div>
-                        <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            Judul Tugas *
-                        </label>
-                        <input
-                            type="text"
-                            required
-                            value={form.data.title}
-                            onChange={(e) =>
-                                form.setData('title', e.target.value)
-                            }
-                            placeholder="Contoh: Cek stok fisik SKU menipis & siapkan pengiriman hari ini"
-                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs text-text-primary outline-none focus:border-navy"
-                        />
-                        {form.errors.title && (
-                            <p className="mt-1 text-[11px] text-rose-600">
-                                {form.errors.title}
-                            </p>
-                        )}
-                    </div>
-
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        <div>
-                            <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                Target Karyawan
-                            </label>
-                            <select
-                                value={form.data.assigned_to}
-                                onChange={(e) =>
-                                    form.setData('assigned_to', e.target.value)
-                                }
-                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs font-semibold outline-none focus:border-navy"
+                        <p className="mb-1.5 text-xs font-semibold text-text-primary">
+                            Untuk siapa?
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                            <button
+                                type="button"
+                                onClick={() => form.setData('assigned_to', '')}
+                                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                    form.data.assigned_to === ''
+                                        ? 'border-navy bg-navy text-white'
+                                        : 'border-border-subtle bg-surface-muted/60 text-text-primary hover:border-navy'
+                                }`}
                             >
-                                <option value="">
-                                    Semua Karyawan (Tim Operasional)
-                                </option>
-                                {assignees.map((emp) => (
-                                    <option key={emp.id} value={String(emp.id)}>
-                                        {emp.name} ({emp.role_label})
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div>
-                            <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                Prioritas
-                            </label>
-                            <select
-                                value={form.data.priority}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'priority',
-                                        e.target.value as TaskPriorityCode,
-                                    )
-                                }
-                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs font-semibold outline-none focus:border-navy"
-                            >
-                                {TASK_PRIORITIES.map((p) => (
-                                    <option key={p.value} value={p.value}>
-                                        {p.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                    </div>
-
-                    <div className="grid gap-3 sm:grid-cols-3">
-                        <div>
-                            <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                Kategori
-                            </label>
-                            <select
-                                value={form.data.category}
-                                onChange={(e) =>
-                                    form.setData('category', e.target.value)
-                                }
-                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
-                            >
-                                {TASK_CATEGORIES.map((c) => (
-                                    <option key={c.value} value={c.value}>
-                                        {c.label}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div>
-                            <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                Tanggal
-                            </label>
-                            <input
-                                type="date"
-                                required
-                                value={form.data.task_date}
-                                onChange={(e) =>
-                                    form.setData('task_date', e.target.value)
-                                }
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
-                            />
-                        </div>
-
-                        <div>
-                            <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                Batas Jam (WIB)
-                            </label>
-                            <input
-                                type="time"
-                                value={form.data.due_time}
-                                onChange={(e) =>
-                                    form.setData('due_time', e.target.value)
-                                }
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
-                            />
+                                Semua Karyawan
+                            </button>
+                            {assignees.map((emp) => {
+                                const selected =
+                                    form.data.assigned_to === String(emp.id);
+                                return (
+                                    <button
+                                        key={emp.id}
+                                        type="button"
+                                        onClick={() =>
+                                            form.setData(
+                                                'assigned_to',
+                                                String(emp.id),
+                                            )
+                                        }
+                                        className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                            selected
+                                                ? 'border-navy bg-navy text-white'
+                                                : 'border-border-subtle bg-surface-muted/60 text-text-primary hover:border-navy'
+                                        }`}
+                                    >
+                                        {emp.name}
+                                    </button>
+                                );
+                            })}
                         </div>
                     </div>
 
                     <div>
-                        <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            Catatan / Instruksi Detail
+                        <label
+                            htmlFor="quick-note-text"
+                            className="mb-1 block text-xs font-semibold text-text-primary"
+                        >
+                            Tulis Note *
                         </label>
                         <textarea
+                            id="quick-note-text"
                             rows={3}
+                            autoFocus
                             value={form.data.description}
                             onChange={(e) =>
                                 form.setData('description', e.target.value)
                             }
-                            placeholder="Tulis catatan penting, arahan packing/stok, atau hal yang harus dilaporkan balik oleh karyawan..."
-                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs text-text-primary outline-none focus:border-navy"
+                            placeholder="Contoh: Cek order Shopee & foto paket sebelum jam 3 sore..."
+                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2.5 text-xs text-text-primary outline-none focus:border-navy"
                         />
+                        {noteError && (
+                            <p className="mt-1 text-[11px] text-rose-600">
+                                {noteError}
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1">
+                            {TASK_PRIORITIES.map((p) => {
+                                const active = form.data.priority === p.value;
+                                return (
+                                    <button
+                                        key={p.value}
+                                        type="button"
+                                        onClick={() =>
+                                            form.setData('priority', p.value)
+                                        }
+                                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                                            active
+                                                ? p.value === 'urgent'
+                                                    ? 'border-rose-600 bg-rose-600 text-white'
+                                                    : p.value === 'high'
+                                                      ? 'border-amber-500 bg-amber-500 text-white'
+                                                      : 'border-navy bg-navy text-white'
+                                                : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary'
+                                        }`}
+                                    >
+                                        {p.label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 px-2.5 py-1 text-[11px] font-semibold text-teal-900">
+                            <input
+                                type="checkbox"
+                                checked={form.data.is_pinned_note}
+                                onChange={(e) =>
+                                    form.setData(
+                                        'is_pinned_note',
+                                        e.target.checked,
+                                    )
+                                }
+                                className="h-3.5 w-3.5 accent-teal-700"
+                            />
+                            Tempel di layar staf
+                        </label>
                     </div>
 
                     <div>
-                        <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            Lampirkan File / Foto (Opsional)
-                        </label>
                         <input
                             ref={noteFileRef}
                             type="file"
@@ -411,11 +398,13 @@ export function OwnerQuickNoteModal({
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface-muted/60 px-3 py-1.5 text-xs font-semibold text-text-primary hover:border-navy hover:text-navy"
                             >
                                 <Paperclip className="h-3.5 w-3.5" />
-                                Pilih File / Foto
+                                Pilih File
                             </button>
                             {form.data.attachment && (
-                                <span className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-navy">
-                                    {form.data.attachment.name}
+                                <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-navy">
+                                    <span className="max-w-[160px] truncate">
+                                        {form.data.attachment.name}
+                                    </span>
                                     <button
                                         type="button"
                                         onClick={() => {
@@ -438,19 +427,102 @@ export function OwnerQuickNoteModal({
                         )}
                     </div>
 
-                    <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-teal-200/80 bg-teal-50/60 px-3 py-2.5 text-xs">
-                        <input
-                            type="checkbox"
-                            checked={form.data.is_pinned_note}
-                            onChange={(e) =>
-                                form.setData('is_pinned_note', e.target.checked)
-                            }
-                            className="h-4 w-4 rounded border-teal-400 text-teal-700 accent-teal-700"
-                        />
-                        <span className="font-semibold text-teal-950">
-                            Tempel di atas halaman Karyawan
-                        </span>
-                    </label>
+                    <div>
+                        <button
+                            type="button"
+                            onClick={() => setShowOptions((prev) => !prev)}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted hover:text-navy"
+                        >
+                            {showOptions ? (
+                                <ChevronUp className="h-3.5 w-3.5" />
+                            ) : (
+                                <ChevronDown className="h-3.5 w-3.5" />
+                            )}
+                            {showOptions
+                                ? 'Sembunyikan jam & kategori'
+                                : 'Atur tanggal, jam, atau kategori (opsional)'}
+                        </button>
+
+                        {showOptions && (
+                            <div className="mt-2.5 space-y-2.5 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+                                <div>
+                                    <label className="mb-1 block text-[11px] font-semibold text-text-muted">
+                                        Judul Singkat (Opsional)
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={form.data.title}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'title',
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="Otomatis dari baris pertama note"
+                                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs outline-none focus:border-navy"
+                                    />
+                                </div>
+                                <div className="grid gap-2 sm:grid-cols-3">
+                                    <div>
+                                        <label className="mb-1 block text-[11px] font-semibold text-text-muted">
+                                            Kategori
+                                        </label>
+                                        <select
+                                            value={form.data.category}
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'category',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                        >
+                                            {TASK_CATEGORIES.map((c) => (
+                                                <option
+                                                    key={c.value}
+                                                    value={c.value}
+                                                >
+                                                    {c.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="mb-1 block text-[11px] font-semibold text-text-muted">
+                                            Tanggal
+                                        </label>
+                                        <input
+                                            type="date"
+                                            value={form.data.task_date}
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'task_date',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="mb-1 block text-[11px] font-semibold text-text-muted">
+                                            Batas Jam (WIB)
+                                        </label>
+                                        <input
+                                            type="time"
+                                            value={form.data.due_time}
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'due_time',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <Link
@@ -458,7 +530,7 @@ export function OwnerQuickNoteModal({
                             onClick={onClose}
                             className="text-xs font-semibold text-navy hover:underline"
                         >
-                            Daftar Tugas →
+                            Buka Chat →
                         </Link>
                         <div className="flex items-center gap-2">
                             <button
@@ -470,7 +542,12 @@ export function OwnerQuickNoteModal({
                             </button>
                             <button
                                 type="submit"
-                                disabled={form.processing}
+                                disabled={
+                                    form.processing ||
+                                    (!form.data.description.trim() &&
+                                        !form.data.title.trim() &&
+                                        !form.data.attachment)
+                                }
                                 className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
                             >
                                 <Send className="h-3.5 w-3.5" />

@@ -196,18 +196,19 @@ class DailyTaskController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'title' => ['required', 'string', 'max:180'],
+            'title' => ['nullable', 'string', 'max:180', 'required_without_all:description,attachment'],
             'description' => ['nullable', 'string', 'max:3000'],
             'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
-            'category' => ['required', Rule::in(array_column(self::CATEGORIES, 'value'))],
-            'priority' => ['required', Rule::enum(TaskPriority::class)],
-            'task_date' => ['required', 'date'],
+            'category' => ['nullable', Rule::in(array_column(self::CATEGORIES, 'value'))],
+            'priority' => ['nullable', Rule::enum(TaskPriority::class)],
+            'task_date' => ['nullable', 'date'],
             'due_time' => ['nullable', 'string', 'max:16'],
             'is_pinned_note' => ['nullable', 'boolean'],
             'source_path' => ['nullable', 'string', 'max:255'],
             'source_label' => ['nullable', 'string', 'max:120'],
             'attachment' => $this->attachmentRules(),
         ], [
+            'title.required_without_all' => 'Tulis isi catatan, judul tugas, atau pilih file terlebih dahulu.',
             'attachment.mimes' => 'Format file harus JPG, PNG, WEBP, PDF, Word, Excel, CSV, atau TXT.',
             'attachment.max' => 'Ukuran file maksimal 10 MB.',
         ]);
@@ -220,16 +221,30 @@ class DailyTaskController extends Controller
             ? mb_substr(trim($validated['source_label']), 0, 120)
             : null;
 
+        $rawDesc = trim((string) ($validated['description'] ?? ''));
+        $rawTitle = trim((string) ($validated['title'] ?? ''));
+        if ($rawTitle === '') {
+            $firstLine = trim((string) preg_split('/\r?\n/', $rawDesc)[0]);
+            if ($firstLine !== '') {
+                $rawTitle = Str::limit($firstLine, 75, '...');
+                if ($rawDesc === $firstLine && mb_strlen($firstLine) <= 75) {
+                    $rawDesc = '';
+                }
+            } else {
+                $rawTitle = $isPinned ? 'Note dengan lampiran' : 'Tugas dengan lampiran';
+            }
+        }
+
         $task = DailyTask::query()->create([
             'created_by' => $user->id,
             'assigned_to' => $validated['assigned_to'] ?? null,
-            'title' => trim($validated['title']),
-            'description' => isset($validated['description']) ? trim($validated['description']) : null,
-            'category' => $validated['category'],
-            'priority' => $validated['priority'],
+            'title' => $rawTitle,
+            'description' => $rawDesc !== '' ? $rawDesc : null,
+            'category' => $validated['category'] ?? 'operasional',
+            'priority' => $validated['priority'] ?? ($isPinned ? TaskPriority::High->value : TaskPriority::Normal->value),
             'status' => TaskStatus::Pending,
-            'task_date' => $validated['task_date'],
-            'due_time' => isset($validated['due_time']) ? trim($validated['due_time']) : null,
+            'task_date' => $validated['task_date'] ?? now('Asia/Jakarta')->toDateString(),
+            'due_time' => isset($validated['due_time']) && trim($validated['due_time']) !== '' ? trim($validated['due_time']) : null,
             'is_pinned_note' => $isPinned,
             'source_path' => $sourcePath,
             'source_label' => $sourceLabel,
@@ -240,9 +255,7 @@ class DailyTaskController extends Controller
             $openingMsg = DailyTaskMessage::query()->create([
                 'daily_task_id' => $task->id,
                 'user_id' => $user->id,
-                'message' => isset($validated['description']) && trim($validated['description']) !== ''
-                    ? trim($validated['description'])
-                    : "Lampiran panduan: {$attachment['attachment_name']}",
+                'message' => $rawDesc !== '' ? $rawDesc : $rawTitle,
                 'message_type' => 'reply',
                 'is_daily_note' => $isPinned,
                 ...$attachment,
@@ -250,12 +263,12 @@ class DailyTaskController extends Controller
             $this->markTaskReadForUser($task, $user->id, $openingMsg->id);
         }
 
-        $title = trim($validated['title']);
+        $title = $rawTitle;
 
         return back()->with(
             'success',
             $isPinned
-                ? "Note & tugas \"{$title}\" berhasil ditempel ke halaman Karyawan."
+                ? "Note \"{$title}\" berhasil dikirim ke Karyawan."
                 : "Tugas \"{$title}\" berhasil dibuat."
         );
     }

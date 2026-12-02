@@ -1174,6 +1174,21 @@ class OmnichannelHubTest extends TestCase
                     return $row !== null && ($row['unread_count'] ?? -1) === 1;
                 }));
 
+        // Owner dapat mengirim Note cepat cukup 1 kolom isi catatan tanpa field opsional
+        $this->actingAs($owner)
+            ->post('/tasks', [
+                'description' => 'Cek stok kemasan botol toner sebelum packing sore.',
+                'is_pinned_note' => true,
+            ])
+            ->assertRedirect();
+
+        $quickNoteTask = DailyTask::query()
+            ->where('title', 'Cek stok kemasan botol toner sebelum packing sore.')
+            ->firstOrFail();
+        $this->assertTrue($quickNoteTask->is_pinned_note);
+        $this->assertSame('operasional', $quickNoteTask->category);
+        $this->actingAs($owner)->delete("/tasks/{$quickNoteTask->id}")->assertRedirect();
+
         // Menghapus tugas membersihkan file lampiran dari disk
         $savedPath = $proofMsg->attachment_path;
         $this->actingAs($owner)->delete("/tasks/{$task->id}")->assertRedirect();
