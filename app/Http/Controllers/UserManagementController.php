@@ -17,6 +17,19 @@ class UserManagementController extends Controller
 {
     public function index(Request $request): Response
     {
+        return Inertia::render('users/index', $this->buildSecurityOverviewProps($request));
+    }
+
+    public function ownerAudit(Request $request): Response
+    {
+        return Inertia::render('owner/audit', $this->buildSecurityOverviewProps($request));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildSecurityOverviewProps(Request $request): array
+    {
         $users = User::query()
             ->orderByRaw("CASE role WHEN 'administrator' THEN 1 WHEN 'owner' THEN 2 ELSE 3 END")
             ->orderBy('name')
@@ -51,7 +64,7 @@ class UserManagementController extends Controller
             ])
             ->all();
 
-        return Inertia::render('users/index', [
+        return [
             'users' => $users,
             'auditLogs' => $auditLogs,
             'roleOptions' => array_map(fn (UserRole $r): array => [
@@ -59,7 +72,7 @@ class UserManagementController extends Controller
                 'label' => $r->label(),
             ], UserRole::cases()),
             'currentUserId' => $request->user()?->id,
-        ]);
+        ];
     }
 
     public function store(Request $request): RedirectResponse

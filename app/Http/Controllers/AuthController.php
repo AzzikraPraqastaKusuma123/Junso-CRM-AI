@@ -115,7 +115,7 @@ class AuthController extends Controller
 
         $this->recordAudit($request, $user->id, $user->email, $user->userRole()->value, 'login_success', 'Login terverifikasi CAPTCHA');
 
-        return redirect()->intended(route('dashboard'));
+        return redirect($user->userRole()->homePath());
     }
 
     public function logout(Request $request): RedirectResponse

@@ -136,44 +136,9 @@ class DashboardController extends Controller
 
         $dailyTaskOverview = $this->collectDailyTasksPreview($request->user(), $canViewFinancials);
 
-        if (! $canViewFinancials) {
-            return Inertia::render('dashboard', [
-                'period' => $period,
-                'financialsRestricted' => true,
-                'kpis' => [
-                    ...$metrics['kpis'],
-                    'gross_revenue' => 0,
-                    'net_payout' => 0,
-                    'platform_fees' => 0,
-                    'avg_order_value' => 0,
-                    'revenue_this_month' => 0,
-                ],
-                'periodComparison' => null,
-                'channelBreakdown' => array_map(fn (array $ch): array => [
-                    ...$ch,
-                    'gross_amount' => 0,
-                    'platform_fee' => 0,
-                    'net_payout' => 0,
-                ], $metrics['channel_breakdown']),
-                'bestSellers' => array_map(fn (array $b): array => [
-                    ...$b,
-                    'revenue' => 0,
-                ], $metrics['best_sellers']),
-                'salesTrend' => [],
-                'reports' => ['daily' => [], 'monthly' => [], 'yearly' => []],
-                'rfmBreakdown' => $metrics['rfm_breakdown'],
-                'recentOrders' => $recentOrders,
-                'lowStockItems' => $lowStockItems,
-                'recentLogs' => [],
-                'dailyTasks' => $dailyTaskOverview['tasks'],
-                'taskSummary' => $dailyTaskOverview['summary'],
-                'executiveSummary' => null,
-            ]);
-        }
-
         $summary = $ai->generateExecutiveSummary($metrics['summary_input']);
 
-        return Inertia::render('dashboard', [
+        return Inertia::render('owner/dashboard', [
             'period' => $period,
             'financialsRestricted' => false,
             'kpis' => $metrics['kpis'],

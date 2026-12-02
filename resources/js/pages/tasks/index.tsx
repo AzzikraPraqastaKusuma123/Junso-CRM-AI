@@ -73,6 +73,7 @@ type TasksPageProps = SharedProps & {
 
 export default function TasksIndex() {
     const {
+        auth,
         tasks,
         canAssign,
         employees,
@@ -137,7 +138,7 @@ export default function TasksIndex() {
 
                     <div className="flex items-center gap-2">
                         <Link
-                            href="/"
+                            href={auth.user?.home_path ?? '/owner'}
                             className="rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-text-muted hover:text-text-primary"
                         >
                             ← Dashboard

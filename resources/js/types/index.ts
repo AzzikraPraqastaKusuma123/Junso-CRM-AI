@@ -94,6 +94,7 @@ export type SharedProps = {
             email: string;
             role: UserRoleCode;
             role_label: string;
+            home_path: string;
             can_view_reports: boolean;
             can_manage_users: boolean;
             can_manage_settings: boolean;
@@ -109,6 +110,8 @@ export type SharedProps = {
         lowStock?: number;
         pendingVips?: number;
         pendingTasks?: number;
+        failedSyncs24h?: number;
+        failedLogins24h?: number;
     };
     [key: string]: unknown;
 };

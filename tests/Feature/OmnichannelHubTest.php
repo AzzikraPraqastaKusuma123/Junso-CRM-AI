@@ -214,7 +214,7 @@ class OmnichannelHubTest extends TestCase
 
     public function test_rfm_classification_and_ai_insight_and_sandbox_shipping(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['role' => UserRole::Karyawan]);
         $sync = app(OmnichannelSyncService::class);
         $sync->ensureDefaultChannels();
 
@@ -273,7 +273,7 @@ class OmnichannelHubTest extends TestCase
 
     public function test_manual_stock_adjustment_pushes_effective_stock_minus_buffer_to_web_bridge(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['role' => UserRole::Karyawan]);
         app(CrmSettingsService::class)->update([
             'junso_web_base_url' => 'http://127.0.0.1:8000',
             'junso_bridge_secret' => 'bridge-secret-xyz',
@@ -325,7 +325,7 @@ class OmnichannelHubTest extends TestCase
 
     public function test_dashboard_excludes_unpaid_and_cancelled_from_revenue_and_exports_csv(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['role' => UserRole::Owner]);
         $sync = app(OmnichannelSyncService::class);
         $sync->ensureDefaultChannels();
 
@@ -371,10 +371,10 @@ class OmnichannelHubTest extends TestCase
         ], affectStock: false);
 
         $this->actingAs($user)
-            ->get('/')
+            ->get('/owner')
             ->assertOk()
-            ->assertInertia(fn($page) => $page
-                ->component('dashboard')
+            ->assertInertia(fn ($page) => $page
+                ->component('owner/dashboard')
                 ->where('kpis.gross_revenue', 279000)
                 ->where('kpis.total_orders', 1)
                 ->where('kpis.cancelled_count', 1)
@@ -463,8 +463,9 @@ class OmnichannelHubTest extends TestCase
     public function test_dashboard_aggregates_daily_monthly_yearly_reports_and_exports_period_csv(): void
     {
         $user = User::query()->create([
-            'name' => 'Admin Test',
-            'email' => 'admin-report@junso.id',
+            'name' => 'Owner Test',
+            'email' => 'owner-report@junso.id',
+            'role' => UserRole::Owner,
             'password' => bcrypt('password'),
         ]);
 
@@ -515,10 +516,10 @@ class OmnichannelHubTest extends TestCase
         ], affectStock: false);
 
         $this->actingAs($user)
-            ->get('/')
+            ->get('/owner')
             ->assertOk()
-            ->assertInertia(fn($page) => $page
-                ->component('dashboard')
+            ->assertInertia(fn ($page) => $page
+                ->component('owner/dashboard')
                 ->has('reports.daily', 3)
                 ->has('reports.monthly', 3)
                 ->has('reports.yearly', 2)
@@ -592,7 +593,7 @@ class OmnichannelHubTest extends TestCase
             'email' => 'owner-safe@junso.id',
             'password' => 'Aman12345',
             'captcha' => $activeCode,
-        ], ['REMOTE_ADDR' => '10.10.0.55'])->assertRedirect('/');
+        ], ['REMOTE_ADDR' => '10.10.0.55'])->assertRedirect('/owner');
 
         $this->assertAuthenticatedAs($user);
         $this->assertNotNull($user->fresh()->last_login_at);
@@ -643,28 +644,30 @@ class OmnichannelHubTest extends TestCase
             'items' => [['sku' => 'JUNSOFW', 'product_name' => 'Cleanser', 'qty' => 1, 'unit_price' => 279000, 'line_total' => 279000]],
         ], affectStock: false);
 
-        // Karyawan: operasional boleh, data finansial & admin diblokir/dimask
+        // Karyawan: masuk ruang kerja /karyawan, terisolasi dari halaman Admin & Owner
+        $this->actingAs($karyawan)->get('/')->assertRedirect('/karyawan');
         $this->actingAs($karyawan)
-            ->get('/')
+            ->get('/karyawan')
             ->assertOk()
-            ->assertInertia(fn($page) => $page
-                ->component('dashboard')
-                ->where('financialsRestricted', true)
-                ->where('kpis.gross_revenue', 0)
-                ->where('executiveSummary', null)
-                ->where('recentOrders.0.gross_amount', null));
+            ->assertInertia(fn ($page) => $page
+                ->component('karyawan/dashboard')
+                ->where('opsKpis.ready_to_ship', 1));
 
         $this->actingAs($karyawan)
             ->get('/orders')
             ->assertOk()
-            ->assertInertia(fn($page) => $page
+            ->assertInertia(fn ($page) => $page
                 ->where('orders.data.0.gross_amount', null)
                 ->where('orders.data.0.net_payout', null));
 
+        $this->actingAs($karyawan)->get('/owner')->assertForbidden();
+        $this->actingAs($karyawan)->get('/admin')->assertForbidden();
+        $this->actingAs($karyawan)->get('/owner/audit')->assertForbidden();
         $this->actingAs($karyawan)->get('/reports/export')->assertForbidden();
         $this->actingAs($karyawan)->post('/ai-summary')->assertForbidden();
         $this->actingAs($karyawan)->get('/settings')->assertForbidden();
         $this->actingAs($karyawan)->get('/users')->assertForbidden();
+        $this->actingAs($karyawan)->get('/channels')->assertForbidden();
         $this->actingAs($karyawan)->get('/sync-logs')->assertForbidden();
 
         // Karyawan boleh ganti sandi sendiri
@@ -676,15 +679,22 @@ class OmnichannelHubTest extends TestCase
         ])->assertRedirect();
         $this->assertTrue(Hash::check('BaruStaff99', (string) $karyawan->fresh()->password));
 
-        // Owner: lihat penuh laporan & audit user, tapi diblokir mengubah pengaturan API & buat user
+        // Owner: masuk ruang kerja /owner, lihat penuh laporan & /owner/audit, dibatasi dari /admin, /karyawan & setelan sistem
+        $this->actingAs($owner)->get('/')->assertRedirect('/owner');
         $this->actingAs($owner)
-            ->get('/')
+            ->get('/owner')
             ->assertOk()
-            ->assertInertia(fn($page) => $page
-                ->where('financialsRestricted', false)
+            ->assertInertia(fn ($page) => $page
+                ->component('owner/dashboard')
                 ->where('kpis.gross_revenue', 279000));
         $this->actingAs($owner)->get('/reports/export?mode=monthly')->assertOk();
-        $this->actingAs($owner)->get('/users')->assertOk();
+        $this->actingAs($owner)
+            ->get('/owner/audit')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('owner/audit'));
+        $this->actingAs($owner)->get('/admin')->assertForbidden();
+        $this->actingAs($owner)->get('/karyawan')->assertForbidden();
+        $this->actingAs($owner)->get('/users')->assertForbidden();
         $this->actingAs($owner)->post('/users', [
             'name' => 'Ilegal',
             'email' => 'x@junso.id',
@@ -693,9 +703,24 @@ class OmnichannelHubTest extends TestCase
             'password_confirmation' => 'Pass1234',
         ])->assertForbidden();
         $this->actingAs($owner)->get('/settings')->assertForbidden();
+        $this->actingAs($owner)->get('/channels')->assertForbidden();
+        $this->actingAs($owner)->get('/sync-logs')->assertForbidden();
 
-        // Administrator: penuh kelola settings & buat/edit akun baru
+        // Administrator: masuk /admin, penuh kelola sistem, settings & user, dibatasi dari halaman bisnis/lapangan Owner & Karyawan
+        $this->actingAs($admin)->get('/')->assertRedirect('/admin');
+        $this->actingAs($admin)
+            ->get('/admin')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('admin/dashboard'));
         $this->actingAs($admin)->get('/settings')->assertOk();
+        $this->actingAs($admin)->get('/users')->assertOk();
+        $this->actingAs($admin)->get('/channels')->assertOk();
+        $this->actingAs($admin)->get('/sync-logs')->assertOk();
+        $this->actingAs($admin)->get('/owner')->assertForbidden();
+        $this->actingAs($admin)->get('/karyawan')->assertForbidden();
+        $this->actingAs($admin)->get('/owner/audit')->assertForbidden();
+        $this->actingAs($admin)->get('/reports/export')->assertForbidden();
+        $this->actingAs($admin)->get('/tasks')->assertForbidden();
         $this->actingAs($admin)->post('/users', [
             'name' => 'CS Baru',
             'email' => 'cs-baru@junso.id',

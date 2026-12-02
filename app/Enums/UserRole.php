@@ -17,12 +17,27 @@ enum UserRole: string
         };
     }
 
-    public function canViewFinancialReports(): bool
+    public function homeRouteName(): string
     {
         return match ($this) {
-            self::Administrator, self::Owner => true,
-            self::Karyawan => false,
+            self::Administrator => 'admin.dashboard',
+            self::Owner => 'owner.dashboard',
+            self::Karyawan => 'karyawan.dashboard',
         };
+    }
+
+    public function homePath(): string
+    {
+        return match ($this) {
+            self::Administrator => '/admin',
+            self::Owner => '/owner',
+            self::Karyawan => '/karyawan',
+        };
+    }
+
+    public function canViewFinancialReports(): bool
+    {
+        return $this === self::Owner;
     }
 
     public function canManageUsers(): bool

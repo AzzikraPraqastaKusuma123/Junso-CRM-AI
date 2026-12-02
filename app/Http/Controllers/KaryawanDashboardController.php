@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\TaskStatus;
+use App\Enums\UnifiedOrderStatus;
+use App\Models\CrmCustomer;
+use App\Models\DailyTask;
+use App\Models\MasterSku;
+use App\Models\OmnichannelOrder;
+use App\Models\OmnichannelOrderItem;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class KaryawanDashboardController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $readyQueue = OmnichannelOrder::query()
+            ->with(['channel:id,code,name', 'items'])
+            ->whereIn('status_unified', [
+                UnifiedOrderStatus::ReadyToShip->value,
+                UnifiedOrderStatus::Processing->value,
+            ])
+            ->latest('ordered_at')
+            ->limit(8)
+            ->get()
+            ->map(fn (OmnichannelOrder $order): array => [
+                'id' => $order->id,
+                'order_number' => $order->order_number,
+                'channel_code' => $order->channel?->code->value,
+                'channel_name' => $order->channel?->name,
+                'buyer_name' => $order->buyer_name,
+                'shipping_city' => $order->shipping_city,
+                'items_count' => $order->items->sum('qty'),
+                'status_unified' => $order->status_unified->value,
+                'status_label' => $order->status_unified->label(),
+                'ordered_at' => $order->ordered_at->toIso8601String(),
+            ])
+            ->all();
+
+        $lowStockItems = MasterSku::query()
+            ->with('bundleItems.component')
+            ->where('is_active', true)
+            ->get()
+            ->map(fn (MasterSku $sku): array => [
+                'id' => $sku->id,
+                'sku' => $sku->sku,
+                'name' => $sku->name,
+                'is_bundle' => $sku->is_bundle,
+                'effective_stock' => $sku->effectiveStock(),
+                'safety_buffer' => $sku->safety_buffer,
+            ])
+            ->filter(fn (array $row): bool => $row['effective_stock'] <= ($row['safety_buffer'] + 5))
+            ->sortBy('effective_stock')
+            ->values()
+            ->take(6)
+            ->all();
+
+        $taskQuery = DailyTask::query()
+            ->with(['creator:id,name', 'assignee:id,name'])
+            ->withCount('messages')
+            ->where(function (Builder $q) use ($user): void {
+                $q->where('assigned_to', $user->id)
+                    ->orWhereNull('assigned_to');
+            });
+
+        $allMyTasks = (clone $taskQuery)->get(['id', 'status']);
+        $myTasks = (clone $taskQuery)
+            ->orderByRaw("CASE status WHEN 'revision' THEN 1 WHEN 'pending' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'submitted' THEN 4 ELSE 5 END")
+            ->orderByDesc('task_date')
+            ->latest('id')
+            ->limit(6)
+            ->get()
+            ->map(fn (DailyTask $t): array => [
+                'id' => $t->id,
+                'title' => $t->title,
+                'priority' => $t->priority->value,
+                'priority_label' => $t->priority->label(),
+                'status' => $t->status->value,
+                'status_label' => $t->status->label(),
+                'task_date' => $t->task_date->toDateString(),
+                'due_time' => $t->due_time,
+                'assignee_name' => $t->assignee?->name ?? 'Semua Karyawan',
+                'creator_name' => $t->creator?->name ?? 'Owner',
+                'messages_count' => (int) ($t->getAttribute('messages_count') ?? 0),
+            ])
+            ->all();
+
+        $topUnitMovers = OmnichannelOrderItem::query()
+            ->select('sku', DB::raw('MAX(product_name) as product_name'), DB::raw('SUM(qty) as qty'))
+            ->whereHas('order', fn (Builder $q) => $q->whereIn('status_unified', [
+                UnifiedOrderStatus::ReadyToShip->value,
+                UnifiedOrderStatus::Processing->value,
+                UnifiedOrderStatus::Shipped->value,
+                UnifiedOrderStatus::Completed->value,
+            ]))
+            ->groupBy('sku')
+            ->orderByDesc('qty')
+            ->limit(5)
+            ->get()
+            ->map(fn (OmnichannelOrderItem $item): array => [
+                'sku' => $item->sku,
+                'product_name' => $item->product_name,
+                'qty' => (int) $item->getAttribute('qty'),
+            ])
+            ->all();
+
+        $todayWibStart = now('Asia/Jakarta')->startOfDay()->utc();
+
+        return Inertia::render('karyawan/dashboard', [
+            'opsKpis' => [
+                'ready_to_ship' => OmnichannelOrder::query()->where('status_unified', UnifiedOrderStatus::ReadyToShip->value)->count(),
+                'new_orders_today' => OmnichannelOrder::query()->where('ordered_at', '>=', $todayWibStart)->count(),
+                'tasks_active' => $allMyTasks->whereIn('status', [TaskStatus::Pending, TaskStatus::InProgress, TaskStatus::Revision])->count(),
+                'tasks_submitted' => $allMyTasks->where('status', TaskStatus::Submitted)->count(),
+                'tasks_completed' => $allMyTasks->where('status', TaskStatus::Completed)->count(),
+                'low_stock_count' => count($lowStockItems),
+                'total_customers' => CrmCustomer::query()->count(),
+            ],
+            'myTasks' => $myTasks,
+            'readyQueue' => $readyQueue,
+            'lowStockItems' => $lowStockItems,
+            'topUnitMovers' => $topUnitMovers,
+        ]);
+    }
+}

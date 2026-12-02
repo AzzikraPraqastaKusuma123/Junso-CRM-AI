@@ -53,8 +53,8 @@ export default function CrmLayout({
     const [isStandalone, setIsStandalone] = useState(false);
 
     const user = props.auth.user;
-    const canViewReports = Boolean(user?.can_view_reports);
-    const canManageSettings = Boolean(user?.can_manage_settings);
+    const role = user?.role ?? 'karyawan';
+    const homePath = user?.home_path ?? '/karyawan';
 
     useEffect(() => {
         if (typeof window === 'undefined') {
@@ -97,6 +97,10 @@ export default function CrmLayout({
         if (!q) {
             return;
         }
+        if (role === 'administrator') {
+            router.get('/sync-logs');
+            return;
+        }
         if (q.toUpperCase().startsWith('JUNSO') && !q.includes('-202')) {
             router.get('/inventory', { search: q });
             return;
@@ -104,121 +108,239 @@ export default function CrmLayout({
         router.get('/orders', { search: q });
     };
 
-    const primarySidebarItems: NavItem[] = [
-        {
-            label: canViewReports ? 'Dashboard' : 'Operasional',
-            shortLabel: 'Dashboard',
-            href: '/',
-            icon: LayoutGrid,
-        },
-        ...(canViewReports
-            ? [
-                  {
-                      label: 'Kanal Jualan',
-                      shortLabel: 'Kanal',
-                      href: '/channels',
-                      icon: Radio,
-                      badge: props.navStats?.connectedChannels,
-                  } satisfies NavItem,
-              ]
-            : []),
-    ];
+    const { primaryItems, groupTitle, groupItems, mobileSlots } = (() => {
+        if (role === 'administrator') {
+            const adminPrimary: NavItem[] = [
+                {
+                    label: 'System Center',
+                    shortLabel: 'Sistem',
+                    href: '/admin',
+                    icon: LayoutGrid,
+                },
+                {
+                    label: 'Kanal & Webhook',
+                    shortLabel: 'Kanal',
+                    href: '/channels',
+                    icon: Radio,
+                    badge: props.navStats?.connectedChannels,
+                },
+            ];
+            const adminGroup: NavItem[] = [
+                {
+                    label: 'Akun & Audit Login',
+                    shortLabel: 'Akun',
+                    href: '/users',
+                    icon: Users,
+                    badge: props.navStats?.failedLogins24h,
+                },
+                {
+                    label: 'Log Sinkronisasi',
+                    shortLabel: 'Log',
+                    href: '/sync-logs',
+                    icon: Activity,
+                    badge: props.navStats?.failedSyncs24h,
+                },
+                {
+                    label: 'Pengaturan API',
+                    shortLabel: 'API',
+                    href: '/settings',
+                    icon: Settings,
+                },
+                {
+                    label: 'Keamanan Sandi',
+                    shortLabel: 'Sandi',
+                    href: '/account/security',
+                    icon: KeyRound,
+                },
+            ];
 
-    const reportSidebarItems: NavItem[] = [
-        {
-            label: 'Tugas Harian',
-            shortLabel: 'Tugas',
-            href: '/tasks',
-            icon: ClipboardCheck,
-            badge: props.navStats?.pendingTasks,
-        },
-        {
-            label: 'Pesanan & Resi',
-            shortLabel: 'Order',
-            href: '/orders',
-            icon: ShoppingBag,
-            badge: props.navStats?.readyToShip,
-        },
-        {
-            label: 'Pelanggan CRM',
-            shortLabel: 'CRM',
-            href: '/customers',
-            icon: Users,
-        },
-        {
-            label: 'Inventori & SKU',
-            shortLabel: 'Stok',
-            href: '/inventory',
-            icon: Boxes,
-            badge: props.navStats?.lowStock,
-        },
-        ...(canViewReports
-            ? [
-                  {
-                      label: 'Log Sinkronisasi',
-                      shortLabel: 'Log',
-                      href: '/sync-logs',
-                      icon: Activity,
-                  } satisfies NavItem,
-                  {
-                      label: 'Akun & Audit Login',
-                      shortLabel: 'Akun',
-                      href: '/users',
-                      icon: ShieldCheck,
-                  } satisfies NavItem,
-              ]
-            : []),
-        ...(canManageSettings
-            ? [
-                  {
-                      label: 'Pengaturan Sistem',
-                      shortLabel: 'Setelan',
-                      href: '/settings',
-                      icon: Settings,
-                  } satisfies NavItem,
-              ]
-            : []),
-        {
-            label: 'Keamanan & Sandi',
-            shortLabel: 'Sandi',
-            href: '/account/security',
-            icon: KeyRound,
-        },
-    ];
+            return {
+                primaryItems: adminPrimary,
+                groupTitle: 'Sistem & Keamanan',
+                groupItems: adminGroup,
+                mobileSlots: [
+                    adminPrimary[0],
+                    adminPrimary[1],
+                    adminGroup[0],
+                    adminGroup[2],
+                ],
+            };
+        }
+
+        if (role === 'owner') {
+            const ownerPrimary: NavItem[] = [
+                {
+                    label: 'Laporan & Omzet',
+                    shortLabel: 'Omzet',
+                    href: '/owner',
+                    icon: LayoutGrid,
+                },
+                {
+                    label: 'Tugas Harian Tim',
+                    shortLabel: 'Tugas',
+                    href: '/tasks',
+                    icon: ClipboardCheck,
+                    badge: props.navStats?.pendingTasks,
+                },
+            ];
+            const ownerGroup: NavItem[] = [
+                {
+                    label: 'Pesanan & Payout',
+                    shortLabel: 'Order',
+                    href: '/orders',
+                    icon: ShoppingBag,
+                    badge: props.navStats?.readyToShip,
+                },
+                {
+                    label: 'Inventori & SKU',
+                    shortLabel: 'Stok',
+                    href: '/inventory',
+                    icon: Boxes,
+                    badge: props.navStats?.lowStock,
+                },
+                {
+                    label: 'Pelanggan & VIP',
+                    shortLabel: 'CRM',
+                    href: '/customers',
+                    icon: Users,
+                },
+                {
+                    label: 'Audit Keamanan',
+                    shortLabel: 'Audit',
+                    href: '/owner/audit',
+                    icon: ShieldCheck,
+                },
+                {
+                    label: 'Keamanan Sandi',
+                    shortLabel: 'Sandi',
+                    href: '/account/security',
+                    icon: KeyRound,
+                },
+            ];
+
+            return {
+                primaryItems: ownerPrimary,
+                groupTitle: 'Bisnis & Delegasi',
+                groupItems: ownerGroup,
+                mobileSlots: [
+                    ownerPrimary[0],
+                    ownerPrimary[1],
+                    ownerGroup[0],
+                    ownerGroup[2],
+                ],
+            };
+        }
+
+        const staffPrimary: NavItem[] = [
+            {
+                label: 'Kerja Hari Ini',
+                shortLabel: 'Kerja',
+                href: '/karyawan',
+                icon: LayoutGrid,
+            },
+            {
+                label: 'Tugas & Feedback',
+                shortLabel: 'Tugas',
+                href: '/tasks',
+                icon: ClipboardCheck,
+                badge: props.navStats?.pendingTasks,
+            },
+        ];
+        const staffGroup: NavItem[] = [
+            {
+                label: 'Packing & Resi',
+                shortLabel: 'Packing',
+                href: '/orders',
+                icon: ShoppingBag,
+                badge: props.navStats?.readyToShip,
+            },
+            {
+                label: 'Stok Gudang',
+                shortLabel: 'Stok',
+                href: '/inventory',
+                icon: Boxes,
+                badge: props.navStats?.lowStock,
+            },
+            {
+                label: 'Layanan CRM',
+                shortLabel: 'CRM',
+                href: '/customers',
+                icon: Users,
+            },
+            {
+                label: 'Keamanan Sandi',
+                shortLabel: 'Sandi',
+                href: '/account/security',
+                icon: KeyRound,
+            },
+        ];
+
+        return {
+            primaryItems: staffPrimary,
+            groupTitle: 'Operasional Lapangan',
+            groupItems: staffGroup,
+            mobileSlots: [
+                staffPrimary[0],
+                staffPrimary[1],
+                staffGroup[0],
+                staffGroup[1],
+            ],
+        };
+    })();
 
     const isActive = (href: string): boolean => {
-        if (href === '/') {
-            return url === '/' || url.startsWith('/?');
+        if (href === '/admin' || href === '/owner' || href === '/karyawan') {
+            return url === href || url.startsWith(`${href}?`);
         }
 
         return url.startsWith(href);
     };
 
     const alertCount =
-        (props.navStats?.readyToShip ?? 0) +
-        (props.navStats?.lowStock ?? 0) +
-        (props.navStats?.pendingTasks ?? 0) +
-        (canViewReports ? (props.navStats?.pendingVips ?? 0) : 0);
+        role === 'administrator'
+            ? (props.navStats?.failedSyncs24h ?? 0) +
+              (props.navStats?.failedLogins24h ?? 0)
+            : role === 'owner'
+              ? (props.navStats?.pendingTasks ?? 0) +
+                (props.navStats?.readyToShip ?? 0) +
+                (props.navStats?.pendingVips ?? 0)
+              : (props.navStats?.pendingTasks ?? 0) +
+                (props.navStats?.readyToShip ?? 0) +
+                (props.navStats?.lowStock ?? 0);
 
-    const initials = (user?.name ?? 'Admin Junso')
+    const initials = (user?.name ?? 'User')
         .split(' ')
         .slice(0, 2)
         .map((part) => part[0]?.toUpperCase() ?? '')
         .join('');
 
+    const activePillColor =
+        role === 'karyawan'
+            ? 'bg-[#0F766E] text-white shadow-[0_6px_16px_rgba(15,118,110,0.28)]'
+            : role === 'administrator'
+              ? 'bg-[#1E293B] text-white shadow-[0_6px_16px_rgba(30,41,59,0.24)]'
+              : 'bg-navy text-white shadow-[0_6px_16px_rgba(91,76,228,0.28)]';
+
     const sidebarLinkClass = (active: boolean): string =>
         `flex items-center justify-between rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition-all ${
             active
-                ? 'bg-navy text-white shadow-[0_6px_16px_rgba(91,76,228,0.28)]'
+                ? activePillColor
                 : 'text-text-muted hover:bg-surface-muted hover:text-text-primary'
         }`;
+
+    const rolePillClass =
+        role === 'administrator'
+            ? 'text-slate-700'
+            : role === 'karyawan'
+              ? 'text-teal-700'
+              : 'text-navy';
 
     const sidebarContent = (
         <div className="flex h-full flex-col justify-between bg-surface p-4">
             <div className="space-y-5 overflow-y-auto pr-0.5">
                 <div className="flex items-center justify-between px-2 pt-1">
                     <Link
-                        href="/"
+                        href={homePath}
                         onClick={() => setMobileOpen(false)}
                         className="flex items-center gap-2.5"
                     >
@@ -227,14 +349,21 @@ export default function CrmLayout({
                             alt="Junso CRM"
                             className="h-8 w-8 rounded-xl shadow-xs"
                         />
-                        <span className="text-lg font-extrabold tracking-tight text-text-primary">
-                            JUNSO<span className="text-navy">CRM</span>
-                        </span>
+                        <div>
+                            <span className="block text-base font-extrabold tracking-tight text-text-primary">
+                                JUNSO<span className="text-navy">CRM</span>
+                            </span>
+                            <span
+                                className={`block text-[10px] font-bold uppercase ${rolePillClass}`}
+                            >
+                                Ruang {user?.role_label}
+                            </span>
+                        </div>
                     </Link>
                 </div>
 
                 <nav className="space-y-1">
-                    {primarySidebarItems.map((item) => {
+                    {primaryItems.map((item) => {
                         const Icon = item.icon;
                         const active = isActive(item.href);
 
@@ -268,12 +397,10 @@ export default function CrmLayout({
 
                 <div>
                     <p className="px-3.5 pb-2 text-[10px] font-bold tracking-[0.12em] text-text-muted uppercase">
-                        {canViewReports
-                            ? 'Laporan & Operasi'
-                            : 'Menu Operasional'}
+                        {groupTitle}
                     </p>
                     <nav className="space-y-1">
-                        {reportSidebarItems.map((item) => {
+                        {groupItems.map((item) => {
                             const Icon = item.icon;
                             const active = isActive(item.href);
 
@@ -308,14 +435,14 @@ export default function CrmLayout({
             </div>
 
             <div className="space-y-3 pt-4">
-                {canViewReports ? (
+                {role === 'owner' && (
                     <div className="rounded-2xl bg-gradient-to-br from-[#F45D96] via-[#D9468F] to-[#7C3AED] p-4 text-center text-white shadow-[0_8px_22px_rgba(236,72,153,0.22)]">
                         <p className="text-xs font-bold">
                             Ekspor Laporan Penjualan
                         </p>
                         <p className="mt-1 text-[11px] leading-snug text-white/90">
-                            Rekap Harian, Bulanan &amp; Tahunan lintas Website,
-                            Shopee &amp; TikTok.
+                            Rekap Harian, Bulanan &amp; Tahunan CSV siap
+                            akuntansi.
                         </p>
                         <a
                             href="/reports/export?mode=monthly"
@@ -325,15 +452,43 @@ export default function CrmLayout({
                             Unduh CSV
                         </a>
                     </div>
-                ) : (
-                    <div className="rounded-2xl border border-border-subtle bg-surface-muted/70 p-3.5 text-center">
-                        <p className="text-xs font-bold text-text-primary">
-                            Mode Karyawan
+                )}
+
+                {role === 'administrator' && (
+                    <div className="rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 p-4 text-center text-white shadow-md">
+                        <p className="text-xs font-bold">
+                            Panel Teknis Sistem
                         </p>
-                        <p className="mt-0.5 text-[11px] text-text-muted">
-                            Fokus pengiriman pesanan, cek stok SKU &amp; layanan
-                            pelanggan.
+                        <p className="mt-1 text-[11px] leading-snug text-slate-300">
+                            Kelola Bridge Secret, API Shopee/TikTok &amp; User.
                         </p>
+                        <Link
+                            href="/settings"
+                            onClick={() => setMobileOpen(false)}
+                            className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-[11px] font-bold text-slate-900"
+                        >
+                            <Settings className="h-3 w-3" />
+                            Buka Setelan
+                        </Link>
+                    </div>
+                )}
+
+                {role === 'karyawan' && (
+                    <div className="rounded-2xl bg-gradient-to-br from-teal-700 to-emerald-700 p-4 text-center text-white shadow-md">
+                        <p className="text-xs font-bold">
+                            Kerja &amp; Feedback Hari Ini
+                        </p>
+                        <p className="mt-1 text-[11px] leading-snug text-teal-100">
+                            Update tugas dari Owner &amp; kirim laporan kerja.
+                        </p>
+                        <Link
+                            href="/tasks"
+                            onClick={() => setMobileOpen(false)}
+                            className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-[11px] font-bold text-teal-800"
+                        >
+                            <ClipboardCheck className="h-3 w-3" />
+                            Buka Tugas
+                        </Link>
                     </div>
                 )}
 
@@ -388,7 +543,7 @@ export default function CrmLayout({
                         </button>
 
                         <Link
-                            href="/"
+                            href={homePath}
                             className="flex items-center gap-2 lg:hidden"
                         >
                             <img
@@ -409,7 +564,11 @@ export default function CrmLayout({
                                 type="search"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                placeholder="Cari no. pesanan, SKU produk, atau nama pembeli..."
+                                placeholder={
+                                    role === 'administrator'
+                                        ? 'Cari aktivitas atau buka log sinkronisasi...'
+                                        : 'Cari no. pesanan, SKU produk, atau pembeli...'
+                                }
                                 className="w-full rounded-xl border border-border-subtle bg-surface-muted/80 py-2 pr-10 pl-4 text-xs font-medium text-text-primary placeholder:text-text-muted focus:border-navy focus:bg-surface focus:outline-none"
                             />
                             <button
@@ -452,7 +611,7 @@ export default function CrmLayout({
                             <div className="absolute top-12 right-0 z-50 w-72 rounded-2xl border border-border-subtle bg-surface p-3 shadow-xl">
                                 <div className="mb-2 flex items-center justify-between px-1">
                                     <p className="text-xs font-bold text-text-primary">
-                                        Notifikasi Operasional
+                                        Notifikasi ({user?.role_label})
                                     </p>
                                     <button
                                         type="button"
@@ -463,48 +622,83 @@ export default function CrmLayout({
                                     </button>
                                 </div>
                                 <div className="space-y-1.5 text-xs">
-                                    <Link
-                                        href="/tasks"
-                                        onClick={() => setNotifOpen(false)}
-                                        className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
-                                    >
-                                        <span>Tugas harian &amp; laporan</span>
-                                        <span className="tabular-nums font-bold text-navy">
-                                            {props.navStats?.pendingTasks ?? 0}
-                                        </span>
-                                    </Link>
-                                    <Link
-                                        href="/orders?status=ready_to_ship"
-                                        onClick={() => setNotifOpen(false)}
-                                        className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
-                                    >
-                                        <span>Pesanan perlu dikirim</span>
-                                        <span className="tabular-nums font-bold text-navy">
-                                            {props.navStats?.readyToShip ?? 0}
-                                        </span>
-                                    </Link>
-                                    <Link
-                                        href="/inventory?filter=low_stock"
-                                        onClick={() => setNotifOpen(false)}
-                                        className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
-                                    >
-                                        <span>SKU di batas buffer stok</span>
-                                        <span className="tabular-nums font-bold text-rose-600">
-                                            {props.navStats?.lowStock ?? 0}
-                                        </span>
-                                    </Link>
-                                    {canViewReports && (
-                                        <Link
-                                            href="/customers"
-                                            onClick={() => setNotifOpen(false)}
-                                            className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
-                                        >
-                                            <span>Member VIP pending</span>
-                                            <span className="tabular-nums font-bold text-amber-600">
-                                                {props.navStats?.pendingVips ??
-                                                    0}
-                                            </span>
-                                        </Link>
+                                    {role === 'administrator' ? (
+                                        <>
+                                            <Link
+                                                href="/sync-logs?status=failed"
+                                                onClick={() =>
+                                                    setNotifOpen(false)
+                                                }
+                                                className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
+                                            >
+                                                <span>
+                                                    Sync gagal (24 jam)
+                                                </span>
+                                                <span className="tabular-nums font-bold text-rose-600">
+                                                    {props.navStats
+                                                        ?.failedSyncs24h ?? 0}
+                                                </span>
+                                            </Link>
+                                            <Link
+                                                href="/users"
+                                                onClick={() =>
+                                                    setNotifOpen(false)
+                                                }
+                                                className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
+                                            >
+                                                <span>
+                                                    Login gagal / terblokir
+                                                </span>
+                                                <span className="tabular-nums font-bold text-amber-600">
+                                                    {props.navStats
+                                                        ?.failedLogins24h ?? 0}
+                                                </span>
+                                            </Link>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Link
+                                                href="/tasks"
+                                                onClick={() =>
+                                                    setNotifOpen(false)
+                                                }
+                                                className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
+                                            >
+                                                <span>
+                                                    Tugas harian &amp; laporan
+                                                </span>
+                                                <span className="tabular-nums font-bold text-navy">
+                                                    {props.navStats
+                                                        ?.pendingTasks ?? 0}
+                                                </span>
+                                            </Link>
+                                            <Link
+                                                href="/orders?status=ready_to_ship"
+                                                onClick={() =>
+                                                    setNotifOpen(false)
+                                                }
+                                                className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
+                                            >
+                                                <span>Pesanan siap kirim</span>
+                                                <span className="tabular-nums font-bold text-navy">
+                                                    {props.navStats
+                                                        ?.readyToShip ?? 0}
+                                                </span>
+                                            </Link>
+                                            <Link
+                                                href="/inventory?filter=low_stock"
+                                                onClick={() =>
+                                                    setNotifOpen(false)
+                                                }
+                                                className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
+                                            >
+                                                <span>SKU di batas buffer</span>
+                                                <span className="tabular-nums font-bold text-rose-600">
+                                                    {props.navStats?.lowStock ??
+                                                        0}
+                                                </span>
+                                            </Link>
+                                        </>
                                     )}
                                 </div>
                             </div>
@@ -514,15 +708,25 @@ export default function CrmLayout({
                             href="/account/security"
                             className="flex items-center gap-2.5 rounded-xl border border-transparent p-1 pr-2 transition-colors hover:border-border-subtle hover:bg-surface-muted/60"
                         >
-                            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#5B4CE4] to-[#EC4899] text-xs font-bold text-white shadow-xs">
+                            <div
+                                className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold text-white shadow-xs ${
+                                    role === 'administrator'
+                                        ? 'bg-slate-800'
+                                        : role === 'karyawan'
+                                          ? 'bg-teal-700'
+                                          : 'bg-gradient-to-br from-[#5B4CE4] to-[#EC4899]'
+                                }`}
+                            >
                                 {initials || 'JN'}
                             </div>
                             <div className="hidden text-left sm:block">
                                 <p className="text-xs font-bold leading-none text-text-primary">
                                     {user?.name ?? 'User'}
                                 </p>
-                                <p className="mt-0.5 text-[10px] font-semibold text-navy">
-                                    {user?.role_label ?? 'Karyawan'}
+                                <p
+                                    className={`mt-0.5 text-[10px] font-bold uppercase ${rolePillClass}`}
+                                >
+                                    {user?.role_label}
                                 </p>
                             </div>
                         </Link>
@@ -549,81 +753,83 @@ export default function CrmLayout({
                 </main>
             </div>
 
-            {/* Mobile Floating Bottom Navigation Bar dengan Center + FAB */}
+            {/* Mobile Floating Bottom Navigation Bar disesuaikan per Role */}
             <nav
                 aria-label="Navigasi Mobile"
                 className="pb-safe fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 items-end border-t border-border-subtle bg-surface/95 px-2 pt-1.5 shadow-[0_-6px_24px_rgba(23,26,47,0.08)] backdrop-blur-md lg:hidden"
             >
-                <Link
-                    href="/"
-                    className={`flex flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-semibold transition-colors ${
-                        isActive('/')
-                            ? 'text-navy'
-                            : 'text-text-muted hover:text-text-primary'
-                    }`}
-                >
-                    <LayoutGrid className="h-5 w-5" />
-                    <span>Dashboard</span>
-                </Link>
+                {mobileSlots.slice(0, 2).map((item) => {
+                    const Icon = item.icon;
+                    const active = isActive(item.href);
 
-                <Link
-                    href="/orders"
-                    className={`relative flex flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-semibold transition-colors ${
-                        isActive('/orders')
-                            ? 'text-navy'
-                            : 'text-text-muted hover:text-text-primary'
-                    }`}
-                >
-                    <div className="relative">
-                        <ShoppingBag className="h-5 w-5" />
-                        {(props.navStats?.readyToShip ?? 0) > 0 && (
-                            <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold text-white">
-                                {props.navStats.readyToShip}
-                            </span>
-                        )}
-                    </div>
-                    <span>Pesanan</span>
-                </Link>
+                    return (
+                        <Link
+                            key={item.href}
+                            href={item.href}
+                            className={`relative flex flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-semibold transition-colors ${
+                                active
+                                    ? 'text-navy'
+                                    : 'text-text-muted hover:text-text-primary'
+                            }`}
+                        >
+                            <div className="relative">
+                                <Icon className="h-5 w-5" />
+                                {typeof item.badge === 'number' &&
+                                    item.badge > 0 && (
+                                        <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold text-white">
+                                            {item.badge}
+                                        </span>
+                                    )}
+                            </div>
+                            <span>{item.shortLabel}</span>
+                        </Link>
+                    );
+                })}
 
                 <div className="flex flex-col items-center justify-center">
                     <button
                         type="button"
                         onClick={() => setQuickSheetOpen(true)}
                         aria-label="Aksi Cepat"
-                        className="-mt-6 mb-1.5 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-[#5B4CE4] to-[#4334C8] text-white ring-4 ring-surface shadow-[0_8px_20px_rgba(91,76,228,0.42)] transition-transform active:scale-95"
+                        className={`-mt-6 mb-1.5 flex h-12 w-12 items-center justify-center rounded-full text-white ring-4 ring-surface shadow-lg transition-transform active:scale-95 ${
+                            role === 'karyawan'
+                                ? 'bg-teal-700'
+                                : role === 'administrator'
+                                  ? 'bg-slate-800'
+                                  : 'bg-gradient-to-br from-[#5B4CE4] to-[#4334C8]'
+                        }`}
                     >
                         <Plus className="h-6 w-6" />
                     </button>
                 </div>
 
-                <Link
-                    href="/inventory"
-                    className={`relative flex flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-semibold transition-colors ${
-                        isActive('/inventory')
-                            ? 'text-navy'
-                            : 'text-text-muted hover:text-text-primary'
-                    }`}
-                >
-                    <div className="relative">
-                        <Boxes className="h-5 w-5" />
-                        {(props.navStats?.lowStock ?? 0) > 0 && (
-                            <span className="absolute -top-1 -right-1.5 h-2 w-2 rounded-full bg-rose-500" />
-                        )}
-                    </div>
-                    <span>Stok</span>
-                </Link>
+                {mobileSlots.slice(2, 4).map((item) => {
+                    const Icon = item.icon;
+                    const active = isActive(item.href);
 
-                <Link
-                    href="/customers"
-                    className={`flex flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-semibold transition-colors ${
-                        isActive('/customers')
-                            ? 'text-navy'
-                            : 'text-text-muted hover:text-text-primary'
-                    }`}
-                >
-                    <Users className="h-5 w-5" />
-                    <span>CRM</span>
-                </Link>
+                    return (
+                        <Link
+                            key={item.href}
+                            href={item.href}
+                            className={`relative flex flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-semibold transition-colors ${
+                                active
+                                    ? 'text-navy'
+                                    : 'text-text-muted hover:text-text-primary'
+                            }`}
+                        >
+                            <div className="relative">
+                                <Icon className="h-5 w-5" />
+                                {typeof item.badge === 'number' &&
+                                    item.badge > 0 && (
+                                        <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
+                                            {item.badge}
+                                        </span>
+                                    )}
+                            </div>
+                            <span>{item.shortLabel}</span>
+                        </Link>
+                    );
+                })}
             </nav>
 
             {quickSheetOpen && (
@@ -636,7 +842,7 @@ export default function CrmLayout({
                         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-slate-200" />
                         <div className="mb-3 flex items-center justify-between">
                             <h3 className="text-sm font-bold text-text-primary">
-                                Aksi Cepat ({user?.role_label})
+                                Menu Cepat ({user?.role_label})
                             </h3>
                             <button
                                 type="button"
@@ -648,40 +854,62 @@ export default function CrmLayout({
                         </div>
 
                         <div className="grid grid-cols-2 gap-2.5 text-xs font-semibold">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setQuickSheetOpen(false);
-                                    router.post('/orders/sync-all');
-                                }}
-                                className="flex items-center gap-2 rounded-xl bg-navy px-3.5 py-3 text-white"
-                            >
-                                <RefreshCw className="h-4 w-4 shrink-0" />
-                                Sinkron Pesanan
-                            </button>
-
-                            <Link
-                                href="/tasks"
-                                onClick={() => setQuickSheetOpen(false)}
-                                className="flex items-center gap-2 rounded-xl border border-navy/25 bg-navy/5 px-3.5 py-3 text-navy"
-                            >
-                                <ClipboardCheck className="h-4 w-4 shrink-0" />
-                                {canViewReports
-                                    ? 'Buat / Pantau Tugas'
-                                    : 'Tugas & Feedback'}
-                            </Link>
-
-                            <Link
-                                href="/account/security"
-                                onClick={() => setQuickSheetOpen(false)}
-                                className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
-                            >
-                                <KeyRound className="h-4 w-4 shrink-0 text-navy" />
-                                Ganti Kata Sandi
-                            </Link>
-
-                            {canViewReports && (
+                            {role === 'administrator' ? (
                                 <>
+                                    <Link
+                                        href="/users"
+                                        onClick={() => setQuickSheetOpen(false)}
+                                        className="flex items-center gap-2 rounded-xl bg-slate-800 px-3.5 py-3 text-white"
+                                    >
+                                        <Users className="h-4 w-4 shrink-0" />
+                                        Kelola Akun User
+                                    </Link>
+                                    <Link
+                                        href="/settings"
+                                        onClick={() => setQuickSheetOpen(false)}
+                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                    >
+                                        <Settings className="h-4 w-4 shrink-0 text-navy" />
+                                        API &amp; Webhook
+                                    </Link>
+                                    <Link
+                                        href="/channels"
+                                        onClick={() => setQuickSheetOpen(false)}
+                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                    >
+                                        <Radio className="h-4 w-4 shrink-0 text-navy" />
+                                        Kanal Jualan
+                                    </Link>
+                                    <Link
+                                        href="/sync-logs"
+                                        onClick={() => setQuickSheetOpen(false)}
+                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                    >
+                                        <Activity className="h-4 w-4 shrink-0 text-navy" />
+                                        Log Sinkronisasi
+                                    </Link>
+                                </>
+                            ) : role === 'owner' ? (
+                                <>
+                                    <Link
+                                        href="/tasks"
+                                        onClick={() => setQuickSheetOpen(false)}
+                                        className="flex items-center gap-2 rounded-xl bg-navy px-3.5 py-3 text-white"
+                                    >
+                                        <ClipboardCheck className="h-4 w-4 shrink-0" />
+                                        Buat Tugas Harian
+                                    </Link>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setQuickSheetOpen(false);
+                                            router.post('/orders/sync-all');
+                                        }}
+                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                    >
+                                        <RefreshCw className="h-4 w-4 shrink-0 text-navy" />
+                                        Sinkron Semua
+                                    </button>
                                     <a
                                         href="/reports/export?mode=daily"
                                         onClick={() =>
@@ -712,9 +940,63 @@ export default function CrmLayout({
                                         <Download className="h-4 w-4 shrink-0 text-navy" />
                                         CSV Tahunan
                                     </a>
+                                    <Link
+                                        href="/owner/audit"
+                                        onClick={() => setQuickSheetOpen(false)}
+                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                    >
+                                        <ShieldCheck className="h-4 w-4 shrink-0 text-navy" />
+                                        Audit Login
+                                    </Link>
+                                </>
+                            ) : (
+                                <>
+                                    <Link
+                                        href="/tasks"
+                                        onClick={() => setQuickSheetOpen(false)}
+                                        className="flex items-center gap-2 rounded-xl bg-teal-700 px-3.5 py-3 text-white"
+                                    >
+                                        <ClipboardCheck className="h-4 w-4 shrink-0" />
+                                        Tugas &amp; Feedback
+                                    </Link>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setQuickSheetOpen(false);
+                                            router.post('/orders/sync-all');
+                                        }}
+                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                    >
+                                        <RefreshCw className="h-4 w-4 shrink-0 text-teal-700" />
+                                        Sinkron Order
+                                    </button>
+                                    <Link
+                                        href="/orders?status=ready_to_ship"
+                                        onClick={() => setQuickSheetOpen(false)}
+                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                    >
+                                        <ShoppingBag className="h-4 w-4 shrink-0 text-teal-700" />
+                                        Packing Siap Kirim
+                                    </Link>
+                                    <Link
+                                        href="/inventory"
+                                        onClick={() => setQuickSheetOpen(false)}
+                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                    >
+                                        <Boxes className="h-4 w-4 shrink-0 text-teal-700" />
+                                        Cek Stok Gudang
+                                    </Link>
                                 </>
                             )}
 
+                            <Link
+                                href="/account/security"
+                                onClick={() => setQuickSheetOpen(false)}
+                                className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                            >
+                                <KeyRound className="h-4 w-4 shrink-0 text-navy" />
+                                Ganti Kata Sandi
+                            </Link>
                             <button
                                 type="button"
                                 onClick={() => {
