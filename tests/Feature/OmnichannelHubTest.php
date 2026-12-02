@@ -860,12 +860,15 @@ class OmnichannelHubTest extends TestCase
             'password' => 'Admin1234',
         ]);
 
-        // Owner menerima daftar target karyawan di setiap halaman (mis. /inventory)
+        // Owner menerima daftar target karyawan beserta email akun di setiap halaman (mis. /inventory)
         $this->actingAs($owner)
             ->get('/inventory')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->has('quickTaskAssignees', 2));
+                ->has('quickTaskAssignees', 2)
+                ->where('quickTaskAssignees', fn ($list) => collect($list)
+                    ->pluck('email')
+                    ->contains($karyawanA->email)));
 
         // Owner membuat note tertempel dari halaman /inventory untuk Karyawan A
         $this->actingAs($owner)->post('/tasks', [
@@ -1105,10 +1108,13 @@ class OmnichannelHubTest extends TestCase
             ->get('/karyawan')
             ->assertOk()
             ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
-                ->where('pinnedNotes', function ($notes) {
+                ->where('pinnedNotes', function ($notes) use ($karyawanA) {
                     $found = collect($notes)->firstWhere('title', 'Note Packing & Foto Resi Harian');
 
                     return $found !== null
+                        && ($found['assignee_email'] ?? null) === $karyawanA->email
+                        && ($found['unread_count'] ?? -1) === 1
+                        && is_string($found['latest_message_preview'] ?? null)
                         && ($found['latest_attachment_name'] ?? null) === 'checklist-harian.txt'
                         && str_contains((string) ($found['latest_attachment_url'] ?? ''), '/attachment');
                 }),

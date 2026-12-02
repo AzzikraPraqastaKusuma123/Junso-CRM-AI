@@ -152,10 +152,11 @@ class DailyTaskController extends Controller
                 ->where('is_active', true)
                 ->orderByRaw("CASE role WHEN 'karyawan' THEN 1 WHEN 'owner' THEN 2 ELSE 3 END")
                 ->orderBy('name')
-                ->get(['id', 'name', 'role'])
+                ->get(['id', 'name', 'email', 'role'])
                 ->map(fn (User $u): array => [
                     'id' => $u->id,
                     'name' => $u->name,
+                    'email' => $u->email,
                     'role_label' => $u->userRole()->label(),
                 ])
                 ->all()

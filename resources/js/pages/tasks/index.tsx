@@ -26,8 +26,12 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LiveCameraModal } from '@/components/live-camera-modal';
-import { isStaffNavigablePath } from '@/components/owner-note-widgets';
+import {
+    AssigneePicker,
+    isStaffNavigablePath,
+} from '@/components/owner-note-widgets';
 import type {
+    QuickAssigneeOption,
     SharedProps,
     TaskPriorityCode,
     TaskStatusCode,
@@ -84,7 +88,7 @@ type TasksPageProps = SharedProps & {
     tasks: TaskRow[];
     selectedTaskId: number | null;
     canAssign: boolean;
-    employees: Array<{ id: number; name: string; role_label: string }>;
+    employees: QuickAssigneeOption[];
     todayDate: string;
     filters: { date: string; status: string; assignee: string };
     stats: {
@@ -602,6 +606,9 @@ export default function TasksIndex() {
                                                 value={String(emp.id)}
                                             >
                                                 {emp.name}
+                                                {emp.email
+                                                    ? ` (${emp.email})`
+                                                    : ''}
                                             </option>
                                         ))}
                                     </select>
@@ -1576,7 +1583,7 @@ function CreateTaskModal({
     onCreated,
     onClose,
 }: {
-    employees: Array<{ id: number; name: string; role_label: string }>;
+    employees: QuickAssigneeOption[];
     categories: Array<{ value: string; label: string }>;
     priorities: Array<{ value: TaskPriorityCode; label: string }>;
     todayDate: string;
@@ -1649,47 +1656,11 @@ function CreateTaskModal({
                 </div>
 
                 <form onSubmit={submit} className="space-y-3.5">
-                    <div>
-                        <p className="mb-1.5 text-xs font-semibold text-text-primary">
-                            Untuk siapa?
-                        </p>
-                        <div className="flex flex-wrap gap-1.5">
-                            <button
-                                type="button"
-                                onClick={() => form.setData('assigned_to', '')}
-                                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                                    form.data.assigned_to === ''
-                                        ? 'border-navy bg-navy text-white'
-                                        : 'border-border-subtle bg-surface-muted/60 text-text-primary hover:border-navy'
-                                }`}
-                            >
-                                Semua Karyawan
-                            </button>
-                            {employees.map((emp) => {
-                                const selected =
-                                    form.data.assigned_to === String(emp.id);
-                                return (
-                                    <button
-                                        key={emp.id}
-                                        type="button"
-                                        onClick={() =>
-                                            form.setData(
-                                                'assigned_to',
-                                                String(emp.id),
-                                            )
-                                        }
-                                        className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                                            selected
-                                                ? 'border-navy bg-navy text-white'
-                                                : 'border-border-subtle bg-surface-muted/60 text-text-primary hover:border-navy'
-                                        }`}
-                                    >
-                                        {emp.name}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    </div>
+                    <AssigneePicker
+                        assignees={employees}
+                        value={form.data.assigned_to}
+                        onChange={(val) => form.setData('assigned_to', val)}
+                    />
 
                     <div>
                         <label

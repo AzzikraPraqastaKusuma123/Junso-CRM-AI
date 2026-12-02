@@ -15,6 +15,7 @@ use App\Models\SyncLog;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -157,10 +158,11 @@ class HandleInertiaRequests extends Middleware
                     ->where('is_active', true)
                     ->where('role', UserRole::Karyawan->value)
                     ->orderBy('name')
-                    ->get(['id', 'name', 'role'])
+                    ->get(['id', 'name', 'email', 'role'])
                     ->map(fn (User $u): array => [
                         'id' => $u->id,
                         'name' => $u->name,
+                        'email' => $u->email,
                         'role_label' => $u->userRole()->label(),
                     ])
                     ->all();
@@ -170,14 +172,19 @@ class HandleInertiaRequests extends Middleware
                     return [];
                 }
 
+                $hasReadsTable = Schema::hasTable('daily_task_reads');
+
+                $withRelations = [
+                    'creator:id,name',
+                    'assignee:id,name,email',
+                    'messages' => fn ($q) => $q->with('sender:id,name')->orderBy('id'),
+                ];
+                if ($hasReadsTable) {
+                    $withRelations['reads'] = fn ($q) => $q->where('user_id', $user->id);
+                }
+
                 return DailyTask::query()
-                    ->with([
-                        'creator:id,name',
-                        'assignee:id,name',
-                        'messages' => fn ($q) => $q
-                            ->whereNotNull('attachment_path')
-                            ->latest('id'),
-                    ])
+                    ->with($withRelations)
                     ->withCount([
                         'messages',
                         'messages as attachments_count' => fn ($q) => $q->whereNotNull('attachment_path'),
@@ -195,8 +202,26 @@ class HandleInertiaRequests extends Middleware
                     ->latest('id')
                     ->limit(5)
                     ->get()
-                    ->map(function (DailyTask $task): array {
-                        $latestAttachment = $task->messages->first();
+                    ->map(function (DailyTask $task) use ($user, $hasReadsTable): array {
+                        $latestAttachment = $task->messages->whereNotNull('attachment_path')->last();
+                        $latestMessage = $task->messages->last();
+                        $lastReadId = $hasReadsTable ? (int) ($task->reads->first()?->last_read_message_id ?? 0) : 0;
+                        $lastMineId = (int) ($task->messages->where('user_id', $user->id)->max('id') ?? 0);
+                        $cutoffId = max($lastReadId, $lastMineId);
+                        $unreadCount = $task->messages
+                            ->filter(fn ($m): bool => $m->id > $cutoffId && $m->user_id !== $user->id)
+                            ->count();
+
+                        $latestPreview = $latestMessage !== null
+                            ? (($latestMessage->user_id === $user->id
+                                ? 'Anda'
+                                : ($latestMessage->sender?->name ?? 'Tim'))
+                                .': '.Str::limit($latestMessage->message, 80))
+                            : null;
+
+                        $sourceLabel = $task->source_label === 'Tugas Harian & Feedback'
+                            ? 'Chat & Tugas'
+                            : $task->source_label;
 
                         return [
                             'id' => $task->id,
@@ -210,12 +235,15 @@ class HandleInertiaRequests extends Middleware
                             'due_time' => $task->due_time,
                             'creator_name' => $task->creator?->name ?? 'Owner',
                             'assignee_name' => $task->assignee?->name ?? 'Semua Karyawan',
+                            'assignee_email' => $task->assignee?->email,
                             'is_team' => $task->assigned_to === null,
                             'source_path' => $task->source_path,
-                            'source_label' => $task->source_label,
+                            'source_label' => $sourceLabel,
                             'messages_count' => (int) ($task->getAttribute('messages_count') ?? 0),
                             'attachments_count' => (int) ($task->getAttribute('attachments_count') ?? 0),
                             'proof_count' => (int) ($task->getAttribute('proof_count') ?? 0),
+                            'unread_count' => $unreadCount,
+                            'latest_message_preview' => $latestPreview,
                             'latest_attachment_url' => $latestAttachment !== null
                                 ? route('tasks.attachments.show', [
                                     'dailyTask' => $task->id,

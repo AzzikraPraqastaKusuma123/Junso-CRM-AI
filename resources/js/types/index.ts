@@ -34,6 +34,7 @@ export type DailyTaskPreview = {
 export type QuickAssigneeOption = {
     id: number;
     name: string;
+    email?: string;
     role_label: string;
 };
 
@@ -49,12 +50,15 @@ export type PinnedNoteItem = {
     due_time: string | null;
     creator_name: string;
     assignee_name: string;
+    assignee_email?: string | null;
     is_team: boolean;
     source_path: string | null;
     source_label: string | null;
     messages_count: number;
     attachments_count?: number;
     proof_count?: number;
+    unread_count?: number;
+    latest_message_preview?: string | null;
     latest_attachment_url?: string | null;
     latest_attachment_name?: string | null;
 };
