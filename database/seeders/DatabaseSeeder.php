@@ -67,13 +67,17 @@ class DatabaseSeeder extends Seeder
                 'status' => TaskStatus::InProgress,
                 'task_date' => now('Asia/Jakarta')->toDateString(),
                 'due_time' => '16:00',
+                'is_pinned_note' => true,
+                'source_path' => '/inventory',
+                'source_label' => 'Stok Gudang',
             ]);
 
             DailyTaskMessage::query()->create([
                 'daily_task_id' => $task->id,
                 'user_id' => $owner->id,
-                'message' => 'Tolong kabari lewat kolom feedback ini kalau stok JUNSOAC di rak menipis ya.',
+                'message' => 'Tolong kabari lewat kolom chat ini kalau stok JUNSOAC di rak menipis ya.',
                 'message_type' => 'reply',
+                'is_daily_note' => true,
             ]);
 
             DailyTaskMessage::query()->create([

@@ -181,6 +181,10 @@ class DailyTaskController extends Controller
             'is_pinned_note' => ['nullable', 'boolean'],
             'source_path' => ['nullable', 'string', 'max:255'],
             'source_label' => ['nullable', 'string', 'max:120'],
+            'attachment' => $this->attachmentRules(),
+        ], [
+            'attachment.mimes' => 'Format file harus JPG, PNG, WEBP, PDF, Word, Excel, CSV, atau TXT.',
+            'attachment.max' => 'Ukuran file maksimal 10 MB.',
         ]);
 
         /** @var User $user */
@@ -191,7 +195,7 @@ class DailyTaskController extends Controller
             ? mb_substr(trim($validated['source_label']), 0, 120)
             : null;
 
-        DailyTask::query()->create([
+        $task = DailyTask::query()->create([
             'created_by' => $user->id,
             'assigned_to' => $validated['assigned_to'] ?? null,
             'title' => trim($validated['title']),
@@ -205,6 +209,20 @@ class DailyTaskController extends Controller
             'source_path' => $sourcePath,
             'source_label' => $sourceLabel,
         ]);
+
+        $attachment = $this->storeAttachment($request->file('attachment'), $task->id);
+        if ($attachment['attachment_path'] !== null) {
+            DailyTaskMessage::query()->create([
+                'daily_task_id' => $task->id,
+                'user_id' => $user->id,
+                'message' => isset($validated['description']) && trim($validated['description']) !== ''
+                    ? trim($validated['description'])
+                    : "Lampiran panduan: {$attachment['attachment_name']}",
+                'message_type' => 'reply',
+                'is_daily_note' => $isPinned,
+                ...$attachment,
+            ]);
+        }
 
         $title = trim($validated['title']);
 

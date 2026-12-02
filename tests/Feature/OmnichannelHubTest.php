@@ -1048,9 +1048,83 @@ class OmnichannelHubTest extends TestCase
         $this->assertSame(TaskStatus::Pending, $repeated->status);
         $this->assertSame($task->title, $repeated->title);
 
+        // Owner juga dapat membuat Note + lampiran dokumen langsung lewat POST /tasks
+        $checklist = UploadedFile::fake()->create('checklist-sore.txt', 12, 'text/plain');
+        $this->actingAs($owner)->post('/tasks', [
+            'title' => 'Note Sore: Cek stok promo',
+            'description' => 'Unduh checklist terlampir lalu kirim foto bukti.',
+            'assigned_to' => $karyawanA->id,
+            'category' => 'cek_stok',
+            'priority' => 'high',
+            'task_date' => '2026-12-02',
+            'is_pinned_note' => true,
+            'source_path' => '/inventory',
+            'source_label' => 'Stok Gudang',
+            'attachment' => $checklist,
+        ])->assertRedirect();
+
+        $createdNote = DailyTask::query()->where('title', 'Note Sore: Cek stok promo')->firstOrFail();
+        $noteOpeningMsg = DailyTaskMessage::query()->where('daily_task_id', $createdNote->id)->firstOrFail();
+        $this->assertTrue($noteOpeningMsg->is_daily_note);
+        $this->assertSame('checklist-sore.txt', $noteOpeningMsg->attachment_name);
+        Storage::disk('local')->assertExists($noteOpeningMsg->attachment_path);
+
+        // Owner dapat membuat Pinned Note langsung beserta lampiran file panduan
+        $guideFile = UploadedFile::fake()->create('checklist-harian.txt', 12, 'text/plain');
+
+        $this->actingAs($owner)
+            ->post('/tasks', [
+                'title' => 'Note Packing & Foto Resi Harian',
+                'assigned_to' => $karyawanA->id,
+                'category' => 'packing_order',
+                'priority' => 'high',
+                'task_date' => '2026-12-02',
+                'is_pinned_note' => true,
+                'source_path' => '/orders',
+                'source_label' => 'Pesanan Masuk',
+                'description' => 'Ikuti checklist harian sebelum cetak resi.',
+                'attachment' => $guideFile,
+            ])
+            ->assertRedirect();
+
+        /** @var DailyTask $pinnedWithFile */
+        $pinnedWithFile = DailyTask::query()
+            ->where('title', 'Note Packing & Foto Resi Harian')
+            ->firstOrFail();
+
+        $this->assertTrue($pinnedWithFile->is_pinned_note);
+
+        /** @var DailyTaskMessage $openingMessage */
+        $openingMessage = $pinnedWithFile->messages()->firstOrFail();
+        $this->assertTrue($openingMessage->is_daily_note);
+        $this->assertSame('checklist-harian.txt', $openingMessage->attachment_name);
+        Storage::disk('local')->assertExists((string) $openingMessage->attachment_path);
+
+        // Karyawan A dapat langsung melihat & mengunduh lampiran Note dari banner global
+        $this->actingAs($karyawanA)
+            ->get('/karyawan')
+            ->assertOk()
+            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+                ->where('pinnedNotes', function ($notes) {
+                    $found = collect($notes)->firstWhere('title', 'Note Packing & Foto Resi Harian');
+
+                    return $found !== null
+                        && ($found['latest_attachment_name'] ?? null) === 'checklist-harian.txt'
+                        && str_contains((string) ($found['latest_attachment_url'] ?? ''), '/attachment');
+                }),
+            );
+
+        $this->actingAs($karyawanA)
+            ->get("/tasks/{$pinnedWithFile->id}/messages/{$openingMessage->id}/attachment")
+            ->assertOk();
+
         // Menghapus tugas membersihkan file lampiran dari disk
         $savedPath = $proofMsg->attachment_path;
         $this->actingAs($owner)->delete("/tasks/{$task->id}")->assertRedirect();
         Storage::disk('local')->assertMissing($savedPath);
+
+        $guideSavedPath = $openingMessage->attachment_path;
+        $this->actingAs($owner)->delete("/tasks/{$pinnedWithFile->id}")->assertRedirect();
+        Storage::disk('local')->assertMissing($guideSavedPath);
     }
 }

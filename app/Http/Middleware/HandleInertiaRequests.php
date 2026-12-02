@@ -150,7 +150,13 @@ class HandleInertiaRequests extends Middleware
                 }
 
                 return DailyTask::query()
-                    ->with(['creator:id,name', 'assignee:id,name'])
+                    ->with([
+                        'creator:id,name',
+                        'assignee:id,name',
+                        'messages' => fn ($q) => $q
+                            ->whereNotNull('attachment_path')
+                            ->latest('id'),
+                    ])
                     ->withCount([
                         'messages',
                         'messages as attachments_count' => fn ($q) => $q->whereNotNull('attachment_path'),
@@ -168,25 +174,36 @@ class HandleInertiaRequests extends Middleware
                     ->latest('id')
                     ->limit(5)
                     ->get()
-                    ->map(fn (DailyTask $task): array => [
-                        'id' => $task->id,
-                        'title' => $task->title,
-                        'description' => $task->description,
-                        'priority' => $task->priority->value,
-                        'priority_label' => $task->priority->label(),
-                        'status' => $task->status->value,
-                        'status_label' => $task->status->label(),
-                        'task_date' => $task->task_date->toDateString(),
-                        'due_time' => $task->due_time,
-                        'creator_name' => $task->creator?->name ?? 'Owner',
-                        'assignee_name' => $task->assignee?->name ?? 'Semua Karyawan',
-                        'is_team' => $task->assigned_to === null,
-                        'source_path' => $task->source_path,
-                        'source_label' => $task->source_label,
-                        'messages_count' => (int) ($task->getAttribute('messages_count') ?? 0),
-                        'attachments_count' => (int) ($task->getAttribute('attachments_count') ?? 0),
-                        'proof_count' => (int) ($task->getAttribute('proof_count') ?? 0),
-                    ])
+                    ->map(function (DailyTask $task): array {
+                        $latestAttachment = $task->messages->first();
+
+                        return [
+                            'id' => $task->id,
+                            'title' => $task->title,
+                            'description' => $task->description,
+                            'priority' => $task->priority->value,
+                            'priority_label' => $task->priority->label(),
+                            'status' => $task->status->value,
+                            'status_label' => $task->status->label(),
+                            'task_date' => $task->task_date->toDateString(),
+                            'due_time' => $task->due_time,
+                            'creator_name' => $task->creator?->name ?? 'Owner',
+                            'assignee_name' => $task->assignee?->name ?? 'Semua Karyawan',
+                            'is_team' => $task->assigned_to === null,
+                            'source_path' => $task->source_path,
+                            'source_label' => $task->source_label,
+                            'messages_count' => (int) ($task->getAttribute('messages_count') ?? 0),
+                            'attachments_count' => (int) ($task->getAttribute('attachments_count') ?? 0),
+                            'proof_count' => (int) ($task->getAttribute('proof_count') ?? 0),
+                            'latest_attachment_url' => $latestAttachment !== null
+                                ? route('tasks.attachments.show', [
+                                    'dailyTask' => $task->id,
+                                    'message' => $latestAttachment->id,
+                                ])
+                                : null,
+                            'latest_attachment_name' => $latestAttachment?->attachment_name,
+                        ];
+                    })
                     ->all();
             },
         ];

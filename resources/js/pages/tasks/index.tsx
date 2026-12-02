@@ -211,6 +211,7 @@ export default function TasksIndex() {
         url: string;
         name: string;
     } | null>(null);
+    const [draggingFile, setDraggingFile] = useState(false);
     const [sending, setSending] = useState(false);
     const sendingRef = useRef(false);
     const selectNewestRef = useRef(false);
@@ -683,12 +684,41 @@ export default function TasksIndex() {
                         </div>
                     </aside>
 
-                    {/* PANEL KANAN: Ruang Chat Utama */}
+                    {/* PANEL KANAN: Ruang Chat Utama (mendukung Drag & Drop file) */}
                     <section
-                        className={`flex min-h-0 flex-col bg-[#F3F5F9] lg:col-span-8 lg:flex ${
+                        onDragOver={(e) => {
+                            if (!activeTask) return;
+                            e.preventDefault();
+                            if (!draggingFile) setDraggingFile(true);
+                        }}
+                        onDragLeave={(e) => {
+                            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                                setDraggingFile(false);
+                            }
+                        }}
+                        onDrop={(e) => {
+                            e.preventDefault();
+                            setDraggingFile(false);
+                            const dropped = e.dataTransfer.files?.[0] ?? null;
+                            if (dropped && activeTask) {
+                                handlePickedFile(dropped);
+                            }
+                        }}
+                        className={`relative flex min-h-0 flex-col bg-[#F3F5F9] lg:col-span-8 lg:flex ${
                             mobileChatOpen ? 'flex' : 'hidden'
                         }`}
                     >
+                        {draggingFile && (
+                            <div className="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-navy bg-indigo-50/90 text-center">
+                                <Paperclip className="mb-2 h-7 w-7 text-navy" />
+                                <p className="text-sm font-bold text-navy">
+                                    Lepaskan file atau foto di sini
+                                </p>
+                                <p className="text-xs text-text-muted">
+                                    JPG, PNG, WEBP, PDF, Word, Excel (maks. 10 MB)
+                                </p>
+                            </div>
+                        )}
                         {!activeTask ? (
                             <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
                                 <MessageSquare className="mb-2 h-8 w-8 text-text-muted/50" />
@@ -1254,9 +1284,12 @@ export default function TasksIndex() {
                                         }
                                         title="Kirim Foto / Kamera"
                                         aria-label="Kirim Foto"
-                                        className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-surface-muted/60 text-text-primary hover:border-navy hover:text-navy"
+                                        className="inline-flex h-[38px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
                                     >
                                         <Camera className="h-4 w-4" />
+                                        <span className="hidden sm:inline">
+                                            Foto
+                                        </span>
                                     </button>
 
                                     <button
@@ -1266,9 +1299,12 @@ export default function TasksIndex() {
                                         }
                                         title="Lampirkan Dokumen (PDF, Excel, Word)"
                                         aria-label="Lampirkan Dokumen"
-                                        className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-surface-muted/60 text-text-primary hover:border-navy hover:text-navy"
+                                        className="inline-flex h-[38px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
                                     >
                                         <Paperclip className="h-4 w-4" />
+                                        <span className="hidden sm:inline">
+                                            File
+                                        </span>
                                     </button>
 
                                     {isOwner && (
@@ -1301,6 +1337,17 @@ export default function TasksIndex() {
                                         onChange={(e) =>
                                             setCurrentDraft(e.target.value)
                                         }
+                                        onPaste={(e) => {
+                                            const img = Array.from(
+                                                e.clipboardData?.files ?? [],
+                                            ).find((f) =>
+                                                f.type.startsWith('image/'),
+                                            );
+                                            if (img) {
+                                                e.preventDefault();
+                                                handlePickedFile(img);
+                                            }
+                                        }}
                                         onKeyDown={(e) => {
                                             if (
                                                 e.key === 'Enter' &&
@@ -1313,7 +1360,7 @@ export default function TasksIndex() {
                                         placeholder={
                                             isOwner && isDailyNoteChecked
                                                 ? 'Tulis arahan / note harian...'
-                                                : 'Ketik pesan atau keterangan bukti...'
+                                                : 'Ketik pesan atau klik File / seret dokumen...'
                                         }
                                         className="max-h-28 min-h-[38px] flex-1 resize-none rounded-2xl border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-xs text-text-primary outline-none focus:border-navy focus:bg-surface"
                                     />
@@ -1515,7 +1562,9 @@ function CreateTaskModal({
         is_pinned_note: true,
         source_path: '/tasks',
         source_label: 'Chat Tugas',
+        attachment: null as File | null,
     });
+    const modalFileRef = useRef<HTMLInputElement | null>(null);
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -1525,8 +1574,10 @@ function CreateTaskModal({
                 data.assigned_to === '' ? null : Number(data.assigned_to),
         }));
         form.post('/tasks', {
+            forceFormData: Boolean(form.data.attachment),
             onSuccess: () => {
-                form.reset('title', 'description');
+                form.reset('title', 'description', 'attachment');
+                if (modalFileRef.current) modalFileRef.current.value = '';
                 onCreated();
             },
         });
@@ -1534,7 +1585,7 @@ function CreateTaskModal({
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-            <div className="w-full max-w-lg rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6">
+            <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6">
                 <div className="mb-4 flex items-center justify-between">
                     <h2 className="text-base font-bold text-text-primary">
                         Buat Tugas &amp; Note Harian
@@ -1675,6 +1726,56 @@ function CreateTaskModal({
                             placeholder="Tulis arahan tugas dan jenis bukti foto/file yang perlu dikirim..."
                             className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                         />
+                    </div>
+
+                    <div>
+                        <label className="mb-1 block text-xs font-semibold">
+                            Lampirkan File / Foto (Opsional)
+                        </label>
+                        <input
+                            ref={modalFileRef}
+                            type="file"
+                            accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,image/jpeg,image/png,image/webp"
+                            onChange={(e) =>
+                                form.setData(
+                                    'attachment',
+                                    e.target.files?.[0] ?? null,
+                                )
+                            }
+                            className="hidden"
+                        />
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => modalFileRef.current?.click()}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface-muted/60 px-3 py-1.5 text-xs font-semibold text-text-primary hover:border-navy hover:text-navy"
+                            >
+                                <Paperclip className="h-3.5 w-3.5" />
+                                Pilih File / Foto
+                            </button>
+                            {form.data.attachment && (
+                                <span className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-navy">
+                                    {form.data.attachment.name}
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            form.setData('attachment', null);
+                                            if (modalFileRef.current) {
+                                                modalFileRef.current.value = '';
+                                            }
+                                        }}
+                                        className="text-rose-600 hover:text-rose-800"
+                                    >
+                                        <X className="h-3 w-3" />
+                                    </button>
+                                </span>
+                            )}
+                        </div>
+                        {form.errors.attachment && (
+                            <p className="mt-1 text-[11px] text-rose-600">
+                                {form.errors.attachment}
+                            </p>
+                        )}
                     </div>
 
                     <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-teal-200/80 bg-teal-50/60 px-3 py-2 text-xs">
