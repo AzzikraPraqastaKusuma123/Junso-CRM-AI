@@ -732,6 +732,21 @@ export function PinnedNotesBanner({
                                         </button>
                                     )}
 
+                                            <Link
+                                                href={`/tasks?task=${note.id}`}
+                                                className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-[11px] font-bold text-teal-800 hover:bg-teal-100"
+                                            >
+                                                Chat
+                                                {typeof note.proof_count ===
+                                                    'number' &&
+                                                    note.proof_count > 0 && (
+                                                        <span className="tabular-nums rounded bg-teal-700 px-1 text-[9px] text-white">
+                                                            {note.proof_count}{' '}
+                                                            bukti
+                                                        </span>
+                                                    )}
+                                            </Link>
+
                                     <button
                                         type="button"
                                         onClick={() => {

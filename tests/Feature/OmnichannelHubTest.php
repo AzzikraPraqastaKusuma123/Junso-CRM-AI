@@ -24,8 +24,10 @@ use App\Services\InventoryService;
 use App\Services\OmnichannelSyncService;
 use App\Services\RfmAnalyzerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class OmnichannelHubTest extends TestCase
@@ -936,5 +938,119 @@ class OmnichannelHubTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->has('pinnedNotes', 1)
                 ->where('pinnedNotes.0.id', $teamNote->id));
+    }
+
+    public function test_daily_task_chat_supports_proof_file_upload_daily_notes_and_repeat_today(): void
+    {
+        Storage::fake('local');
+
+        $owner = User::query()->create([
+            'name' => 'Owner Bukti',
+            'email' => 'owner-proof@junso.id',
+            'role' => UserRole::Owner,
+            'password' => 'Owner1234',
+        ]);
+        $karyawanA = User::query()->create([
+            'name' => 'Karyawan Bukti A',
+            'email' => 'staff-proof-a@junso.id',
+            'role' => UserRole::Karyawan,
+            'password' => 'StaffA123',
+        ]);
+        $karyawanB = User::query()->create([
+            'name' => 'Karyawan Bukti B',
+            'email' => 'staff-proof-b@junso.id',
+            'role' => UserRole::Karyawan,
+            'password' => 'StaffB123',
+        ]);
+        $admin = User::query()->create([
+            'name' => 'Admin Bukti',
+            'email' => 'admin-proof@junso.id',
+            'role' => UserRole::Administrator,
+            'password' => 'Admin1234',
+        ]);
+
+        $task = DailyTask::query()->create([
+            'created_by' => $owner->id,
+            'assigned_to' => $karyawanA->id,
+            'title' => 'Cek stok rak & kirim bukti foto',
+            'category' => 'cek_stok',
+            'priority' => 'high',
+            'status' => TaskStatus::Pending,
+            'task_date' => '2026-12-01',
+            'due_time' => '16:00',
+            'is_pinned_note' => true,
+        ]);
+
+        // Format berbahaya (mis. SVG / script) harus ditolak
+        $badFile = UploadedFile::fake()->create('xss.svg', 10, 'image/svg+xml');
+        $this->actingAs($karyawanA)->post("/tasks/{$task->id}/messages", [
+            'message' => 'Coba upload svg',
+            'attachment' => $badFile,
+        ])->assertSessionHasErrors('attachment');
+
+        // Owner mengirim arahan Note Harian + lampiran PDF panduan
+        $guidePdf = UploadedFile::fake()->create('panduan-rak.pdf', 80, 'application/pdf');
+        $this->actingAs($owner)->post("/tasks/{$task->id}/messages", [
+            'message' => 'Ikuti urutan rak sesuai PDF ini ya.',
+            'attachment' => $guidePdf,
+            'is_daily_note' => true,
+        ])->assertRedirect();
+
+        $ownerMsg = DailyTaskMessage::query()->where('user_id', $owner->id)->firstOrFail();
+        $this->assertTrue($ownerMsg->is_daily_note);
+        $this->assertNotNull($ownerMsg->attachment_path);
+        Storage::disk('local')->assertExists($ownerMsg->attachment_path);
+
+        // Karyawan A menyelesaikan tugas sekaligus mengirim bukti foto (via POST + _method=patch seperti FormData browser)
+        $proofImg = UploadedFile::fake()->image('bukti-rak.png', 240, 240);
+        $this->actingAs($karyawanA)->post("/tasks/{$task->id}/status", [
+            '_method' => 'patch',
+            'status' => 'submitted',
+            'note' => 'Sudah dicek dan foto rak terlampir.',
+            'attachment' => $proofImg,
+        ])->assertRedirect();
+
+        $task->refresh();
+        $this->assertSame(TaskStatus::Submitted, $task->status);
+
+        $proofMsg = DailyTaskMessage::query()
+            ->where('user_id', $karyawanA->id)
+            ->where('message_type', 'status_update')
+            ->firstOrFail();
+        $this->assertTrue($proofMsg->is_proof);
+        $this->assertNotNull($proofMsg->attachment_path);
+        Storage::disk('local')->assertExists($proofMsg->attachment_path);
+
+        // Hak akses lampiran: Owner & Karyawan A boleh buka; Karyawan B & Admin ditolak 403
+        $attachUrl = "/tasks/{$task->id}/messages/{$proofMsg->id}/attachment";
+        $this->actingAs($owner)->get($attachUrl)->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->actingAs($karyawanA)->get($attachUrl)->assertOk();
+        $this->actingAs($karyawanB)->get($attachUrl)->assertForbidden();
+        $this->actingAs($admin)->get($attachUrl)->assertForbidden();
+
+        // Owner & Karyawan melihat properti bukti dan lampiran pada halaman chat /tasks
+        $this->actingAs($owner)
+            ->get("/tasks?task={$task->id}")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('tasks/index')
+                ->where('tasks.0.attachments_count', 2)
+                ->where('tasks.0.proof_count', 1));
+
+        // Owner dapat mengulang tugas harian untuk hari ini; Karyawan dilarang (403)
+        $this->actingAs($karyawanA)->post("/tasks/{$task->id}/repeat-today")->assertForbidden();
+        $this->actingAs($owner)
+            ->post("/tasks/{$task->id}/repeat-today")
+            ->assertRedirect();
+
+        $repeated = DailyTask::query()->where('id', '!=', $task->id)->firstOrFail();
+        $this->assertSame(now('Asia/Jakarta')->toDateString(), $repeated->task_date->toDateString());
+        $this->assertSame(TaskStatus::Pending, $repeated->status);
+        $this->assertSame($task->title, $repeated->title);
+
+        // Menghapus tugas membersihkan file lampiran dari disk
+        $savedPath = $proofMsg->attachment_path;
+        $this->actingAs($owner)->delete("/tasks/{$task->id}")->assertRedirect();
+        Storage::disk('local')->assertMissing($savedPath);
     }
 }

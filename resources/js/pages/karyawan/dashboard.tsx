@@ -218,9 +218,17 @@ export default function KaryawanDashboard() {
                                                     </span>
                                                 )}
                                             </div>
-                                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted">
+                                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-text-muted">
+                                                {typeof t.proof_count ===
+                                                    'number' &&
+                                                    t.proof_count > 0 && (
+                                                        <span className="tabular-nums rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                                                            {t.proof_count}{' '}
+                                                            bukti
+                                                        </span>
+                                                    )}
                                                 <MessageSquare className="h-3 w-3 text-teal-700" />
-                                                {t.messages_count} balasan
+                                                {t.messages_count}
                                             </span>
                                         </div>
                                         <p className="mt-1.5 text-xs font-bold text-text-primary">

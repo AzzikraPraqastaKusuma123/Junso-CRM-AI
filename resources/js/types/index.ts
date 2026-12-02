@@ -25,6 +25,8 @@ export type DailyTaskPreview = {
     assignee_name: string;
     creator_name: string;
     messages_count: number;
+    attachments_count?: number;
+    proof_count?: number;
 };
 
 export type QuickAssigneeOption = {
@@ -49,6 +51,8 @@ export type PinnedNoteItem = {
     source_path: string | null;
     source_label: string | null;
     messages_count: number;
+    attachments_count?: number;
+    proof_count?: number;
 };
 
 export type ChannelCode = 'web_junso' | 'shopee' | 'tiktok';

@@ -1067,10 +1067,18 @@ export default function OwnerDashboard() {
                                                 {t.title}
                                             </p>
                                         </div>
-                                        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-navy">
-                                            <MessageSquare className="h-3.5 w-3.5" />
-                                            {t.messages_count}
-                                        </span>
+                                        <div className="flex shrink-0 items-center gap-2">
+                                            {typeof t.proof_count === 'number' &&
+                                                t.proof_count > 0 && (
+                                                    <span className="tabular-nums rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                                                        {t.proof_count} bukti
+                                                    </span>
+                                                )}
+                                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-navy">
+                                                <MessageSquare className="h-3.5 w-3.5" />
+                                                {t.messages_count}
+                                            </span>
+                                        </div>
                                     </Link>
                                 ))}
                             </div>

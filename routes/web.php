@@ -76,6 +76,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/owner/audit', [UserManagementController::class, 'ownerAudit'])->name('owner.audit');
 
         Route::post('/tasks', [DailyTaskController::class, 'store'])->name('tasks.store');
+        Route::post('/tasks/{dailyTask}/repeat-today', [DailyTaskController::class, 'duplicateToday'])->name('tasks.repeat-today');
         Route::patch('/tasks/{dailyTask}/pin', [DailyTaskController::class, 'togglePin'])->name('tasks.pin');
         Route::delete('/tasks/{dailyTask}', [DailyTaskController::class, 'destroy'])->name('tasks.destroy');
     });
@@ -92,6 +93,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/tasks', [DailyTaskController::class, 'index'])->name('tasks.index');
         Route::patch('/tasks/{dailyTask}/status', [DailyTaskController::class, 'updateStatus'])->name('tasks.status');
         Route::post('/tasks/{dailyTask}/messages', [DailyTaskController::class, 'storeMessage'])->name('tasks.messages.store');
+        Route::get('/tasks/{dailyTask}/messages/{message}/attachment', [DailyTaskController::class, 'showAttachment'])->name('tasks.attachments.show');
 
         Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
         Route::post('/orders/sync-all', [OrderController::class, 'syncAll'])->name('orders.sync-all');

@@ -66,7 +66,11 @@ class KaryawanDashboardController extends Controller
 
         $taskQuery = DailyTask::query()
             ->with(['creator:id,name', 'assignee:id,name'])
-            ->withCount('messages')
+            ->withCount([
+                'messages',
+                'messages as attachments_count' => fn ($q) => $q->whereNotNull('attachment_path'),
+                'messages as proof_count' => fn ($q) => $q->where('is_proof', true),
+            ])
             ->where(function (Builder $q) use ($user): void {
                 $q->where('assigned_to', $user->id)
                     ->orWhereNull('assigned_to');
@@ -95,6 +99,8 @@ class KaryawanDashboardController extends Controller
                 'assignee_name' => $t->assignee?->name ?? 'Semua Karyawan',
                 'creator_name' => $t->creator?->name ?? 'Owner',
                 'messages_count' => (int) ($t->getAttribute('messages_count') ?? 0),
+                'attachments_count' => (int) ($t->getAttribute('attachments_count') ?? 0),
+                'proof_count' => (int) ($t->getAttribute('proof_count') ?? 0),
             ])
             ->all();
 

@@ -10,9 +10,13 @@ use App\Models\DailyTaskMessage;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class DailyTaskController extends Controller
 {
@@ -92,6 +96,8 @@ class DailyTaskController extends Controller
                 'submitted_at' => $task->submitted_at?->toIso8601String(),
                 'completed_at' => $task->completed_at?->toIso8601String(),
                 'created_at' => $task->created_at?->toIso8601String(),
+                'attachments_count' => $task->messages->whereNotNull('attachment_path')->count(),
+                'proof_count' => $task->messages->where('is_proof', true)->count(),
                 'messages' => $task->messages->map(fn (DailyTaskMessage $msg): array => [
                     'id' => $msg->id,
                     'user_id' => $msg->user_id,
@@ -101,6 +107,15 @@ class DailyTaskController extends Controller
                     'is_mine' => $msg->user_id === $user->id,
                     'message' => $msg->message,
                     'message_type' => $msg->message_type,
+                    'attachment_url' => $msg->attachment_path !== null
+                        ? route('tasks.attachments.show', ['dailyTask' => $task->id, 'message' => $msg->id])
+                        : null,
+                    'attachment_name' => $msg->attachment_name,
+                    'attachment_mime' => $msg->attachment_mime,
+                    'attachment_size' => $msg->attachment_size,
+                    'attachment_is_image' => $msg->isImageAttachment(),
+                    'is_proof' => (bool) $msg->is_proof,
+                    'is_daily_note' => (bool) $msg->is_daily_note,
                     'created_at' => $msg->created_at?->toIso8601String(),
                 ])->values()->all(),
             ])
@@ -214,6 +229,30 @@ class DailyTaskController extends Controller
         );
     }
 
+    public function duplicateToday(Request $request, DailyTask $dailyTask): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $copy = DailyTask::query()->create([
+            'created_by' => $user->id,
+            'assigned_to' => $dailyTask->assigned_to,
+            'title' => $dailyTask->title,
+            'description' => $dailyTask->description,
+            'category' => $dailyTask->category,
+            'priority' => $dailyTask->priority,
+            'status' => TaskStatus::Pending,
+            'task_date' => now('Asia/Jakarta')->toDateString(),
+            'due_time' => $dailyTask->due_time,
+            'is_pinned_note' => $dailyTask->is_pinned_note,
+            'source_path' => $dailyTask->source_path,
+            'source_label' => $dailyTask->source_label,
+        ]);
+
+        return redirect("/tasks?task={$copy->id}")
+            ->with('success', "Tugas \"{$copy->title}\" diulang untuk hari ini.");
+    }
+
     public function updateStatus(Request $request, DailyTask $dailyTask): RedirectResponse
     {
         /** @var User $user */
@@ -223,6 +262,10 @@ class DailyTaskController extends Controller
         $validated = $request->validate([
             'status' => ['required', Rule::enum(TaskStatus::class)],
             'note' => ['nullable', 'string', 'max:1500'],
+            'attachment' => $this->attachmentRules(),
+        ], [
+            'attachment.mimes' => 'Format file harus JPG, PNG, WEBP, PDF, Word, Excel, CSV, atau TXT.',
+            'attachment.max' => 'Ukuran file maksimal 10 MB.',
         ]);
 
         $nextStatus = TaskStatus::from($validated['status']);
@@ -241,12 +284,20 @@ class DailyTaskController extends Controller
         $dailyTask->update($updates);
 
         $note = trim((string) ($validated['note'] ?? ''));
-        if ($note !== '') {
+        $attachment = $this->storeAttachment($request->file('attachment'), $dailyTask->id);
+
+        if ($note !== '' || $attachment['attachment_path'] !== null) {
+            $fallbackText = $nextStatus === TaskStatus::Submitted
+                ? "Bukti selesai: {$attachment['attachment_name']}"
+                : "Lampiran status: {$attachment['attachment_name']}";
+
             DailyTaskMessage::query()->create([
                 'daily_task_id' => $dailyTask->id,
                 'user_id' => $user->id,
-                'message' => $note,
+                'message' => $note !== '' ? $note : $fallbackText,
                 'message_type' => 'status_update',
+                'is_proof' => $nextStatus === TaskStatus::Submitted && $attachment['attachment_path'] !== null,
+                ...$attachment,
             ]);
         }
 
@@ -260,27 +311,118 @@ class DailyTaskController extends Controller
         $this->authorizeTaskAccess($user, $dailyTask);
 
         $validated = $request->validate([
-            'message' => ['required', 'string', 'min:1', 'max:2000'],
+            'message' => ['nullable', 'string', 'required_without:attachment', 'max:2000'],
+            'attachment' => $this->attachmentRules(),
+            'is_proof' => ['nullable', 'boolean'],
+            'is_daily_note' => ['nullable', 'boolean'],
         ], [
-            'message.required' => 'Pesan atau feedback tidak boleh kosong.',
+            'message.required_without' => 'Tulis pesan atau pilih file lampiran terlebih dahulu.',
+            'attachment.mimes' => 'Format file harus JPG, PNG, WEBP, PDF, Word, Excel, CSV, atau TXT.',
+            'attachment.max' => 'Ukuran file maksimal 10 MB.',
         ]);
+
+        $attachment = $this->storeAttachment($request->file('attachment'), $dailyTask->id);
+        $rawText = trim((string) ($validated['message'] ?? ''));
+        $isProof = (bool) ($validated['is_proof'] ?? false) && $attachment['attachment_path'] !== null;
+        $isDailyNote = $user->canViewFinancialReports() && (bool) ($validated['is_daily_note'] ?? false);
+
+        $messageBody = $rawText !== ''
+            ? $rawText
+            : ($isProof ? "Bukti kerja: {$attachment['attachment_name']}" : "Lampiran: {$attachment['attachment_name']}");
 
         DailyTaskMessage::query()->create([
             'daily_task_id' => $dailyTask->id,
             'user_id' => $user->id,
-            'message' => trim($validated['message']),
+            'message' => $messageBody,
             'message_type' => $user->userRole() === UserRole::Karyawan ? 'feedback' : 'reply',
+            'is_proof' => $isProof,
+            'is_daily_note' => $isDailyNote,
+            ...$attachment,
         ]);
 
-        return back()->with('success', 'Pesan / feedback berhasil dikirim.');
+        return back()->with('success', $isProof ? 'Bukti kerja berhasil dikirim.' : 'Pesan berhasil dikirim.');
+    }
+
+    public function showAttachment(Request $request, DailyTask $dailyTask, DailyTaskMessage $message): BinaryFileResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $this->authorizeTaskAccess($user, $dailyTask);
+
+        if ($message->daily_task_id !== $dailyTask->id || $message->attachment_path === null) {
+            abort(404);
+        }
+
+        if (! Storage::disk('local')->exists($message->attachment_path)) {
+            abort(404);
+        }
+
+        $fullPath = Storage::disk('local')->path($message->attachment_path);
+        $safeName = $message->attachment_name ?: basename($fullPath);
+        $headers = ['X-Content-Type-Options' => 'nosniff'];
+
+        $canInline = $message->isImageAttachment() || $message->attachment_mime === 'application/pdf';
+        if ($request->boolean('download') || ! $canInline) {
+            return response()->download($fullPath, $safeName, $headers);
+        }
+
+        return response()->file($fullPath, [
+            ...$headers,
+            'Content-Type' => $message->attachment_mime ?: 'application/octet-stream',
+            'Content-Disposition' => 'inline; filename="'.addslashes($safeName).'"',
+        ]);
     }
 
     public function destroy(DailyTask $dailyTask): RedirectResponse
     {
         $title = $dailyTask->title;
+        $paths = $dailyTask->messages()
+            ->whereNotNull('attachment_path')
+            ->pluck('attachment_path')
+            ->filter()
+            ->all();
+
+        if ($paths !== []) {
+            Storage::disk('local')->delete($paths);
+        }
+
         $dailyTask->delete();
 
         return back()->with('success', "Tugas \"{$title}\" telah dihapus.");
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function attachmentRules(): array
+    {
+        return ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,csv,txt', 'max:10240'];
+    }
+
+    /**
+     * @return array{attachment_path: string|null, attachment_name: string|null, attachment_mime: string|null, attachment_size: int|null}
+     */
+    private function storeAttachment(?UploadedFile $file, int $taskId): array
+    {
+        if ($file === null) {
+            return [
+                'attachment_path' => null,
+                'attachment_name' => null,
+                'attachment_mime' => null,
+                'attachment_size' => null,
+            ];
+        }
+
+        $orig = preg_replace('/[^\pL\pN._ -]+/u', '-', $file->getClientOriginalName()) ?: 'lampiran';
+        $safeName = Str::limit(trim($orig), 180, '');
+        $storedPath = Storage::disk('local')->putFile("task-attachments/{$taskId}", $file);
+
+        return [
+            'attachment_path' => $storedPath ?: null,
+            'attachment_name' => $safeName,
+            'attachment_mime' => $file->getMimeType() ?: $file->getClientMimeType(),
+            'attachment_size' => (int) ($file->getSize() ?? 0),
+        ];
     }
 
     private function authorizeTaskAccess(User $user, DailyTask $task): void

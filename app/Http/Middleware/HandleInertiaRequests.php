@@ -151,7 +151,11 @@ class HandleInertiaRequests extends Middleware
 
                 return DailyTask::query()
                     ->with(['creator:id,name', 'assignee:id,name'])
-                    ->withCount('messages')
+                    ->withCount([
+                        'messages',
+                        'messages as attachments_count' => fn ($q) => $q->whereNotNull('attachment_path'),
+                        'messages as proof_count' => fn ($q) => $q->where('is_proof', true),
+                    ])
                     ->where('is_pinned_note', true)
                     ->where('status', '!=', TaskStatus::Completed->value)
                     ->when($role === UserRole::Karyawan, function ($query) use ($user): void {
@@ -180,6 +184,8 @@ class HandleInertiaRequests extends Middleware
                         'source_path' => $task->source_path,
                         'source_label' => $task->source_label,
                         'messages_count' => (int) ($task->getAttribute('messages_count') ?? 0),
+                        'attachments_count' => (int) ($task->getAttribute('attachments_count') ?? 0),
+                        'proof_count' => (int) ($task->getAttribute('proof_count') ?? 0),
                     ])
                     ->all();
             },
@@ -194,7 +200,8 @@ class HandleInertiaRequests extends Middleware
 
         $ready = Schema::hasTable('omnichannel_orders')
             && Schema::hasTable('daily_tasks')
-            && Schema::hasColumn('daily_tasks', 'is_pinned_note');
+            && Schema::hasColumn('daily_tasks', 'is_pinned_note')
+            && Schema::hasColumn('daily_task_messages', 'attachment_path');
         self::$tablesReady = $ready;
 
         return $ready;
