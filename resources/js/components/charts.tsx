@@ -203,10 +203,14 @@ export function DualTrendAreaChart({
                 )}
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="w-full max-w-full overflow-x-auto">
                 <svg
                     viewBox={`0 0 ${width} ${height}`}
-                    className="h-auto w-full min-w-[440px] select-none"
+                    className={
+                        visibleRows.length <= 6
+                            ? 'h-auto w-full min-w-[280px] select-none'
+                            : 'h-auto w-full min-w-[440px] select-none'
+                    }
                     role="img"
                     aria-label="Diagram tren omzet penjualan"
                 >

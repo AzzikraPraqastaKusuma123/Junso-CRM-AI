@@ -9,6 +9,7 @@ import {
     ExternalLink,
     FileText,
     MapPin,
+    MessageCircle,
     MessageSquare,
     Paperclip,
     Pin,
@@ -73,6 +74,7 @@ type TaskRow = {
     created_at: string | null;
     attachments_count: number;
     proof_count: number;
+    unread_count: number;
     messages: TaskMessageRow[];
 };
 
@@ -215,10 +217,12 @@ export default function TasksIndex() {
     } | null>(null);
     const [draggingFile, setDraggingFile] = useState(false);
     const [sending, setSending] = useState(false);
+    const [locallyReadMsgId, setLocallyReadMsgId] = useState<
+        Record<number, number>
+    >({});
     const sendingRef = useRef(false);
     const selectNewestRef = useRef(false);
     const chatEndRef = useRef<HTMLDivElement | null>(null);
-    const photoInputRef = useRef<HTMLInputElement | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
 
     useEffect(() => {
@@ -314,6 +318,25 @@ export default function TasksIndex() {
     const selectTask = (taskId: number) => {
         setActiveId(taskId);
         setMobileChatOpen(true);
+
+        const targetTask = tasks.find((item) => item.id === taskId);
+        if (targetTask && targetTask.unread_count > 0) {
+            const maxId =
+                targetTask.messages[targetTask.messages.length - 1]?.id ?? 0;
+            setLocallyReadMsgId((prev) => ({
+                ...prev,
+                [taskId]: Math.max(prev[taskId] ?? 0, maxId),
+            }));
+            router.post(
+                `/tasks/${taskId}/read`,
+                {},
+                {
+                    preserveState: true,
+                    preserveScroll: true,
+                    only: ['tasks', 'navStats'],
+                },
+            );
+        }
     };
 
     const currentDraft = activeTask ? (drafts[activeTask.id] ?? '') : '';
@@ -341,7 +364,6 @@ export default function TasksIndex() {
         if (!activeTask) return;
         setDraftFiles((prev) => ({ ...prev, [activeTask.id]: null }));
         setMarkAsProof((prev) => ({ ...prev, [activeTask.id]: false }));
-        if (photoInputRef.current) photoInputRef.current.value = '';
         if (fileInputRef.current) fileInputRef.current.value = '';
     };
 
@@ -435,7 +457,7 @@ export default function TasksIndex() {
 
     return (
         <>
-            <Head title="Chat Tugas Harian" />
+            <Head title="Chat" />
 
             <div className="space-y-3">
                 {/* Bar Atas */}
@@ -448,7 +470,7 @@ export default function TasksIndex() {
                             ← Beranda
                         </Link>
                         <h1 className="text-lg font-bold tracking-tight text-text-primary sm:text-xl">
-                            Chat Tugas Harian
+                            Chat
                         </h1>
                         <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -598,6 +620,13 @@ export default function TasksIndex() {
                                         t.messages.length > 0
                                             ? t.messages[t.messages.length - 1]
                                             : null;
+                                    const latestMsgId = lastMsg?.id ?? 0;
+                                    const hasLocallyRead =
+                                        (locallyReadMsgId[t.id] ?? 0) >=
+                                        latestMsgId;
+                                    const incomingUnread = hasLocallyRead
+                                        ? 0
+                                        : t.unread_count;
                                     const peerName = isOwner
                                         ? t.assignee_name
                                         : t.creator_name;
@@ -667,15 +696,17 @@ export default function TasksIndex() {
                                                         )}
                                                     </div>
 
-                                                    {t.messages.length > 0 && (
+                                                    {incomingUnread > 0 && (
                                                         <span
-                                                            className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white ${
+                                                            title={`${incomingUnread} chat masuk belum dibaca`}
+                                                            className={`tabular-nums inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white ${
                                                                 isOwner
                                                                     ? 'bg-navy'
                                                                     : 'bg-teal-700'
                                                             }`}
                                                         >
-                                                            {t.messages.length}
+                                                            <MessageCircle className="h-3 w-3" />
+                                                            {incomingUnread}
                                                         </span>
                                                     )}
                                                 </div>
@@ -1097,7 +1128,6 @@ export default function TasksIndex() {
                                                                     >
                                                                         <Pin className="h-2.5 w-2.5" />
                                                                         Note
-                                                                        Harian
                                                                     </span>
                                                                 )}
                                                                 {msg.is_proof && (
@@ -1252,22 +1282,11 @@ export default function TasksIndex() {
                                     </div>
                                 )}
 
-                                {/* Composer WhatsApp (Kamera Live, Foto, File, Note, Teks, Kirim) */}
+                                {/* Composer WhatsApp (Kamera Live, File, Note, Teks, Kirim) */}
                                 <form
                                     onSubmit={sendChatMessage}
                                     className="flex flex-col gap-2 border-t border-border-subtle bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3"
                                 >
-                                    <input
-                                        ref={photoInputRef}
-                                        type="file"
-                                        accept="image/jpeg,image/png,image/webp"
-                                        className="hidden"
-                                        onChange={(e) =>
-                                            handlePickedFile(
-                                                e.target.files?.[0] ?? null,
-                                            )
-                                        }
-                                    />
                                     <input
                                         ref={fileInputRef}
                                         type="file"
@@ -1295,22 +1314,10 @@ export default function TasksIndex() {
                                         <button
                                             type="button"
                                             onClick={() =>
-                                                photoInputRef.current?.click()
-                                            }
-                                            title="Pilih Foto dari Galeri"
-                                            aria-label="Pilih Foto"
-                                            className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
-                                        >
-                                            <span>Foto</span>
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            onClick={() =>
                                                 fileInputRef.current?.click()
                                             }
-                                            title="Lampirkan Dokumen (PDF, Excel, Word)"
-                                            aria-label="Lampirkan Dokumen"
+                                            title="Lampirkan Dokumen atau Gambar (PDF, Word, Excel, JPG, PNG)"
+                                            aria-label="Lampirkan File"
                                             className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
                                         >
                                             <Paperclip className="h-3.5 w-3.5" />
@@ -1329,7 +1336,7 @@ export default function TasksIndex() {
                                                         }),
                                                     )
                                                 }
-                                                title="Tandai pesan sebagai Note / Arahan Harian"
+                                                title="Tandai pesan sebagai Note / Arahan"
                                                 className={`inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold sm:h-[38px] ${
                                                     isDailyNoteChecked
                                                         ? 'border-amber-400 bg-amber-50 text-amber-900'
@@ -1372,7 +1379,7 @@ export default function TasksIndex() {
                                             }}
                                             placeholder={
                                                 isOwner && isDailyNoteChecked
-                                                    ? 'Tulis arahan / note harian...'
+                                                    ? 'Tulis arahan / note...'
                                                     : 'Ketik pesan, paste foto, atau seret file...'
                                             }
                                             className="max-h-28 min-h-[38px] min-w-0 flex-1 resize-none rounded-2xl border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-xs text-text-primary outline-none focus:border-navy focus:bg-surface"
@@ -1612,7 +1619,7 @@ function CreateTaskModal({
             <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6">
                 <div className="mb-4 flex items-center justify-between">
                     <h2 className="text-base font-bold text-text-primary">
-                        Buat Tugas &amp; Note Harian
+                        Buat Tugas &amp; Note
                     </h2>
                     <button
                         type="button"

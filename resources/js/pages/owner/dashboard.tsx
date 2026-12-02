@@ -272,9 +272,9 @@ export default function OwnerDashboard() {
                 </div>
 
                 {/* Mobile Ringkas (< lg) */}
-                <div className="space-y-4 lg:hidden">
-                    <div className="flex items-center justify-between">
-                        <div>
+                <div className="min-w-0 space-y-4 lg:hidden">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
                             <p className="text-xs font-medium text-text-muted">
                                 Pemilik Toko · {auth.user?.name}
                             </p>
@@ -668,7 +668,7 @@ export default function OwnerDashboard() {
                     </SectionCard>
 
                     {/* Catatan Ringkas Kondisi Toko — tenang & mudah dibaca, tanpa gradien AI slop */}
-                    <section className="flex flex-col justify-between rounded-2xl border border-border-subtle border-l-4 border-l-navy bg-surface p-5 shadow-[0_1px_3px_rgba(17,24,39,0.03)] xl:col-span-3">
+                    <section className="flex min-w-0 flex-col justify-between rounded-2xl border border-border-subtle border-l-4 border-l-navy bg-surface p-5 shadow-[0_1px_3px_rgba(17,24,39,0.03)] xl:col-span-3">
                         <div>
                             <div className="flex items-center justify-between gap-2">
                                 <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-navy">
@@ -1028,7 +1028,7 @@ export default function OwnerDashboard() {
                 {/* Row 4: Tugas Tim + Produk Terlaris */}
                 <div className="grid gap-5 xl:grid-cols-12">
                     <SectionCard
-                        title="Tugas Harian Tim"
+                        title="Chat & Tugas Tim"
                         subtitle={`${taskSummary.submitted} menunggu cek · ${taskSummary.in_progress + taskSummary.pending} aktif`}
                         className="xl:col-span-6"
                         action={
@@ -1037,13 +1037,13 @@ export default function OwnerDashboard() {
                                 className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white hover:bg-navy-hover"
                             >
                                 <ClipboardCheck className="h-3.5 w-3.5" />
-                                Buka Tugas
+                                Buka Chat
                             </Link>
                         }
                     >
                         {dailyTasks.length === 0 ? (
                             <p className="py-6 text-center text-xs text-text-muted">
-                                Belum ada tugas harian.
+                                Belum ada chat atau tugas.
                             </p>
                         ) : (
                             <div className="space-y-2.5">

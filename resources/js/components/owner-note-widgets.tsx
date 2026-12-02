@@ -110,7 +110,7 @@ export function resolvePageContext(currentUrl: string): {
     if (pathname.startsWith('/tasks')) {
         return {
             path: rawPath,
-            label: 'Tugas Harian & Feedback',
+            label: 'Chat & Tugas',
             defaultCategory: 'operasional',
         };
     }

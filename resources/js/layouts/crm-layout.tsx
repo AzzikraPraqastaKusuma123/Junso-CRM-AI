@@ -487,7 +487,7 @@ export default function CrmLayout({
     );
 
     return (
-        <div className="flex min-h-screen bg-surface-muted text-text-primary">
+        <div className="flex min-h-screen overflow-x-clip bg-surface-muted text-text-primary">
             <aside className="hidden w-60 shrink-0 border-r border-border-subtle bg-surface lg:block">
                 <div className="sticky top-0 h-screen">{sidebarContent}</div>
             </aside>
@@ -527,15 +527,18 @@ export default function CrmLayout({
 
                         <Link
                             href={homePath}
-                            className="flex min-w-0 items-center gap-2 lg:hidden"
+                            className="flex shrink-0 items-center gap-1.5 lg:hidden"
                         >
                             <img
                                 src="/icons/junso-app-icon.svg"
                                 alt="Junso"
                                 className="h-7 w-7 shrink-0 rounded-lg"
                             />
-                            <span className="truncate text-sm font-extrabold text-text-primary">
-                                JUNSO<span className="text-navy">CRM</span>
+                            <span className="text-sm font-extrabold text-text-primary">
+                                JUNSO
+                                <span className="hidden text-navy sm:inline">
+                                    CRM
+                                </span>
                             </span>
                         </Link>
 
@@ -668,7 +671,7 @@ export default function CrmLayout({
                                                 className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
                                             >
                                                 <span>
-                                                    Tugas harian &amp; laporan
+                                                    Chat &amp; tugas masuk
                                                 </span>
                                                 <span className="tabular-nums font-bold text-navy">
                                                     {props.navStats

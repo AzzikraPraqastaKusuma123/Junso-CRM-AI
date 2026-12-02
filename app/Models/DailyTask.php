@@ -56,4 +56,10 @@ class DailyTask extends Model
     {
         return $this->hasMany(DailyTaskMessage::class, 'daily_task_id')->orderBy('id');
     }
+
+    /** @return HasMany<DailyTaskRead, $this> */
+    public function reads(): HasMany
+    {
+        return $this->hasMany(DailyTaskRead::class, 'daily_task_id');
+    }
 }

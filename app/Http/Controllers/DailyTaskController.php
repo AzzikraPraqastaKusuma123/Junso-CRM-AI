@@ -7,6 +7,7 @@ use App\Enums\TaskStatus;
 use App\Enums\UserRole;
 use App\Models\DailyTask;
 use App\Models\DailyTaskMessage;
+use App\Models\DailyTaskRead;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -45,6 +46,7 @@ class DailyTaskController extends Controller
                 'creator:id,name,role',
                 'assignee:id,name,role',
                 'messages.sender:id,name,role',
+                'reads' => fn ($q) => $q->where('user_id', $user->id),
             ])
             ->when(! $canAssign, function ($q) use ($user): void {
                 $q->where(function ($sub) use ($user): void {
@@ -52,6 +54,19 @@ class DailyTaskController extends Controller
                         ->orWhereNull('assigned_to');
                 });
             });
+
+        $selectedTaskId = $request->filled('task') ? (int) $request->query('task') : null;
+        if ($selectedTaskId !== null) {
+            $selectedTask = DailyTask::query()->find($selectedTaskId);
+            if ($selectedTask !== null) {
+                $canAccessSelected = $canAssign
+                    || $selectedTask->assigned_to === null
+                    || $selectedTask->assigned_to === $user->id;
+                if ($canAccessSelected) {
+                    $this->markTaskReadForUser($selectedTask, $user->id);
+                }
+            }
+        }
 
         $statsTasks = (clone $baseQuery)->get(['id', 'status', 'task_date']);
         $todayStats = $statsTasks->filter(fn (DailyTask $t): bool => $t->task_date->toDateString() === $todayWib);
@@ -74,51 +89,61 @@ class DailyTaskController extends Controller
             ->orderByRaw("CASE priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 ELSE 3 END")
             ->latest('id')
             ->get()
-            ->map(fn (DailyTask $task): array => [
-                'id' => $task->id,
-                'title' => $task->title,
-                'description' => $task->description,
-                'category' => $task->category,
-                'category_label' => $this->categoryLabel($task->category),
-                'priority' => $task->priority->value,
-                'priority_label' => $task->priority->label(),
-                'status' => $task->status->value,
-                'status_label' => $task->status->label(),
-                'task_date' => $task->task_date->toDateString(),
-                'due_time' => $task->due_time,
-                'is_pinned_note' => (bool) $task->is_pinned_note,
-                'source_path' => $task->source_path,
-                'source_label' => $task->source_label,
-                'creator_name' => $task->creator?->name ?? 'Owner',
-                'creator_role_label' => $task->creator?->userRole()->label() ?? 'Owner',
-                'assigned_to' => $task->assigned_to,
-                'assignee_name' => $task->assignee?->name ?? 'Semua Karyawan',
-                'submitted_at' => $task->submitted_at?->toIso8601String(),
-                'completed_at' => $task->completed_at?->toIso8601String(),
-                'created_at' => $task->created_at?->toIso8601String(),
-                'attachments_count' => $task->messages->whereNotNull('attachment_path')->count(),
-                'proof_count' => $task->messages->where('is_proof', true)->count(),
-                'messages' => $task->messages->map(fn (DailyTaskMessage $msg): array => [
-                    'id' => $msg->id,
-                    'user_id' => $msg->user_id,
-                    'sender_name' => $msg->sender?->name ?? 'Pengguna',
-                    'sender_role' => $msg->sender?->userRole()->value ?? 'karyawan',
-                    'sender_role_label' => $msg->sender?->userRole()->label() ?? 'Karyawan',
-                    'is_mine' => $msg->user_id === $user->id,
-                    'message' => $msg->message,
-                    'message_type' => $msg->message_type,
-                    'attachment_url' => $msg->attachment_path !== null
-                        ? route('tasks.attachments.show', ['dailyTask' => $task->id, 'message' => $msg->id])
-                        : null,
-                    'attachment_name' => $msg->attachment_name,
-                    'attachment_mime' => $msg->attachment_mime,
-                    'attachment_size' => $msg->attachment_size,
-                    'attachment_is_image' => $msg->isImageAttachment(),
-                    'is_proof' => (bool) $msg->is_proof,
-                    'is_daily_note' => (bool) $msg->is_daily_note,
-                    'created_at' => $msg->created_at?->toIso8601String(),
-                ])->values()->all(),
-            ])
+            ->map(function (DailyTask $task) use ($user): array {
+                $lastReadId = (int) ($task->reads->first()?->last_read_message_id ?? 0);
+                $lastMineId = (int) ($task->messages->where('user_id', $user->id)->max('id') ?? 0);
+                $cutoffId = max($lastReadId, $lastMineId);
+                $unreadCount = $task->messages
+                    ->filter(fn (DailyTaskMessage $m): bool => $m->id > $cutoffId && $m->user_id !== $user->id)
+                    ->count();
+
+                return [
+                    'id' => $task->id,
+                    'title' => $task->title,
+                    'description' => $task->description,
+                    'category' => $task->category,
+                    'category_label' => $this->categoryLabel($task->category),
+                    'priority' => $task->priority->value,
+                    'priority_label' => $task->priority->label(),
+                    'status' => $task->status->value,
+                    'status_label' => $task->status->label(),
+                    'task_date' => $task->task_date->toDateString(),
+                    'due_time' => $task->due_time,
+                    'is_pinned_note' => (bool) $task->is_pinned_note,
+                    'source_path' => $task->source_path,
+                    'source_label' => $task->source_label,
+                    'creator_name' => $task->creator?->name ?? 'Owner',
+                    'creator_role_label' => $task->creator?->userRole()->label() ?? 'Owner',
+                    'assigned_to' => $task->assigned_to,
+                    'assignee_name' => $task->assignee?->name ?? 'Semua Karyawan',
+                    'submitted_at' => $task->submitted_at?->toIso8601String(),
+                    'completed_at' => $task->completed_at?->toIso8601String(),
+                    'created_at' => $task->created_at?->toIso8601String(),
+                    'attachments_count' => $task->messages->whereNotNull('attachment_path')->count(),
+                    'proof_count' => $task->messages->where('is_proof', true)->count(),
+                    'unread_count' => $unreadCount,
+                    'messages' => $task->messages->map(fn (DailyTaskMessage $msg): array => [
+                        'id' => $msg->id,
+                        'user_id' => $msg->user_id,
+                        'sender_name' => $msg->sender?->name ?? 'Pengguna',
+                        'sender_role' => $msg->sender?->userRole()->value ?? 'karyawan',
+                        'sender_role_label' => $msg->sender?->userRole()->label() ?? 'Karyawan',
+                        'is_mine' => $msg->user_id === $user->id,
+                        'message' => $msg->message,
+                        'message_type' => $msg->message_type,
+                        'attachment_url' => $msg->attachment_path !== null
+                            ? route('tasks.attachments.show', ['dailyTask' => $task->id, 'message' => $msg->id])
+                            : null,
+                        'attachment_name' => $msg->attachment_name,
+                        'attachment_mime' => $msg->attachment_mime,
+                        'attachment_size' => $msg->attachment_size,
+                        'attachment_is_image' => $msg->isImageAttachment(),
+                        'is_proof' => (bool) $msg->is_proof,
+                        'is_daily_note' => (bool) $msg->is_daily_note,
+                        'created_at' => $msg->created_at?->toIso8601String(),
+                    ])->values()->all(),
+                ];
+            })
             ->values()
             ->all();
 
@@ -212,7 +237,7 @@ class DailyTaskController extends Controller
 
         $attachment = $this->storeAttachment($request->file('attachment'), $task->id);
         if ($attachment['attachment_path'] !== null) {
-            DailyTaskMessage::query()->create([
+            $openingMsg = DailyTaskMessage::query()->create([
                 'daily_task_id' => $task->id,
                 'user_id' => $user->id,
                 'message' => isset($validated['description']) && trim($validated['description']) !== ''
@@ -222,6 +247,7 @@ class DailyTaskController extends Controller
                 'is_daily_note' => $isPinned,
                 ...$attachment,
             ]);
+            $this->markTaskReadForUser($task, $user->id, $openingMsg->id);
         }
 
         $title = trim($validated['title']);
@@ -230,7 +256,7 @@ class DailyTaskController extends Controller
             'success',
             $isPinned
                 ? "Note & tugas \"{$title}\" berhasil ditempel ke halaman Karyawan."
-                : "Tugas harian \"{$title}\" berhasil dibuat."
+                : "Tugas \"{$title}\" berhasil dibuat."
         );
     }
 
@@ -319,6 +345,8 @@ class DailyTaskController extends Controller
             ]);
         }
 
+        $this->markTaskReadForUser($dailyTask, $user->id);
+
         return back()->with('success', "Status tugas diubah menjadi \"{$nextStatus->label()}\".");
     }
 
@@ -348,7 +376,7 @@ class DailyTaskController extends Controller
             ? $rawText
             : ($isProof ? "Bukti kerja: {$attachment['attachment_name']}" : "Lampiran: {$attachment['attachment_name']}");
 
-        DailyTaskMessage::query()->create([
+        $msg = DailyTaskMessage::query()->create([
             'daily_task_id' => $dailyTask->id,
             'user_id' => $user->id,
             'message' => $messageBody,
@@ -358,7 +386,37 @@ class DailyTaskController extends Controller
             ...$attachment,
         ]);
 
+        $this->markTaskReadForUser($dailyTask, $user->id, $msg->id);
+
         return back()->with('success', $isProof ? 'Bukti kerja berhasil dikirim.' : 'Pesan berhasil dikirim.');
+    }
+
+    public function markRead(Request $request, DailyTask $dailyTask): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $this->authorizeTaskAccess($user, $dailyTask);
+        $this->markTaskReadForUser($dailyTask, $user->id);
+
+        return back();
+    }
+
+    private function markTaskReadForUser(DailyTask $task, int $userId, ?int $latestMessageId = null): void
+    {
+        $maxId = $latestMessageId ?? (int) ($task->messages()->max('id') ?? 0);
+        if ($maxId <= 0) {
+            return;
+        }
+
+        $record = DailyTaskRead::query()->firstOrNew([
+            'daily_task_id' => $task->id,
+            'user_id' => $userId,
+        ]);
+
+        if ((int) ($record->last_read_message_id ?? 0) < $maxId) {
+            $record->last_read_message_id = $maxId;
+            $record->save();
+        }
     }
 
     public function showAttachment(Request $request, DailyTask $dailyTask, DailyTaskMessage $message): BinaryFileResponse

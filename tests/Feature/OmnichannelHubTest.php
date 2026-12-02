@@ -1118,6 +1118,62 @@ class OmnichannelHubTest extends TestCase
             ->get("/tasks/{$pinnedWithFile->id}/messages/{$openingMessage->id}/attachment")
             ->assertOk();
 
+        // Verifikasi badge notif chat masuk:
+        // 1) Owner baru saja mengirim Note+lampiran -> Owner TIDAK melihat unread_count pada note itu
+        $this->actingAs($owner)
+            ->get('/tasks')
+            ->assertOk()
+            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+                ->where('tasks', function ($items) use ($pinnedWithFile) {
+                    $row = collect($items)->firstWhere('id', $pinnedWithFile->id);
+
+                    return $row !== null && ($row['unread_count'] ?? -1) === 0;
+                }));
+
+        // 2) Karyawan A belum membuka chat tersebut -> Karyawan A melihat unread_count = 1
+        $this->actingAs($karyawanA)
+            ->get('/tasks')
+            ->assertOk()
+            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+                ->where('tasks', function ($items) use ($pinnedWithFile) {
+                    $row = collect($items)->firstWhere('id', $pinnedWithFile->id);
+
+                    return $row !== null && ($row['unread_count'] ?? -1) === 1;
+                }));
+
+        // 3) Setelah Karyawan A membuka chat (POST /read), unread_count menjadi 0
+        $this->actingAs($karyawanA)
+            ->post("/tasks/{$pinnedWithFile->id}/read")
+            ->assertRedirect();
+
+        $this->actingAs($karyawanA)
+            ->get('/tasks')
+            ->assertOk()
+            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+                ->where('tasks', function ($items) use ($pinnedWithFile) {
+                    $row = collect($items)->firstWhere('id', $pinnedWithFile->id);
+
+                    return $row !== null && ($row['unread_count'] ?? -1) === 0;
+                }));
+
+        // 4) Ketika Karyawan A membalas chat, barulah Owner mendapat unread_count = 1 dan navStats.pendingTasks bertambah
+        $this->actingAs($karyawanA)
+            ->post("/tasks/{$pinnedWithFile->id}/messages", [
+                'message' => 'Siap Owner, panduan sudah kami baca.',
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($owner)
+            ->get('/tasks')
+            ->assertOk()
+            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+                ->where('navStats.pendingTasks', fn ($n) => (int) $n >= 1)
+                ->where('tasks', function ($items) use ($pinnedWithFile) {
+                    $row = collect($items)->firstWhere('id', $pinnedWithFile->id);
+
+                    return $row !== null && ($row['unread_count'] ?? -1) === 1;
+                }));
+
         // Menghapus tugas membersihkan file lampiran dari disk
         $savedPath = $proofMsg->attachment_path;
         $this->actingAs($owner)->delete("/tasks/{$task->id}")->assertRedirect();

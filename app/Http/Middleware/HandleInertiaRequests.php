@@ -93,13 +93,32 @@ class HandleInertiaRequests extends Middleware
                     ->where('status_unified', UnifiedOrderStatus::ReadyToShip->value)
                     ->count();
 
+                $hasReadsTable = Schema::hasTable('daily_task_reads');
+
+                $hasUnreadIncoming = function ($q) use ($user, $hasReadsTable): void {
+                    $q->whereHas('messages', function ($mq) use ($user, $hasReadsTable): void {
+                        $mq->where('user_id', '!=', $user->id)
+                            ->whereRaw(
+                                'daily_task_messages.id > COALESCE((SELECT MAX(m2.id) FROM daily_task_messages AS m2 WHERE m2.daily_task_id = daily_task_messages.daily_task_id AND m2.user_id = ?), 0)',
+                                [$user->id]
+                            );
+
+                        if ($hasReadsTable) {
+                            $mq->whereRaw(
+                                'daily_task_messages.id > COALESCE((SELECT MAX(r.last_read_message_id) FROM daily_task_reads AS r WHERE r.daily_task_id = daily_task_messages.daily_task_id AND r.user_id = ?), 0)',
+                                [$user->id]
+                            );
+                        }
+                    });
+                };
+
                 if ($role === UserRole::Owner) {
-                    $pendingTasks = DailyTask::query()->whereIn('status', [
-                        TaskStatus::Pending->value,
-                        TaskStatus::InProgress->value,
-                        TaskStatus::Submitted->value,
-                        TaskStatus::Revision->value,
-                    ])->count();
+                    $pendingTasks = DailyTask::query()
+                        ->where(function ($q) use ($hasUnreadIncoming): void {
+                            $q->where('status', TaskStatus::Submitted->value)
+                                ->orWhere($hasUnreadIncoming);
+                        })
+                        ->count();
 
                     $pendingVips = CrmCustomer::query()->where('membership_status', 'pending')->count();
 
@@ -114,11 +133,13 @@ class HandleInertiaRequests extends Middleware
 
                 $pendingTasks = DailyTask::query()
                     ->where(fn ($q) => $q->where('assigned_to', $user->id)->orWhereNull('assigned_to'))
-                    ->whereIn('status', [
-                        TaskStatus::Pending->value,
-                        TaskStatus::InProgress->value,
-                        TaskStatus::Revision->value,
-                    ])->count();
+                    ->where(function ($q) use ($hasUnreadIncoming): void {
+                        $q->whereIn('status', [
+                            TaskStatus::Pending->value,
+                            TaskStatus::Revision->value,
+                        ])->orWhere($hasUnreadIncoming);
+                    })
+                    ->count();
 
                 return [
                     ...$empty,
