@@ -308,7 +308,127 @@ export default function UsersIndex() {
                             : 'Mode baca Owner (pengaturan & tambah user hanya oleh Administrator)'
                     }
                 >
-                    <div className="overflow-x-auto">
+                    <div className="space-y-2.5 md:hidden">
+                        {users.map((u) => (
+                            <div
+                                key={u.id}
+                                className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs"
+                            >
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                        <p className="truncate font-bold text-text-primary">
+                                            {u.name}
+                                            {u.id === currentUserId && (
+                                                <span className="ml-1.5 text-[10px] font-semibold text-navy">
+                                                    (Anda)
+                                                </span>
+                                            )}
+                                        </p>
+                                        <p className="truncate text-[11px] text-text-muted">
+                                            {u.email}
+                                        </p>
+                                    </div>
+                                    <span
+                                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                            u.is_active
+                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                : 'border-rose-200 bg-rose-50 text-rose-700'
+                                        }`}
+                                    >
+                                        {u.is_active ? 'Aktif' : 'Nonaktif'}
+                                    </span>
+                                </div>
+
+                                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-muted">
+                                    {canManageUsers && u.id !== currentUserId ? (
+                                        <select
+                                            value={u.role}
+                                            onChange={(e) =>
+                                                router.patch(`/users/${u.id}`, {
+                                                    name: u.name,
+                                                    role: e.target.value,
+                                                    is_active: u.is_active,
+                                                })
+                                            }
+                                            className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs font-semibold text-text-primary outline-none focus:border-navy"
+                                        >
+                                            {roleOptions.map((opt) => (
+                                                <option
+                                                    key={opt.value}
+                                                    value={opt.value}
+                                                >
+                                                    {opt.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    ) : (
+                                        <span
+                                            className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold uppercase ${roleBadge(u.role)}`}
+                                        >
+                                            {u.role_label}
+                                        </span>
+                                    )}
+                                    <span className="tabular-nums">
+                                        {formatDateTime(u.last_login_at)}
+                                    </span>
+                                </div>
+
+                                {canManageUsers && (
+                                    <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-border-subtle pt-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => setResetTarget(u)}
+                                            className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-navy"
+                                        >
+                                            Reset Sandi
+                                        </button>
+                                        {u.id !== currentUserId && (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        router.patch(
+                                                            `/users/${u.id}`,
+                                                            {
+                                                                name: u.name,
+                                                                role: u.role,
+                                                                is_active:
+                                                                    !u.is_active,
+                                                            },
+                                                        )
+                                                    }
+                                                    className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-muted"
+                                                >
+                                                    {u.is_active
+                                                        ? 'Nonaktifkan'
+                                                        : 'Aktifkan'}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (
+                                                            window.confirm(
+                                                                `Hapus akun ${u.name}?`,
+                                                            )
+                                                        ) {
+                                                            router.delete(
+                                                                `/users/${u.id}`,
+                                                            );
+                                                        }
+                                                    }}
+                                                    className="rounded-lg border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-600"
+                                                >
+                                                    Hapus
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="hidden overflow-x-auto md:block">
                         <table className="w-full text-left text-xs">
                             <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
                                 <tr>
@@ -481,51 +601,93 @@ export default function UsersIndex() {
                             Belum ada catatan aktivitas login.
                         </p>
                     ) : (
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left text-xs">
-                                <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
-                                    <tr>
-                                        <th className="py-2 pr-3">Waktu</th>
-                                        <th className="px-2 py-2">Email &amp; Role</th>
-                                        <th className="px-2 py-2">Status</th>
-                                        <th className="px-2 py-2">IP Address</th>
-                                        <th className="py-2 pl-2">Keterangan</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-border-subtle">
-                                    {auditLogs.map((log) => (
-                                        <tr key={log.id}>
-                                            <td className="tabular-nums py-2.5 pr-3 whitespace-nowrap text-text-muted">
+                        <>
+                            <div className="space-y-2 md:hidden">
+                                {auditLogs.map((log) => (
+                                    <div
+                                        key={log.id}
+                                        className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs"
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span
+                                                className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${eventBadge(log.event)}`}
+                                            >
+                                                {log.event}
+                                            </span>
+                                            <span className="tabular-nums text-[11px] text-text-muted">
                                                 {formatDateTime(log.created_at)}
-                                            </td>
-                                            <td className="px-2 py-2.5">
-                                                <span className="font-semibold text-text-primary">
-                                                    {log.email}
+                                            </span>
+                                        </div>
+                                        <p className="mt-1.5 truncate font-semibold text-text-primary">
+                                            {log.email}
+                                            {log.role && (
+                                                <span className="ml-1.5 text-[10px] font-semibold text-navy uppercase">
+                                                    ({log.role})
                                                 </span>
-                                                {log.role && (
-                                                    <span className="ml-1.5 text-[10px] font-semibold text-navy uppercase">
-                                                        ({log.role})
-                                                    </span>
-                                                )}
-                                            </td>
-                                            <td className="px-2 py-2.5">
-                                                <span
-                                                    className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${eventBadge(log.event)}`}
-                                                >
-                                                    {log.event}
-                                                </span>
-                                            </td>
-                                            <td className="px-2 py-2.5 font-mono text-[11px] text-text-muted">
-                                                {log.ip_address || '—'}
-                                            </td>
-                                            <td className="py-2.5 pl-2 text-text-muted">
-                                                {log.note || '—'}
-                                            </td>
+                                            )}
+                                        </p>
+                                        <p className="mt-0.5 text-[11px] text-text-muted">
+                                            IP {log.ip_address || '—'} ·{' '}
+                                            {log.note || '—'}
+                                        </p>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div className="hidden overflow-x-auto md:block">
+                                <table className="w-full text-left text-xs">
+                                    <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
+                                        <tr>
+                                            <th className="py-2 pr-3">Waktu</th>
+                                            <th className="px-2 py-2">
+                                                Email &amp; Role
+                                            </th>
+                                            <th className="px-2 py-2">Status</th>
+                                            <th className="px-2 py-2">
+                                                IP Address
+                                            </th>
+                                            <th className="py-2 pl-2">
+                                                Keterangan
+                                            </th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                    </thead>
+                                    <tbody className="divide-y divide-border-subtle">
+                                        {auditLogs.map((log) => (
+                                            <tr key={log.id}>
+                                                <td className="tabular-nums py-2.5 pr-3 whitespace-nowrap text-text-muted">
+                                                    {formatDateTime(
+                                                        log.created_at,
+                                                    )}
+                                                </td>
+                                                <td className="px-2 py-2.5">
+                                                    <span className="font-semibold text-text-primary">
+                                                        {log.email}
+                                                    </span>
+                                                    {log.role && (
+                                                        <span className="ml-1.5 text-[10px] font-semibold text-navy uppercase">
+                                                            ({log.role})
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td className="px-2 py-2.5">
+                                                    <span
+                                                        className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${eventBadge(log.event)}`}
+                                                    >
+                                                        {log.event}
+                                                    </span>
+                                                </td>
+                                                <td className="px-2 py-2.5 font-mono text-[11px] text-text-muted">
+                                                    {log.ip_address || '—'}
+                                                </td>
+                                                <td className="py-2.5 pl-2 text-text-muted">
+                                                    {log.note || '—'}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </>
                     )}
                 </SectionCard>
             </div>
@@ -535,7 +697,7 @@ export default function UsersIndex() {
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
                     <form
                         onSubmit={submitReset}
-                        className="w-full max-w-md rounded-2xl border border-border-subtle bg-surface p-6 shadow-xl"
+                        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
                     >
                         <div className="flex items-center gap-2">
                             <ShieldAlert className="h-5 w-5 text-navy" />

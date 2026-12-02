@@ -63,7 +63,47 @@ export default function OwnerAudit() {
                 </div>
 
                 <SectionCard title="Daftar Akun & Aktivitas Terakhir">
-                    <div className="overflow-x-auto">
+                    <div className="space-y-2.5 md:hidden">
+                        {users.map((u) => (
+                            <div
+                                key={u.id}
+                                className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs"
+                            >
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                        <p className="truncate font-bold text-text-primary">
+                                            {u.name}
+                                        </p>
+                                        <p className="truncate text-[11px] text-text-muted">
+                                            {u.email}
+                                        </p>
+                                    </div>
+                                    <span
+                                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                            u.is_active
+                                                ? 'bg-emerald-50 text-emerald-700'
+                                                : 'bg-rose-50 text-rose-700'
+                                        }`}
+                                    >
+                                        {u.is_active ? 'Aktif' : 'Nonaktif'}
+                                    </span>
+                                </div>
+                                <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 border-t border-border-subtle pt-2 text-[11px] text-text-muted">
+                                    <span className="rounded-md border border-border-subtle bg-surface px-2 py-0.5 text-[10px] font-bold text-text-primary uppercase">
+                                        {u.role_label}
+                                    </span>
+                                    <span className="tabular-nums">
+                                        {formatDateTime(u.last_login_at)}
+                                        {u.last_login_ip
+                                            ? ` · IP ${u.last_login_ip}`
+                                            : ''}
+                                    </span>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="hidden overflow-x-auto md:block">
                         <table className="w-full text-left text-xs">
                             <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
                                 <tr>
@@ -124,51 +164,77 @@ export default function OwnerAudit() {
                         </span>
                     }
                 >
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs">
-                            <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
-                                <tr>
-                                    <th className="py-2 pr-3">Waktu</th>
-                                    <th className="px-2 py-2">Email</th>
-                                    <th className="px-2 py-2">Event</th>
-                                    <th className="px-2 py-2">IP</th>
-                                    <th className="py-2 pl-2">Catatan</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-border-subtle">
-                                {auditLogs.length === 0 ? (
-                                    <tr>
-                                        <td
-                                            colSpan={5}
-                                            className="py-6 text-center text-text-muted"
-                                        >
-                                            Belum ada riwayat otentikasi.
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    auditLogs.map((log) => (
-                                        <tr key={log.id}>
-                                            <td className="tabular-nums py-2.5 pr-3 text-text-muted">
-                                                {formatDateTime(log.created_at)}
-                                            </td>
-                                            <td className="px-2 py-2.5 font-semibold">
-                                                {log.email}
-                                            </td>
-                                            <td className="px-2 py-2.5 uppercase font-bold text-navy">
+                    {auditLogs.length === 0 ? (
+                        <p className="py-6 text-center text-xs text-text-muted">
+                            Belum ada riwayat otentikasi.
+                        </p>
+                    ) : (
+                        <>
+                            <div className="space-y-2 md:hidden">
+                                {auditLogs.map((log) => (
+                                    <div
+                                        key={log.id}
+                                        className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs"
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="font-bold text-navy uppercase">
                                                 {log.event}
-                                            </td>
-                                            <td className="px-2 py-2.5 font-mono text-[11px] text-text-muted">
-                                                {log.ip_address || '—'}
-                                            </td>
-                                            <td className="py-2.5 pl-2 text-text-muted">
-                                                {log.note || '—'}
-                                            </td>
+                                            </span>
+                                            <span className="tabular-nums text-[11px] text-text-muted">
+                                                {formatDateTime(log.created_at)}
+                                            </span>
+                                        </div>
+                                        <p className="mt-1 truncate font-semibold text-text-primary">
+                                            {log.email}
+                                        </p>
+                                        <p className="mt-0.5 text-[11px] text-text-muted">
+                                            IP {log.ip_address || '—'} ·{' '}
+                                            {log.note || '—'}
+                                        </p>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div className="hidden overflow-x-auto md:block">
+                                <table className="w-full text-left text-xs">
+                                    <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
+                                        <tr>
+                                            <th className="py-2 pr-3">Waktu</th>
+                                            <th className="px-2 py-2">Email</th>
+                                            <th className="px-2 py-2">Event</th>
+                                            <th className="px-2 py-2">IP</th>
+                                            <th className="py-2 pl-2">
+                                                Catatan
+                                            </th>
                                         </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
+                                    </thead>
+                                    <tbody className="divide-y divide-border-subtle">
+                                        {auditLogs.map((log) => (
+                                            <tr key={log.id}>
+                                                <td className="tabular-nums py-2.5 pr-3 text-text-muted">
+                                                    {formatDateTime(
+                                                        log.created_at,
+                                                    )}
+                                                </td>
+                                                <td className="px-2 py-2.5 font-semibold">
+                                                    {log.email}
+                                                </td>
+                                                <td className="px-2 py-2.5 uppercase font-bold text-navy">
+                                                    {log.event}
+                                                </td>
+                                                <td className="px-2 py-2.5 font-mono text-[11px] text-text-muted">
+                                                    {log.ip_address || '—'}
+                                                </td>
+                                                <td className="py-2.5 pl-2 text-text-muted">
+                                                    {log.note || '—'}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </>
+                    )}
                 </SectionCard>
             </div>
         </>

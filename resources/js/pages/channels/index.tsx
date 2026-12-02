@@ -267,7 +267,7 @@ function EditChannelModal({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
             <form
                 onSubmit={submit}
-                className="w-full max-w-md space-y-4 rounded-2xl border border-border-subtle bg-surface p-6 shadow-xl"
+                className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
                 <div className="border-b border-border-subtle pb-3">
                     <h2 className="text-base font-bold text-text-primary">
@@ -288,7 +288,7 @@ function EditChannelModal({
                     />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                         <label className="mb-1 block text-xs font-semibold text-text-primary">
                             ID Toko Marketplace

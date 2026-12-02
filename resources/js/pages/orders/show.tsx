@@ -101,7 +101,53 @@ export default function OrderShow() {
                         title="Barang yang Dipesan"
                         className="lg:col-span-2"
                     >
-                        <div className="overflow-x-auto">
+                        <div className="space-y-2.5 md:hidden">
+                            {order.items.map((item) => (
+                                <div
+                                    key={item.id}
+                                    className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs"
+                                >
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <p className="font-mono text-[11px] font-bold text-navy">
+                                                {item.sku}
+                                            </p>
+                                            <p className="mt-0.5 font-semibold text-text-primary">
+                                                {item.product_name}
+                                                {item.variant_name && (
+                                                    <span className="ml-1 font-normal text-text-muted">
+                                                        ({item.variant_name})
+                                                    </span>
+                                                )}
+                                            </p>
+                                        </div>
+                                        <span className="tabular-nums shrink-0 rounded-lg bg-surface px-2 py-0.5 font-bold text-text-primary">
+                                            {item.qty} pcs
+                                        </span>
+                                    </div>
+                                    {canViewReports &&
+                                        item.line_total !== null && (
+                                            <div className="mt-2 flex items-center justify-between border-t border-border-subtle pt-1.5 text-[11px] tabular-nums text-text-muted">
+                                                <span>
+                                                    @{' '}
+                                                    {item.unit_price !== null
+                                                        ? formatRupiah(
+                                                              item.unit_price,
+                                                          )
+                                                        : '—'}
+                                                </span>
+                                                <span className="font-bold text-text-primary">
+                                                    {formatRupiah(
+                                                        item.line_total,
+                                                    )}
+                                                </span>
+                                            </div>
+                                        )}
+                                </div>
+                            ))}
+                        </div>
+
+                        <div className="hidden overflow-x-auto md:block">
                             <table className="w-full text-left text-xs">
                                 <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
                                     <tr>

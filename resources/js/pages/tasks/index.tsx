@@ -22,6 +22,7 @@ import {
     X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { LiveCameraModal } from '@/components/live-camera-modal';
 import { isStaffNavigablePath } from '@/components/owner-note-widgets';
 import type {
     SharedProps,
@@ -199,6 +200,7 @@ export default function TasksIndex() {
     );
     const [searchText, setSearchText] = useState('');
     const [showCreateModal, setShowCreateModal] = useState(false);
+    const [cameraOpen, setCameraOpen] = useState(false);
     const [drafts, setDrafts] = useState<Record<number, string>>({});
     const [draftFiles, setDraftFiles] = useState<Record<number, File | null>>(
         {},
@@ -273,6 +275,7 @@ export default function TasksIndex() {
                 document.visibilityState === 'visible' &&
                 !showCreateModal &&
                 !lightbox &&
+                !cameraOpen &&
                 !sendingRef.current
             ) {
                 router.reload({
@@ -282,7 +285,7 @@ export default function TasksIndex() {
         }, 8000);
 
         return () => window.clearInterval(timer);
-    }, [showCreateModal, lightbox]);
+    }, [showCreateModal, lightbox, cameraOpen]);
 
     const currentFile = activeTask ? (draftFiles[activeTask.id] ?? null) : null;
     const currentFilePreviewUrl = useMemo(() => {
@@ -453,7 +456,7 @@ export default function TasksIndex() {
                         </span>
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
                         <span className="hidden rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-muted sm:inline-block">
                             {stats.pending +
                                 stats.in_progress +
@@ -477,7 +480,7 @@ export default function TasksIndex() {
                             <button
                                 type="button"
                                 onClick={() => setShowCreateModal(true)}
-                                className="inline-flex items-center gap-1 rounded-xl bg-navy px-3.5 py-1.5 text-xs font-bold text-white hover:bg-navy-hover"
+                                className="inline-flex items-center gap-1 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white hover:bg-navy-hover sm:px-3.5"
                             >
                                 <Plus className="h-3.5 w-3.5" />
                                 Buat Tugas
@@ -487,7 +490,7 @@ export default function TasksIndex() {
                 </div>
 
                 {/* Split-Pane WhatsApp Layout */}
-                <div className="grid h-[calc(100dvh-11rem)] min-h-[480px] overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-[0_2px_10px_rgba(17,24,39,0.04)] lg:h-[calc(100vh-11.5rem)] lg:min-h-[540px] lg:grid-cols-12">
+                <div className="grid h-[calc(100dvh-13rem)] min-h-[420px] max-h-[680px] overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-[0_2px_10px_rgba(17,24,39,0.04)] sm:h-[calc(100dvh-11.5rem)] lg:h-[calc(100vh-11.5rem)] lg:min-h-[540px] lg:max-h-none lg:grid-cols-12">
                     {/* PANEL KIRI: Daftar Obrolan Tugas */}
                     <aside
                         className={`flex min-h-0 flex-col border-r border-border-subtle bg-surface lg:col-span-4 lg:flex ${
@@ -733,7 +736,7 @@ export default function TasksIndex() {
                         ) : (
                             <>
                                 {/* Header Chat */}
-                                <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-surface px-3.5 py-2.5 sm:px-4 sm:py-3">
+                                <header className="flex flex-col gap-2 border-b border-border-subtle bg-surface px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:py-3">
                                     <div className="flex min-w-0 items-center gap-2.5">
                                         <button
                                             type="button"
@@ -1249,10 +1252,10 @@ export default function TasksIndex() {
                                     </div>
                                 )}
 
-                                {/* Composer WhatsApp (Kamera, File, Note Harian, Teks, Kirim) */}
+                                {/* Composer WhatsApp (Kamera Live, Foto, File, Note, Teks, Kirim) */}
                                 <form
                                     onSubmit={sendChatMessage}
-                                    className="flex items-end gap-1.5 border-t border-border-subtle bg-surface p-2.5 sm:gap-2 sm:p-3"
+                                    className="flex flex-col gap-2 border-t border-border-subtle bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3"
                                 >
                                     <input
                                         ref={photoInputRef}
@@ -1277,108 +1280,117 @@ export default function TasksIndex() {
                                         }
                                     />
 
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            photoInputRef.current?.click()
-                                        }
-                                        title="Kirim Foto / Kamera"
-                                        aria-label="Kirim Foto"
-                                        className="inline-flex h-[38px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
-                                    >
-                                        <Camera className="h-4 w-4" />
-                                        <span className="hidden sm:inline">
-                                            Foto
-                                        </span>
-                                    </button>
+                                    <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => setCameraOpen(true)}
+                                            title="Buka Kamera Live (Depan & Belakang)"
+                                            aria-label="Kamera Live"
+                                            className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-teal-200 bg-teal-50/80 px-2.5 text-[11px] font-bold text-teal-800 hover:bg-teal-100 sm:h-[38px]"
+                                        >
+                                            <Camera className="h-3.5 w-3.5" />
+                                            <span>Kamera</span>
+                                        </button>
 
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            fileInputRef.current?.click()
-                                        }
-                                        title="Lampirkan Dokumen (PDF, Excel, Word)"
-                                        aria-label="Lampirkan Dokumen"
-                                        className="inline-flex h-[38px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
-                                    >
-                                        <Paperclip className="h-4 w-4" />
-                                        <span className="hidden sm:inline">
-                                            File
-                                        </span>
-                                    </button>
-
-                                    {isOwner && (
                                         <button
                                             type="button"
                                             onClick={() =>
-                                                setMarkAsDailyNote((prev) => ({
-                                                    ...prev,
-                                                    [activeTask.id]:
-                                                        !isDailyNoteChecked,
-                                                }))
+                                                photoInputRef.current?.click()
                                             }
-                                            title="Tandai pesan sebagai Note / Arahan Harian"
-                                            className={`inline-flex h-[38px] shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold ${
-                                                isDailyNoteChecked
-                                                    ? 'border-amber-400 bg-amber-50 text-amber-900'
-                                                    : 'border-border-subtle bg-surface-muted/60 text-text-muted hover:text-text-primary'
-                                            }`}
+                                            title="Pilih Foto dari Galeri"
+                                            aria-label="Pilih Foto"
+                                            className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
                                         >
-                                            <Pin className="h-3.5 w-3.5" />
-                                            <span className="hidden sm:inline">
-                                                Note
-                                            </span>
+                                            <span>Foto</span>
                                         </button>
-                                    )}
 
-                                    <textarea
-                                        rows={1}
-                                        value={currentDraft}
-                                        onChange={(e) =>
-                                            setCurrentDraft(e.target.value)
-                                        }
-                                        onPaste={(e) => {
-                                            const img = Array.from(
-                                                e.clipboardData?.files ?? [],
-                                            ).find((f) =>
-                                                f.type.startsWith('image/'),
-                                            );
-                                            if (img) {
-                                                e.preventDefault();
-                                                handlePickedFile(img);
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                fileInputRef.current?.click()
                                             }
-                                        }}
-                                        onKeyDown={(e) => {
-                                            if (
-                                                e.key === 'Enter' &&
-                                                !e.shiftKey
-                                            ) {
-                                                e.preventDefault();
-                                                sendChatMessage();
-                                            }
-                                        }}
-                                        placeholder={
-                                            isOwner && isDailyNoteChecked
-                                                ? 'Tulis arahan / note harian...'
-                                                : 'Ketik pesan atau klik File / seret dokumen...'
-                                        }
-                                        className="max-h-28 min-h-[38px] flex-1 resize-none rounded-2xl border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-xs text-text-primary outline-none focus:border-navy focus:bg-surface"
-                                    />
+                                            title="Lampirkan Dokumen (PDF, Excel, Word)"
+                                            aria-label="Lampirkan Dokumen"
+                                            className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
+                                        >
+                                            <Paperclip className="h-3.5 w-3.5" />
+                                            <span>File</span>
+                                        </button>
 
-                                    <button
-                                        type="submit"
-                                        disabled={
-                                            sending ||
-                                            (!currentDraft.trim() &&
-                                                !currentFile)
-                                        }
-                                        className={`inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-2xl px-3.5 text-xs font-bold text-white disabled:opacity-50 sm:px-4 ${accentBg}`}
-                                    >
-                                        <Send className="h-3.5 w-3.5" />
-                                        <span className="hidden sm:inline">
-                                            Kirim
-                                        </span>
-                                    </button>
+                                        {isOwner && (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setMarkAsDailyNote(
+                                                        (prev) => ({
+                                                            ...prev,
+                                                            [activeTask.id]:
+                                                                !isDailyNoteChecked,
+                                                        }),
+                                                    )
+                                                }
+                                                title="Tandai pesan sebagai Note / Arahan Harian"
+                                                className={`inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold sm:h-[38px] ${
+                                                    isDailyNoteChecked
+                                                        ? 'border-amber-400 bg-amber-50 text-amber-900'
+                                                        : 'border-border-subtle bg-surface-muted/60 text-text-muted hover:text-text-primary'
+                                                }`}
+                                            >
+                                                <Pin className="h-3.5 w-3.5" />
+                                                <span>Note</span>
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    <div className="flex min-w-0 flex-1 items-end gap-1.5">
+                                        <textarea
+                                            rows={1}
+                                            value={currentDraft}
+                                            onChange={(e) =>
+                                                setCurrentDraft(e.target.value)
+                                            }
+                                            onPaste={(e) => {
+                                                const img = Array.from(
+                                                    e.clipboardData?.files ??
+                                                        [],
+                                                ).find((f) =>
+                                                    f.type.startsWith('image/'),
+                                                );
+                                                if (img) {
+                                                    e.preventDefault();
+                                                    handlePickedFile(img);
+                                                }
+                                            }}
+                                            onKeyDown={(e) => {
+                                                if (
+                                                    e.key === 'Enter' &&
+                                                    !e.shiftKey
+                                                ) {
+                                                    e.preventDefault();
+                                                    sendChatMessage();
+                                                }
+                                            }}
+                                            placeholder={
+                                                isOwner && isDailyNoteChecked
+                                                    ? 'Tulis arahan / note harian...'
+                                                    : 'Ketik pesan, paste foto, atau seret file...'
+                                            }
+                                            className="max-h-28 min-h-[38px] min-w-0 flex-1 resize-none rounded-2xl border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-xs text-text-primary outline-none focus:border-navy focus:bg-surface"
+                                        />
+
+                                        <button
+                                            type="submit"
+                                            disabled={
+                                                sending ||
+                                                (!currentDraft.trim() &&
+                                                    !currentFile)
+                                            }
+                                            className={`inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-2xl px-3.5 text-xs font-bold text-white disabled:opacity-50 sm:px-4 ${accentBg}`}
+                                        >
+                                            <Send className="h-3.5 w-3.5" />
+                                            <span>Kirim</span>
+                                        </button>
+                                    </div>
                                 </form>
                             </>
                         )}
@@ -1438,6 +1450,17 @@ export default function TasksIndex() {
                     onClose={() => setShowCreateModal(false)}
                 />
             )}
+
+            <LiveCameraModal
+                open={cameraOpen}
+                onClose={() => setCameraOpen(false)}
+                title={
+                    isOwner
+                        ? 'Kamera Lampiran Tugas'
+                        : 'Kamera Live Bukti Kerja'
+                }
+                onCapture={(file) => handlePickedFile(file)}
+            />
         </>
     );
 }
@@ -1564,6 +1587,7 @@ function CreateTaskModal({
         source_label: 'Chat Tugas',
         attachment: null as File | null,
     });
+    const [cameraOpen, setCameraOpen] = useState(false);
     const modalFileRef = useRef<HTMLInputElement | null>(null);
 
     const submit = (e: React.FormEvent) => {
@@ -1747,6 +1771,14 @@ function CreateTaskModal({
                         <div className="flex flex-wrap items-center gap-2">
                             <button
                                 type="button"
+                                onClick={() => setCameraOpen(true)}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100"
+                            >
+                                <Camera className="h-3.5 w-3.5" />
+                                Kamera Live
+                            </button>
+                            <button
+                                type="button"
                                 onClick={() => modalFileRef.current?.click()}
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface-muted/60 px-3 py-1.5 text-xs font-semibold text-text-primary hover:border-navy hover:text-navy"
                             >
@@ -1810,6 +1842,13 @@ function CreateTaskModal({
                     </div>
                 </form>
             </div>
+
+            <LiveCameraModal
+                open={cameraOpen}
+                onClose={() => setCameraOpen(false)}
+                title="Kamera Lampiran Tugas"
+                onCapture={(file) => form.setData('attachment', file)}
+            />
         </div>
     );
 }

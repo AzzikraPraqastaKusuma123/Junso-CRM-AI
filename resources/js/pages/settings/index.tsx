@@ -65,7 +65,7 @@ export default function SettingsIndex() {
                         </div>
                         <p className="mt-3 rounded-xl border border-border-subtle bg-surface-muted px-3.5 py-2.5 text-xs text-text-muted">
                             Alamat Webhook Website → CRM:{' '}
-                            <span className="font-mono text-navy">
+                            <span className="break-all font-mono text-navy">
                                 {webhookUrls.junso}
                             </span>
                         </p>
@@ -114,7 +114,7 @@ export default function SettingsIndex() {
                                 />
                                 <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
                                     Alamat Webhook Shopee:{' '}
-                                    <span className="font-mono text-navy">
+                                    <span className="break-all font-mono text-navy">
                                         {webhookUrls.shopee}
                                     </span>
                                 </p>
@@ -163,7 +163,7 @@ export default function SettingsIndex() {
                                 />
                                 <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
                                     Alamat Webhook TikTok:{' '}
-                                    <span className="font-mono text-navy">
+                                    <span className="break-all font-mono text-navy">
                                         {webhookUrls.tiktok}
                                     </span>
                                 </p>

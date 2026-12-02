@@ -36,8 +36,8 @@ export default function Login() {
     return (
         <>
             <Head title="Login Aman" />
-            <div className="flex min-h-screen items-center justify-center bg-surface-muted px-4 py-8">
-                <div className="w-full max-w-md rounded-2xl border border-border-subtle bg-surface p-7 shadow-[0_14px_40px_rgba(91,76,228,0.09)] sm:p-8">
+            <div className="flex min-h-screen items-center justify-center bg-surface-muted px-3 py-6 sm:px-4 sm:py-8">
+                <div className="w-full max-w-md rounded-2xl border border-border-subtle bg-surface p-5 shadow-[0_14px_40px_rgba(91,76,228,0.09)] sm:p-8">
                     <div className="mb-6 flex flex-col items-center text-center">
                         <img
                             src="/icons/junso-app-icon.svg"
@@ -131,11 +131,11 @@ export default function Login() {
                                 </button>
                             </div>
 
-                            <div className="flex items-center gap-2.5">
+                            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
                                 <img
                                     src={captchaSrc}
                                     alt="Kode CAPTCHA"
-                                    className="h-[54px] w-[176px] shrink-0 rounded-lg border border-border-subtle bg-surface object-contain"
+                                    className="h-[54px] w-full max-w-[176px] shrink-0 rounded-lg border border-border-subtle bg-surface object-contain"
                                 />
                                 <input
                                     type="text"

@@ -49,6 +49,7 @@ export default function CrmLayout({
 }) {
     const { url, props } = usePage<SharedProps>();
     const [mobileOpen, setMobileOpen] = useState(false);
+    const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
     const [quickSheetOpen, setQuickSheetOpen] = useState(false);
     const [quickNoteModalOpen, setQuickNoteModalOpen] = useState(false);
     const [notifOpen, setNotifOpen] = useState(false);
@@ -512,8 +513,9 @@ export default function CrmLayout({
             )}
 
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border-subtle bg-surface/95 px-4 backdrop-blur-md lg:px-8">
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface/95 backdrop-blur-md">
+                    <div className="flex h-16 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4 lg:px-8">
+                    <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
                         <button
                             type="button"
                             onClick={() => setMobileOpen(true)}
@@ -525,14 +527,14 @@ export default function CrmLayout({
 
                         <Link
                             href={homePath}
-                            className="flex items-center gap-2 lg:hidden"
+                            className="flex min-w-0 items-center gap-2 lg:hidden"
                         >
                             <img
                                 src="/icons/junso-app-icon.svg"
                                 alt="Junso"
-                                className="h-7 w-7 rounded-lg"
+                                className="h-7 w-7 shrink-0 rounded-lg"
                             />
-                            <span className="text-sm font-extrabold text-text-primary">
+                            <span className="truncate text-sm font-extrabold text-text-primary">
                                 JUNSO<span className="text-navy">CRM</span>
                             </span>
                         </Link>
@@ -562,12 +564,21 @@ export default function CrmLayout({
                         </form>
                     </div>
 
-                    <div className="relative flex items-center gap-2 sm:gap-3">
+                    <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-3">
+                        <button
+                            type="button"
+                            onClick={() => setMobileSearchOpen((prev) => !prev)}
+                            className="rounded-xl border border-border-subtle bg-surface p-2 text-text-primary transition-colors hover:bg-surface-muted lg:hidden"
+                            aria-label="Cari cepat"
+                        >
+                            <Search className="h-4 w-4" />
+                        </button>
+
                         {role === 'owner' && (
                             <button
                                 type="button"
                                 onClick={() => setQuickNoteModalOpen(true)}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-navy-hover"
+                                className="inline-flex items-center gap-1 rounded-xl bg-navy px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-navy-hover sm:gap-1.5 sm:px-3 sm:text-xs"
                             >
                                 <StickyNote className="h-3.5 w-3.5" />
                                 <span>Buat Note</span>
@@ -600,7 +611,7 @@ export default function CrmLayout({
                         </button>
 
                         {notifOpen && (
-                            <div className="absolute top-12 right-0 z-50 w-72 rounded-2xl border border-border-subtle bg-surface p-3 shadow-xl">
+                            <div className="fixed inset-x-3 top-[4.25rem] z-50 rounded-2xl border border-border-subtle bg-surface p-3 shadow-xl sm:absolute sm:inset-x-auto sm:top-12 sm:right-0 sm:w-80">
                                 <div className="mb-2 flex items-center justify-between px-1">
                                     <p className="text-xs font-bold text-text-primary">
                                         Notifikasi ({user?.role_label})
@@ -723,10 +734,54 @@ export default function CrmLayout({
                             </div>
                         </Link>
                     </div>
+                    </div>
+
+                    {mobileSearchOpen && (
+                        <form
+                            onSubmit={(e) => {
+                                setMobileSearchOpen(false);
+                                handleSearchSubmit(e);
+                            }}
+                            className="border-t border-border-subtle px-3 py-2.5 lg:hidden"
+                        >
+                            <div className="relative flex items-center gap-2">
+                                <div className="relative flex-1">
+                                    <input
+                                        type="search"
+                                        autoFocus
+                                        value={searchTerm}
+                                        onChange={(e) =>
+                                            setSearchTerm(e.target.value)
+                                        }
+                                        placeholder={
+                                            role === 'administrator'
+                                                ? 'Cari catatan sinkronisasi...'
+                                                : 'Cari no. pesanan, pembeli, atau SKU...'
+                                        }
+                                        className="w-full rounded-xl border border-border-subtle bg-surface-muted/80 py-2 pr-9 pl-3.5 text-xs font-medium text-text-primary placeholder:text-text-muted focus:border-navy focus:bg-surface focus:outline-none"
+                                    />
+                                    <button
+                                        type="submit"
+                                        aria-label="Cari sekarang"
+                                        className="absolute top-1/2 right-2.5 -translate-y-1/2 text-navy"
+                                    >
+                                        <Search className="h-4 w-4" />
+                                    </button>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setMobileSearchOpen(false)}
+                                    className="rounded-xl border border-border-subtle px-2.5 py-2 text-xs font-semibold text-text-muted"
+                                >
+                                    Tutup
+                                </button>
+                            </div>
+                        </form>
+                    )}
                 </header>
 
                 {(props.flash.success || props.flash.error) && (
-                    <div className="px-4 pt-4 lg:px-8">
+                    <div className="px-3 pt-3 sm:px-4 sm:pt-4 lg:px-8">
                         {props.flash.success && (
                             <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-900">
                                 {props.flash.success}
@@ -740,7 +795,7 @@ export default function CrmLayout({
                     </div>
                 )}
 
-                <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 pb-28 lg:p-7 lg:pb-10">
+                <main className="mx-auto w-full max-w-[1440px] flex-1 p-3 pb-24 sm:p-4 sm:pb-28 lg:p-7 lg:pb-10">
                     <PinnedNotesBanner
                         role={role}
                         pinnedNotes={props.pinnedNotes ?? []}
@@ -1020,7 +1075,7 @@ export default function CrmLayout({
 
             {showInstallHelp && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-                    <div className="w-full max-w-md rounded-2xl border border-border-subtle bg-surface p-6 shadow-xl">
+                    <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6">
                         <div className="flex items-start justify-between gap-3">
                             <div>
                                 <h3 className="text-base font-bold text-text-primary">

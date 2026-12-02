@@ -27,9 +27,11 @@
 
     html {
         -webkit-tap-highlight-color: transparent;
+        overflow-x: clip;
     }
 
     body {
+        overflow-x: clip;
         background-color: var(--color-surface-muted);
         color: var(--color-text-primary);
         font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';

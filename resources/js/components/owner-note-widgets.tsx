@@ -1,5 +1,6 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import {
+    Camera,
     CheckCircle2,
     ChevronDown,
     ChevronUp,
@@ -16,6 +17,7 @@ import {
     X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { LiveCameraModal } from '@/components/live-camera-modal';
 import type {
     PinnedNoteItem,
     QuickAssigneeOption,
@@ -161,6 +163,7 @@ export function OwnerQuickNoteModal({
         source_label: context.label,
         attachment: null as File | null,
     });
+    const [cameraOpen, setCameraOpen] = useState(false);
     const noteFileRef = useRef<HTMLInputElement | null>(null);
 
     useEffect(() => {
@@ -396,6 +399,14 @@ export function OwnerQuickNoteModal({
                         <div className="flex flex-wrap items-center gap-2">
                             <button
                                 type="button"
+                                onClick={() => setCameraOpen(true)}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100"
+                            >
+                                <Camera className="h-3.5 w-3.5" />
+                                Kamera Live
+                            </button>
+                            <button
+                                type="button"
                                 onClick={() => noteFileRef.current?.click()}
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface-muted/60 px-3 py-1.5 text-xs font-semibold text-text-primary hover:border-navy hover:text-navy"
                             >
@@ -469,6 +480,13 @@ export function OwnerQuickNoteModal({
                     </div>
                 </form>
             </div>
+
+            <LiveCameraModal
+                open={cameraOpen}
+                onClose={() => setCameraOpen(false)}
+                title="Kamera Lampiran Note"
+                onCapture={(file) => form.setData('attachment', file)}
+            />
         </div>
     );
 }
@@ -489,6 +507,7 @@ export function PinnedNotesBanner({
     const [replyTaskId, setReplyTaskId] = useState<number | null>(null);
     const [replyText, setReplyText] = useState('');
     const [replyFile, setReplyFile] = useState<File | null>(null);
+    const [cameraOpen, setCameraOpen] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const replyFileRef = useRef<HTMLInputElement | null>(null);
     const { errors } = usePage<SharedProps & { errors?: Record<string, string> }>().props;
@@ -890,7 +909,7 @@ export function PinnedNotesBanner({
 
                             {isReplying && (
                                 <div className="mt-3 space-y-2 border-t border-border-subtle pt-3">
-                                    <div className="flex flex-col gap-2 sm:flex-row">
+                                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                                         <input
                                             ref={replyFileRef}
                                             type="file"
@@ -902,18 +921,32 @@ export function PinnedNotesBanner({
                                             }
                                             className="hidden"
                                         />
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                replyFileRef.current?.click()
-                                            }
-                                            className="inline-flex shrink-0 items-center justify-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-3 py-1.5 text-[11px] font-semibold text-text-primary hover:border-teal-700 hover:text-teal-800"
-                                        >
-                                            <Paperclip className="h-3.5 w-3.5" />
-                                            {replyFile
-                                                ? replyFile.name
-                                                : 'File / Foto'}
-                                        </button>
+                                        <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setCameraOpen(true)
+                                                }
+                                                className="inline-flex shrink-0 items-center justify-center gap-1 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-[11px] font-bold text-teal-800 hover:bg-teal-100"
+                                            >
+                                                <Camera className="h-3.5 w-3.5" />
+                                                Kamera
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    replyFileRef.current?.click()
+                                                }
+                                                className="inline-flex shrink-0 items-center justify-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-3 py-1.5 text-[11px] font-semibold text-text-primary hover:border-teal-700 hover:text-teal-800"
+                                            >
+                                                <Paperclip className="h-3.5 w-3.5" />
+                                                <span className="max-w-[140px] truncate">
+                                                    {replyFile
+                                                        ? replyFile.name
+                                                        : 'File / Foto'}
+                                                </span>
+                                            </button>
+                                        </div>
                                         <input
                                             type="text"
                                             value={replyText}
@@ -921,7 +954,7 @@ export function PinnedNotesBanner({
                                                 setReplyText(e.target.value)
                                             }
                                             placeholder="Tulis pesan untuk Owner..."
-                                            className="flex-1 rounded-xl border border-border-subtle px-3 py-1.5 text-xs outline-none focus:border-teal-700"
+                                            className="min-w-0 flex-1 rounded-xl border border-border-subtle px-3 py-1.5 text-xs outline-none focus:border-teal-700"
                                         />
                                         <div className="flex flex-wrap gap-1.5">
                                             <button
@@ -971,6 +1004,13 @@ export function PinnedNotesBanner({
                     );
                 })}
             </div>
+
+            <LiveCameraModal
+                open={cameraOpen}
+                onClose={() => setCameraOpen(false)}
+                title="Kamera Bukti Note"
+                onCapture={(file) => setReplyFile(file)}
+            />
         </section>
     );
 }

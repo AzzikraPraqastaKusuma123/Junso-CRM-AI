@@ -123,12 +123,12 @@ export default function KaryawanDashboard() {
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                     <Link
                         href="/tasks"
-                        className="rounded-2xl border border-border-subtle bg-surface p-4 hover:border-teal-600/40"
+                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-teal-600/40 sm:p-4"
                     >
                         <p className="text-xs font-medium text-text-muted">
                             Tugas Aktif Saya
                         </p>
-                        <p className="tabular-nums mt-1 text-2xl font-bold text-teal-700">
+                        <p className="tabular-nums mt-1 text-xl font-bold text-teal-700 sm:text-2xl">
                             {opsKpis.tasks_active}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
@@ -139,12 +139,12 @@ export default function KaryawanDashboard() {
 
                     <Link
                         href="/orders?status=ready_to_ship"
-                        className="rounded-2xl border border-border-subtle bg-surface p-4 hover:border-teal-600/40"
+                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-teal-600/40 sm:p-4"
                     >
                         <p className="text-xs font-medium text-text-muted">
                             Paket Siap Dikemas
                         </p>
-                        <p className="tabular-nums mt-1 text-2xl font-bold text-text-primary">
+                        <p className="tabular-nums mt-1 text-xl font-bold text-text-primary sm:text-2xl">
                             {opsKpis.ready_to_ship}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
@@ -154,12 +154,12 @@ export default function KaryawanDashboard() {
 
                     <Link
                         href="/inventory?filter=low_stock"
-                        className="rounded-2xl border border-border-subtle bg-surface p-4 hover:border-teal-600/40"
+                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-teal-600/40 sm:p-4"
                     >
                         <p className="text-xs font-medium text-text-muted">
                             Barang Hampir Habis
                         </p>
-                        <p className="tabular-nums mt-1 text-2xl font-bold text-rose-700">
+                        <p className="tabular-nums mt-1 text-xl font-bold text-rose-700 sm:text-2xl">
                             {opsKpis.low_stock_count}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
@@ -169,12 +169,12 @@ export default function KaryawanDashboard() {
 
                     <Link
                         href="/customers"
-                        className="rounded-2xl border border-border-subtle bg-surface p-4 hover:border-teal-600/40"
+                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-teal-600/40 sm:p-4"
                     >
                         <p className="text-xs font-medium text-text-muted">
                             Data Pelanggan
                         </p>
-                        <p className="tabular-nums mt-1 text-2xl font-bold text-text-primary">
+                        <p className="tabular-nums mt-1 text-xl font-bold text-text-primary sm:text-2xl">
                             {opsKpis.total_customers}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">

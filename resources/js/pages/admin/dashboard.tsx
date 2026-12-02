@@ -157,13 +157,13 @@ export default function AdminDashboard() {
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
                     <Link
                         href="/users"
-                        className="rounded-2xl border border-border-subtle bg-surface p-4 hover:border-slate-400"
+                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-slate-400 sm:p-4"
                     >
-                        <div className="flex items-center justify-between text-xs text-text-muted">
-                            <span>Akun Terdaftar</span>
-                            <Users className="h-4 w-4 text-slate-700" />
+                        <div className="flex items-center justify-between gap-1 text-xs text-text-muted">
+                            <span className="truncate">Akun Terdaftar</span>
+                            <Users className="h-4 w-4 shrink-0 text-slate-700" />
                         </div>
-                        <p className="tabular-nums mt-1.5 text-2xl font-bold text-text-primary">
+                        <p className="tabular-nums mt-1.5 text-xl font-bold text-text-primary sm:text-2xl">
                             {securityStats.active_users}/{securityStats.total_users}
                         </p>
                         <p className="mt-1 text-[11px] text-text-muted">
@@ -174,13 +174,13 @@ export default function AdminDashboard() {
 
                     <Link
                         href="/users"
-                        className="rounded-2xl border border-border-subtle bg-surface p-4 hover:border-slate-400"
+                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-slate-400 sm:p-4"
                     >
-                        <div className="flex items-center justify-between text-xs text-text-muted">
-                            <span>Aktivitas Login (24j)</span>
-                            <ShieldAlert className="h-4 w-4 text-amber-600" />
+                        <div className="flex items-center justify-between gap-1 text-xs text-text-muted">
+                            <span className="truncate">Aktivitas Login (24j)</span>
+                            <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600" />
                         </div>
-                        <p className="tabular-nums mt-1.5 text-2xl font-bold text-text-primary">
+                        <p className="tabular-nums mt-1.5 text-xl font-bold text-text-primary sm:text-2xl">
                             {securityStats.login_success_24h} Sukses
                         </p>
                         <p className="mt-1 text-[11px] text-rose-700">
@@ -190,13 +190,13 @@ export default function AdminDashboard() {
 
                     <Link
                         href="/settings"
-                        className="rounded-2xl border border-border-subtle bg-surface p-4 hover:border-slate-400"
+                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-slate-400 sm:p-4"
                     >
-                        <div className="flex items-center justify-between text-xs text-text-muted">
-                            <span>Koneksi Website junso.id</span>
-                            <KeyRound className="h-4 w-4 text-emerald-600" />
+                        <div className="flex items-center justify-between gap-1 text-xs text-text-muted">
+                            <span className="truncate">Koneksi Website junso.id</span>
+                            <KeyRound className="h-4 w-4 shrink-0 text-emerald-600" />
                         </div>
-                        <p className="mt-1.5 text-lg font-bold text-text-primary">
+                        <p className="mt-1.5 text-base font-bold text-text-primary sm:text-lg">
                             {systemConfig.junso_web_configured
                                 ? 'Sudah Terpasang'
                                 : 'Belum Lengkap'}
@@ -208,13 +208,13 @@ export default function AdminDashboard() {
 
                     <Link
                         href="/sync-logs"
-                        className="rounded-2xl border border-border-subtle bg-surface p-4 hover:border-slate-400"
+                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-slate-400 sm:p-4"
                     >
-                        <div className="flex items-center justify-between text-xs text-text-muted">
-                            <span>Sinkronisasi Toko (24j)</span>
-                            <Activity className="h-4 w-4 text-navy" />
+                        <div className="flex items-center justify-between gap-1 text-xs text-text-muted">
+                            <span className="truncate">Sinkronisasi Toko (24j)</span>
+                            <Activity className="h-4 w-4 shrink-0 text-navy" />
                         </div>
-                        <p className="tabular-nums mt-1.5 text-2xl font-bold text-emerald-700">
+                        <p className="tabular-nums mt-1.5 text-xl font-bold text-emerald-700 sm:text-2xl">
                             {systemConfig.sync_success_24h} Berhasil
                         </p>
                         <p className="mt-1 text-[11px] text-rose-700">

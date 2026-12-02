@@ -398,8 +398,52 @@ export default function InventoryIndex() {
                 </div>
 
                 <SectionCard title="Riwayat Mutasi Stok">
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs">
+                    {movements.length === 0 ? (
+                        <p className="py-6 text-center text-xs text-text-muted">
+                            Belum ada riwayat mutasi stok.
+                        </p>
+                    ) : (
+                        <>
+                            <div className="space-y-2 md:hidden">
+                                {movements.map((m) => (
+                                    <div
+                                        key={m.id}
+                                        className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs"
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="font-mono font-bold text-navy">
+                                                {m.sku}
+                                            </span>
+                                            <span
+                                                className={`tabular-nums rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                                                    m.delta >= 0
+                                                        ? 'bg-emerald-50 text-emerald-700'
+                                                        : 'bg-rose-50 text-danger'
+                                                }`}
+                                            >
+                                                {m.delta > 0
+                                                    ? `+${m.delta}`
+                                                    : m.delta}
+                                                {' → '}Sisa {m.stock_after}
+                                            </span>
+                                        </div>
+                                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-text-muted">
+                                            <span>{m.source}</span>
+                                            <span className="tabular-nums">
+                                                {formatDateTime(m.created_at)}
+                                            </span>
+                                        </div>
+                                        {(m.note ?? m.reference_id) && (
+                                            <p className="mt-0.5 text-[11px] text-text-muted">
+                                                {m.note ?? m.reference_id}
+                                            </p>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div className="hidden overflow-x-auto md:block">
+                                <table className="w-full text-left text-xs">
                             <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
                                 <tr>
                                     <th className="py-2 pr-3">Waktu</th>
@@ -447,7 +491,9 @@ export default function InventoryIndex() {
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                            </div>
+                        </>
+                    )}
                 </SectionCard>
 
                 {showCreate && (
@@ -488,7 +534,7 @@ function AdjustStockModal({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
             <form
                 onSubmit={submit}
-                className="w-full max-w-sm space-y-4 rounded-2xl border border-border-subtle bg-surface p-6 shadow-xl"
+                className="max-h-[90dvh] w-full max-w-sm space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
                 <h2 className="text-base font-bold text-text-primary">
                     Ubah Jumlah Stok ({sku.sku})
@@ -602,7 +648,7 @@ function CreateSkuModal({
                     Tambah Produk atau Paket Baru
                 </h2>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                         <label className="mb-1 block text-xs font-semibold text-text-primary">
                             Kode Produk (SKU)
@@ -660,7 +706,7 @@ function CreateSkuModal({
                     produk isiannya)
                 </label>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {!form.data.is_bundle && (
                         <div>
                             <label className="mb-1 block text-xs font-semibold text-text-primary">
