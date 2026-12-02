@@ -10,7 +10,6 @@ import {
     RefreshCw,
     ShieldCheck,
     ShoppingBag,
-    TrendingUp,
     Users,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -19,7 +18,7 @@ import {
     DualTrendAreaChart,
     MiniSparkline,
 } from '@/components/charts';
-import { SectionCard } from '@/components/ui';
+import { PageHeader, SectionCard, WorkflowStepsBar } from '@/components/ui';
 import {
     channelBadgeClass,
     formatDateTime,
@@ -234,34 +233,71 @@ export default function OwnerDashboard() {
 
     return (
         <>
-            <Head title="Owner Executive Dashboard" />
+            <Head title="Beranda Owner" />
 
             <div className="space-y-5">
-                {/* Mobile Hero App View (< lg) */}
+                {/* Desktop Header Bersih */}
+                <div className="hidden lg:block">
+                    <PageHeader
+                        context={`Pemilik Toko · ${auth.user?.name}`}
+                        title="Ringkasan Penjualan & Pantauan Tim"
+                        description="Lihat total omzet toko, uang bersih yang masuk setelah biaya marketplace, serta laporan kerja staf hari ini."
+                        actions={
+                            <>
+                                <a
+                                    href={`/reports/export?mode=${granularity}&period=${period}`}
+                                    className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-text-primary hover:border-navy hover:text-navy"
+                                >
+                                    <Download className="h-3.5 w-3.5" />
+                                    Unduh CSV {granularityLabel}
+                                </a>
+                                <Link
+                                    href="/tasks"
+                                    className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2 text-xs font-bold text-navy hover:bg-indigo-100/70"
+                                >
+                                    <ClipboardCheck className="h-3.5 w-3.5" />
+                                    Tugas Tim ({taskSummary.submitted} laporan)
+                                </Link>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        router.post('/orders/sync-all')
+                                    }
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover"
+                                >
+                                    <RefreshCw className="h-3.5 w-3.5" />
+                                    Perbarui Data Pesanan
+                                </button>
+                            </>
+                        }
+                    />
+                </div>
+
+                {/* Mobile Ringkas (< lg) */}
                 <div className="space-y-4 lg:hidden">
                     <div className="flex items-center justify-between">
                         <div>
                             <p className="text-xs font-medium text-text-muted">
-                                Owner · {auth.user?.name}
+                                Pemilik Toko · {auth.user?.name}
                             </p>
-                            <h1 className="text-xl font-extrabold tracking-tight text-text-primary">
-                                Ringkasan Bisnis
+                            <h1 className="text-xl font-bold tracking-tight text-text-primary">
+                                Ringkasan Toko
                             </h1>
                         </div>
                         <button
                             type="button"
                             onClick={() => router.post('/orders/sync-all')}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs font-semibold text-navy shadow-xs"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs font-semibold text-navy"
                         >
                             <RefreshCw className="h-3.5 w-3.5" />
-                            Sinkron
+                            Perbarui
                         </button>
                     </div>
 
-                    <div className="rounded-2xl bg-gradient-to-br from-[#6355EB] via-[#5344DC] to-[#3B2DC2] p-5 text-white shadow-[0_12px_28px_rgba(91,76,228,0.28)]">
+                    <div className="rounded-2xl border border-indigo-900/15 bg-navy p-5 text-white">
                         <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-medium text-white/80">
-                                Total Omzet ({granularityLabel})
+                            <span className="text-xs font-medium text-white/85">
+                                Penjualan Kotor ({granularityLabel})
                             </span>
                             <div className="inline-flex rounded-full bg-white/15 p-0.5 text-[10px] font-semibold">
                                 {(
@@ -307,114 +343,91 @@ export default function OwnerDashboard() {
                             />
                         </div>
 
-                        <div className="tabular-nums mt-2 flex items-center justify-between text-[11px] text-white/80">
+                        <div className="tabular-nums mt-2 flex items-center justify-between text-[11px] text-white/85">
                             <span>
-                                Net {formatRupiahCompact(kpis.net_payout)}
+                                Uang bersih {formatRupiahCompact(kpis.net_payout)}
                             </span>
                             <span>
-                                {kpis.total_orders} lunas · {kpis.total_units}{' '}
-                                pcs
+                                {kpis.total_orders} pesanan · {kpis.total_units}{' '}
+                                barang
                             </span>
                         </div>
                     </div>
 
-                    <div>
-                        <div className="mb-2.5 flex items-center justify-between">
-                            <h2 className="text-sm font-bold text-text-primary">
-                                Ringkasan Cepat
-                            </h2>
-                            <a
-                                href={`/reports/export?mode=${granularity}&period=${period}`}
-                                className="text-xs font-semibold text-navy"
-                            >
-                                Unduh CSV →
-                            </a>
-                        </div>
-                        <div className="grid grid-cols-2 gap-3">
-                            <Link
-                                href="/orders"
-                                className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs"
-                            >
-                                <div className="flex items-center gap-2.5">
-                                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-navy">
-                                        <ShoppingBag className="h-4 w-4" />
-                                    </span>
-                                    <div>
-                                        <p className="text-[11px] text-text-muted">
-                                            Order Lunas
-                                        </p>
-                                        <p className="tabular-nums text-base font-extrabold text-text-primary">
-                                            {kpis.total_orders}
-                                        </p>
-                                    </div>
-                                </div>
-                            </Link>
-
-                            <Link
-                                href="/tasks"
-                                className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs"
-                            >
-                                <div className="flex items-center gap-2.5">
-                                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-                                        <ClipboardCheck className="h-4 w-4" />
-                                    </span>
-                                    <div>
-                                        <p className="text-[11px] text-text-muted">
-                                            Review Tugas
-                                        </p>
-                                        <p className="tabular-nums text-base font-extrabold text-text-primary">
-                                            {taskSummary.submitted} baru
-                                        </p>
-                                    </div>
-                                </div>
-                            </Link>
-
-                            <Link
-                                href="/customers"
-                                className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs"
-                            >
-                                <div className="flex items-center gap-2.5">
-                                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-pink-50 text-accent">
-                                        <Users className="h-4 w-4" />
-                                    </span>
-                                    <div>
-                                        <p className="text-[11px] text-text-muted">
-                                            Pelanggan
-                                        </p>
-                                        <p className="tabular-nums text-base font-extrabold text-text-primary">
-                                            {kpis.total_customers}
-                                        </p>
-                                    </div>
-                                </div>
-                            </Link>
-
-                            <Link
-                                href="/owner/audit"
-                                className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs"
-                            >
-                                <div className="flex items-center gap-2.5">
-                                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-                                        <TrendingUp className="h-4 w-4" />
-                                    </span>
-                                    <div>
-                                        <p className="text-[11px] text-text-muted">
-                                            VIP Aktif
-                                        </p>
-                                        <p className="tabular-nums text-base font-extrabold text-text-primary">
-                                            {kpis.active_vips}
-                                        </p>
-                                    </div>
-                                </div>
-                            </Link>
-                        </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                        <Link
+                            href="/orders?status=ready_to_ship"
+                            className="rounded-xl border border-border-subtle bg-surface p-3.5"
+                        >
+                            <p className="text-[11px] text-text-muted">
+                                Siap Dikemas
+                            </p>
+                            <p className="tabular-nums mt-0.5 text-base font-bold text-text-primary">
+                                {kpis.ready_to_ship} paket
+                            </p>
+                        </Link>
+                        <Link
+                            href="/tasks"
+                            className="rounded-xl border border-border-subtle bg-surface p-3.5"
+                        >
+                            <p className="text-[11px] text-text-muted">
+                                Laporan Staf Baru
+                            </p>
+                            <p className="tabular-nums mt-0.5 text-base font-bold text-text-primary">
+                                {taskSummary.submitted} tugas
+                            </p>
+                        </Link>
                     </div>
                 </div>
 
-                {/* Desktop Filter Toolbar */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface px-4 py-3 shadow-[0_4px_16px_rgba(23,26,47,0.03)]">
+                {/* Panduan Alur Kerja Harian untuk Pemula */}
+                <WorkflowStepsBar
+                    heading="Alur pantauan harian pemilik toko:"
+                    steps={[
+                        {
+                            step: 1,
+                            title: 'Cek Pesanan Masuk',
+                            hint: 'Lihat pesanan lunas yang perlu segera dikirim tim.',
+                            count: kpis.ready_to_ship,
+                            countLabel: 'siap dikirim',
+                            href: '/orders?status=ready_to_ship',
+                            tone: 'indigo',
+                        },
+                        {
+                            step: 2,
+                            title: 'Tinjau Tugas Staf',
+                            hint: 'Cek laporan pekerjaan selesai atau kirim arahan baru.',
+                            count: taskSummary.submitted,
+                            countLabel: 'menunggu dicek',
+                            href: '/tasks',
+                            tone: 'teal',
+                        },
+                        {
+                            step: 3,
+                            title: 'Pantau Stok Menipis',
+                            hint: 'Pastikan barang di bawah batas aman segera ditambah.',
+                            count: kpis.low_stock_count,
+                            countLabel: 'hampir habis',
+                            href: '/inventory?filter=low_stock',
+                            tone: 'amber',
+                        },
+                        {
+                            step: 4,
+                            title: 'Sapa Pelanggan',
+                            hint: 'Lihat pelanggan rutin dan yang lama belum belanja.',
+                            count: kpis.active_vips,
+                            countLabel: 'member VIP',
+                            href: '/customers',
+                            tone: 'slate',
+                        },
+                    ]}
+                />
+
+                {/* Filter Rentang Waktu */}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface px-4 py-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
                     <div className="flex flex-wrap items-center gap-1.5">
                         <span className="mr-1 text-xs font-semibold text-text-muted">
-                            Rentang Omzet:
+                            Tampilkan data:
                         </span>
                         {(
                             [
@@ -431,7 +444,7 @@ export default function OwnerDashboard() {
                                 onClick={() => setPeriodFilter(opt.key)}
                                 className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                                     period === opt.key
-                                        ? 'bg-navy text-white shadow-xs'
+                                        ? 'bg-navy text-white'
                                         : 'bg-surface-muted text-text-muted hover:text-text-primary'
                                 }`}
                             >
@@ -440,49 +453,34 @@ export default function OwnerDashboard() {
                         ))}
                     </div>
 
-                    <div className="hidden items-center gap-2 lg:flex">
-                        <a
-                            href={`/reports/export?mode=${granularity}&period=${period}`}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-text-primary transition-colors hover:border-navy hover:text-navy"
-                        >
-                            <Download className="h-3.5 w-3.5" />
-                            Export CSV {granularityLabel}
-                        </a>
-                        <Link
-                            href="/tasks"
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-navy/30 bg-navy/5 px-3.5 py-2 text-xs font-bold text-navy hover:bg-navy/10"
-                        >
-                            <ClipboardCheck className="h-3.5 w-3.5" />
-                            Delegasi Tugas ({taskSummary.submitted} review)
-                        </Link>
-                        <button
-                            type="button"
-                            onClick={() => router.post('/orders/sync-all')}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white shadow-[0_6px_16px_rgba(91,76,228,0.24)] transition-colors hover:bg-navy-hover"
-                        >
-                            <RefreshCw className="h-3.5 w-3.5" />
-                            Sinkron Order
-                        </button>
-                    </div>
+                    <a
+                        href={`/reports/export?mode=${granularity}&period=${period}`}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-navy hover:underline lg:hidden"
+                    >
+                        <Download className="h-3.5 w-3.5" />
+                        Unduh CSV
+                    </a>
                 </div>
 
-                {/* Desktop Row 1: 4 Mini Sparkline Cards + Ring Donut Kanal */}
+                {/* Row 1 Desktop: 4 Kartu Angka Utama + Porsi Per Toko */}
                 <div className="hidden gap-4 lg:grid lg:grid-cols-12">
                     <div className="grid grid-cols-4 gap-4 lg:col-span-8">
                         <SparkKpiCard
-                            title="Pelanggan CRM"
+                            title="Pembeli Terdaftar"
+                            helper={`${kpis.active_vips} member VIP aktif`}
                             value={kpis.total_customers.toLocaleString('id-ID')}
-                            badge={`${kpis.active_vips} VIP`}
+                            badge={`${kpis.total_customers} orang`}
                             badgePositive
-                            iconBg="bg-[#F0EEFF] text-[#5B4CE4]"
+                            iconBg="bg-indigo-50 text-navy"
                             icon={<Users className="h-4 w-4" />}
-                            sparkColor="#5B4CE4"
+                            sparkColor="#4338CA"
                             sparkVariant="line"
                             series={orderSeries}
                             href="/customers"
                         />
                         <SparkKpiCard
-                            title="Omzet Bruto"
+                            title="Penjualan Kotor (Omzet)"
+                            helper="Total nilai pesanan lunas"
                             value={formatRupiahCompact(kpis.gross_revenue)}
                             titleAttr={formatRupiah(kpis.gross_revenue)}
                             badge={
@@ -497,29 +495,39 @@ export default function OwnerDashboard() {
                             badgePositive={
                                 (periodComparison?.monthly.growth_pct ?? 1) >= 0
                             }
-                            iconBg="bg-[#FDF2F8] text-[#EC4899]"
+                            iconBg="bg-rose-50 text-rose-700"
                             icon={<BarChart3 className="h-4 w-4" />}
-                            sparkColor="#EC4899"
+                            sparkColor="#E11D48"
                             sparkVariant="bars"
                             series={grossSeries}
                         />
                         <SparkKpiCard
-                            title="Net Payout Masuk"
+                            title="Uang Bersih Masuk"
+                            helper="Setelah biaya admin marketplace"
                             value={formatRupiahCompact(kpis.net_payout)}
                             titleAttr={formatRupiah(kpis.net_payout)}
                             badge={`${kpis.total_orders} order`}
                             badgePositive
-                            iconBg="bg-lime-50 text-lime-700"
+                            iconBg="bg-emerald-50 text-emerald-700"
                             icon={<ShoppingBag className="h-4 w-4" />}
-                            sparkColor="#A3B82B"
+                            sparkColor="#15803D"
                             sparkVariant="line"
                             series={netSeries}
                             href="/orders"
                         />
                         <SparkKpiCard
-                            title="Unit Terjual"
+                            title="Barang Terjual"
+                            helper={
+                                kpis.low_stock_count > 0
+                                    ? `${kpis.low_stock_count} produk perlu restok`
+                                    : 'Semua stok masih aman'
+                            }
                             value={`${kpis.total_units} pcs`}
-                            badge={`${kpis.low_stock_count} low`}
+                            badge={
+                                kpis.low_stock_count > 0
+                                    ? `${kpis.low_stock_count} tipis`
+                                    : 'Stok aman'
+                            }
                             badgePositive={kpis.low_stock_count === 0}
                             iconBg="bg-slate-100 text-slate-700"
                             icon={<Boxes className="h-4 w-4" />}
@@ -530,11 +538,16 @@ export default function OwnerDashboard() {
                         />
                     </div>
 
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-[0_6px_24px_rgba(23,26,47,0.04)] lg:col-span-4">
+                    <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-[0_1px_3px_rgba(17,24,39,0.03)] lg:col-span-4">
                         <div className="mb-3 flex items-center justify-between">
-                            <h2 className="text-sm font-bold text-text-primary">
-                                Komposisi Kanal
-                            </h2>
+                            <div>
+                                <h2 className="text-sm font-bold text-text-primary">
+                                    Porsi Per Toko
+                                </h2>
+                                <p className="text-[11px] text-text-muted">
+                                    Perbandingan omzet antar toko online
+                                </p>
+                            </div>
                             <Link
                                 href="/orders"
                                 className="text-[11px] font-semibold text-navy hover:underline"
@@ -546,11 +559,184 @@ export default function OwnerDashboard() {
                     </div>
                 </div>
 
-                {/* Row 2: Laporan Harian / Bulanan / Tahunan Table + Pesanan Terbaru */}
+                {/* Row 2: Grafik Penjualan + Perbandingan + Catatan Ringkas */}
                 <div className="grid gap-5 xl:grid-cols-12">
                     <SectionCard
-                        title={`Laporan Hasil Penjualan (${granularityLabel})`}
-                        subtitle="Rekap terbayar lintas Website junso.id, Shopee & TikTok Shop"
+                        title={`Grafik Penjualan ${granularityLabel}`}
+                        subtitle="Arahkan kursor atau sentuh grafik untuk melihat rincian omzet per toko"
+                        className="xl:col-span-6"
+                        action={
+                            <div className="inline-flex rounded-xl border border-border-subtle bg-surface-muted p-0.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setChartType('line')}
+                                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                                        chartType === 'line'
+                                            ? 'bg-surface text-navy shadow-xs'
+                                            : 'text-text-muted'
+                                    }`}
+                                >
+                                    Grafik Garis
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setChartType('bar')}
+                                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                                        chartType === 'bar'
+                                            ? 'bg-surface text-navy shadow-xs'
+                                            : 'text-text-muted'
+                                    }`}
+                                >
+                                    Grafik Batang
+                                </button>
+                            </div>
+                        }
+                    >
+                        <DualTrendAreaChart
+                            rows={activeRows}
+                            chartType={chartType}
+                        />
+                    </SectionCard>
+
+                    <SectionCard
+                        title="Perbandingan Waktu & Tipe Pembeli"
+                        subtitle="Pilih Harian, Bulanan, atau Tahunan untuk ubah tampilan laporan"
+                        className="xl:col-span-3"
+                    >
+                        <div className="space-y-2.5">
+                            {(
+                                [
+                                    {
+                                        key: 'daily',
+                                        data: periodComparison.daily,
+                                    },
+                                    {
+                                        key: 'monthly',
+                                        data: periodComparison.monthly,
+                                    },
+                                    {
+                                        key: 'yearly',
+                                        data: periodComparison.yearly,
+                                    },
+                                ] as const
+                            ).map((box) => (
+                                <button
+                                    key={box.key}
+                                    type="button"
+                                    onClick={() => setGranularity(box.key)}
+                                    className={`w-full rounded-xl border p-3 text-left transition-all ${
+                                        granularity === box.key
+                                            ? 'border-navy bg-indigo-50/60'
+                                            : 'border-border-subtle bg-surface-muted/40 hover:border-navy/40'
+                                    }`}
+                                >
+                                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                                        <span className="font-semibold text-text-muted">
+                                            {box.data.label}
+                                        </span>
+                                        {box.data.growth_pct !== null && (
+                                            <span
+                                                className={`tabular-nums inline-flex items-center font-bold ${
+                                                    box.data.growth_pct >= 0
+                                                        ? 'text-success'
+                                                        : 'text-danger'
+                                                }`}
+                                            >
+                                                {box.data.growth_pct >= 0 ? (
+                                                    <ArrowUpRight className="h-3 w-3" />
+                                                ) : (
+                                                    <ArrowDownRight className="h-3 w-3" />
+                                                )}
+                                                {formatGrowth(
+                                                    box.data.growth_pct,
+                                                )}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <p className="tabular-nums mt-1 text-sm font-bold text-text-primary">
+                                        {formatRupiah(box.data.gross)}
+                                    </p>
+                                </button>
+                            ))}
+
+                            <div className="border-t border-border-subtle pt-3">
+                                <p className="mb-1.5 text-[11px] font-bold text-text-primary">
+                                    Kelompok Pembeli
+                                </p>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {rfmBreakdown
+                                        .filter((r) => r.count > 0)
+                                        .slice(0, 4)
+                                        .map((seg) => (
+                                            <Link
+                                                key={seg.value}
+                                                href={`/customers?segment=${seg.value}`}
+                                                className={`rounded-lg border px-2 py-1 text-[10px] font-semibold ${rfmBadgeClass(seg.value)}`}
+                                            >
+                                                {seg.label} ({seg.count})
+                                            </Link>
+                                        ))}
+                                </div>
+                            </div>
+                        </div>
+                    </SectionCard>
+
+                    {/* Catatan Ringkas Kondisi Toko — tenang & mudah dibaca, tanpa gradien AI slop */}
+                    <section className="flex flex-col justify-between rounded-2xl border border-border-subtle border-l-4 border-l-navy bg-surface p-5 shadow-[0_1px_3px_rgba(17,24,39,0.03)] xl:col-span-3">
+                        <div>
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-navy">
+                                    Ringkasan {summary?.provider ?? 'Toko'}
+                                </span>
+                                <Link
+                                    href="/owner/audit"
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted hover:text-navy"
+                                >
+                                    <ShieldCheck className="h-3.5 w-3.5" />
+                                    Cek Keamanan
+                                </Link>
+                            </div>
+                            <h2 className="mt-3 text-sm font-bold leading-snug text-text-primary">
+                                {summary?.headline ??
+                                    'Ringkasan kondisi penjualan siap dibuat.'}
+                            </h2>
+                            <ul className="mt-3 space-y-2 text-xs leading-relaxed text-text-muted">
+                                {(summary?.highlights ?? [])
+                                    .slice(0, 2)
+                                    .map((h, i) => (
+                                        <li key={i}>• {h}</li>
+                                    ))}
+                                {(summary?.action_items ?? [])
+                                    .slice(0, 1)
+                                    .map((a, i) => (
+                                        <li
+                                            key={`a-${i}`}
+                                            className="rounded-lg bg-surface-muted px-2.5 py-1.5 font-semibold text-text-primary"
+                                        >
+                                            Saran: {a}
+                                        </li>
+                                    ))}
+                            </ul>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={refreshAiSummary}
+                            disabled={loadingSummary}
+                            className="mt-5 w-full rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-2 text-xs font-bold text-navy hover:bg-indigo-100/70 disabled:opacity-60"
+                        >
+                            {loadingSummary
+                                ? 'Sedang merangkum...'
+                                : 'Perbarui Ringkasan'}
+                        </button>
+                    </section>
+                </div>
+
+                {/* Row 3: Laporan Tabel Penjualan + Pesanan Masuk Terbaru */}
+                <div className="grid gap-5 xl:grid-cols-12">
+                    <SectionCard
+                        title={`Tabel Rekap Penjualan (${granularityLabel})`}
+                        subtitle="Hanya menghitung pesanan yang sudah dibayar (lunas) di Website, Shopee & TikTok"
                         className="xl:col-span-8"
                         action={
                             <div className="flex flex-wrap items-center gap-2">
@@ -573,7 +759,7 @@ export default function OwnerDashboard() {
                                             }
                                             className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
                                                 granularity === tab.key
-                                                    ? 'bg-navy text-white shadow-xs'
+                                                    ? 'bg-navy text-white'
                                                     : 'text-text-muted hover:text-text-primary'
                                             }`}
                                         >
@@ -583,17 +769,17 @@ export default function OwnerDashboard() {
                                 </div>
                                 <a
                                     href={`/reports/export?mode=${granularity}&period=${period}`}
-                                    className="rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-text-muted transition-colors hover:border-navy hover:text-navy"
+                                    className="rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-text-muted hover:border-navy hover:text-navy"
                                 >
-                                    CSV
+                                    Unduh CSV
                                 </a>
                             </div>
                         }
                     >
                         {activeRows.length === 0 ? (
                             <p className="py-10 text-center text-xs text-text-muted">
-                                Belum ada transaksi terbayar pada rentang
-                                periode ini.
+                                Belum ada transaksi terbayar pada rentang waktu
+                                ini.
                             </p>
                         ) : (
                             <>
@@ -605,19 +791,19 @@ export default function OwnerDashboard() {
                                                     Periode
                                                 </th>
                                                 <th className="px-2 py-2.5 text-right">
-                                                    Total Omzet
+                                                    Penjualan Kotor
                                                 </th>
                                                 <th className="px-2 py-2.5 text-right">
-                                                    Order
+                                                    Pesanan
                                                 </th>
                                                 <th className="px-2 py-2.5 text-right">
-                                                    Unit
+                                                    Barang
                                                 </th>
                                                 <th className="px-3 py-2.5">
-                                                    Kontribusi
+                                                    Porsi
                                                 </th>
                                                 <th className="py-2.5 pl-2 text-right">
-                                                    Net Payout
+                                                    Uang Bersih
                                                 </th>
                                             </tr>
                                         </thead>
@@ -635,8 +821,8 @@ export default function OwnerDashboard() {
                                                     );
                                                     const barColor =
                                                         idx % 2 === 0
-                                                            ? '#EC4899'
-                                                            : '#5B4CE4';
+                                                            ? '#4338CA'
+                                                            : '#0F766E';
 
                                                     return (
                                                         <tr
@@ -734,7 +920,7 @@ export default function OwnerDashboard() {
                                                     {totals.units}
                                                 </td>
                                                 <td className="px-3 py-2.5 text-[11px] text-text-muted">
-                                                    AOV{' '}
+                                                    Rata-rata{' '}
                                                     {formatRupiahCompact(
                                                         totals.orders > 0
                                                             ? Math.round(
@@ -762,7 +948,7 @@ export default function OwnerDashboard() {
                                                 <span className="text-xs font-bold text-text-primary">
                                                     {row.label}
                                                 </span>
-                                                <span className="tabular-nums text-xs font-extrabold text-navy">
+                                                <span className="tabular-nums text-xs font-bold text-navy">
                                                     {formatRupiah(
                                                         row.gross_amount,
                                                     )}
@@ -774,7 +960,7 @@ export default function OwnerDashboard() {
                                                     {row.units_sold} pcs
                                                 </span>
                                                 <span>
-                                                    Net{' '}
+                                                    Bersih{' '}
                                                     {formatRupiahCompact(
                                                         row.net_payout,
                                                     )}
@@ -789,14 +975,14 @@ export default function OwnerDashboard() {
 
                     <SectionCard
                         title="Pesanan Masuk Terbaru"
-                        subtitle="Pembaruan Website, Shopee & TikTok"
+                        subtitle="Pembaruan dari Website, Shopee & TikTok"
                         className="xl:col-span-4"
                         action={
                             <Link
                                 href="/orders"
-                                className="rounded-xl border border-border-subtle px-3 py-1 text-xs font-semibold text-text-muted hover:border-navy hover:text-navy"
+                                className="text-xs font-semibold text-navy hover:underline"
                             >
-                                Lihat Semua
+                                Lihat Semua →
                             </Link>
                         }
                     >
@@ -806,19 +992,13 @@ export default function OwnerDashboard() {
                                     Belum ada pesanan masuk pada rentang ini.
                                 </p>
                             ) : (
-                                recentOrders.map((order, idx) => (
+                                recentOrders.map((order) => (
                                     <div
                                         key={order.id}
                                         className="flex items-center justify-between gap-2.5 py-3"
                                     >
                                         <div className="flex min-w-0 items-center gap-2.5">
-                                            <span
-                                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${
-                                                    idx % 2 === 0
-                                                        ? 'bg-navy'
-                                                        : 'bg-accent'
-                                                }`}
-                                            >
+                                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-muted text-xs font-bold text-text-primary">
                                                 {order.buyer_name
                                                     .slice(0, 2)
                                                     .toUpperCase()}
@@ -833,14 +1013,14 @@ export default function OwnerDashboard() {
                                                         order.gross_amount,
                                                     )}
                                                 </p>
-                                                <div className="mt-0.5 flex items-center gap-1">
+                                                <div className="mt-1 flex items-center gap-1">
                                                     <span
-                                                        className={`rounded-md border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${channelBadgeClass(order.channel_code)}`}
+                                                        className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${channelBadgeClass(order.channel_code)}`}
                                                     >
                                                         {order.channel_name}
                                                     </span>
                                                     <span
-                                                        className={`rounded-md border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${statusBadgeClass(order.status_unified)}`}
+                                                        className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${statusBadgeClass(order.status_unified)}`}
                                                     >
                                                         {order.status_label}
                                                     </span>
@@ -850,9 +1030,9 @@ export default function OwnerDashboard() {
 
                                         <Link
                                             href={`/orders/${order.id}`}
-                                            className="shrink-0 rounded-xl bg-rose-50 px-3 py-1.5 text-[11px] font-bold text-accent transition-colors hover:bg-accent hover:text-white"
+                                            className="shrink-0 rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
                                         >
-                                            Detail
+                                            Buka
                                         </Link>
                                     </div>
                                 ))
@@ -861,183 +1041,11 @@ export default function OwnerDashboard() {
                     </SectionCard>
                 </div>
 
-                {/* Row 3: Dual Line/Bar Diagram + Periode & RFM + Violet AI Insight Card */}
+                {/* Row 4: Tugas Tim & Produk Terlaris */}
                 <div className="grid gap-5 xl:grid-cols-12">
                     <SectionCard
-                        title={`Diagram Penjualan ${granularityLabel}`}
-                        subtitle="Sentuh atau arahkan kursor pada grafik untuk melihat rincian per kanal"
-                        className="xl:col-span-6"
-                        action={
-                            <div className="inline-flex rounded-xl border border-border-subtle bg-surface-muted p-0.5">
-                                <button
-                                    type="button"
-                                    onClick={() => setChartType('line')}
-                                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                                        chartType === 'line'
-                                            ? 'bg-surface text-navy shadow-xs'
-                                            : 'text-text-muted'
-                                    }`}
-                                >
-                                    Garis Tren
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setChartType('bar')}
-                                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                                        chartType === 'bar'
-                                            ? 'bg-surface text-navy shadow-xs'
-                                            : 'text-text-muted'
-                                    }`}
-                                >
-                                    Batang Kanal
-                                </button>
-                            </div>
-                        }
-                    >
-                        <DualTrendAreaChart
-                            rows={activeRows}
-                            chartType={chartType}
-                        />
-                    </SectionCard>
-
-                    <SectionCard
-                        title="Perbandingan & RFM"
-                        subtitle="Hari ini, Bulan ini & Tahun ini"
-                        className="xl:col-span-3"
-                    >
-                        <div className="space-y-3">
-                            {(
-                                [
-                                    {
-                                        key: 'daily',
-                                        data: periodComparison.daily,
-                                    },
-                                    {
-                                        key: 'monthly',
-                                        data: periodComparison.monthly,
-                                    },
-                                    {
-                                        key: 'yearly',
-                                        data: periodComparison.yearly,
-                                    },
-                                ] as const
-                            ).map((box) => (
-                                <button
-                                    key={box.key}
-                                    type="button"
-                                    onClick={() => setGranularity(box.key)}
-                                    className={`w-full rounded-xl border p-3 text-left transition-all ${
-                                        granularity === box.key
-                                            ? 'border-navy bg-navy/5'
-                                            : 'border-border-subtle bg-surface-muted/40 hover:border-navy/40'
-                                    }`}
-                                >
-                                    <div className="flex items-center justify-between gap-2 text-[11px]">
-                                        <span className="font-semibold text-text-muted">
-                                            {box.data.label}
-                                        </span>
-                                        {box.data.growth_pct !== null && (
-                                            <span
-                                                className={`tabular-nums inline-flex items-center font-bold ${
-                                                    box.data.growth_pct >= 0
-                                                        ? 'text-success'
-                                                        : 'text-danger'
-                                                }`}
-                                            >
-                                                {box.data.growth_pct >= 0 ? (
-                                                    <ArrowUpRight className="h-3 w-3" />
-                                                ) : (
-                                                    <ArrowDownRight className="h-3 w-3" />
-                                                )}
-                                                {formatGrowth(
-                                                    box.data.growth_pct,
-                                                )}
-                                            </span>
-                                        )}
-                                    </div>
-                                    <p className="tabular-nums mt-1 text-sm font-extrabold text-text-primary">
-                                        {formatRupiah(box.data.gross)}
-                                    </p>
-                                </button>
-                            ))}
-
-                            <div className="border-t border-border-subtle pt-3">
-                                <p className="mb-2 text-[11px] font-bold text-text-muted">
-                                    Segmen Pelanggan
-                                </p>
-                                <div className="flex flex-wrap gap-1.5">
-                                    {rfmBreakdown
-                                        .filter((r) => r.count > 0)
-                                        .slice(0, 4)
-                                        .map((seg) => (
-                                            <Link
-                                                key={seg.value}
-                                                href={`/customers?segment=${seg.value}`}
-                                                className={`rounded-lg border px-2 py-1 text-[10px] font-bold ${rfmBadgeClass(seg.value)}`}
-                                            >
-                                                {seg.label} ({seg.count})
-                                            </Link>
-                                        ))}
-                                </div>
-                            </div>
-                        </div>
-                    </SectionCard>
-
-                    <section className="flex flex-col justify-between rounded-2xl bg-gradient-to-br from-[#6D5CEB] via-[#5B4CE4] to-[#8B5CF6] p-5 text-white shadow-[0_12px_30px_rgba(91,76,228,0.28)] xl:col-span-3">
-                        <div>
-                            <span className="inline-block rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-bold uppercase">
-                                Analisis {summary?.provider ?? 'Hub'}
-                            </span>
-                            <h2 className="mt-3 text-base font-extrabold leading-snug">
-                                {summary?.headline ??
-                                    'Ringkasan bisnis siap dianalisis.'}
-                            </h2>
-                            <ul className="mt-3 space-y-1.5 text-xs text-white/90">
-                                {(summary?.highlights ?? [])
-                                    .slice(0, 2)
-                                    .map((h, i) => (
-                                        <li key={i}>• {h}</li>
-                                    ))}
-                                {(summary?.action_items ?? [])
-                                    .slice(0, 1)
-                                    .map((a, i) => (
-                                        <li
-                                            key={`a-${i}`}
-                                            className="font-semibold"
-                                        >
-                                            → {a}
-                                        </li>
-                                    ))}
-                            </ul>
-                        </div>
-
-                        <div className="mt-5 flex flex-wrap gap-2">
-                            <button
-                                type="button"
-                                onClick={refreshAiSummary}
-                                disabled={loadingSummary}
-                                className="flex-1 rounded-full bg-white px-4 py-2 text-xs font-bold text-navy shadow-sm transition-transform hover:scale-[1.01] disabled:opacity-60"
-                            >
-                                {loadingSummary
-                                    ? 'Menganalisis...'
-                                    : 'Perbarui Analisis'}
-                            </button>
-                            <Link
-                                href="/owner/audit"
-                                className="inline-flex items-center gap-1 rounded-full border border-white/35 px-3 py-2 text-xs font-semibold text-white hover:bg-white/10"
-                            >
-                                <ShieldCheck className="h-3.5 w-3.5" />
-                                Audit
-                            </Link>
-                        </div>
-                    </section>
-                </div>
-
-                {/* Pelaporan Tugas Harian + Produk Terlaris & Performa Kanal */}
-                <div className="grid gap-5 xl:grid-cols-12">
-                    <SectionCard
-                        title="Pelaporan Tugas Harian & Feedback Karyawan"
-                        subtitle={`${taskSummary.submitted} menunggu review · ${taskSummary.in_progress + taskSummary.pending} aktif · ${taskSummary.completed} selesai`}
+                        title="Pelaporan Tugas Harian Karyawan"
+                        subtitle={`${taskSummary.submitted} menunggu dicek · ${taskSummary.in_progress + taskSummary.pending} sedang dikerjakan · ${taskSummary.completed} selesai`}
                         className="xl:col-span-6"
                         action={
                             <Link
@@ -1045,13 +1053,14 @@ export default function OwnerDashboard() {
                                 className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white hover:bg-navy-hover"
                             >
                                 <ClipboardCheck className="h-3.5 w-3.5" />
-                                Kelola &amp; Buat Tugas
+                                Kelola Tugas
                             </Link>
                         }
                     >
                         {dailyTasks.length === 0 ? (
                             <p className="py-6 text-center text-xs text-text-muted">
-                                Belum ada tugas harian dibuat.
+                                Belum ada tugas harian. Gunakan tombol Catatan &
+                                Tugas di atas untuk memberi instruksi ke staf.
                             </p>
                         ) : (
                             <div className="space-y-2.5">
@@ -1063,7 +1072,7 @@ export default function OwnerDashboard() {
                                     >
                                         <div className="min-w-0">
                                             <div className="flex flex-wrap items-center gap-1.5">
-                                                <span className="rounded-md border border-navy/25 bg-navy/10 px-2 py-0.5 text-[10px] font-bold text-navy uppercase">
+                                                <span className="rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-navy uppercase">
                                                     {t.status_label}
                                                 </span>
                                                 <span className="text-[11px] text-text-muted">
@@ -1086,14 +1095,14 @@ export default function OwnerDashboard() {
                     </SectionCard>
 
                     <SectionCard
-                        title="SKU Terlaris & Ringkasan Kanal"
+                        title="Produk Paling Laku & Omzet Per Toko"
                         className="xl:col-span-6"
                         action={
                             <Link
                                 href="/inventory"
                                 className="text-xs font-semibold text-navy hover:underline"
                             >
-                                Valuasi Stok →
+                                Cek Semua Stok →
                             </Link>
                         }
                     >
@@ -1137,7 +1146,7 @@ export default function OwnerDashboard() {
 
                             <div className="space-y-2">
                                 <p className="mb-2 text-xs font-bold text-text-muted">
-                                    Omzet Per Kanal
+                                    Omzet Per Toko
                                 </p>
                                 {channelBreakdown.map((ch) => (
                                     <div
@@ -1155,7 +1164,7 @@ export default function OwnerDashboard() {
                                                 )}
                                             </p>
                                         </div>
-                                        <span className="tabular-nums font-extrabold text-navy">
+                                        <span className="tabular-nums font-bold text-navy">
                                             {formatRupiahCompact(
                                                 ch.gross_amount,
                                             )}
@@ -1163,9 +1172,9 @@ export default function OwnerDashboard() {
                                     </div>
                                 ))}
                                 {lowStockItems.length > 0 && (
-                                    <p className="text-[11px] font-semibold text-rose-600">
-                                        Peringatan: {lowStockItems.length} SKU
-                                        mendekati batas buffer stok.
+                                    <p className="text-[11px] font-semibold text-rose-700">
+                                        Perhatian: {lowStockItems.length} produk
+                                        hampir menyentuh batas stok aman.
                                     </p>
                                 )}
                             </div>
@@ -1179,6 +1188,7 @@ export default function OwnerDashboard() {
 
 function SparkKpiCard({
     title,
+    helper,
     value,
     titleAttr,
     badge,
@@ -1191,6 +1201,7 @@ function SparkKpiCard({
     href,
 }: {
     title: string;
+    helper: string;
     value: string;
     titleAttr?: string;
     badge: string;
@@ -1203,7 +1214,7 @@ function SparkKpiCard({
     href?: string;
 }) {
     const content = (
-        <div className="flex h-full flex-col justify-between rounded-2xl border border-border-subtle bg-surface p-4 shadow-[0_6px_24px_rgba(23,26,47,0.04)] transition-all hover:-translate-y-0.5 hover:border-navy/35">
+        <div className="flex h-full flex-col justify-between rounded-2xl border border-border-subtle bg-surface p-4 shadow-[0_1px_3px_rgba(17,24,39,0.03)] transition-colors hover:border-navy/40">
             <div>
                 <div className="flex items-center justify-between gap-2">
                     <span
@@ -1222,7 +1233,7 @@ function SparkKpiCard({
                     </span>
                 </div>
 
-                <p className="mt-3 text-xs font-medium text-text-muted">
+                <p className="mt-3 text-xs font-semibold text-text-primary">
                     {title}
                 </p>
                 <p
@@ -1231,6 +1242,7 @@ function SparkKpiCard({
                 >
                     {value}
                 </p>
+                <p className="mt-0.5 text-[10px] text-text-muted">{helper}</p>
             </div>
 
             <div className="mt-3">

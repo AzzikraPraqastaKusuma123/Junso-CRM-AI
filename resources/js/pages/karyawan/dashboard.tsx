@@ -1,13 +1,12 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
-    Boxes,
     ClipboardCheck,
     MessageSquare,
-    PackageCheck,
     RefreshCw,
     Truck,
 } from 'lucide-react';
-import { SectionCard } from '@/components/ui';
+import { PageHeader, SectionCard, WorkflowStepsBar } from '@/components/ui';
+import { isStaffNavigablePath } from '@/components/owner-note-widgets';
 import {
     channelBadgeClass,
     formatDateTime,
@@ -65,127 +64,151 @@ export default function KaryawanDashboard() {
 
     return (
         <>
-            <Head title="Ruang Kerja Karyawan" />
+            <Head title="Kerja Hari Ini (Staf)" />
 
-            <div className="space-y-6">
-                {/* Shift Emerald Header khusus Karyawan (visibly distinct dari Owner & Admin) */}
-                <div className="flex flex-col justify-between gap-4 rounded-2xl bg-gradient-to-br from-teal-700 via-emerald-700 to-teal-900 p-5 text-white shadow-lg sm:flex-row sm:items-center sm:p-6">
-                    <div>
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-0.5 text-[10px] font-bold tracking-wider uppercase">
-                            <PackageCheck className="h-3.5 w-3.5" />
-                            Shift Operasional Karyawan
-                        </span>
-                        <h1 className="mt-2 text-xl font-extrabold sm:text-2xl">
-                            Halo, {auth.user?.name}
-                        </h1>
-                        <p className="mt-1 text-xs text-teal-50/90">
-                            Kerjakan tugas harian dari Owner, kirim feedback
-                            hasil kerja, cetak resi pengiriman, dan pantau stok
-                            gudang.
-                        </p>
-                    </div>
+            <div className="space-y-5">
+                <PageHeader
+                    context={`Staf Operasional · ${auth.user?.name}`}
+                    title="Panduan Kerja Hari Ini"
+                    description="Ikuti urutan kerja harian di bawah: selesaikan tugas dari Owner, kemas paket siap kirim, lalu pantau stok di rak gudang."
+                    actions={
+                        <>
+                            <Link
+                                href="/tasks"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50/70 px-3.5 py-2 text-xs font-bold text-teal-800 hover:bg-teal-100/70"
+                            >
+                                <ClipboardCheck className="h-3.5 w-3.5" />
+                                Buka Semua Tugas
+                            </Link>
+                            <button
+                                type="button"
+                                onClick={() => router.post('/orders/sync-all')}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-bold text-white hover:bg-teal-800"
+                            >
+                                <RefreshCw className="h-3.5 w-3.5" />
+                                Perbarui Daftar Paket
+                            </button>
+                        </>
+                    }
+                />
 
-                    <div className="flex flex-wrap gap-2">
-                        <Link
-                            href="/tasks"
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-teal-800 hover:bg-teal-50"
-                        >
-                            <ClipboardCheck className="h-3.5 w-3.5" />
-                            Tugas &amp; Feedback
-                        </Link>
-                        <button
-                            type="button"
-                            onClick={() => router.post('/orders/sync-all')}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-white/20"
-                        >
-                            <RefreshCw className="h-3.5 w-3.5" />
-                            Sinkron Order
-                        </button>
-                    </div>
-                </div>
+                {/* Urutan Proses Kerja Harian Staf */}
+                <WorkflowStepsBar
+                    heading="Urutan kerja yang perlu dilakukan:"
+                    steps={[
+                        {
+                            step: 1,
+                            title: 'Cek Tugas dari Owner',
+                            hint: 'Kerjakan tugas aktif & tulis balasan bila ada kendala.',
+                            count: opsKpis.tasks_active,
+                            countLabel: 'tugas aktif',
+                            href: '/tasks',
+                            tone: 'teal',
+                        },
+                        {
+                            step: 2,
+                            title: 'Kemas & Buat Resi Paket',
+                            hint: 'Siapkan paket yang sudah lunas lalu cetak resi.',
+                            count: opsKpis.ready_to_ship,
+                            countLabel: 'paket siap kirim',
+                            href: '/orders?status=ready_to_ship',
+                            tone: 'indigo',
+                        },
+                        {
+                            step: 3,
+                            title: 'Cek Rak Stok Menipis',
+                            hint: 'Cocokkan stok fisik gudang dengan jumlah di sistem.',
+                            count: opsKpis.low_stock_count,
+                            countLabel: 'perlu dicek',
+                            href: '/inventory?filter=low_stock',
+                            tone: 'amber',
+                        },
+                    ]}
+                />
 
-                {/* 4 Kartu Operasional Karyawan */}
+                {/* 4 Ringkasan Angka Operasional */}
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                     <Link
                         href="/tasks"
-                        className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs hover:border-teal-600/40"
+                        className="rounded-2xl border border-border-subtle bg-surface p-4 hover:border-teal-600/40"
                     >
                         <p className="text-xs font-medium text-text-muted">
                             Tugas Aktif Saya
                         </p>
-                        <p className="tabular-nums mt-1 text-2xl font-extrabold text-teal-700">
+                        <p className="tabular-nums mt-1 text-2xl font-bold text-teal-700">
                             {opsKpis.tasks_active}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
-                            {opsKpis.tasks_submitted} dilaporkan ·{' '}
+                            {opsKpis.tasks_submitted} menunggu dicek ·{' '}
                             {opsKpis.tasks_completed} selesai
                         </p>
                     </Link>
 
                     <Link
                         href="/orders?status=ready_to_ship"
-                        className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs hover:border-teal-600/40"
+                        className="rounded-2xl border border-border-subtle bg-surface p-4 hover:border-teal-600/40"
                     >
                         <p className="text-xs font-medium text-text-muted">
-                            Paket Siap Kirim
+                            Paket Siap Dikemas
                         </p>
-                        <p className="tabular-nums mt-1 text-2xl font-extrabold text-text-primary">
+                        <p className="tabular-nums mt-1 text-2xl font-bold text-text-primary">
                             {opsKpis.ready_to_ship}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
-                            {opsKpis.new_orders_today} order baru hari ini
+                            {opsKpis.new_orders_today} pesanan baru hari ini
                         </p>
                     </Link>
 
                     <Link
-                        href="/inventory"
-                        className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs hover:border-teal-600/40"
+                        href="/inventory?filter=low_stock"
+                        className="rounded-2xl border border-border-subtle bg-surface p-4 hover:border-teal-600/40"
                     >
                         <p className="text-xs font-medium text-text-muted">
-                            SKU Stok Menipis
+                            Barang Hampir Habis
                         </p>
-                        <p className="tabular-nums mt-1 text-2xl font-extrabold text-rose-600">
+                        <p className="tabular-nums mt-1 text-2xl font-bold text-rose-700">
                             {opsKpis.low_stock_count}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
-                            Perlu cek fisik di rak gudang
+                            Segera cek fisik di rak gudang
                         </p>
                     </Link>
 
                     <Link
                         href="/customers"
-                        className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs hover:border-teal-600/40"
+                        className="rounded-2xl border border-border-subtle bg-surface p-4 hover:border-teal-600/40"
                     >
                         <p className="text-xs font-medium text-text-muted">
-                            Data Layanan CRM
+                            Data Pelanggan
                         </p>
-                        <p className="tabular-nums mt-1 text-2xl font-extrabold text-text-primary">
+                        <p className="tabular-nums mt-1 text-2xl font-bold text-text-primary">
                             {opsKpis.total_customers}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
-                            Profil pelanggan &amp; follow-up WA
+                            Untuk layanan tanya jawab WA
                         </p>
                     </Link>
                 </div>
 
-                {/* Daftar Tugas Harian + Antrean Packing Cepat */}
+                {/* Daftar Tugas + Antrean Pengiriman */}
                 <div className="grid gap-5 lg:grid-cols-12">
                     <SectionCard
                         title="Tugas Harian Saya dari Owner"
-                        subtitle="Klik Kerjakan / Laporkan Selesai atau kirim feedback balasan pesan"
+                        subtitle="Klik Mulai Kerjakan saat mulai, lalu Laporkan Selesai bila sudah beres"
                         className="lg:col-span-6"
                         action={
                             <Link
                                 href="/tasks"
-                                className="text-xs font-bold text-teal-700 hover:underline"
+                                className="text-xs font-semibold text-teal-700 hover:underline"
                             >
-                                Semua Tugas &amp; Chat →
+                                Lihat Semua Tugas →
                             </Link>
                         }
                     >
                         {myTasks.length === 0 ? (
                             <p className="py-8 text-center text-xs text-text-muted">
-                                Belum ada tugas harian dari Owner hari ini.
+                                Belum ada tugas dari Owner hari ini. Silakan
+                                lanjut cek paket siap kirim.
                             </p>
                         ) : (
                             <div className="space-y-3">
@@ -196,12 +219,12 @@ export default function KaryawanDashboard() {
                                     >
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div className="flex flex-wrap items-center gap-1.5">
-                                                <span className="rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800 uppercase">
+                                                <span className="rounded border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800 uppercase">
                                                     {t.status_label}
                                                 </span>
                                                 {t.is_pinned_note && (
-                                                    <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-navy uppercase">
-                                                        Note Halaman
+                                                    <span className="rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-navy uppercase">
+                                                        Note Penting
                                                     </span>
                                                 )}
                                             </div>
@@ -218,7 +241,7 @@ export default function KaryawanDashboard() {
                                                 {t.description}
                                             </p>
                                         )}
-                                        <p className="mt-0.5 text-[11px] text-text-muted">
+                                        <p className="mt-1 text-[11px] text-text-muted">
                                             {t.task_date}
                                             {t.due_time
                                                 ? ` · Batas ${t.due_time} WIB`
@@ -261,11 +284,23 @@ export default function KaryawanDashboard() {
                                                         Laporkan Selesai
                                                     </button>
                                                 )}
+                                            {isStaffNavigablePath(
+                                                t.source_path,
+                                            ) &&
+                                                t.source_path &&
+                                                t.source_label && (
+                                                    <Link
+                                                        href={t.source_path}
+                                                        className="rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800"
+                                                    >
+                                                        Buka {t.source_label}
+                                                    </Link>
+                                                )}
                                             <Link
                                                 href="/tasks"
                                                 className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-primary"
                                             >
-                                                Kirim Feedback
+                                                Balas Pesan
                                             </Link>
                                         </div>
                                     </div>
@@ -275,22 +310,21 @@ export default function KaryawanDashboard() {
                     </SectionCard>
 
                     <SectionCard
-                        title="Antrean Packing & Resi Pengiriman"
-                        subtitle="Pesanan siap dikemas dan dikirim ke kurir"
+                        title="Paket yang Perlu Dikemas & Dikirim"
+                        subtitle="Pesanan lunas yang menunggu nomor resi pengiriman"
                         className="lg:col-span-6"
                         action={
                             <Link
                                 href="/orders"
-                                className="text-xs font-bold text-teal-700 hover:underline"
+                                className="text-xs font-semibold text-teal-700 hover:underline"
                             >
-                                Semua Pesanan →
+                                Lihat Semua Pesanan →
                             </Link>
                         }
                     >
                         {readyQueue.length === 0 ? (
                             <p className="py-8 text-center text-xs text-text-muted">
-                                Tidak ada antrean paket menunggu pengiriman saat
-                                ini.
+                                Semua paket siap kirim sudah diproses.
                             </p>
                         ) : (
                             <div className="divide-y divide-border-subtle">
@@ -308,12 +342,12 @@ export default function KaryawanDashboard() {
                                                     {order.order_number}
                                                 </Link>
                                                 <span
-                                                    className={`rounded-md border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${channelBadgeClass(order.channel_code)}`}
+                                                    className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${channelBadgeClass(order.channel_code)}`}
                                                 >
                                                     {order.channel_name}
                                                 </span>
                                                 <span
-                                                    className={`rounded-md border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${statusBadgeClass(order.status_unified)}`}
+                                                    className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${statusBadgeClass(order.status_unified)}`}
                                                 >
                                                     {order.status_label}
                                                 </span>
@@ -321,7 +355,7 @@ export default function KaryawanDashboard() {
                                             <p className="mt-0.5 text-xs text-text-muted">
                                                 {order.buyer_name} (
                                                 {order.shipping_city || '—'}) ·{' '}
-                                                {order.items_count} item ·{' '}
+                                                {order.items_count} barang ·{' '}
                                                 {formatDateTime(
                                                     order.ordered_at,
                                                 )}
@@ -340,7 +374,7 @@ export default function KaryawanDashboard() {
                                                 className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-teal-800"
                                             >
                                                 <Truck className="h-3.5 w-3.5" />
-                                                Terbitkan Resi
+                                                Buat Resi
                                             </button>
                                         )}
                                     </div>
@@ -350,23 +384,23 @@ export default function KaryawanDashboard() {
                     </SectionCard>
                 </div>
 
-                {/* Stok Gudang Menipis & Unit Terbanyak Keluar */}
+                {/* Stok Gudang Hampir Habis & Barang Terlaris Dikemas */}
                 <div className="grid gap-5 lg:grid-cols-2">
                     <SectionCard
-                        title="Cek Stok Gudang Menipis"
+                        title="Barang yang Stoknya Hampir Habis"
+                        subtitle="Periksa stok fisik di rak dan perbarui bila perlu"
                         action={
                             <Link
                                 href="/inventory"
-                                className="inline-flex items-center gap-1 text-xs font-bold text-teal-700 hover:underline"
+                                className="text-xs font-semibold text-teal-700 hover:underline"
                             >
-                                <Boxes className="h-3.5 w-3.5" />
-                                Kelola Stok →
+                                Buka Stok Gudang →
                             </Link>
                         }
                     >
                         {lowStockItems.length === 0 ? (
                             <p className="py-4 text-xs text-text-muted">
-                                Seluruh SKU berada di atas safety buffer.
+                                Semua barang masih di atas batas aman gudang.
                             </p>
                         ) : (
                             <div className="space-y-2">
@@ -378,7 +412,7 @@ export default function KaryawanDashboard() {
                                         <span className="truncate pr-2 font-semibold">
                                             {item.sku} — {item.name}
                                         </span>
-                                        <span className="tabular-nums font-bold text-rose-600">
+                                        <span className="tabular-nums font-bold text-rose-700">
                                             Sisa {item.effective_stock} pcs
                                         </span>
                                     </div>
@@ -387,23 +421,26 @@ export default function KaryawanDashboard() {
                         )}
                     </SectionCard>
 
-                    <SectionCard title="Produk Paling Sering Dipacking (Unit)">
+                    <SectionCard
+                        title="Barang Paling Sering Dikemas"
+                        subtitle="Produk dengan pergerakan keluar terbanyak untuk persiapan rak"
+                    >
                         {topUnitMovers.length === 0 ? (
                             <p className="py-4 text-xs text-text-muted">
-                                Belum ada pergerakan unit keluar.
+                                Belum ada pergerakan barang keluar.
                             </p>
                         ) : (
                             <div className="space-y-2">
                                 {topUnitMovers.map((m) => (
                                     <div
                                         key={m.sku}
-                                        className="flex items-center justify-between rounded-xl bg-surface-muted/50 px-3 py-2 text-xs"
+                                        className="flex items-center justify-between rounded-xl bg-surface-muted/60 px-3 py-2 text-xs"
                                     >
                                         <span className="truncate pr-2 font-semibold text-text-primary">
                                             {m.product_name} ({m.sku})
                                         </span>
                                         <span className="tabular-nums font-bold text-teal-700">
-                                            {m.qty} pcs
+                                            {m.qty} pcs keluar
                                         </span>
                                     </div>
                                 ))}

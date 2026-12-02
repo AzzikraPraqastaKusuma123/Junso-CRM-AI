@@ -6,10 +6,9 @@ import {
     Radio,
     Settings,
     ShieldAlert,
-    ShieldCheck,
     Users,
 } from 'lucide-react';
-import { SectionCard } from '@/components/ui';
+import { PageHeader, SectionCard, WorkflowStepsBar } from '@/components/ui';
 import { formatDateTime, statusBadgeClass } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
@@ -63,6 +62,27 @@ type AdminDashboardProps = SharedProps & {
     };
 };
 
+function humanEventLabel(event: string): string {
+    switch (event) {
+        case 'login_success':
+            return 'Berhasil Masuk';
+        case 'captcha_failed':
+            return 'Salah CAPTCHA';
+        case 'locked_out':
+            return 'Terkunci Sementara';
+        case 'login_failed':
+            return 'Sandi Salah';
+        case 'inactive_blocked':
+            return 'Akun Nonaktif';
+        case 'password_changed':
+            return 'Ganti Sandi';
+        case 'logout':
+            return 'Keluar';
+        default:
+            return event;
+    }
+}
+
 export default function AdminDashboard() {
     const {
         auth,
@@ -73,127 +93,152 @@ export default function AdminDashboard() {
         systemConfig,
     } = usePage<AdminDashboardProps>().props;
 
+    const activeChannels = channels.filter((c) => c.is_active).length;
+
     return (
         <>
-            <Head title="Administrator System Center" />
+            <Head title="Beranda Administrator" />
 
-            <div className="space-y-6">
-                {/* Admin Dark Slate Banner */}
-                <div className="flex flex-col justify-between gap-4 rounded-2xl bg-gradient-to-br from-slate-800 via-slate-900 to-indigo-950 p-5 text-white shadow-lg sm:flex-row sm:items-center sm:p-6">
-                    <div>
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-0.5 text-[10px] font-bold tracking-wider uppercase">
-                            <ShieldCheck className="h-3.5 w-3.5" />
-                            Administrator · IT &amp; Security Control
-                        </span>
-                        <h1 className="mt-2 text-xl font-extrabold sm:text-2xl">
-                            Pusat Sistem, API &amp; Keamanan Akun
-                        </h1>
-                        <p className="mt-1 text-xs text-slate-300">
-                            Halo {auth.user?.name}. Halaman khusus Administrator
-                            untuk mengelola user/role, keamanan login CAPTCHA,
-                            kredensial API, dan kesehatan webhook.
-                        </p>
-                    </div>
+            <div className="space-y-5">
+                <PageHeader
+                    context={`Administrator · ${auth.user?.name}`}
+                    title="Pengaturan Akun, Toko & Keamanan"
+                    description="Kelola akun tim, sambungkan toko online (Website Junso, Shopee, TikTok), serta pantau keamanan login aplikasi."
+                    actions={
+                        <>
+                            <Link
+                                href="/users"
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-4 py-2 text-xs font-bold text-white hover:bg-slate-900"
+                            >
+                                <Users className="h-3.5 w-3.5" />
+                                Kelola Akun Tim
+                            </Link>
+                            <Link
+                                href="/settings"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-text-primary hover:border-slate-400"
+                            >
+                                <Settings className="h-3.5 w-3.5" />
+                                Kunci API &amp; Setelan
+                            </Link>
+                        </>
+                    }
+                />
 
-                    <div className="flex flex-wrap gap-2">
-                        <Link
-                            href="/users"
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-slate-900 hover:bg-slate-100"
-                        >
-                            <Users className="h-3.5 w-3.5" />
-                            Kelola User
-                        </Link>
-                        <Link
-                            href="/settings"
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-xs font-bold text-white hover:bg-white/20"
-                        >
-                            <Settings className="h-3.5 w-3.5" />
-                            API &amp; Bridge
-                        </Link>
-                    </div>
-                </div>
+                <WorkflowStepsBar
+                    heading="Tugas utama Administrator sistem:"
+                    steps={[
+                        {
+                            step: 1,
+                            title: 'Atur Akun & Role Tim',
+                            hint: 'Buat akun baru untuk Owner atau Karyawan, atau reset kata sandi lupa.',
+                            count: securityStats.active_users,
+                            countLabel: 'akun aktif',
+                            href: '/users',
+                            tone: 'slate',
+                        },
+                        {
+                            step: 2,
+                            title: 'Hubungkan Toko Online',
+                            hint: 'Sambungkan Website Junso, Shopee & TikTok lalu uji koneksinya.',
+                            count: activeChannels,
+                            countLabel: 'toko aktif',
+                            href: '/channels',
+                            tone: 'indigo',
+                        },
+                        {
+                            step: 3,
+                            title: 'Cek Gangguan & Keamanan',
+                            hint: 'Periksa percobaan login gagal atau sinkronisasi yang bermasalah.',
+                            count:
+                                securityStats.login_blocked_24h +
+                                systemConfig.sync_failed_24h,
+                            countLabel: 'perlu dicek',
+                            href: '/sync-logs',
+                            tone: 'amber',
+                        },
+                    ]}
+                />
 
-                {/* 4 Metrik Sistem & Keamanan */}
+                {/* 4 Ringkasan Sistem & Keamanan */}
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
                     <Link
                         href="/users"
-                        className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs hover:border-slate-400"
+                        className="rounded-2xl border border-border-subtle bg-surface p-4 hover:border-slate-400"
                     >
                         <div className="flex items-center justify-between text-xs text-text-muted">
                             <span>Akun Terdaftar</span>
                             <Users className="h-4 w-4 text-slate-700" />
                         </div>
-                        <p className="tabular-nums mt-1.5 text-2xl font-extrabold text-text-primary">
+                        <p className="tabular-nums mt-1.5 text-2xl font-bold text-text-primary">
                             {securityStats.active_users}/{securityStats.total_users}
                         </p>
                         <p className="mt-1 text-[11px] text-text-muted">
                             {securityStats.admins} Admin · {securityStats.owners}{' '}
-                            Owner · {securityStats.karyawans} Karyawan
+                            Owner · {securityStats.karyawans} Staf
                         </p>
                     </Link>
 
                     <Link
                         href="/users"
-                        className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs hover:border-slate-400"
+                        className="rounded-2xl border border-border-subtle bg-surface p-4 hover:border-slate-400"
                     >
                         <div className="flex items-center justify-between text-xs text-text-muted">
-                            <span>Keamanan Login (24j)</span>
+                            <span>Aktivitas Login (24j)</span>
                             <ShieldAlert className="h-4 w-4 text-amber-600" />
                         </div>
-                        <p className="tabular-nums mt-1.5 text-2xl font-extrabold text-text-primary">
+                        <p className="tabular-nums mt-1.5 text-2xl font-bold text-text-primary">
                             {securityStats.login_success_24h} Sukses
                         </p>
-                        <p className="mt-1 text-[11px] text-rose-600">
-                            {securityStats.login_blocked_24h} gagal / blokir
-                            CAPTCHA
+                        <p className="mt-1 text-[11px] text-rose-700">
+                            {securityStats.login_blocked_24h} gagal atau ditolak
                         </p>
                     </Link>
 
                     <Link
                         href="/settings"
-                        className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs hover:border-slate-400"
+                        className="rounded-2xl border border-border-subtle bg-surface p-4 hover:border-slate-400"
                     >
                         <div className="flex items-center justify-between text-xs text-text-muted">
-                            <span>Bridge Website junso.id</span>
+                            <span>Koneksi Website junso.id</span>
                             <KeyRound className="h-4 w-4 text-emerald-600" />
                         </div>
-                        <p className="mt-1.5 text-lg font-extrabold text-text-primary">
+                        <p className="mt-1.5 text-lg font-bold text-text-primary">
                             {systemConfig.junso_web_configured
-                                ? 'Terpasang'
+                                ? 'Sudah Terpasang'
                                 : 'Belum Lengkap'}
                         </p>
                         <p className="truncate text-[11px] text-text-muted">
-                            {systemConfig.junso_web_url || 'URL belum diatur'}
+                            {systemConfig.junso_web_url || 'URL belum diisi'}
                         </p>
                     </Link>
 
                     <Link
                         href="/sync-logs"
-                        className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs hover:border-slate-400"
+                        className="rounded-2xl border border-border-subtle bg-surface p-4 hover:border-slate-400"
                     >
                         <div className="flex items-center justify-between text-xs text-text-muted">
-                            <span>Log Webhook (24j)</span>
+                            <span>Sinkronisasi Toko (24j)</span>
                             <Activity className="h-4 w-4 text-navy" />
                         </div>
-                        <p className="tabular-nums mt-1.5 text-2xl font-extrabold text-emerald-600">
-                            {systemConfig.sync_success_24h} OK
+                        <p className="tabular-nums mt-1.5 text-2xl font-bold text-emerald-700">
+                            {systemConfig.sync_success_24h} Berhasil
                         </p>
-                        <p className="mt-1 text-[11px] text-rose-600">
-                            {systemConfig.sync_failed_24h} gagal sinkronisasi
+                        <p className="mt-1 text-[11px] text-rose-700">
+                            {systemConfig.sync_failed_24h} gagal dikirim
                         </p>
                     </Link>
                 </div>
 
-                {/* Status Konektivitas Kanal & Konfigurasi */}
+                {/* Status Koneksi Toko */}
                 <SectionCard
-                    title="Konektivitas Kanal & Diagnostik API"
-                    subtitle="Uji koneksi langsung dan konfigurasi environment Sandbox / Production"
+                    title="Status Sambungan Toko Online"
+                    subtitle="Mode Simulasi aman dipakai uji coba sebelum memasukkan kunci API asli toko"
                     action={
                         <Link
                             href="/channels"
-                            className="text-xs font-bold text-navy hover:underline"
+                            className="text-xs font-semibold text-navy hover:underline"
                         >
-                            Kelola Semua Kanal →
+                            Atur Semua Toko →
                         </Link>
                     }
                 >
@@ -210,24 +255,23 @@ export default function AdminDashboard() {
                                             {ch.name}
                                         </span>
                                         <span
-                                            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
                                                 ch.is_configured
                                                     ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                                                     : 'border-amber-200 bg-amber-50 text-amber-800'
                                             }`}
                                         >
                                             {ch.is_configured
-                                                ? 'LIVE'
-                                                : 'SANDBOX'}
+                                                ? 'Toko Asli'
+                                                : 'Mode Simulasi'}
                                         </span>
                                     </div>
                                     <p className="mt-2 text-[11px] text-text-muted">
-                                        Listing aktif: {ch.listings_count} SKU ·
-                                        Status:{' '}
+                                        Produk terhubung: {ch.listings_count} ·{' '}
                                         {ch.is_active ? 'Aktif' : 'Nonaktif'}
                                     </p>
                                     <p className="mt-0.5 text-[10px] text-text-muted">
-                                        Sync:{' '}
+                                        Terakhir sinkron:{' '}
                                         {formatDateTime(ch.last_synced_at)}
                                     </p>
                                 </div>
@@ -242,11 +286,11 @@ export default function AdminDashboard() {
                                         }
                                         className="flex-1 rounded-lg bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-900"
                                     >
-                                        Uji Koneksi
+                                        Cek Koneksi
                                     </button>
                                     <Link
                                         href="/channels"
-                                        className="rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-[11px] font-semibold text-text-primary"
+                                        className="rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-[11px] font-semibold text-text-primary hover:border-slate-400"
                                     >
                                         Detail
                                     </Link>
@@ -258,26 +302,26 @@ export default function AdminDashboard() {
                     <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-border-subtle bg-surface-muted/50 px-4 py-2.5 text-xs text-text-muted">
                         <span className="inline-flex items-center gap-1 font-semibold text-text-primary">
                             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                            Environment:
+                            Ringkasan setelan:
                         </span>
                         <span>Shopee ({systemConfig.shopee_env})</span>
                         <span>· TikTok ({systemConfig.tiktok_env})</span>
-                        <span>· AI Engine ({systemConfig.ai_provider})</span>
+                        <span>· Analisis ({systemConfig.ai_provider})</span>
                         <span>
-                            · Auto Sync Stok:{' '}
-                            {systemConfig.auto_sync_stock ? 'ON' : 'OFF'}
+                            · Kirim stok otomatis:{' '}
+                            {systemConfig.auto_sync_stock ? 'Aktif' : 'Mati'}
                         </span>
                     </div>
                 </SectionCard>
 
-                {/* Audit Log Keamanan + Log Sinkronisasi Sistem */}
+                {/* Riwayat Login & Sinkronisasi */}
                 <div className="grid gap-5 lg:grid-cols-2">
                     <SectionCard
-                        title="Audit Aktivitas Login Terbaru"
+                        title="Riwayat Login Akun Terbaru"
                         action={
                             <Link
                                 href="/users"
-                                className="text-xs font-bold text-navy hover:underline"
+                                className="text-xs font-semibold text-navy hover:underline"
                             >
                                 Lihat Semua →
                             </Link>
@@ -286,7 +330,7 @@ export default function AdminDashboard() {
                         <div className="divide-y divide-border-subtle">
                             {recentAuditLogs.length === 0 ? (
                                 <p className="py-6 text-center text-xs text-text-muted">
-                                    Belum ada riwayat otentikasi.
+                                    Belum ada catatan login terbaru.
                                 </p>
                             ) : (
                                 recentAuditLogs.map((log) => (
@@ -306,8 +350,8 @@ export default function AdminDashboard() {
                                                 {formatDateTime(log.created_at)}
                                             </p>
                                         </div>
-                                        <span className="shrink-0 rounded-md border border-border-subtle bg-surface-muted px-2 py-0.5 text-[10px] font-bold uppercase">
-                                            {log.event}
+                                        <span className="shrink-0 rounded-md border border-border-subtle bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-text-primary">
+                                            {humanEventLabel(log.event)}
                                         </span>
                                     </div>
                                 ))
@@ -316,20 +360,20 @@ export default function AdminDashboard() {
                     </SectionCard>
 
                     <SectionCard
-                        title="Log Sinkronisasi API & Webhook"
+                        title="Riwayat Kirim & Terima Data Toko"
                         action={
                             <Link
                                 href="/sync-logs"
-                                className="text-xs font-bold text-navy hover:underline"
+                                className="text-xs font-semibold text-navy hover:underline"
                             >
-                                Buka Log →
+                                Buka Semua →
                             </Link>
                         }
                     >
                         <div className="divide-y divide-border-subtle">
                             {recentSyncLogs.length === 0 ? (
                                 <p className="py-6 text-center text-xs text-text-muted">
-                                    Belum ada aktivitas sinkronisasi.
+                                    Belum ada riwayat pengiriman data.
                                 </p>
                             ) : (
                                 recentSyncLogs.map((log) => (
@@ -339,7 +383,7 @@ export default function AdminDashboard() {
                                     >
                                         <div className="min-w-0">
                                             <p className="truncate font-bold text-text-primary">
-                                                [{log.channel_name}] {log.topic}
+                                                {log.channel_name} · {log.topic}
                                             </p>
                                             <p className="truncate text-[11px] text-text-muted">
                                                 {log.message || log.direction} ·{' '}
@@ -349,7 +393,11 @@ export default function AdminDashboard() {
                                         <span
                                             className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${statusBadgeClass(log.status)}`}
                                         >
-                                            {log.status}
+                                            {log.status === 'success'
+                                                ? 'Sukses'
+                                                : log.status === 'failed'
+                                                  ? 'Gagal'
+                                                  : log.status}
                                         </span>
                                     </div>
                                 ))

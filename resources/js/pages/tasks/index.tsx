@@ -136,13 +136,13 @@ export default function TasksIndex() {
             <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-xl font-extrabold tracking-tight text-text-primary sm:text-2xl">
-                            Tugas Harian &amp; Feedback Tim
+                        <h1 className="text-xl font-bold tracking-tight text-text-primary sm:text-2xl">
+                            Catatan &amp; Tugas Harian Tim
                         </h1>
                         <p className="mt-0.5 text-xs text-text-muted sm:text-sm">
                             {canAssign
-                                ? 'Owner & Administrator membuat tugas harian, memantau pelaporan karyawan, dan membalas feedback.'
-                                : 'Daftar tugas harian Anda. Ubah progres kerja dan kirim feedback atau balasan pesan ke Owner.'}
+                                ? 'Buat instruksi kerja harian untuk staf, pantau progresnya, dan balas kendala lapangan di satu tempat.'
+                                : 'Daftar pekerjaan Anda dari Owner. Klik Mulai Kerjakan, kirim pesan kendala, atau Laporkan Selesai.'}
                         </p>
                     </div>
 

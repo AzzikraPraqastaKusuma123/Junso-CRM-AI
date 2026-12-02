@@ -44,11 +44,12 @@ export default function Login() {
                             alt="Junso CRM"
                             className="mb-3 h-12 w-12 rounded-2xl shadow-md"
                         />
-                        <h1 className="text-xl font-extrabold tracking-tight text-text-primary">
-                            JUNSO<span className="text-navy">CRM</span>
+                        <h1 className="text-xl font-bold tracking-tight text-text-primary">
+                            Masuk ke Junso CRM
                         </h1>
                         <p className="mt-1 text-xs text-text-muted">
-                            Akses Terlindungi · Administrator · Owner · Karyawan
+                            Kelola pesanan, stok gudang, penjualan, dan tugas tim
+                            dalam satu tempat.
                         </p>
                     </div>
 
@@ -184,9 +185,10 @@ export default function Login() {
                         </button>
                     </form>
 
-                    <p className="mt-4 text-center text-[11px] text-text-muted">
-                        Dilindungi verifikasi CAPTCHA satu kali pakai, kunci
-                        otomatis 5x salah, dan audit log login.
+                    <p className="mt-4 text-center text-[11px] leading-relaxed text-text-muted">
+                        Setelah masuk, Anda otomatis diarahkan ke ruang kerja
+                        sesuai akun Anda. Hubungi Administrator bila lupa kata
+                        sandi.
                     </p>
                 </div>
             </div>

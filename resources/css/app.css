@@ -4,16 +4,16 @@
 @source '../js';
 
 @theme {
-    --color-navy: #5b4ce4;
-    --color-navy-hover: #493ad1;
-    --color-accent: #ec4899;
+    --color-navy: #4338ca;
+    --color-navy-hover: #3730a3;
+    --color-accent: #e11d48;
     --color-surface: #ffffff;
-    --color-surface-muted: #f5f6fb;
-    --color-border-subtle: #ebedf5;
-    --color-text-primary: #171a2f;
-    --color-text-muted: #7b8199;
-    --color-success: #16a34a;
-    --color-danger: #e11d48;
+    --color-surface-muted: #f6f7f9;
+    --color-border-subtle: #e5e7eb;
+    --color-text-primary: #111827;
+    --color-text-muted: #6b7280;
+    --color-success: #15803d;
+    --color-danger: #be123c;
 
     --font-display: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
     --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;

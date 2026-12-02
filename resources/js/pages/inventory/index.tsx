@@ -1,7 +1,7 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { Plus, RefreshCw, Search } from 'lucide-react';
 import { useState } from 'react';
-import { SectionCard } from '@/components/ui';
+import { PageHeader, SectionCard, WorkflowStepsBar } from '@/components/ui';
 import {
     channelBadgeClass,
     formatDateTime,
@@ -78,47 +78,80 @@ export default function InventoryIndex() {
         );
     };
 
+    const lowStockCount = skus.filter((s) => s.is_low).length;
+    const bundleCount = skus.filter((s) => s.is_bundle).length;
+
     return (
         <>
-            <Head title="Inventori & Master SKU" />
+            <Head title="Stok Gudang & Produk" />
 
-            <div className="space-y-6">
-                <div className="flex flex-wrap items-end justify-between gap-4">
-                    <div>
-                        <p className="text-[11px] font-medium tracking-[0.2em] text-text-muted uppercase">
-                            Stok Pusat & Bundling
-                        </p>
-                        <h1 className="font-display text-3xl font-medium text-navy">
-                            Master SKU & Ledger Stok
-                        </h1>
-                    </div>
+            <div className="space-y-5">
+                <PageHeader
+                    context="Pengelolaan Gudang"
+                    title="Stok Gudang & Daftar Produk"
+                    description="Catat perubahan stok fisik di rak dan kirim jumlah terbaru ke semua toko. Stok jual otomatis dikurangi batas aman agar tidak kelebihan jual."
+                    actions={
+                        <button
+                            type="button"
+                            onClick={() => setShowCreate(true)}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
+                        >
+                            <Plus className="h-3.5 w-3.5" />
+                            Tambah Produk / Paket
+                        </button>
+                    }
+                />
 
-                    <button
-                        type="button"
-                        onClick={() => setShowCreate(true)}
-                        className="inline-flex items-center gap-2 bg-navy px-4 py-2.5 text-[11px] font-medium tracking-[0.14em] text-white uppercase hover:bg-navy-hover"
-                    >
-                        <Plus className="h-3.5 w-3.5" />
-                        Tambah SKU / Bundle
-                    </button>
-                </div>
+                {/* Alur Singkat Stok Gudang */}
+                <WorkflowStepsBar
+                    heading="Cara kerja stok di sistem ini:"
+                    steps={[
+                        {
+                            step: 1,
+                            title: 'Cek Semua Produk',
+                            hint: 'Lihat stok di gudang dan versi paket hemat (bundle).',
+                            count: skus.length,
+                            countLabel: 'produk tampil',
+                            onClick: () => applyFilter('all'),
+                            tone: 'indigo',
+                        },
+                        {
+                            step: 2,
+                            title: 'Pantau Stok Hampir Habis',
+                            hint: 'Produk menyentuh batas minimum perlu ditambah.',
+                            count: lowStockCount,
+                            countLabel: 'perlu restok',
+                            onClick: () => applyFilter('low_stock'),
+                            tone: 'amber',
+                        },
+                        {
+                            step: 3,
+                            title: 'Cek Paket Bundling',
+                            hint: 'Stok paket otomatis mengikuti isi komponen termurah.',
+                            count: bundleCount,
+                            countLabel: 'paket bundle',
+                            onClick: () => applyFilter('bundle'),
+                            tone: 'teal',
+                        },
+                    ]}
+                />
 
-                {/* Filter & Search Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border border-border-subtle bg-surface p-3">
+                {/* Filter & Pencarian */}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
                     <div className="flex flex-wrap gap-1.5">
                         {[
-                            { key: 'all', label: 'Semua SKU' },
+                            { key: 'all', label: 'Semua Produk' },
                             { key: 'low_stock', label: 'Stok Menipis' },
-                            { key: 'bundle', label: 'Bundle / Paket' },
+                            { key: 'bundle', label: 'Paket Bundle' },
                         ].map((tab) => (
                             <button
                                 key={tab.key}
                                 type="button"
                                 onClick={() => applyFilter(tab.key)}
-                                className={`border px-3 py-1.5 text-xs font-medium transition-colors ${
+                                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                                     filters.filter === tab.key
                                         ? 'border-navy bg-navy text-white'
-                                        : 'border-border-subtle text-text-muted hover:border-navy'
+                                        : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary'
                                 }`}
                             >
                                 {tab.label}
@@ -131,40 +164,44 @@ export default function InventoryIndex() {
                             e.preventDefault();
                             applyFilter(filters.filter, search);
                         }}
-                        className="flex gap-2"
+                        className="flex w-full gap-2 sm:w-auto"
                     >
-                        <div className="relative">
-                            <Search className="absolute top-2.5 left-2.5 h-3.5 w-3.5 text-text-muted" />
+                        <div className="relative flex-1 sm:w-56">
+                            <Search className="absolute top-2.5 left-3 h-3.5 w-3.5 text-text-muted" />
                             <input
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Cari SKU / nama..."
-                                className="border border-border-subtle py-1.5 pr-3 pl-8 text-xs outline-none focus:border-navy"
+                                placeholder="Cari kode SKU atau nama..."
+                                className="w-full rounded-xl border border-border-subtle py-1.5 pr-3 pl-8 text-xs outline-none focus:border-navy"
                             />
                         </div>
                         <button
                             type="submit"
-                            className="border border-navy px-3 py-1.5 text-xs font-medium text-navy uppercase hover:bg-navy hover:text-white"
+                            className="rounded-xl border border-navy px-3.5 py-1.5 text-xs font-bold text-navy hover:bg-navy hover:text-white"
                         >
                             Cari
                         </button>
                     </form>
                 </div>
 
-                {/* SKU Table */}
-                <div className="overflow-x-auto border border-border-subtle bg-surface">
+                {/* Tabel Desktop */}
+                <div className="hidden overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-[0_1px_3px_rgba(17,24,39,0.03)] md:block">
                     <table className="w-full text-left text-xs">
-                        <thead className="border-b border-border-subtle bg-surface-muted text-[10px] tracking-[0.12em] text-text-muted uppercase">
+                        <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11px] font-semibold text-text-muted">
                             <tr>
-                                <th className="px-4 py-3">SKU & Produk</th>
-                                <th className="px-4 py-3 text-right">Harga</th>
+                                <th className="px-4 py-3">Kode &amp; Produk</th>
                                 <th className="px-4 py-3 text-right">
-                                    Fisik / Efektif
+                                    Harga Jual
                                 </th>
                                 <th className="px-4 py-3 text-right">
-                                    Buffer & Jual
+                                    Stok Gudang
                                 </th>
-                                <th className="px-4 py-3">Listing Kanal</th>
+                                <th className="px-4 py-3 text-right">
+                                    Siap Jual / Aman
+                                </th>
+                                <th className="px-4 py-3">
+                                    Tersambung di Toko
+                                </th>
                                 <th className="px-4 py-3 text-right">Aksi</th>
                             </tr>
                         </thead>
@@ -173,30 +210,31 @@ export default function InventoryIndex() {
                                 <tr>
                                     <td
                                         colSpan={6}
-                                        className="px-4 py-10 text-center text-text-muted"
+                                        className="px-4 py-12 text-center text-text-muted"
                                     >
-                                        Belum ada Master SKU. Klik “Tarik Produk”
-                                        di menu Kanal Jualan atau buat manual.
+                                        Belum ada data produk. Klik “Tambah
+                                        Produk / Paket” di kanan atas untuk
+                                        memulai.
                                     </td>
                                 </tr>
                             ) : (
                                 skus.map((sku) => (
                                     <tr
                                         key={sku.id}
-                                        className="hover:bg-surface-muted/50"
+                                        className="hover:bg-surface-muted/40"
                                     >
                                         <td className="px-4 py-3">
                                             <div className="flex items-center gap-2">
-                                                <span className="font-mono font-semibold text-navy">
+                                                <span className="font-mono font-bold text-navy">
                                                     {sku.sku}
                                                 </span>
                                                 {sku.is_bundle && (
-                                                    <span className="border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[9px] font-semibold text-indigo-800 uppercase">
-                                                        Bundle
+                                                    <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[9px] font-bold text-navy uppercase">
+                                                        Paket
                                                     </span>
                                                 )}
                                             </div>
-                                            <p className="mt-0.5 font-medium text-text-primary">
+                                            <p className="mt-0.5 font-semibold text-text-primary">
                                                 {sku.name}
                                             </p>
                                             {sku.is_bundle &&
@@ -212,38 +250,38 @@ export default function InventoryIndex() {
                                                     </p>
                                                 )}
                                         </td>
-                                        <td className="px-4 py-3 text-right font-medium">
+                                        <td className="tabular-nums px-4 py-3 text-right font-medium">
                                             {formatRupiah(sku.price)}
                                         </td>
-                                        <td className="px-4 py-3 text-right">
+                                        <td className="tabular-nums px-4 py-3 text-right">
                                             <span
-                                                className={`text-sm font-semibold ${
+                                                className={`text-sm font-bold ${
                                                     sku.is_low
                                                         ? 'text-danger'
-                                                        : 'text-navy'
+                                                        : 'text-text-primary'
                                                 }`}
                                             >
                                                 {sku.effective_stock}
                                             </span>
                                             {sku.is_bundle && (
                                                 <span className="block text-[10px] text-text-muted">
-                                                    Auto-BOM
+                                                    Hitung otomatis
                                                 </span>
                                             )}
                                         </td>
-                                        <td className="px-4 py-3 text-right">
-                                            <span className="font-semibold text-emerald-700">
+                                        <td className="tabular-nums px-4 py-3 text-right">
+                                            <span className="font-bold text-emerald-700">
                                                 Jual: {sku.available_stock}
                                             </span>
                                             <span className="block text-[10px] text-text-muted">
-                                                Buffer: {sku.safety_buffer}
+                                                Cadangan: {sku.safety_buffer}
                                             </span>
                                         </td>
                                         <td className="px-4 py-3">
                                             <div className="flex flex-wrap gap-1">
                                                 {sku.listings.length === 0 ? (
                                                     <span className="text-text-muted">
-                                                        Belum terhubung
+                                                        Belum ada
                                                     </span>
                                                 ) : (
                                                     sku.listings.map((l) => (
@@ -259,8 +297,8 @@ export default function InventoryIndex() {
                                                                     },
                                                                 )
                                                             }
-                                                            title="Klik untuk toggle sync stok"
-                                                            className={`border px-2 py-0.5 text-[10px] ${
+                                                            title="Klik untuk aktif/matikan kirim stok otomatis ke toko ini"
+                                                            className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${
                                                                 l.sync_stock
                                                                     ? channelBadgeClass(
                                                                           l.channel_code,
@@ -285,9 +323,9 @@ export default function InventoryIndex() {
                                                         onClick={() =>
                                                             setAdjusting(sku)
                                                         }
-                                                        className="border border-border-subtle px-2.5 py-1 text-[11px] font-medium hover:border-navy"
+                                                        className="rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
                                                     >
-                                                        +/- Stok
+                                                        Ubah Stok
                                                     </button>
                                                 )}
                                                 <button
@@ -297,10 +335,10 @@ export default function InventoryIndex() {
                                                             `/inventory/skus/${sku.id}/push`,
                                                         )
                                                     }
-                                                    className="inline-flex items-center gap-1 border border-navy px-2.5 py-1 text-[11px] font-medium text-navy hover:bg-navy hover:text-white"
+                                                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-bold text-navy hover:bg-navy hover:text-white"
                                                 >
                                                     <RefreshCw className="h-3 w-3" />
-                                                    Push
+                                                    Kirim ke Toko
                                                 </button>
                                             </div>
                                         </td>
@@ -311,37 +349,92 @@ export default function InventoryIndex() {
                     </table>
                 </div>
 
+                {/* Kartu Mobile (< md) */}
+                <div className="space-y-3 md:hidden">
+                    {skus.map((sku) => (
+                        <div
+                            key={sku.id}
+                            className="rounded-2xl border border-border-subtle bg-surface p-4"
+                        >
+                            <div className="flex items-start justify-between gap-2">
+                                <div>
+                                    <span className="font-mono text-xs font-bold text-navy">
+                                        {sku.sku}
+                                    </span>
+                                    <p className="text-xs font-bold text-text-primary">
+                                        {sku.name}
+                                    </p>
+                                </div>
+                                <div className="tabular-nums text-right">
+                                    <p
+                                        className={`text-sm font-bold ${sku.is_low ? 'text-danger' : 'text-text-primary'}`}
+                                    >
+                                        {sku.effective_stock} pcs
+                                    </p>
+                                    <p className="text-[10px] text-emerald-700">
+                                        Jual {sku.available_stock} (aman{' '}
+                                        {sku.safety_buffer})
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="mt-3 flex gap-2">
+                                {!sku.is_bundle && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setAdjusting(sku)}
+                                        className="flex-1 rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-primary"
+                                    >
+                                        Ubah Stok
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        router.post(
+                                            `/inventory/skus/${sku.id}/push`,
+                                        )
+                                    }
+                                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white"
+                                >
+                                    <RefreshCw className="h-3 w-3" />
+                                    Kirim ke Toko
+                                </button>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+
                 <SectionCard
-                    title="Riwayat Mutasi Stok (Ledger)"
-                    subtitle="15 perubahan stok terbaru dari adjustment, sinkronisasi awal, atau pemotongan order"
+                    title="Catatan Keluar Masuk Stok Terbaru"
+                    subtitle="Riwayat penambahan stok gudang dan pengurangan otomatis dari pesanan"
                 >
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-xs">
-                            <thead className="border-b border-border-subtle text-[10px] tracking-[0.1em] text-text-muted uppercase">
+                            <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
                                 <tr>
                                     <th className="py-2 pr-3">Waktu</th>
-                                    <th className="py-2 pr-3">SKU</th>
+                                    <th className="py-2 pr-3">Kode Produk</th>
                                     <th className="py-2 pr-3 text-right">
-                                        Delta
+                                        Perubahan
                                     </th>
                                     <th className="py-2 pr-3 text-right">
-                                        Stok Akhir
+                                        Sisa Akhir
                                     </th>
-                                    <th className="py-2 pr-3">Sumber</th>
-                                    <th className="py-2">Catatan</th>
+                                    <th className="py-2 pr-3">Asal Kejadian</th>
+                                    <th className="py-2">Keterangan</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-border-subtle">
+                            <tbody className="divide-y divide-border-subtle tabular-nums">
                                 {movements.map((m) => (
                                     <tr key={m.id}>
                                         <td className="py-2 pr-3 text-text-muted">
                                             {formatDateTime(m.created_at)}
                                         </td>
-                                        <td className="py-2 pr-3 font-mono font-medium text-navy">
+                                        <td className="py-2 pr-3 font-mono font-semibold text-navy">
                                             {m.sku}
                                         </td>
                                         <td
-                                            className={`py-2 pr-3 text-right font-semibold ${
+                                            className={`py-2 pr-3 text-right font-bold ${
                                                 m.delta >= 0
                                                     ? 'text-emerald-700'
                                                     : 'text-danger'
@@ -351,7 +444,7 @@ export default function InventoryIndex() {
                                                 ? `+${m.delta}`
                                                 : m.delta}
                                         </td>
-                                        <td className="py-2 pr-3 text-right font-medium">
+                                        <td className="py-2 pr-3 text-right font-semibold">
                                             {m.stock_after}
                                         </td>
                                         <td className="py-2 pr-3 text-text-muted">
@@ -402,21 +495,23 @@ function AdjustStockModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
             <form
                 onSubmit={submit}
-                className="w-full max-w-sm space-y-4 border border-border-subtle bg-surface p-6"
+                className="w-full max-w-sm space-y-4 rounded-2xl border border-border-subtle bg-surface p-6 shadow-xl"
             >
-                <h2 className="font-display text-2xl font-medium text-navy">
-                    Sesuaikan Stok {sku.sku}
+                <h2 className="text-base font-bold text-text-primary">
+                    Ubah Jumlah Stok ({sku.sku})
                 </h2>
-                <p className="text-xs text-text-muted">
-                    Stok saat ini: <strong>{sku.stock_on_hand}</strong>.
-                    Masukkan angka positif (+10) atau negatif (-2).
+                <p className="text-xs leading-relaxed text-text-muted">
+                    Stok gudang saat ini: <strong>{sku.stock_on_hand}</strong>.
+                    Ketik angka positif (mis. <code>10</code>) untuk menambah
+                    stok, atau angka minus (mis. <code>-2</code>) jika ada
+                    barang rusak.
                 </p>
                 <div>
-                    <label className="mb-1 block text-[11px] font-medium uppercase">
-                        Perubahan (Delta)
+                    <label className="mb-1 block text-xs font-semibold text-text-primary">
+                        Tambah / Kurangi Sebanyak
                     </label>
                     <input
                         type="number"
@@ -425,34 +520,34 @@ function AdjustStockModal({
                         onChange={(e) =>
                             form.setData('delta', Number(e.target.value))
                         }
-                        className="w-full border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                     />
                 </div>
                 <div>
-                    <label className="mb-1 block text-[11px] font-medium uppercase">
-                        Catatan
+                    <label className="mb-1 block text-xs font-semibold text-text-primary">
+                        Alasan / Catatan
                     </label>
                     <input
                         value={form.data.note}
                         onChange={(e) => form.setData('note', e.target.value)}
-                        placeholder="Restock gudang / stock opname"
-                        className="w-full border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                        placeholder="Contoh: Barang baru datang / cek fisik gudang"
+                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                     />
                 </div>
-                <div className="flex justify-end gap-2">
+                <div className="flex justify-end gap-2 pt-1">
                     <button
                         type="button"
                         onClick={onClose}
-                        className="border border-border-subtle px-4 py-2 text-xs uppercase"
+                        className="rounded-xl border border-border-subtle px-4 py-2 text-xs font-semibold text-text-muted hover:text-text-primary"
                     >
                         Batal
                     </button>
                     <button
                         type="submit"
                         disabled={form.processing}
-                        className="bg-navy px-4 py-2 text-xs font-medium text-white uppercase hover:bg-navy-hover"
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
                     >
-                        Simpan & Sync
+                        Simpan &amp; Update Toko
                     </button>
                 </div>
             </form>
@@ -508,19 +603,19 @@ function CreateSkuModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
             <form
                 onSubmit={submit}
-                className="w-full max-w-lg space-y-4 border border-border-subtle bg-surface p-6"
+                className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-6 shadow-xl"
             >
-                <h2 className="font-display text-2xl font-medium text-navy">
-                    Tambah Master SKU
+                <h2 className="text-base font-bold text-text-primary">
+                    Tambah Produk atau Paket Baru
                 </h2>
 
                 <div className="grid grid-cols-2 gap-3">
                     <div>
-                        <label className="mb-1 block text-[11px] font-medium uppercase">
-                            Kode SKU
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            Kode Produk (SKU)
                         </label>
                         <input
                             required
@@ -528,13 +623,13 @@ function CreateSkuModal({
                             onChange={(e) =>
                                 form.setData('sku', e.target.value)
                             }
-                            placeholder="JUNSO-BUNDLE-1"
-                            className="w-full border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                            placeholder="JUNSO-PAKET-1"
+                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                         />
                     </div>
                     <div>
-                        <label className="mb-1 block text-[11px] font-medium uppercase">
-                            Harga (Rp)
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            Harga Jual (Rp)
                         </label>
                         <input
                             type="number"
@@ -544,24 +639,25 @@ function CreateSkuModal({
                             onChange={(e) =>
                                 form.setData('price', Number(e.target.value))
                             }
-                            className="w-full border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                         />
                     </div>
                 </div>
 
                 <div>
-                    <label className="mb-1 block text-[11px] font-medium uppercase">
+                    <label className="mb-1 block text-xs font-semibold text-text-primary">
                         Nama Produk
                     </label>
                     <input
                         required
                         value={form.data.name}
                         onChange={(e) => form.setData('name', e.target.value)}
-                        className="w-full border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                        placeholder="Contoh: Paket Glowing Pagi & Malam"
+                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                     />
                 </div>
 
-                <label className="flex items-center gap-2 text-xs">
+                <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3 py-2 text-xs">
                     <input
                         type="checkbox"
                         checked={form.data.is_bundle}
@@ -570,14 +666,15 @@ function CreateSkuModal({
                         }
                         className="accent-navy"
                     />
-                    Ini adalah SKU Bundle (stok dihitung otomatis dari komponen)
+                    Ini adalah paket gabungan (stok otomatis dihitung dari
+                    produk isiannya)
                 </label>
 
                 <div className="grid grid-cols-2 gap-3">
                     {!form.data.is_bundle && (
                         <div>
-                            <label className="mb-1 block text-[11px] font-medium uppercase">
-                                Stok Awal
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Stok Awal di Gudang
                             </label>
                             <input
                                 type="number"
@@ -589,13 +686,13 @@ function CreateSkuModal({
                                         Number(e.target.value),
                                     )
                                 }
-                                className="w-full border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                                className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                             />
                         </div>
                     )}
                     <div>
-                        <label className="mb-1 block text-[11px] font-medium uppercase">
-                            Safety Buffer
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            Stok Cadangan Aman
                         </label>
                         <input
                             type="number"
@@ -607,23 +704,23 @@ function CreateSkuModal({
                                     Number(e.target.value),
                                 )
                             }
-                            className="w-full border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                         />
                     </div>
                 </div>
 
                 {form.data.is_bundle && (
-                    <div className="space-y-2 border border-border-subtle p-3">
+                    <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
                         <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-medium uppercase">
-                                Komponen Bundle
+                            <span className="text-xs font-bold text-text-primary">
+                                Produk Isi Paket
                             </span>
                             <button
                                 type="button"
                                 onClick={addComponent}
-                                className="text-xs font-medium text-navy hover:underline"
+                                className="text-xs font-bold text-navy hover:underline"
                             >
-                                + Tambah Komponen
+                                + Tambah Isi Paket
                             </button>
                         </div>
                         {form.data.bundle_items.map((item, idx) => (
@@ -640,7 +737,7 @@ function CreateSkuModal({
                                         };
                                         form.setData('bundle_items', next);
                                     }}
-                                    className="flex-1 border border-border-subtle px-2 py-1.5 text-xs"
+                                    className="flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
                                 >
                                     {componentOptions.map((opt) => (
                                         <option key={opt.id} value={opt.id}>
@@ -660,27 +757,27 @@ function CreateSkuModal({
                                         };
                                         form.setData('bundle_items', next);
                                     }}
-                                    className="w-16 border border-border-subtle px-2 py-1.5 text-xs"
+                                    className="w-16 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs"
                                 />
                             </div>
                         ))}
                     </div>
                 )}
 
-                <div className="flex justify-end gap-2">
+                <div className="flex justify-end gap-2 pt-1">
                     <button
                         type="button"
                         onClick={onClose}
-                        className="border border-border-subtle px-4 py-2 text-xs uppercase"
+                        className="rounded-xl border border-border-subtle px-4 py-2 text-xs font-semibold text-text-muted hover:text-text-primary"
                     >
                         Batal
                     </button>
                     <button
                         type="submit"
                         disabled={form.processing}
-                        className="bg-navy px-4 py-2 text-xs font-medium text-white uppercase hover:bg-navy-hover"
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
                     >
-                        Simpan
+                        Simpan Produk
                     </button>
                 </div>
             </form>

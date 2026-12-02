@@ -1,7 +1,7 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { ArrowLeft, Check, Copy, Sparkles } from 'lucide-react';
+import { Check, Copy, Sparkles } from 'lucide-react';
 import { useState } from 'react';
-import { SectionCard } from '@/components/ui';
+import { PageHeader, SectionCard } from '@/components/ui';
 import {
     channelBadgeClass,
     formatDateTime,
@@ -73,7 +73,7 @@ export default function CustomerShow() {
                 const data = (await res.json()) as CustomerInsight;
                 setInsight(data);
                 setNotes(
-                    `${data.summary}\n\nAksi Disarankan: ${data.next_best_action}`,
+                    `${data.summary}\n\nLangkah disarankan: ${data.next_best_action}`,
                 );
             }
         } finally {
@@ -92,52 +92,42 @@ export default function CustomerShow() {
         <>
             <Head title={`Profil ${customer.name}`} />
 
-            <div className="space-y-6">
-                <div>
-                    <Link
-                        href="/customers"
-                        className="inline-flex items-center gap-1.5 text-xs text-text-muted hover:text-navy"
-                    >
-                        <ArrowLeft className="h-3.5 w-3.5" />
-                        Kembali ke daftar pelanggan
-                    </Link>
-
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
-                        <div className="flex flex-wrap items-center gap-3">
-                            <h1 className="font-display text-3xl font-medium text-navy">
-                                {customer.name}
-                            </h1>
+            <div className="space-y-5">
+                <PageHeader
+                    backHref="/customers"
+                    backLabel="Kembali ke Daftar Pelanggan"
+                    title={customer.name}
+                    description="Lihat profil lengkap, riwayat transaksi, dan buat contoh pesan sapaan WhatsApp agar pembeli kembali belanja."
+                    actions={
+                        <>
                             <span
-                                className={`border px-2.5 py-0.5 text-[10px] font-semibold uppercase ${rfmBadgeClass(customer.rfm_segment)}`}
+                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold uppercase ${rfmBadgeClass(customer.rfm_segment)}`}
                             >
                                 {customer.rfm_label}
                             </span>
-                        </div>
+                            <button
+                                type="button"
+                                onClick={runAiInsight}
+                                disabled={loading}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                            >
+                                <Sparkles className="h-3.5 w-3.5" />
+                                {loading
+                                    ? 'Menyusun...'
+                                    : 'Buat Saran & Draf Sapaan WA'}
+                            </button>
+                        </>
+                    }
+                />
 
-                        <button
-                            type="button"
-                            onClick={runAiInsight}
-                            disabled={loading}
-                            className="inline-flex items-center gap-2 bg-navy px-4 py-2.5 text-xs font-medium tracking-[0.12em] text-white uppercase hover:bg-navy-hover disabled:opacity-60"
-                        >
-                            <Sparkles className="h-4 w-4" />
-                            {loading
-                                ? 'Menganalisis...'
-                                : 'Generate AI Insight & Skrip WA'}
-                        </button>
-                    </div>
-                </div>
-
-                {/* AI Recommendation Box */}
+                {/* Saran & Contoh Sapaan WhatsApp — tenang & mudah dibaca */}
                 {(insight || notes) && (
-                    <section className="border border-navy/25 bg-navy p-5 text-white">
-                        <div className="mb-3 flex items-center justify-between">
-                            <span className="inline-flex items-center gap-2 text-[11px] font-semibold tracking-[0.16em] uppercase">
-                                <Sparkles className="h-4 w-4" />
-                                AI Customer Strategy
-                                {insight
-                                    ? ` (${insight.provider} · ${insight.model})`
-                                    : ''}
+                    <section className="rounded-2xl border border-border-subtle border-l-4 border-l-navy bg-surface p-5 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-bold text-navy">
+                                <Sparkles className="h-3.5 w-3.5" />
+                                Saran Pendekatan Pelanggan
+                                {insight ? ` (${insight.provider})` : ''}
                             </span>
                         </div>
 
@@ -145,31 +135,31 @@ export default function CustomerShow() {
                             <div className="grid gap-5 lg:grid-cols-2">
                                 <div className="space-y-3 text-xs">
                                     <div>
-                                        <p className="text-[10px] tracking-[0.14em] text-white/60 uppercase">
-                                            Ringkasan Profil
+                                        <p className="font-bold text-text-primary">
+                                            Ringkasan Kondisi Pembeli
                                         </p>
-                                        <p className="mt-1 leading-relaxed text-white/95">
+                                        <p className="mt-1 leading-relaxed text-text-muted">
                                             {insight.summary}
                                         </p>
                                     </div>
                                     <div>
-                                        <p className="text-[10px] tracking-[0.14em] text-white/60 uppercase">
-                                            Next Best Action
+                                        <p className="font-bold text-text-primary">
+                                            Langkah yang Disarankan
                                         </p>
-                                        <p className="mt-1 leading-relaxed text-white/95">
+                                        <p className="mt-1 leading-relaxed text-text-muted">
                                             {insight.next_best_action}
                                         </p>
                                     </div>
                                     <div>
-                                        <p className="text-[10px] tracking-[0.14em] text-white/60 uppercase">
-                                            Rekomendasi Produk
+                                        <p className="font-bold text-text-primary">
+                                            Produk yang Cocok Ditawarkan
                                         </p>
                                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                                             {insight.product_recommendations.map(
                                                 (rec, i) => (
                                                     <span
                                                         key={i}
-                                                        className="border border-white/25 bg-white/10 px-2.5 py-1 text-[11px]"
+                                                        className="rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-semibold text-navy"
                                                     >
                                                         {rec}
                                                     </span>
@@ -179,15 +169,15 @@ export default function CustomerShow() {
                                     </div>
                                 </div>
 
-                                <div className="border border-white/20 bg-white/5 p-4">
+                                <div className="rounded-xl border border-border-subtle bg-surface-muted/60 p-4">
                                     <div className="mb-2 flex items-center justify-between">
-                                        <span className="text-[10px] tracking-[0.14em] text-white/70 uppercase">
-                                            Draf Follow-up WhatsApp
+                                        <span className="text-xs font-bold text-text-primary">
+                                            Contoh Pesan WhatsApp Siap Kirim
                                         </span>
                                         <button
                                             type="button"
                                             onClick={copyWhatsapp}
-                                            className="inline-flex items-center gap-1 border border-white/30 px-2.5 py-1 text-[10px] uppercase hover:bg-white/10"
+                                            className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-navy hover:border-navy"
                                         >
                                             {copied ? (
                                                 <>
@@ -197,31 +187,33 @@ export default function CustomerShow() {
                                             ) : (
                                                 <>
                                                     <Copy className="h-3 w-3" />
-                                                    Salin Pesan
+                                                    Salin Teks
                                                 </>
                                             )}
                                         </button>
                                     </div>
-                                    <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-white/95">
+                                    <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-text-primary">
                                         {insight.whatsapp_script}
                                     </pre>
                                 </div>
                             </div>
                         ) : (
-                            <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-white/90">
+                            <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-text-primary">
                                 {notes}
                             </pre>
                         )}
                     </section>
                 )}
 
-                <div className="grid gap-6 lg:grid-cols-3">
-                    <div className="space-y-6">
-                        <SectionCard title="Kontak & Metrik Belanja">
-                            <dl className="space-y-2.5 text-xs">
+                <div className="grid gap-5 lg:grid-cols-3">
+                    <div className="space-y-5">
+                        <SectionCard title="Kontak & Riwayat Belanja">
+                            <dl className="space-y-3 text-xs">
                                 <div>
-                                    <dt className="text-text-muted">WhatsApp</dt>
-                                    <dd className="font-mono font-medium">
+                                    <dt className="text-text-muted">
+                                        No. WhatsApp
+                                    </dt>
+                                    <dd className="font-mono font-semibold text-text-primary">
                                         {customer.phone_normalized || '—'}
                                     </dd>
                                 </div>
@@ -230,7 +222,9 @@ export default function CustomerShow() {
                                     <dd>{customer.email || '—'}</dd>
                                 </div>
                                 <div>
-                                    <dt className="text-text-muted">Lokasi</dt>
+                                    <dt className="text-text-muted">
+                                        Kota / Provinsi
+                                    </dt>
                                     <dd>
                                         {[customer.city, customer.province]
                                             .filter(Boolean)
@@ -239,10 +233,10 @@ export default function CustomerShow() {
                                 </div>
                                 <div>
                                     <dt className="text-text-muted">
-                                        Total Pesanan & Belanja
+                                        Jumlah Order &amp; Nilai Belanja
                                     </dt>
-                                    <dd className="font-semibold text-navy">
-                                        {customer.orders_count}x
+                                    <dd className="font-bold text-navy">
+                                        {customer.orders_count}x pesanan
                                         {canViewReports &&
                                         customer.total_spent !== null
                                             ? ` · ${formatRupiah(customer.total_spent)}`
@@ -251,7 +245,7 @@ export default function CustomerShow() {
                                 </div>
                                 <div>
                                     <dt className="text-text-muted">
-                                        Pesanan Terakhir
+                                        Terakhir Belanja
                                     </dt>
                                     <dd>
                                         {formatDateTime(customer.last_order_at)}
@@ -260,14 +254,15 @@ export default function CustomerShow() {
                             </dl>
                         </SectionCard>
 
-                        <SectionCard title="Profil Kulit & Skin Club">
-                            <dl className="space-y-2.5 text-xs">
+                        <SectionCard title="Profil Kulit & Member VIP">
+                            <dl className="space-y-3 text-xs">
                                 <div>
                                     <dt className="text-text-muted">
-                                        No. Member VIP
+                                        Nomor Member VIP
                                     </dt>
-                                    <dd className="font-mono font-semibold text-navy">
-                                        {customer.member_no || 'Belum VIP'}
+                                    <dd className="font-mono font-bold text-navy">
+                                        {customer.member_no ||
+                                            'Belum terdaftar VIP'}
                                         {customer.membership_status
                                             ? ` (${customer.membership_status})`
                                             : ''}
@@ -298,7 +293,9 @@ export default function CustomerShow() {
                                     </dd>
                                 </div>
                                 <div>
-                                    <dt className="text-text-muted">Minat</dt>
+                                    <dt className="text-text-muted">
+                                        Produk yang Diminati
+                                    </dt>
                                     <dd>{customer.interest || '—'}</dd>
                                 </div>
                             </dl>
@@ -306,7 +303,7 @@ export default function CustomerShow() {
                     </div>
 
                     <SectionCard
-                        title="Riwayat Pesanan Lintas Kanal"
+                        title="Riwayat Pesanan Pembeli Ini"
                         className="lg:col-span-2"
                     >
                         {orders.length === 0 ? (
@@ -324,12 +321,12 @@ export default function CustomerShow() {
                                             <div className="flex items-center gap-2">
                                                 <Link
                                                     href={`/orders/${order.id}`}
-                                                    className="font-mono text-xs font-semibold text-navy hover:underline"
+                                                    className="font-mono text-xs font-bold text-navy hover:underline"
                                                 >
                                                     {order.order_number}
                                                 </Link>
                                                 <span
-                                                    className={`border px-1.5 py-0.5 text-[9px] font-medium uppercase ${channelBadgeClass(order.channel_code)}`}
+                                                    className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${channelBadgeClass(order.channel_code)}`}
                                                 >
                                                     {order.channel_name}
                                                 </span>
@@ -344,16 +341,16 @@ export default function CustomerShow() {
                                             </p>
                                         </div>
                                         <div className="text-right">
-                                            <p className="text-xs font-semibold text-navy">
+                                            <p className="tabular-nums text-xs font-bold text-text-primary">
                                                 {canViewReports &&
                                                 order.gross_amount !== null
                                                     ? formatRupiah(
                                                           order.gross_amount,
                                                       )
-                                                    : 'Operasional'}
+                                                    : 'Mode Staf'}
                                             </p>
                                             <span
-                                                className={`mt-1 inline-block border px-1.5 py-0.5 text-[9px] font-medium uppercase ${statusBadgeClass(order.status_unified)}`}
+                                                className={`mt-1 inline-block rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${statusBadgeClass(order.status_unified)}`}
                                             >
                                                 {order.status_label}
                                             </span>

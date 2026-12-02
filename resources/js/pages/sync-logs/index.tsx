@@ -1,5 +1,5 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Pagination } from '@/components/ui';
+import { PageHeader, Pagination } from '@/components/ui';
 import { formatDateTime, statusBadgeClass } from '@/lib/format';
 import type { Paginated, SharedProps } from '@/types';
 
@@ -31,29 +31,42 @@ export default function SyncLogsIndex() {
         );
     };
 
+    const humanDirection = (dir: string) =>
+        dir === 'inbound'
+            ? 'Data Masuk'
+            : dir === 'outbound'
+              ? 'Kirim Keluar'
+              : dir;
+
+    const humanStatus = (st: string) =>
+        st === 'success'
+            ? 'Berhasil'
+            : st === 'failed'
+              ? 'Gagal'
+              : st === 'skipped'
+                ? 'Dilewati'
+                : st;
+
     return (
         <>
-            <Head title="Log Sinkronisasi" />
+            <Head title="Riwayat Sinkronisasi" />
 
             <div className="space-y-5">
-                <div>
-                    <p className="text-[11px] font-medium tracking-[0.2em] text-text-muted uppercase">
-                        Audit Integrasi & Webhook
-                    </p>
-                    <h1 className="font-display text-3xl font-medium text-navy">
-                        Log Sinkronisasi
-                    </h1>
-                </div>
+                <PageHeader
+                    context="Pemantauan Sistem"
+                    title="Riwayat Kirim & Terima Data Toko"
+                    description="Catat setiap kali aplikasi menerima pesanan masuk atau mengirim pembaruan stok ke Website Junso, Shopee, dan TikTok."
+                />
 
-                <div className="flex flex-wrap gap-3 border border-border-subtle bg-surface p-3 text-xs">
+                <div className="flex flex-wrap gap-3 rounded-2xl border border-border-subtle bg-surface p-3 text-xs shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
                     <select
                         value={filters.channel_id}
                         onChange={(e) =>
                             navigate({ channel_id: e.target.value })
                         }
-                        className="border border-border-subtle px-3 py-1.5 outline-none focus:border-navy"
+                        className="rounded-xl border border-border-subtle bg-surface px-3 py-1.5 font-semibold outline-none focus:border-navy"
                     >
-                        <option value="all">Semua Kanal</option>
+                        <option value="all">Semua Toko</option>
                         {channels.map((c) => (
                             <option key={c.id} value={String(c.id)}>
                                 {c.name}
@@ -66,35 +79,36 @@ export default function SyncLogsIndex() {
                         onChange={(e) =>
                             navigate({ direction: e.target.value })
                         }
-                        className="border border-border-subtle px-3 py-1.5 outline-none focus:border-navy"
+                        className="rounded-xl border border-border-subtle bg-surface px-3 py-1.5 font-semibold outline-none focus:border-navy"
                     >
                         <option value="all">Semua Arah</option>
-                        <option value="inbound">Inbound</option>
-                        <option value="outbound">Outbound</option>
+                        <option value="inbound">Data Masuk (Inbound)</option>
+                        <option value="outbound">Kirim Keluar (Outbound)</option>
                     </select>
 
                     <select
                         value={filters.status}
                         onChange={(e) => navigate({ status: e.target.value })}
-                        className="border border-border-subtle px-3 py-1.5 outline-none focus:border-navy"
+                        className="rounded-xl border border-border-subtle bg-surface px-3 py-1.5 font-semibold outline-none focus:border-navy"
                     >
                         <option value="all">Semua Status</option>
-                        <option value="success">Success</option>
-                        <option value="failed">Failed</option>
-                        <option value="skipped">Skipped</option>
+                        <option value="success">Berhasil</option>
+                        <option value="failed">Gagal</option>
+                        <option value="skipped">Dilewati</option>
                     </select>
                 </div>
 
-                <div className="overflow-x-auto border border-border-subtle bg-surface">
+                {/* Tabel Desktop */}
+                <div className="hidden overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-[0_1px_3px_rgba(17,24,39,0.03)] md:block">
                     <table className="w-full text-left text-xs">
-                        <thead className="border-b border-border-subtle bg-surface-muted text-[10px] tracking-[0.12em] text-text-muted uppercase">
+                        <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11px] font-semibold text-text-muted">
                             <tr>
                                 <th className="px-4 py-3">Waktu</th>
-                                <th className="px-4 py-3">Kanal</th>
+                                <th className="px-4 py-3">Toko</th>
                                 <th className="px-4 py-3">Arah</th>
-                                <th className="px-4 py-3">Topik</th>
+                                <th className="px-4 py-3">Kegiatan</th>
                                 <th className="px-4 py-3">Status</th>
-                                <th className="px-4 py-3">Pesan</th>
+                                <th className="px-4 py-3">Keterangan</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border-subtle">
@@ -102,22 +116,25 @@ export default function SyncLogsIndex() {
                                 <tr>
                                     <td
                                         colSpan={6}
-                                        className="px-4 py-10 text-center text-text-muted"
+                                        className="px-4 py-12 text-center text-text-muted"
                                     >
-                                        Belum ada log sinkronisasi.
+                                        Belum ada catatan sinkronisasi.
                                     </td>
                                 </tr>
                             ) : (
                                 logs.data.map((log) => (
-                                    <tr key={log.id}>
+                                    <tr
+                                        key={log.id}
+                                        className="hover:bg-surface-muted/40"
+                                    >
                                         <td className="px-4 py-3 whitespace-nowrap text-text-muted">
                                             {formatDateTime(log.created_at)}
                                         </td>
-                                        <td className="px-4 py-3 font-medium">
+                                        <td className="px-4 py-3 font-semibold text-text-primary">
                                             {log.channel_name}
                                         </td>
-                                        <td className="px-4 py-3 uppercase">
-                                            {log.direction}
+                                        <td className="px-4 py-3 text-text-muted">
+                                            {humanDirection(log.direction)}
                                         </td>
                                         <td className="px-4 py-3 font-mono text-navy">
                                             {log.topic}
@@ -127,9 +144,9 @@ export default function SyncLogsIndex() {
                                         </td>
                                         <td className="px-4 py-3">
                                             <span
-                                                className={`inline-block border px-2 py-0.5 text-[10px] font-medium uppercase ${statusBadgeClass(log.status)}`}
+                                                className={`inline-block rounded-md border px-2 py-0.5 text-[10px] font-bold ${statusBadgeClass(log.status)}`}
                                             >
-                                                {log.status}
+                                                {humanStatus(log.status)}
                                             </span>
                                         </td>
                                         <td className="px-4 py-3 text-text-muted">
@@ -140,6 +157,36 @@ export default function SyncLogsIndex() {
                             )}
                         </tbody>
                     </table>
+                </div>
+
+                {/* Kartu Mobile (< md) */}
+                <div className="space-y-3 md:hidden">
+                    {logs.data.map((log) => (
+                        <div
+                            key={log.id}
+                            className="rounded-2xl border border-border-subtle bg-surface p-4 text-xs"
+                        >
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-text-primary">
+                                    {log.channel_name} ·{' '}
+                                    {humanDirection(log.direction)}
+                                </span>
+                                <span
+                                    className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${statusBadgeClass(log.status)}`}
+                                >
+                                    {humanStatus(log.status)}
+                                </span>
+                            </div>
+                            <p className="mt-1 font-mono text-[11px] text-navy">
+                                {log.topic}
+                                {log.external_id ? ` (${log.external_id})` : ''}
+                            </p>
+                            <p className="mt-1 text-[11px] text-text-muted">
+                                {log.message || '—'} ·{' '}
+                                {formatDateTime(log.created_at)}
+                            </p>
+                        </div>
+                    ))}
                 </div>
 
                 <Pagination links={logs.links} lastPage={logs.last_page} />

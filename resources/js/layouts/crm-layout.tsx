@@ -118,14 +118,14 @@ export default function CrmLayout({
         if (role === 'administrator') {
             const adminPrimary: NavItem[] = [
                 {
-                    label: 'System Center',
+                    label: 'Beranda Sistem',
                     shortLabel: 'Sistem',
                     href: '/admin',
                     icon: LayoutGrid,
                 },
                 {
-                    label: 'Kanal & Webhook',
-                    shortLabel: 'Kanal',
+                    label: 'Toko & Marketplace',
+                    shortLabel: 'Toko',
                     href: '/channels',
                     icon: Radio,
                     badge: props.navStats?.connectedChannels,
@@ -133,27 +133,27 @@ export default function CrmLayout({
             ];
             const adminGroup: NavItem[] = [
                 {
-                    label: 'Akun & Audit Login',
+                    label: 'Akun & Keamanan',
                     shortLabel: 'Akun',
                     href: '/users',
                     icon: Users,
                     badge: props.navStats?.failedLogins24h,
                 },
                 {
-                    label: 'Log Sinkronisasi',
-                    shortLabel: 'Log',
+                    label: 'Riwayat Sinkron',
+                    shortLabel: 'Sinkron',
                     href: '/sync-logs',
                     icon: Activity,
                     badge: props.navStats?.failedSyncs24h,
                 },
                 {
-                    label: 'Pengaturan API',
-                    shortLabel: 'API',
+                    label: 'Kunci API & Toko',
+                    shortLabel: 'Setelan',
                     href: '/settings',
                     icon: Settings,
                 },
                 {
-                    label: 'Keamanan Sandi',
+                    label: 'Ganti Kata Sandi',
                     shortLabel: 'Sandi',
                     href: '/account/security',
                     icon: KeyRound,
@@ -162,7 +162,7 @@ export default function CrmLayout({
 
             return {
                 primaryItems: adminPrimary,
-                groupTitle: 'Sistem & Keamanan',
+                groupTitle: 'Pengaturan Teknis',
                 groupItems: adminGroup,
                 mobileSlots: [
                     adminPrimary[0],
@@ -176,13 +176,13 @@ export default function CrmLayout({
         if (role === 'owner') {
             const ownerPrimary: NavItem[] = [
                 {
-                    label: 'Laporan & Omzet',
+                    label: 'Beranda & Omzet',
                     shortLabel: 'Omzet',
                     href: '/owner',
                     icon: LayoutGrid,
                 },
                 {
-                    label: 'Tugas Harian Tim',
+                    label: 'Catatan & Tugas Tim',
                     shortLabel: 'Tugas',
                     href: '/tasks',
                     icon: ClipboardCheck,
@@ -191,33 +191,33 @@ export default function CrmLayout({
             ];
             const ownerGroup: NavItem[] = [
                 {
-                    label: 'Pesanan & Payout',
+                    label: 'Pesanan Masuk',
                     shortLabel: 'Order',
                     href: '/orders',
                     icon: ShoppingBag,
                     badge: props.navStats?.readyToShip,
                 },
                 {
-                    label: 'Inventori & SKU',
+                    label: 'Stok Gudang',
                     shortLabel: 'Stok',
                     href: '/inventory',
                     icon: Boxes,
                     badge: props.navStats?.lowStock,
                 },
                 {
-                    label: 'Pelanggan & VIP',
-                    shortLabel: 'CRM',
+                    label: 'Data Pelanggan',
+                    shortLabel: 'Pelanggan',
                     href: '/customers',
                     icon: Users,
                 },
                 {
-                    label: 'Audit Keamanan',
-                    shortLabel: 'Audit',
+                    label: 'Riwayat Login Tim',
+                    shortLabel: 'Keamanan',
                     href: '/owner/audit',
                     icon: ShieldCheck,
                 },
                 {
-                    label: 'Keamanan Sandi',
+                    label: 'Ganti Kata Sandi',
                     shortLabel: 'Sandi',
                     href: '/account/security',
                     icon: KeyRound,
@@ -226,7 +226,7 @@ export default function CrmLayout({
 
             return {
                 primaryItems: ownerPrimary,
-                groupTitle: 'Bisnis & Delegasi',
+                groupTitle: 'Kelola Toko',
                 groupItems: ownerGroup,
                 mobileSlots: [
                     ownerPrimary[0],
@@ -240,12 +240,12 @@ export default function CrmLayout({
         const staffPrimary: NavItem[] = [
             {
                 label: 'Kerja Hari Ini',
-                shortLabel: 'Kerja',
+                shortLabel: 'Beranda',
                 href: '/karyawan',
                 icon: LayoutGrid,
             },
             {
-                label: 'Tugas & Feedback',
+                label: 'Tugas & Balasan',
                 shortLabel: 'Tugas',
                 href: '/tasks',
                 icon: ClipboardCheck,
@@ -254,8 +254,8 @@ export default function CrmLayout({
         ];
         const staffGroup: NavItem[] = [
             {
-                label: 'Packing & Resi',
-                shortLabel: 'Packing',
+                label: 'Kemas & Kirim',
+                shortLabel: 'Kirim',
                 href: '/orders',
                 icon: ShoppingBag,
                 badge: props.navStats?.readyToShip,
@@ -268,13 +268,13 @@ export default function CrmLayout({
                 badge: props.navStats?.lowStock,
             },
             {
-                label: 'Layanan CRM',
-                shortLabel: 'CRM',
+                label: 'Data Pelanggan',
+                shortLabel: 'Pelanggan',
                 href: '/customers',
                 icon: Users,
             },
             {
-                label: 'Keamanan Sandi',
+                label: 'Ganti Kata Sandi',
                 shortLabel: 'Sandi',
                 href: '/account/security',
                 icon: KeyRound,
@@ -283,7 +283,7 @@ export default function CrmLayout({
 
         return {
             primaryItems: staffPrimary,
-            groupTitle: 'Operasional Lapangan',
+            groupTitle: 'Tugas Harian',
             groupItems: staffGroup,
             mobileSlots: [
                 staffPrimary[0],
@@ -322,10 +322,10 @@ export default function CrmLayout({
 
     const activePillColor =
         role === 'karyawan'
-            ? 'bg-[#0F766E] text-white shadow-[0_6px_16px_rgba(15,118,110,0.28)]'
+            ? 'bg-teal-700 text-white'
             : role === 'administrator'
-              ? 'bg-[#1E293B] text-white shadow-[0_6px_16px_rgba(30,41,59,0.24)]'
-              : 'bg-navy text-white shadow-[0_6px_16px_rgba(91,76,228,0.28)]';
+              ? 'bg-slate-800 text-white'
+              : 'bg-navy text-white';
 
     const sidebarLinkClass = (active: boolean): string =>
         `flex items-center justify-between rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition-all ${
@@ -442,58 +442,57 @@ export default function CrmLayout({
 
             <div className="space-y-3 pt-4">
                 {role === 'owner' && (
-                    <div className="rounded-2xl bg-gradient-to-br from-[#F45D96] via-[#D9468F] to-[#7C3AED] p-4 text-center text-white shadow-[0_8px_22px_rgba(236,72,153,0.22)]">
-                        <p className="text-xs font-bold">
-                            Ekspor Laporan Penjualan
+                    <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-3.5 text-left">
+                        <p className="text-xs font-bold text-text-primary">
+                            Rekap Laporan Excel / CSV
                         </p>
-                        <p className="mt-1 text-[11px] leading-snug text-white/90">
-                            Rekap Harian, Bulanan &amp; Tahunan CSV siap
-                            akuntansi.
+                        <p className="mt-0.5 text-[11px] leading-snug text-text-muted">
+                            Unduh rekap penjualan harian, bulanan, dan tahunan.
                         </p>
                         <a
                             href="/reports/export?mode=monthly"
-                            className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-[11px] font-bold text-[#BE185D] shadow-xs transition-transform hover:scale-[1.02]"
+                            className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-surface px-3 py-1.5 text-[11px] font-bold text-navy hover:bg-indigo-50"
                         >
-                            <Download className="h-3 w-3" />
-                            Unduh CSV
+                            <Download className="h-3.5 w-3.5" />
+                            Unduh CSV Bulanan
                         </a>
                     </div>
                 )}
 
                 {role === 'administrator' && (
-                    <div className="rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 p-4 text-center text-white shadow-md">
-                        <p className="text-xs font-bold">
-                            Panel Teknis Sistem
+                    <div className="rounded-xl border border-border-subtle bg-surface-muted/70 p-3.5 text-left">
+                        <p className="text-xs font-bold text-text-primary">
+                            Pengaturan Koneksi Toko
                         </p>
-                        <p className="mt-1 text-[11px] leading-snug text-slate-300">
-                            Kelola Bridge Secret, API Shopee/TikTok &amp; User.
+                        <p className="mt-0.5 text-[11px] leading-snug text-text-muted">
+                            Atur sambungan Website, Shopee, dan TikTok Shop.
                         </p>
                         <Link
                             href="/settings"
                             onClick={() => setMobileOpen(false)}
-                            className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-[11px] font-bold text-slate-900"
+                            className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-[11px] font-bold text-text-primary hover:border-slate-400"
                         >
-                            <Settings className="h-3 w-3" />
-                            Buka Setelan
+                            <Settings className="h-3.5 w-3.5" />
+                            Buka Setelan API
                         </Link>
                     </div>
                 )}
 
                 {role === 'karyawan' && (
-                    <div className="rounded-2xl bg-gradient-to-br from-teal-700 to-emerald-700 p-4 text-center text-white shadow-md">
-                        <p className="text-xs font-bold">
-                            Kerja &amp; Feedback Hari Ini
+                    <div className="rounded-xl border border-teal-200/80 bg-teal-50/50 p-3.5 text-left">
+                        <p className="text-xs font-bold text-teal-950">
+                            Tugas &amp; Pesan dari Owner
                         </p>
-                        <p className="mt-1 text-[11px] leading-snug text-teal-100">
-                            Update tugas dari Owner &amp; kirim laporan kerja.
+                        <p className="mt-0.5 text-[11px] leading-snug text-teal-800">
+                            Cek daftar pekerjaan hari ini dan laporkan hasilnya.
                         </p>
                         <Link
                             href="/tasks"
                             onClick={() => setMobileOpen(false)}
-                            className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-[11px] font-bold text-teal-800"
+                            className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-teal-800"
                         >
-                            <ClipboardCheck className="h-3 w-3" />
-                            Buka Tugas
+                            <ClipboardCheck className="h-3.5 w-3.5" />
+                            Buka Daftar Tugas
                         </Link>
                     </div>
                 )}
@@ -572,8 +571,8 @@ export default function CrmLayout({
                                 onChange={(e) => setSearchTerm(e.target.value)}
                                 placeholder={
                                     role === 'administrator'
-                                        ? 'Cari aktivitas atau buka log sinkronisasi...'
-                                        : 'Cari no. pesanan, SKU produk, atau pembeli...'
+                                        ? 'Cari catatan sinkronisasi toko...'
+                                        : 'Cari no. pesanan, nama pembeli, atau kode produk...'
                                 }
                                 className="w-full rounded-xl border border-border-subtle bg-surface-muted/80 py-2 pr-10 pl-4 text-xs font-medium text-text-primary placeholder:text-text-muted focus:border-navy focus:bg-surface focus:outline-none"
                             />

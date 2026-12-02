@@ -8,6 +8,7 @@ import {
     Users,
 } from 'lucide-react';
 import { useState } from 'react';
+import { PageHeader, WorkflowStepsBar } from '@/components/ui';
 import { channelBadgeClass, formatDateTime } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
@@ -32,52 +33,76 @@ export default function ChannelsIndex() {
         .props;
     const [editing, setEditing] = useState<ChannelItem | null>(null);
 
+    const activeCount = channels.filter((c) => c.is_active).length;
+
     return (
         <>
-            <Head title="Kanal Jualan" />
+            <Head title="Toko & Marketplace" />
 
-            <div className="space-y-6">
-                <div>
-                    <p className="text-[11px] font-medium tracking-[0.2em] text-text-muted uppercase">
-                        Integrasi Omnichannel
-                    </p>
-                    <h1 className="font-display text-3xl font-medium text-navy">
-                        Kanal Jualan & Marketplace
-                    </h1>
-                    <p className="mt-1 text-sm text-text-muted">
-                        Kelola koneksi Website junso.id (HMAC Bridge), Shopee
-                        Open Platform v2, dan TikTok Shop Partner API v2.
-                    </p>
-                </div>
+            <div className="space-y-5">
+                <PageHeader
+                    context="Sambungan Toko"
+                    title="Website & Marketplace Terhubung"
+                    description="Atur sambungan ke Website junso.id, Shopee, dan TikTok Shop agar pesanan dan stok otomatis sinkron."
+                />
+
+                <WorkflowStepsBar
+                    heading="Urutan menyiapkan sambungan toko baru:"
+                    steps={[
+                        {
+                            step: 1,
+                            title: 'Masukkan Kunci API di Setelan',
+                            hint: 'Isi URL Website dan token toko terlebih dahulu.',
+                            href: '/settings',
+                            tone: 'slate',
+                        },
+                        {
+                            step: 2,
+                            title: 'Uji Koneksi & Atur Toko',
+                            hint: 'Pastikan status sambungan normal sebelum diaktifkan.',
+                            count: activeCount,
+                            countLabel: 'toko aktif',
+                            tone: 'indigo',
+                        },
+                        {
+                            step: 3,
+                            title: 'Tarik Produk & Pesanan',
+                            hint: 'Klik Tarik Produk dan Tarik Order di kartu toko di bawah.',
+                            tone: 'teal',
+                        },
+                    ]}
+                />
 
                 <div className="grid gap-5 lg:grid-cols-3">
                     {channels.map((ch) => (
                         <div
                             key={ch.id}
-                            className="flex flex-col justify-between border border-border-subtle bg-surface p-5"
+                            className="flex flex-col justify-between rounded-2xl border border-border-subtle bg-surface p-5 shadow-[0_1px_3px_rgba(17,24,39,0.03)]"
                         >
                             <div>
                                 <div className="flex items-start justify-between gap-3">
                                     <div>
                                         <span
-                                            className={`inline-block border px-2 py-0.5 text-[10px] font-semibold uppercase ${channelBadgeClass(ch.code)}`}
+                                            className={`inline-block rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${channelBadgeClass(ch.code)}`}
                                         >
                                             {ch.label}
                                         </span>
-                                        <h2 className="mt-2 font-display text-2xl font-medium text-navy">
+                                        <h2 className="mt-2 text-lg font-bold text-text-primary">
                                             {ch.shop_name || ch.name}
                                         </h2>
                                         <p className="text-xs text-text-muted">
-                                            Shop ID:{' '}
+                                            ID Toko:{' '}
                                             {ch.external_shop_id || 'Belum diisi'}{' '}
-                                            · Mode:{' '}
-                                            <span className="font-medium uppercase">
-                                                {ch.mode}
+                                            ·{' '}
+                                            <span className="font-semibold">
+                                                {ch.mode === 'live'
+                                                    ? 'Toko Asli'
+                                                    : 'Mode Simulasi'}
                                             </span>
                                         </p>
                                     </div>
                                     <span
-                                        className={`border px-2 py-0.5 text-[10px] font-medium uppercase ${
+                                        className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
                                             ch.is_active
                                                 ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
                                                 : 'border-border-subtle bg-surface-muted text-text-muted'
@@ -90,23 +115,23 @@ export default function ChannelsIndex() {
                                 <div className="mt-4 grid grid-cols-2 gap-2 border-y border-border-subtle py-3 text-xs">
                                     <div>
                                         <p className="text-text-muted">
-                                            Listing Produk
+                                            Produk Terhubung
                                         </p>
-                                        <p className="font-semibold text-navy">
-                                            {ch.listings_count} SKU
+                                        <p className="tabular-nums font-bold text-navy">
+                                            {ch.listings_count} produk
                                         </p>
                                     </div>
                                     <div>
                                         <p className="text-text-muted">
-                                            Total Order
+                                            Total Pesanan
                                         </p>
-                                        <p className="font-semibold text-navy">
-                                            {ch.orders_count} Order
+                                        <p className="tabular-nums font-bold text-navy">
+                                            {ch.orders_count} pesanan
                                         </p>
                                     </div>
                                     <div className="col-span-2">
                                         <p className="text-text-muted">
-                                            Sinkron Terakhir:{' '}
+                                            Sinkron terakhir:{' '}
                                             <span className="text-text-primary">
                                                 {formatDateTime(
                                                     ch.last_synced_at,
@@ -126,17 +151,17 @@ export default function ChannelsIndex() {
                                                 `/channels/${ch.id}/test`,
                                             )
                                         }
-                                        className="inline-flex items-center justify-center gap-1.5 border border-navy px-3 py-2 text-[11px] font-medium text-navy uppercase transition-colors hover:bg-navy hover:text-white"
+                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-navy px-3 py-2 text-[11px] font-bold text-navy transition-colors hover:bg-navy hover:text-white"
                                     >
                                         <Link2 className="h-3.5 w-3.5" />
-                                        Uji Koneksi
+                                        Cek Koneksi
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => setEditing(ch)}
-                                        className="border border-border-subtle px-3 py-2 text-[11px] font-medium text-text-primary uppercase hover:border-navy"
+                                        className="rounded-xl border border-border-subtle px-3 py-2 text-[11px] font-bold text-text-primary hover:border-navy"
                                     >
-                                        Konfigurasi
+                                        Ubah Pengaturan
                                     </button>
                                 </div>
 
@@ -148,7 +173,7 @@ export default function ChannelsIndex() {
                                                 `/channels/${ch.id}/sync-products`,
                                             )
                                         }
-                                        className="inline-flex items-center justify-center gap-1.5 bg-surface-muted px-3 py-2 text-[11px] font-medium text-text-primary hover:bg-border-subtle"
+                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-surface-muted px-3 py-2 text-[11px] font-semibold text-text-primary hover:bg-border-subtle"
                                     >
                                         <PackageCheck className="h-3.5 w-3.5" />
                                         Tarik Produk
@@ -160,10 +185,10 @@ export default function ChannelsIndex() {
                                                 `/channels/${ch.id}/sync-orders`,
                                             )
                                         }
-                                        className="inline-flex items-center justify-center gap-1.5 bg-surface-muted px-3 py-2 text-[11px] font-medium text-text-primary hover:bg-border-subtle"
+                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-surface-muted px-3 py-2 text-[11px] font-semibold text-text-primary hover:bg-border-subtle"
                                     >
                                         <ShoppingBag className="h-3.5 w-3.5" />
-                                        Tarik Order
+                                        Tarik Pesanan
                                     </button>
                                 </div>
 
@@ -175,10 +200,10 @@ export default function ChannelsIndex() {
                                                 `/channels/${ch.id}/sync-customers`,
                                             )
                                         }
-                                        className="inline-flex w-full items-center justify-center gap-1.5 bg-navy px-3 py-2 text-[11px] font-medium tracking-[0.08em] text-white uppercase hover:bg-navy-hover"
+                                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-[11px] font-bold text-white hover:bg-navy-hover"
                                     >
                                         <Users className="h-3.5 w-3.5" />
-                                        Tarik Profil & Skin Club
+                                        Tarik Data Pembeli &amp; Member VIP
                                     </button>
                                 ) : (
                                     <div className="space-y-2">
@@ -189,19 +214,19 @@ export default function ChannelsIndex() {
                                                     `/channels/${ch.id}/simulate-order`,
                                                 )
                                             }
-                                            className="inline-flex w-full items-center justify-center gap-1.5 border border-dashed border-navy/40 px-3 py-2 text-[11px] font-medium text-navy hover:bg-surface-muted"
+                                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-navy/40 px-3 py-2 text-[11px] font-semibold text-navy hover:bg-surface-muted"
                                         >
                                             <FlaskConical className="h-3.5 w-3.5" />
-                                            Simulasi Order Sandbox
+                                            Buat Pesanan Uji Coba
                                         </button>
                                         {ch.oauth_url && (
                                             <a
                                                 href={ch.oauth_url}
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                className="inline-flex w-full items-center justify-center gap-1.5 text-[11px] font-medium text-navy hover:underline"
+                                                className="inline-flex w-full items-center justify-center gap-1.5 text-[11px] font-semibold text-navy hover:underline"
                                             >
-                                                Otorisasi OAuth Shopee
+                                                Sambungkan Akun Shopee
                                                 <ExternalLink className="h-3 w-3" />
                                             </a>
                                         )}
@@ -247,19 +272,19 @@ function EditChannelModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
             <form
                 onSubmit={submit}
-                className="w-full max-w-md space-y-4 border border-border-subtle bg-surface p-6"
+                className="w-full max-w-md space-y-4 rounded-2xl border border-border-subtle bg-surface p-6 shadow-xl"
             >
                 <div className="border-b border-border-subtle pb-3">
-                    <h2 className="font-display text-2xl font-medium text-navy">
-                        Konfigurasi {channel.name}
+                    <h2 className="text-base font-bold text-text-primary">
+                        Pengaturan {channel.name}
                     </h2>
                 </div>
 
                 <div>
-                    <label className="mb-1 block text-[11px] font-medium tracking-[0.1em] text-text-muted uppercase">
+                    <label className="mb-1 block text-xs font-semibold text-text-primary">
                         Nama Toko
                     </label>
                     <input
@@ -267,26 +292,26 @@ function EditChannelModal({
                         onChange={(e) =>
                             form.setData('shop_name', e.target.value)
                         }
-                        className="w-full border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                     />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                     <div>
-                        <label className="mb-1 block text-[11px] font-medium tracking-[0.1em] text-text-muted uppercase">
-                            Shop ID Eksternal
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            ID Toko Marketplace
                         </label>
                         <input
                             value={form.data.external_shop_id}
                             onChange={(e) =>
                                 form.setData('external_shop_id', e.target.value)
                             }
-                            className="w-full border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                         />
                     </div>
                     <div>
-                        <label className="mb-1 block text-[11px] font-medium tracking-[0.1em] text-text-muted uppercase">
-                            Mode
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            Mode Koneksi
                         </label>
                         <select
                             value={form.data.mode}
@@ -296,18 +321,20 @@ function EditChannelModal({
                                     e.target.value as 'live' | 'sandbox',
                                 )
                             }
-                            className="w-full border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                            className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
                         >
-                            <option value="sandbox">Sandbox</option>
-                            <option value="live">Live</option>
+                            <option value="sandbox">
+                                Mode Simulasi (Uji Coba)
+                            </option>
+                            <option value="live">Toko Asli (Live)</option>
                         </select>
                     </div>
                 </div>
 
                 {channel.code !== 'web_junso' && (
                     <div>
-                        <label className="mb-1 block text-[11px] font-medium tracking-[0.1em] text-text-muted uppercase">
-                            Access Token OAuth (kosongkan jika tidak ganti)
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            Access Token (biarkan kosong bila tidak diubah)
                         </label>
                         <input
                             type="password"
@@ -317,17 +344,17 @@ function EditChannelModal({
                             }
                             placeholder={
                                 channel.has_token
-                                    ? 'Sudah tersimpan (terenkripsi)'
+                                    ? 'Token sudah tersimpan aman'
                                     : 'Tempel access token'
                             }
-                            className="w-full border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                         />
                     </div>
                 )}
 
                 {channel.code === 'tiktok' && (
                     <div>
-                        <label className="mb-1 block text-[11px] font-medium tracking-[0.1em] text-text-muted uppercase">
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
                             TikTok Shop Cipher
                         </label>
                         <input
@@ -335,8 +362,8 @@ function EditChannelModal({
                             onChange={(e) =>
                                 form.setData('shop_cipher', e.target.value)
                             }
-                            placeholder="Opsional (untuk API TikTok Shop)"
-                            className="w-full border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                            placeholder="Opsional untuk API TikTok Shop"
+                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                         />
                     </div>
                 )}
@@ -350,21 +377,21 @@ function EditChannelModal({
                         }
                         className="accent-navy"
                     />
-                    Aktifkan sinkronisasi untuk kanal ini
+                    Aktifkan sinkronisasi pesanan &amp; stok untuk toko ini
                 </label>
 
                 <div className="flex justify-end gap-2 pt-2">
                     <button
                         type="button"
                         onClick={onClose}
-                        className="border border-border-subtle px-4 py-2 text-xs uppercase"
+                        className="rounded-xl border border-border-subtle px-4 py-2 text-xs font-semibold text-text-muted hover:text-text-primary"
                     >
                         Batal
                     </button>
                     <button
                         type="submit"
                         disabled={form.processing}
-                        className="bg-navy px-4 py-2 text-xs font-medium text-white uppercase hover:bg-navy-hover"
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
                     >
                         Simpan
                     </button>

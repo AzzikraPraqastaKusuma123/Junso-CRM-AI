@@ -1,7 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { RefreshCw, Search } from 'lucide-react';
 import { useState } from 'react';
-import { Pagination } from '@/components/ui';
+import { PageHeader, Pagination } from '@/components/ui';
 import {
     formatDateTime,
     formatRupiah,
@@ -48,53 +48,49 @@ export default function CustomersIndex() {
 
     return (
         <>
-            <Head title="Pelanggan & Segmentasi RFM" />
+            <Head title="Data Pelanggan" />
 
             <div className="space-y-5">
-                <div className="flex flex-wrap items-end justify-between gap-4">
-                    <div>
-                        <p className="text-[11px] font-medium tracking-[0.2em] text-text-muted uppercase">
-                            CRM 360° & RFM Engine
-                        </p>
-                        <h1 className="font-display text-3xl font-medium text-navy">
-                            Pelanggan Lintas Kanal
-                        </h1>
-                    </div>
+                <PageHeader
+                    context="Pelanggan & Member"
+                    title="Data Pembeli Semua Toko"
+                    description="Pembeli otomatis dikelompokkan berdasarkan seberapa sering dan baru mereka berbelanja agar tim mudah menyapa ulang."
+                    actions={
+                        <button
+                            type="button"
+                            onClick={() =>
+                                router.post('/customers/recalculate-rfm')
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
+                        >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            Perbarui Kelompok Pembeli
+                        </button>
+                    }
+                />
 
-                    <button
-                        type="button"
-                        onClick={() =>
-                            router.post('/customers/recalculate-rfm')
-                        }
-                        className="inline-flex items-center gap-2 bg-navy px-4 py-2.5 text-[11px] font-medium tracking-[0.14em] text-white uppercase hover:bg-navy-hover"
-                    >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        Hitung Ulang RFM
-                    </button>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 border border-border-subtle bg-surface p-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
                     <div className="flex flex-wrap gap-1.5">
                         <button
                             type="button"
                             onClick={() => navigate({ segment: 'all' })}
-                            className={`border px-3 py-1.5 text-xs font-medium ${
+                            className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                                 filters.segment === 'all'
                                     ? 'border-navy bg-navy text-white'
-                                    : 'border-border-subtle text-text-muted hover:border-navy'
+                                    : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary'
                             }`}
                         >
-                            Semua Segmen
+                            Semua Kelompok
                         </button>
                         {segments.map((seg) => (
                             <button
                                 key={seg.value}
                                 type="button"
                                 onClick={() => navigate({ segment: seg.value })}
-                                className={`border px-3 py-1.5 text-xs font-medium ${
+                                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                                     filters.segment === seg.value
                                         ? 'border-navy bg-navy text-white'
-                                        : 'border-border-subtle text-text-muted hover:border-navy'
+                                        : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary'
                                 }`}
                             >
                                 {seg.label} ({seg.count})
@@ -107,38 +103,45 @@ export default function CustomersIndex() {
                             e.preventDefault();
                             navigate({ search });
                         }}
-                        className="flex gap-2"
+                        className="flex w-full gap-2 sm:w-auto"
                     >
-                        <div className="relative">
-                            <Search className="absolute top-2.5 left-2.5 h-3.5 w-3.5 text-text-muted" />
+                        <div className="relative flex-1 sm:w-60">
+                            <Search className="absolute top-2.5 left-3 h-3.5 w-3.5 text-text-muted" />
                             <input
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Nama, email, WA, no. member..."
-                                className="border border-border-subtle py-1.5 pr-3 pl-8 text-xs outline-none focus:border-navy"
+                                placeholder="Cari nama, no. WA, email..."
+                                className="w-full rounded-xl border border-border-subtle py-1.5 pr-3 pl-8 text-xs outline-none focus:border-navy"
                             />
                         </div>
                         <button
                             type="submit"
-                            className="border border-navy px-3 py-1.5 text-xs font-medium text-navy uppercase hover:bg-navy hover:text-white"
+                            className="rounded-xl border border-navy px-3.5 py-1.5 text-xs font-bold text-navy hover:bg-navy hover:text-white"
                         >
                             Cari
                         </button>
                     </form>
                 </div>
 
-                <div className="overflow-x-auto border border-border-subtle bg-surface">
+                {/* Tabel Desktop */}
+                <div className="hidden overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-[0_1px_3px_rgba(17,24,39,0.03)] md:block">
                     <table className="w-full text-left text-xs">
-                        <thead className="border-b border-border-subtle bg-surface-muted text-[10px] tracking-[0.12em] text-text-muted uppercase">
+                        <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11px] font-semibold text-text-muted">
                             <tr>
-                                <th className="px-4 py-3">Pelanggan</th>
-                                <th className="px-4 py-3">Segmen RFM</th>
-                                <th className="px-4 py-3">Skin Club & Kulit</th>
-                                <th className="px-4 py-3 text-right">Order</th>
-                                <th className="px-4 py-3 text-right">
-                                    Total Belanja
+                                <th className="px-4 py-3">Pembeli</th>
+                                <th className="px-4 py-3">Kelompok</th>
+                                <th className="px-4 py-3">
+                                    Member VIP &amp; Profil
                                 </th>
-                                <th className="px-4 py-3">Order Terakhir</th>
+                                <th className="px-4 py-3 text-right">
+                                    Pesanan
+                                </th>
+                                <th className="px-4 py-3 text-right">
+                                    {canViewReports
+                                        ? 'Total Belanja'
+                                        : 'Status Data'}
+                                </th>
+                                <th className="px-4 py-3">Belanja Terakhir</th>
                                 <th className="px-4 py-3 text-right">Aksi</th>
                             </tr>
                         </thead>
@@ -147,21 +150,21 @@ export default function CustomersIndex() {
                                 <tr>
                                     <td
                                         colSpan={7}
-                                        className="px-4 py-10 text-center text-text-muted"
+                                        className="px-4 py-12 text-center text-text-muted"
                                     >
-                                        Belum ada data pelanggan.
+                                        Belum ada data pelanggan yang cocok.
                                     </td>
                                 </tr>
                             ) : (
                                 customers.data.map((c) => (
                                     <tr
                                         key={c.id}
-                                        className="hover:bg-surface-muted/50"
+                                        className="hover:bg-surface-muted/40"
                                     >
                                         <td className="px-4 py-3">
                                             <Link
                                                 href={`/customers/${c.id}`}
-                                                className="font-semibold text-navy hover:underline"
+                                                className="font-bold text-navy hover:underline"
                                             >
                                                 {c.name}
                                             </Link>
@@ -177,7 +180,7 @@ export default function CustomersIndex() {
                                         </td>
                                         <td className="px-4 py-3">
                                             <span
-                                                className={`inline-block border px-2 py-0.5 text-[10px] font-medium uppercase ${rfmBadgeClass(c.rfm_segment)}`}
+                                                className={`inline-block rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${rfmBadgeClass(c.rfm_segment)}`}
                                             >
                                                 {c.rfm_label}
                                             </span>
@@ -185,7 +188,7 @@ export default function CustomersIndex() {
                                         <td className="px-4 py-3">
                                             {c.member_no ? (
                                                 <div>
-                                                    <span className="font-mono font-medium text-navy">
+                                                    <span className="font-mono font-semibold text-navy">
                                                         {c.member_no}
                                                     </span>
                                                     <span className="ml-1.5 text-[10px] text-text-muted uppercase">
@@ -194,7 +197,7 @@ export default function CustomersIndex() {
                                                 </div>
                                             ) : (
                                                 <span className="text-text-muted">
-                                                    Non-VIP
+                                                    Pembeli Reguler
                                                 </span>
                                             )}
                                             {c.skin_type && (
@@ -204,14 +207,14 @@ export default function CustomersIndex() {
                                                 </p>
                                             )}
                                         </td>
-                                        <td className="px-4 py-3 text-right font-medium">
+                                        <td className="tabular-nums px-4 py-3 text-right font-semibold">
                                             {c.orders_count}x
                                         </td>
-                                        <td className="px-4 py-3 text-right font-semibold text-navy">
+                                        <td className="tabular-nums px-4 py-3 text-right font-bold text-text-primary">
                                             {canViewReports &&
                                             c.total_spent !== null
                                                 ? formatRupiah(c.total_spent)
-                                                : '—'}
+                                                : 'Tersedia untuk Owner'}
                                         </td>
                                         <td className="px-4 py-3 text-text-muted">
                                             {formatDateTime(c.last_order_at)}
@@ -219,9 +222,9 @@ export default function CustomersIndex() {
                                         <td className="px-4 py-3 text-right">
                                             <Link
                                                 href={`/customers/${c.id}`}
-                                                className="border border-navy px-2.5 py-1 text-[10px] font-medium text-navy uppercase hover:bg-navy hover:text-white"
+                                                className="inline-flex rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
                                             >
-                                                Profil & AI
+                                                Lihat Profil
                                             </Link>
                                         </td>
                                     </tr>
@@ -229,6 +232,47 @@ export default function CustomersIndex() {
                             )}
                         </tbody>
                     </table>
+                </div>
+
+                {/* Kartu Mobile (< md) */}
+                <div className="space-y-3 md:hidden">
+                    {customers.data.map((c) => (
+                        <div
+                            key={c.id}
+                            className="rounded-2xl border border-border-subtle bg-surface p-4"
+                        >
+                            <div className="flex items-start justify-between gap-2">
+                                <div>
+                                    <Link
+                                        href={`/customers/${c.id}`}
+                                        className="text-sm font-bold text-navy hover:underline"
+                                    >
+                                        {c.name}
+                                    </Link>
+                                    <p className="text-[11px] text-text-muted">
+                                        {c.phone_normalized || '—'} ·{' '}
+                                        {c.city || '—'}
+                                    </p>
+                                </div>
+                                <span
+                                    className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${rfmBadgeClass(c.rfm_segment)}`}
+                                >
+                                    {c.rfm_label}
+                                </span>
+                            </div>
+                            <div className="mt-2 flex items-center justify-between text-xs">
+                                <span className="text-text-muted">
+                                    {c.orders_count} pesanan
+                                </span>
+                                <Link
+                                    href={`/customers/${c.id}`}
+                                    className="font-bold text-navy hover:underline"
+                                >
+                                    Buka Profil &amp; Sapaan WA →
+                                </Link>
+                            </div>
+                        </div>
+                    ))}
                 </div>
 
                 <Pagination
