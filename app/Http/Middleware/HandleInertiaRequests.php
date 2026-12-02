@@ -127,6 +127,62 @@ class HandleInertiaRequests extends Middleware
                     'pendingTasks' => $pendingTasks,
                 ];
             },
+            'quickTaskAssignees' => function () use ($user, $role): array {
+                if ($user === null || $role !== UserRole::Owner || ! $this->hasAppTables()) {
+                    return [];
+                }
+
+                return User::query()
+                    ->where('is_active', true)
+                    ->where('role', UserRole::Karyawan->value)
+                    ->orderBy('name')
+                    ->get(['id', 'name', 'role'])
+                    ->map(fn (User $u): array => [
+                        'id' => $u->id,
+                        'name' => $u->name,
+                        'role_label' => $u->userRole()->label(),
+                    ])
+                    ->all();
+            },
+            'pinnedNotes' => function () use ($user, $role): array {
+                if ($user === null || ! in_array($role, [UserRole::Owner, UserRole::Karyawan], true) || ! $this->hasAppTables()) {
+                    return [];
+                }
+
+                return DailyTask::query()
+                    ->with(['creator:id,name', 'assignee:id,name'])
+                    ->withCount('messages')
+                    ->where('is_pinned_note', true)
+                    ->where('status', '!=', TaskStatus::Completed->value)
+                    ->when($role === UserRole::Karyawan, function ($query) use ($user): void {
+                        $query->where(function ($sub) use ($user): void {
+                            $sub->where('assigned_to', $user->id)
+                                ->orWhereNull('assigned_to');
+                        });
+                    })
+                    ->orderByRaw("CASE priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 ELSE 3 END")
+                    ->latest('id')
+                    ->limit(5)
+                    ->get()
+                    ->map(fn (DailyTask $task): array => [
+                        'id' => $task->id,
+                        'title' => $task->title,
+                        'description' => $task->description,
+                        'priority' => $task->priority->value,
+                        'priority_label' => $task->priority->label(),
+                        'status' => $task->status->value,
+                        'status_label' => $task->status->label(),
+                        'task_date' => $task->task_date->toDateString(),
+                        'due_time' => $task->due_time,
+                        'creator_name' => $task->creator?->name ?? 'Owner',
+                        'assignee_name' => $task->assignee?->name ?? 'Semua Karyawan',
+                        'is_team' => $task->assigned_to === null,
+                        'source_path' => $task->source_path,
+                        'source_label' => $task->source_label,
+                        'messages_count' => (int) ($task->getAttribute('messages_count') ?? 0),
+                    ])
+                    ->all();
+            },
         ];
     }
 
@@ -136,7 +192,9 @@ class HandleInertiaRequests extends Middleware
             return self::$tablesReady;
         }
 
-        $ready = Schema::hasTable('omnichannel_orders') && Schema::hasTable('daily_tasks');
+        $ready = Schema::hasTable('omnichannel_orders')
+            && Schema::hasTable('daily_tasks')
+            && Schema::hasColumn('daily_tasks', 'is_pinned_note');
         self::$tablesReady = $ready;
 
         return $ready;

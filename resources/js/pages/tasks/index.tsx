@@ -2,13 +2,17 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     CheckCircle2,
     Clock,
+    MapPin,
     MessageSquare,
+    Pin,
+    PinOff,
     Plus,
     RotateCcw,
     Send,
     Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
+import { isStaffNavigablePath } from '@/components/owner-note-widgets';
 import { SectionCard } from '@/components/ui';
 import { formatDateTime } from '@/lib/format';
 import type {
@@ -41,6 +45,9 @@ type TaskRow = {
     status_label: string;
     task_date: string;
     due_time: string | null;
+    is_pinned_note: boolean;
+    source_path: string | null;
+    source_label: string | null;
     creator_name: string;
     creator_role_label: string;
     assigned_to: number | null;
@@ -95,6 +102,9 @@ export default function TasksIndex() {
         priority: 'normal' as TaskPriorityCode,
         task_date: todayDate,
         due_time: '16:00',
+        is_pinned_note: false,
+        source_path: '/tasks',
+        source_label: 'Tugas Harian & Feedback',
     });
 
     const navigate = (patch: Partial<TasksPageProps['filters']>) => {
@@ -372,6 +382,24 @@ export default function TasksIndex() {
                                 />
                             </div>
 
+                            <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-teal-200/80 bg-teal-50/70 px-3.5 py-2.5 text-xs">
+                                <input
+                                    type="checkbox"
+                                    checked={createForm.data.is_pinned_note}
+                                    onChange={(e) =>
+                                        createForm.setData(
+                                            'is_pinned_note',
+                                            e.target.checked,
+                                        )
+                                    }
+                                    className="h-4 w-4 rounded border-teal-400 text-teal-700 accent-teal-700"
+                                />
+                                <span className="font-semibold text-teal-950">
+                                    Tempelkan juga sebagai Note Halaman di atas
+                                    workspace Karyawan
+                                </span>
+                            </label>
+
                             <div className="flex justify-end gap-2">
                                 <button
                                     type="button"
@@ -572,6 +600,28 @@ function TaskCard({
                         <span className="rounded-md border border-border-subtle bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-text-muted">
                             {task.category_label}
                         </span>
+                        {task.is_pinned_note && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-navy uppercase">
+                                <Pin className="h-2.5 w-2.5" />
+                                Note Halaman
+                            </span>
+                        )}
+                        {task.source_label &&
+                            (canAssign || isStaffNavigablePath(task.source_path)) &&
+                            task.source_path ? (
+                            <Link
+                                href={task.source_path}
+                                className="inline-flex items-center gap-1 rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800 hover:bg-teal-100"
+                            >
+                                <MapPin className="h-2.5 w-2.5" />
+                                {task.source_label}
+                            </Link>
+                        ) : task.source_label ? (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+                                <MapPin className="h-2.5 w-2.5" />
+                                {task.source_label}
+                            </span>
+                        ) : null}
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-text-muted">
                             <Clock className="h-3 w-3" />
                             {task.task_date}
@@ -625,6 +675,33 @@ function TaskCard({
                         </>
                     ) : (
                         <>
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    router.patch(
+                                        `/tasks/${task.id}/pin`,
+                                        {},
+                                        { preserveScroll: true },
+                                    )
+                                }
+                                className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold ${
+                                    task.is_pinned_note
+                                        ? 'border-indigo-200 bg-indigo-50 text-navy hover:bg-indigo-100'
+                                        : 'border-border-subtle bg-surface text-text-muted hover:text-text-primary'
+                                }`}
+                            >
+                                {task.is_pinned_note ? (
+                                    <>
+                                        <PinOff className="h-3.5 w-3.5" />
+                                        Lepas Note
+                                    </>
+                                ) : (
+                                    <>
+                                        <Pin className="h-3.5 w-3.5" />
+                                        Tempel Note
+                                    </>
+                                )}
+                            </button>
                             {task.status !== 'completed' && (
                                 <button
                                     type="button"

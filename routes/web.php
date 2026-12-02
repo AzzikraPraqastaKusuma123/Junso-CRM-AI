@@ -76,6 +76,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/owner/audit', [UserManagementController::class, 'ownerAudit'])->name('owner.audit');
 
         Route::post('/tasks', [DailyTaskController::class, 'store'])->name('tasks.store');
+        Route::patch('/tasks/{dailyTask}/pin', [DailyTaskController::class, 'togglePin'])->name('tasks.pin');
         Route::delete('/tasks/{dailyTask}', [DailyTaskController::class, 'destroy'])->name('tasks.destroy');
     });
 

@@ -65,6 +65,7 @@ class DailyTaskController extends Controller
                     $q->where('assigned_to', (int) $assignee);
                 }
             })
+            ->orderByDesc('is_pinned_note')
             ->orderByDesc('task_date')
             ->orderByRaw("CASE priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 ELSE 3 END")
             ->latest('id')
@@ -81,6 +82,9 @@ class DailyTaskController extends Controller
                 'status_label' => $task->status->label(),
                 'task_date' => $task->task_date->toDateString(),
                 'due_time' => $task->due_time,
+                'is_pinned_note' => (bool) $task->is_pinned_note,
+                'source_path' => $task->source_path,
+                'source_label' => $task->source_label,
                 'creator_name' => $task->creator?->name ?? 'Owner',
                 'creator_role_label' => $task->creator?->userRole()->label() ?? 'Owner',
                 'assigned_to' => $task->assigned_to,
@@ -158,10 +162,18 @@ class DailyTaskController extends Controller
             'priority' => ['required', Rule::enum(TaskPriority::class)],
             'task_date' => ['required', 'date'],
             'due_time' => ['nullable', 'string', 'max:16'],
+            'is_pinned_note' => ['nullable', 'boolean'],
+            'source_path' => ['nullable', 'string', 'max:255'],
+            'source_label' => ['nullable', 'string', 'max:120'],
         ]);
 
         /** @var User $user */
         $user = $request->user();
+        $isPinned = (bool) ($validated['is_pinned_note'] ?? false);
+        $sourcePath = $this->sanitizeSourcePath($validated['source_path'] ?? null);
+        $sourceLabel = isset($validated['source_label']) && trim($validated['source_label']) !== ''
+            ? mb_substr(trim($validated['source_label']), 0, 120)
+            : null;
 
         DailyTask::query()->create([
             'created_by' => $user->id,
@@ -173,9 +185,32 @@ class DailyTaskController extends Controller
             'status' => TaskStatus::Pending,
             'task_date' => $validated['task_date'],
             'due_time' => isset($validated['due_time']) ? trim($validated['due_time']) : null,
+            'is_pinned_note' => $isPinned,
+            'source_path' => $sourcePath,
+            'source_label' => $sourceLabel,
         ]);
 
-        return back()->with('success', "Tugas harian \"{$validated['title']}\" berhasil dibuat.");
+        $title = trim($validated['title']);
+
+        return back()->with(
+            'success',
+            $isPinned
+                ? "Note & tugas \"{$title}\" berhasil ditempel ke halaman Karyawan."
+                : "Tugas harian \"{$title}\" berhasil dibuat."
+        );
+    }
+
+    public function togglePin(DailyTask $dailyTask): RedirectResponse
+    {
+        $nextPinned = ! $dailyTask->is_pinned_note;
+        $dailyTask->update(['is_pinned_note' => $nextPinned]);
+
+        return back()->with(
+            'success',
+            $nextPinned
+                ? "Tugas \"{$dailyTask->title}\" ditempel sebagai Note Halaman Karyawan."
+                : "Note \"{$dailyTask->title}\" dilepas dari banner atas Karyawan."
+        );
     }
 
     public function updateStatus(Request $request, DailyTask $dailyTask): RedirectResponse
@@ -256,6 +291,16 @@ class DailyTaskController extends Controller
         if ($task->assigned_to !== null && $task->assigned_to !== $user->id) {
             abort(403, 'Anda tidak memiliki akses ke tugas karyawan lain.');
         }
+    }
+
+    private function sanitizeSourcePath(?string $path): ?string
+    {
+        $clean = trim((string) $path);
+        if ($clean === '' || ! str_starts_with($clean, '/') || str_starts_with($clean, '//')) {
+            return null;
+        }
+
+        return mb_substr($clean, 0, 255);
     }
 
     private function categoryLabel(string $code): string

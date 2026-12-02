@@ -829,4 +829,111 @@ class OmnichannelHubTest extends TestCase
         $this->assertNotNull($task->completed_at);
         $this->assertSame(3, DailyTaskMessage::query()->where('daily_task_id', $task->id)->count());
     }
+
+    public function test_owner_pins_page_note_with_source_context_visible_across_karyawan_pages(): void
+    {
+        $owner = User::query()->create([
+            'name' => 'Owner Note',
+            'email' => 'owner-note@junso.id',
+            'role' => UserRole::Owner,
+            'password' => 'Owner1234',
+        ]);
+        $karyawanA = User::query()->create([
+            'name' => 'Karyawan Note A',
+            'email' => 'staff-note-a@junso.id',
+            'role' => UserRole::Karyawan,
+            'password' => 'StaffA123',
+        ]);
+        $karyawanB = User::query()->create([
+            'name' => 'Karyawan Note B',
+            'email' => 'staff-note-b@junso.id',
+            'role' => UserRole::Karyawan,
+            'password' => 'StaffB123',
+        ]);
+        $admin = User::query()->create([
+            'name' => 'Admin Note',
+            'email' => 'admin-note@junso.id',
+            'role' => UserRole::Administrator,
+            'password' => 'Admin1234',
+        ]);
+
+        // Owner menerima daftar target karyawan di setiap halaman (mis. /inventory)
+        $this->actingAs($owner)
+            ->get('/inventory')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('quickTaskAssignees', 2));
+
+        // Owner membuat note tertempel dari halaman /inventory untuk Karyawan A
+        $this->actingAs($owner)->post('/tasks', [
+            'title' => 'Cek selisih stok fisik rak B',
+            'description' => 'Cocokkan kartu stok sebelum pengiriman sore.',
+            'assigned_to' => $karyawanA->id,
+            'category' => 'cek_stok',
+            'priority' => 'high',
+            'task_date' => '2026-12-02',
+            'is_pinned_note' => true,
+            'source_path' => '/inventory',
+            'source_label' => 'Inventori & SKU',
+        ])->assertRedirect();
+
+        // Owner membuat note tim dari halaman /owner & memastikan path eksternal disanitasi
+        $this->actingAs($owner)->post('/tasks', [
+            'title' => 'Prioritaskan paket ekspres hari ini',
+            'category' => 'packing_order',
+            'priority' => 'urgent',
+            'task_date' => '2026-12-02',
+            'is_pinned_note' => true,
+            'source_path' => '//evil.example.com/phish',
+            'source_label' => 'Laporan & Omzet',
+        ])->assertRedirect();
+
+        $personalNote = DailyTask::query()->where('assigned_to', $karyawanA->id)->firstOrFail();
+        $teamNote = DailyTask::query()->whereNull('assigned_to')->firstOrFail();
+
+        $this->assertTrue($personalNote->is_pinned_note);
+        $this->assertSame('/inventory', $personalNote->source_path);
+        $this->assertNull($teamNote->source_path);
+
+        // Karyawan A melihat kedua note di semua halaman kerjanya (/karyawan & /orders)
+        $this->actingAs($karyawanA)
+            ->get('/karyawan')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('pinnedNotes', 2)
+                ->where('pinnedNotes.0.id', $teamNote->id));
+
+        $this->actingAs($karyawanA)
+            ->get('/orders')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('pinnedNotes', 2));
+
+        // Karyawan B hanya melihat note tim (bukan note khusus Karyawan A)
+        $this->actingAs($karyawanB)
+            ->get('/orders')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('pinnedNotes', 1)
+                ->where('pinnedNotes.0.id', $teamNote->id));
+
+        // Admin tidak melihat note tugas karyawan dan diblokir mengubah pin
+        $this->actingAs($admin)
+            ->get('/admin')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->has('pinnedNotes', 0));
+        $this->actingAs($admin)->patch("/tasks/{$teamNote->id}/pin")->assertForbidden();
+        $this->actingAs($karyawanA)->patch("/tasks/{$personalNote->id}/pin")->assertForbidden();
+
+        // Owner bisa melepas pin note -> langsung hilang dari pinnedNotes Karyawan
+        $this->actingAs($owner)->patch("/tasks/{$personalNote->id}/pin")->assertRedirect();
+        $this->assertFalse($personalNote->fresh()->is_pinned_note);
+
+        $this->actingAs($karyawanA)
+            ->get('/karyawan')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('pinnedNotes', 1)
+                ->where('pinnedNotes.0.id', $teamNote->id));
+    }
 }

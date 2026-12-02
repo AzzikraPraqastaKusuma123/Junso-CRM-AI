@@ -20,6 +20,9 @@ class DailyTask extends Model
         'status',
         'task_date',
         'due_time',
+        'is_pinned_note',
+        'source_path',
+        'source_label',
         'submitted_at',
         'completed_at',
     ];
@@ -30,6 +33,7 @@ class DailyTask extends Model
             'priority' => TaskPriority::class,
             'status' => TaskStatus::class,
             'task_date' => 'date:Y-m-d',
+            'is_pinned_note' => 'boolean',
             'submitted_at' => 'datetime',
             'completed_at' => 'datetime',
         ];

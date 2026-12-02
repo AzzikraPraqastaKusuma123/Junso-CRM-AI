@@ -195,9 +195,16 @@ export default function KaryawanDashboard() {
                                         className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3.5"
                                     >
                                         <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <span className="rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800 uppercase">
-                                                {t.status_label}
-                                            </span>
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <span className="rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800 uppercase">
+                                                    {t.status_label}
+                                                </span>
+                                                {t.is_pinned_note && (
+                                                    <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-navy uppercase">
+                                                        Note Halaman
+                                                    </span>
+                                                )}
+                                            </div>
                                             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted">
                                                 <MessageSquare className="h-3 w-3 text-teal-700" />
                                                 {t.messages_count} balasan
@@ -206,6 +213,11 @@ export default function KaryawanDashboard() {
                                         <p className="mt-1.5 text-xs font-bold text-text-primary">
                                             {t.title}
                                         </p>
+                                        {t.description && (
+                                            <p className="mt-0.5 line-clamp-2 text-[11px] text-text-muted">
+                                                {t.description}
+                                            </p>
+                                        )}
                                         <p className="mt-0.5 text-[11px] text-text-muted">
                                             {t.task_date}
                                             {t.due_time

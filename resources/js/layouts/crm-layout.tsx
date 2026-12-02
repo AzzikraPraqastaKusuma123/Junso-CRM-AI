@@ -18,10 +18,15 @@ import {
     ShieldCheck,
     ShoppingBag,
     Smartphone,
+    StickyNote,
     Users,
     X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import {
+    OwnerQuickNoteModal,
+    PinnedNotesBanner,
+} from '@/components/owner-note-widgets';
 import type { SharedProps } from '@/types';
 
 type NavItem = {
@@ -45,6 +50,7 @@ export default function CrmLayout({
     const { url, props } = usePage<SharedProps>();
     const [mobileOpen, setMobileOpen] = useState(false);
     const [quickSheetOpen, setQuickSheetOpen] = useState(false);
+    const [quickNoteModalOpen, setQuickNoteModalOpen] = useState(false);
     const [notifOpen, setNotifOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [installPrompt, setInstallPrompt] =
@@ -582,6 +588,20 @@ export default function CrmLayout({
                     </div>
 
                     <div className="relative flex items-center gap-2 sm:gap-3">
+                        {role === 'owner' && (
+                            <button
+                                type="button"
+                                onClick={() => setQuickNoteModalOpen(true)}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white shadow-[0_6px_16px_rgba(91,76,228,0.24)] transition-colors hover:bg-navy-hover"
+                            >
+                                <StickyNote className="h-3.5 w-3.5" />
+                                <span className="hidden sm:inline">
+                                    Catatan &amp; Tugas
+                                </span>
+                                <span className="sm:hidden">Note</span>
+                            </button>
+                        )}
+
                         {!isStandalone && (
                             <button
                                 type="button"
@@ -749,6 +769,16 @@ export default function CrmLayout({
                 )}
 
                 <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 pb-28 lg:p-7 lg:pb-10">
+                    <PinnedNotesBanner
+                        role={role}
+                        pinnedNotes={props.pinnedNotes ?? []}
+                        currentUrl={url}
+                        onOpenQuickNote={
+                            role === 'owner'
+                                ? () => setQuickNoteModalOpen(true)
+                                : undefined
+                        }
+                    />
                     {children}
                 </main>
             </div>
@@ -891,14 +921,17 @@ export default function CrmLayout({
                                 </>
                             ) : role === 'owner' ? (
                                 <>
-                                    <Link
-                                        href="/tasks"
-                                        onClick={() => setQuickSheetOpen(false)}
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setQuickSheetOpen(false);
+                                            setQuickNoteModalOpen(true);
+                                        }}
                                         className="flex items-center gap-2 rounded-xl bg-navy px-3.5 py-3 text-white"
                                     >
-                                        <ClipboardCheck className="h-4 w-4 shrink-0" />
-                                        Buat Tugas Harian
-                                    </Link>
+                                        <StickyNote className="h-4 w-4 shrink-0" />
+                                        Buat Note &amp; Tugas
+                                    </button>
                                     <button
                                         type="button"
                                         onClick={() => {
@@ -1076,6 +1109,15 @@ export default function CrmLayout({
                         </button>
                     </div>
                 </div>
+            )}
+
+            {role === 'owner' && (
+                <OwnerQuickNoteModal
+                    open={quickNoteModalOpen}
+                    onClose={() => setQuickNoteModalOpen(false)}
+                    currentUrl={url}
+                    assignees={props.quickTaskAssignees ?? []}
+                />
             )}
         </div>
     );

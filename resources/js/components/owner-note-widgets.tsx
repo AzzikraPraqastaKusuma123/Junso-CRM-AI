@@ -1,0 +1,832 @@
+import { Link, router, useForm } from '@inertiajs/react';
+import {
+    CheckCircle2,
+    ChevronDown,
+    ChevronUp,
+    ExternalLink,
+    MapPin,
+    MessageSquare,
+    Pin,
+    PinOff,
+    Plus,
+    Send,
+    StickyNote,
+    X,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type {
+    PinnedNoteItem,
+    QuickAssigneeOption,
+    TaskPriorityCode,
+    UserRoleCode,
+} from '@/types';
+
+const TASK_CATEGORIES = [
+    { value: 'operasional', label: 'Operasional Harian' },
+    { value: 'packing_order', label: 'Packing & Kirim Order' },
+    { value: 'cek_stok', label: 'Cek Stok Gudang' },
+    { value: 'crm_followup', label: 'Follow-up Pelanggan CRM' },
+    { value: 'lainnya', label: 'Lainnya' },
+] as const;
+
+const TASK_PRIORITIES: Array<{ value: TaskPriorityCode; label: string }> = [
+    { value: 'normal', label: 'Normal' },
+    { value: 'high', label: 'Tinggi' },
+    { value: 'urgent', label: 'Urgent' },
+];
+
+function getTodayWib(): string {
+    try {
+        return new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Jakarta',
+        }).format(new Date());
+    } catch {
+        return new Date().toISOString().slice(0, 10);
+    }
+}
+
+export function resolvePageContext(currentUrl: string): {
+    path: string;
+    label: string;
+    defaultCategory: string;
+} {
+    const rawPath = (currentUrl || '/owner').split('#')[0] || '/owner';
+    const pathname = rawPath.split('?')[0] || '/owner';
+
+    if (pathname === '/owner/audit') {
+        return {
+            path: rawPath,
+            label: 'Audit Keamanan',
+            defaultCategory: 'operasional',
+        };
+    }
+    if (pathname === '/owner') {
+        return {
+            path: rawPath,
+            label: 'Laporan & Omzet',
+            defaultCategory: 'operasional',
+        };
+    }
+    if (/^\/orders\/\d+/.test(pathname)) {
+        return {
+            path: rawPath,
+            label: 'Detail Pesanan',
+            defaultCategory: 'packing_order',
+        };
+    }
+    if (pathname.startsWith('/orders')) {
+        return {
+            path: rawPath,
+            label: 'Pesanan & Payout',
+            defaultCategory: 'packing_order',
+        };
+    }
+    if (pathname.startsWith('/inventory')) {
+        return {
+            path: rawPath,
+            label: 'Inventori & SKU',
+            defaultCategory: 'cek_stok',
+        };
+    }
+    if (/^\/customers\/\d+/.test(pathname)) {
+        return {
+            path: rawPath,
+            label: 'Detail Pelanggan CRM',
+            defaultCategory: 'crm_followup',
+        };
+    }
+    if (pathname.startsWith('/customers')) {
+        return {
+            path: rawPath,
+            label: 'Pelanggan & VIP',
+            defaultCategory: 'crm_followup',
+        };
+    }
+    if (pathname.startsWith('/tasks')) {
+        return {
+            path: rawPath,
+            label: 'Tugas Harian & Feedback',
+            defaultCategory: 'operasional',
+        };
+    }
+    if (pathname.startsWith('/account/security')) {
+        return {
+            path: rawPath,
+            label: 'Keamanan Akun',
+            defaultCategory: 'lainnya',
+        };
+    }
+
+    return {
+        path: rawPath,
+        label: 'Halaman Owner',
+        defaultCategory: 'operasional',
+    };
+}
+
+export function isStaffNavigablePath(path: string | null | undefined): boolean {
+    if (!path || !path.startsWith('/') || path.startsWith('//')) {
+        return false;
+    }
+
+    return !path.startsWith('/owner') && !path.startsWith('/admin');
+}
+
+export function OwnerQuickNoteModal({
+    open,
+    onClose,
+    currentUrl,
+    assignees,
+}: {
+    open: boolean;
+    onClose: () => void;
+    currentUrl: string;
+    assignees: QuickAssigneeOption[];
+}) {
+    const context = resolvePageContext(currentUrl);
+
+    const form = useForm({
+        title: '',
+        description: '',
+        assigned_to: '',
+        category: context.defaultCategory,
+        priority: 'high' as TaskPriorityCode,
+        task_date: getTodayWib(),
+        due_time: '17:00',
+        is_pinned_note: true,
+        source_path: context.path,
+        source_label: context.label,
+    });
+
+    useEffect(() => {
+        if (!open) {
+            return;
+        }
+        const ctx = resolvePageContext(currentUrl);
+        const today = getTodayWib();
+        form.setData((prev) => ({
+            ...prev,
+            category: ctx.defaultCategory,
+            task_date: today,
+            source_path: ctx.path,
+            source_label: ctx.label,
+        }));
+    }, [open, currentUrl]);
+
+    useEffect(() => {
+        if (!open) {
+            return;
+        }
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                onClose();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [open, onClose]);
+
+    if (!open) {
+        return null;
+    }
+
+    const handleSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        form.transform((data) => ({
+            ...data,
+            assigned_to:
+                data.assigned_to === '' ? null : Number(data.assigned_to),
+        }));
+        form.post('/tasks', {
+            preserveScroll: true,
+            onSuccess: () => {
+                form.reset('title', 'description');
+                onClose();
+            },
+        });
+    };
+
+    return (
+        <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="owner-quick-note-title"
+        >
+            <div className="fixed inset-0" onClick={onClose} />
+            <div className="relative z-10 max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-border-subtle bg-surface p-5 shadow-2xl sm:rounded-2xl sm:p-6">
+                <div className="flex items-start justify-between gap-3">
+                    <div>
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-navy/10 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-navy uppercase">
+                            <StickyNote className="h-3 w-3" />
+                            Note Halaman &amp; Tugas Karyawan
+                        </span>
+                        <h2
+                            id="owner-quick-note-title"
+                            className="mt-1.5 text-base font-extrabold text-text-primary sm:text-lg"
+                        >
+                            Buat Catatan &amp; Tugas Cepat
+                        </h2>
+                        <p className="mt-0.5 text-xs text-text-muted">
+                            Tulis instruksi langsung dari halaman ini agar tampil
+                            di workspace Karyawan.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Tutup modal catatan"
+                        className="rounded-xl p-1.5 text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                    >
+                        <X className="h-4 w-4" />
+                    </button>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-indigo-200/70 bg-indigo-50/70 px-3 py-2 text-[11px] text-indigo-950">
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-navy" />
+                    <span>
+                        Halaman asal:{' '}
+                        <strong>{context.label}</strong>{' '}
+                        <span className="font-mono text-[10px] text-indigo-700">
+                            ({context.path})
+                        </span>
+                    </span>
+                </div>
+
+                <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+                    <div>
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            Judul Catatan / Tugas *
+                        </label>
+                        <input
+                            type="text"
+                            required
+                            value={form.data.title}
+                            onChange={(e) =>
+                                form.setData('title', e.target.value)
+                            }
+                            placeholder="Contoh: Cek stok fisik SKU menipis & siapkan pengiriman hari ini"
+                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs text-text-primary outline-none focus:border-navy"
+                        />
+                        {form.errors.title && (
+                            <p className="mt-1 text-[11px] text-rose-600">
+                                {form.errors.title}
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Target Karyawan
+                            </label>
+                            <select
+                                value={form.data.assigned_to}
+                                onChange={(e) =>
+                                    form.setData('assigned_to', e.target.value)
+                                }
+                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs font-semibold outline-none focus:border-navy"
+                            >
+                                <option value="">
+                                    Semua Karyawan (Tim Operasional)
+                                </option>
+                                {assignees.map((emp) => (
+                                    <option key={emp.id} value={String(emp.id)}>
+                                        {emp.name} ({emp.role_label})
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Prioritas
+                            </label>
+                            <select
+                                value={form.data.priority}
+                                onChange={(e) =>
+                                    form.setData(
+                                        'priority',
+                                        e.target.value as TaskPriorityCode,
+                                    )
+                                }
+                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs font-semibold outline-none focus:border-navy"
+                            >
+                                {TASK_PRIORITIES.map((p) => (
+                                    <option key={p.value} value={p.value}>
+                                        {p.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-3">
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Kategori
+                            </label>
+                            <select
+                                value={form.data.category}
+                                onChange={(e) =>
+                                    form.setData('category', e.target.value)
+                                }
+                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                            >
+                                {TASK_CATEGORIES.map((c) => (
+                                    <option key={c.value} value={c.value}>
+                                        {c.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Tanggal
+                            </label>
+                            <input
+                                type="date"
+                                required
+                                value={form.data.task_date}
+                                onChange={(e) =>
+                                    form.setData('task_date', e.target.value)
+                                }
+                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            />
+                        </div>
+
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Batas Jam (WIB)
+                            </label>
+                            <input
+                                type="time"
+                                value={form.data.due_time}
+                                onChange={(e) =>
+                                    form.setData('due_time', e.target.value)
+                                }
+                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            />
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            Catatan / Instruksi Detail
+                        </label>
+                        <textarea
+                            rows={3}
+                            value={form.data.description}
+                            onChange={(e) =>
+                                form.setData('description', e.target.value)
+                            }
+                            placeholder="Tulis catatan penting, arahan packing/stok, atau hal yang harus dilaporkan balik oleh karyawan..."
+                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs text-text-primary outline-none focus:border-navy"
+                        />
+                    </div>
+
+                    <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-teal-200/80 bg-teal-50/70 p-3 text-xs">
+                        <input
+                            type="checkbox"
+                            checked={form.data.is_pinned_note}
+                            onChange={(e) =>
+                                form.setData('is_pinned_note', e.target.checked)
+                            }
+                            className="mt-0.5 h-4 w-4 rounded border-teal-400 text-teal-700 accent-teal-700"
+                        />
+                        <div>
+                            <span className="font-bold text-teal-950">
+                                Tempel sebagai Note Halaman di atas workspace
+                                Karyawan
+                            </span>
+                            <p className="mt-0.5 text-[11px] leading-snug text-teal-800">
+                                Note langsung muncul menonjol di setiap halaman
+                                Karyawan agar segera dikerjakan dan dibalas.
+                            </p>
+                        </div>
+                    </label>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <Link
+                            href="/tasks"
+                            onClick={onClose}
+                            className="text-xs font-semibold text-navy hover:underline"
+                        >
+                            Lihat semua daftar tugas →
+                        </Link>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={onClose}
+                                className="rounded-xl border border-border-subtle px-3.5 py-2 text-xs font-semibold text-text-muted hover:text-text-primary"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={form.processing}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white shadow-[0_6px_16px_rgba(91,76,228,0.25)] hover:bg-navy-hover disabled:opacity-60"
+                            >
+                                <Send className="h-3.5 w-3.5" />
+                                Kirim Note &amp; Tugas
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+}
+
+export function PinnedNotesBanner({
+    role,
+    pinnedNotes,
+    currentUrl,
+    onOpenQuickNote,
+}: {
+    role: UserRoleCode;
+    pinnedNotes: PinnedNoteItem[];
+    currentUrl: string;
+    onOpenQuickNote?: () => void;
+}) {
+    const [ownerExpanded, setOwnerExpanded] = useState(false);
+    const [staffMinimized, setStaffMinimized] = useState(false);
+    const [replyTaskId, setReplyTaskId] = useState<number | null>(null);
+    const [replyText, setReplyText] = useState('');
+    const [submitting, setSubmitting] = useState(false);
+
+    if (pinnedNotes.length === 0) {
+        return null;
+    }
+
+    const priorityClass = (p: TaskPriorityCode) => {
+        if (p === 'urgent') {
+            return 'border-rose-200 bg-rose-50 text-rose-700';
+        }
+        if (p === 'high') {
+            return 'border-amber-200 bg-amber-50 text-amber-800';
+        }
+        return 'border-teal-200 bg-teal-50 text-teal-800';
+    };
+
+    if (role === 'owner') {
+        return (
+            <div className="mb-5 rounded-2xl border border-indigo-200/80 bg-indigo-50/60 px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-indigo-950">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-navy text-white">
+                            <Pin className="h-3.5 w-3.5" />
+                        </span>
+                        <span>
+                            {pinnedNotes.length} Note Halaman Aktif tertempel di
+                            workspace Karyawan
+                        </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        {onOpenQuickNote && (
+                            <button
+                                type="button"
+                                onClick={onOpenQuickNote}
+                                className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-navy-hover"
+                            >
+                                <Plus className="h-3 w-3" />
+                                Tambah Note
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setOwnerExpanded((prev) => !prev)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-navy hover:bg-indigo-50"
+                        >
+                            {ownerExpanded ? (
+                                <>
+                                    Tutup
+                                    <ChevronUp className="h-3 w-3" />
+                                </>
+                            ) : (
+                                <>
+                                    Kelola Note
+                                    <ChevronDown className="h-3 w-3" />
+                                </>
+                            )}
+                        </button>
+                    </div>
+                </div>
+
+                {ownerExpanded && (
+                    <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                        {pinnedNotes.map((note) => (
+                            <div
+                                key={note.id}
+                                className="flex flex-col justify-between gap-2 rounded-xl border border-indigo-200/70 bg-white p-3 text-xs shadow-xs"
+                            >
+                                <div>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <span
+                                            className={`rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase ${priorityClass(note.priority)}`}
+                                        >
+                                            {note.priority_label}
+                                        </span>
+                                        <span className="rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 text-[9px] font-semibold text-text-muted">
+                                            {note.status_label}
+                                        </span>
+                                        <span className="text-[10px] font-semibold text-navy">
+                                            Untuk: {note.assignee_name}
+                                        </span>
+                                    </div>
+                                    <p className="mt-1 font-bold text-text-primary">
+                                        {note.title}
+                                    </p>
+                                    {note.source_label && (
+                                        <p className="mt-0.5 text-[10px] text-text-muted">
+                                            Dari halaman: {note.source_label}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="flex items-center justify-between gap-2 border-t border-border-subtle pt-2">
+                                    <Link
+                                        href="/tasks"
+                                        className="text-[11px] font-bold text-navy hover:underline"
+                                    >
+                                        Buka Tugas ({note.messages_count}{' '}
+                                        pesan)
+                                    </Link>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            router.patch(
+                                                `/tasks/${note.id}/pin`,
+                                                {},
+                                                { preserveScroll: true },
+                                            )
+                                        }
+                                        className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2 py-1 text-[10px] font-semibold text-text-muted hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                                    >
+                                        <PinOff className="h-3 w-3" />
+                                        Lepas Pin
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+        );
+    }
+
+    if (role !== 'karyawan') {
+        return null;
+    }
+
+    const cleanCurrentPath = currentUrl.split('#')[0];
+
+    const sendNoteMessage = (
+        noteId: number,
+        markSubmitted = false,
+    ) => {
+        const msg = replyText.trim();
+        if (!msg && !markSubmitted) {
+            return;
+        }
+        setSubmitting(true);
+        if (markSubmitted) {
+            router.patch(
+                `/tasks/${noteId}/status`,
+                { status: 'submitted', note: msg || null },
+                {
+                    preserveScroll: true,
+                    onSuccess: () => {
+                        setReplyText('');
+                        setReplyTaskId(null);
+                    },
+                    onFinish: () => setSubmitting(false),
+                },
+            );
+            return;
+        }
+
+        router.post(
+            `/tasks/${noteId}/messages`,
+            { message: msg },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setReplyText('');
+                    setReplyTaskId(null);
+                },
+                onFinish: () => setSubmitting(false),
+            },
+        );
+    };
+
+    if (staffMinimized) {
+        return (
+            <div className="mb-5 flex items-center justify-between rounded-2xl border border-teal-200 bg-teal-50/90 px-4 py-2.5 text-xs">
+                <span className="flex items-center gap-2 font-bold text-teal-900">
+                    <StickyNote className="h-4 w-4 text-teal-700" />
+                    Ada {pinnedNotes.length} Note &amp; Tugas Penting dari Owner
+                </span>
+                <button
+                    type="button"
+                    onClick={() => setStaffMinimized(false)}
+                    className="rounded-lg bg-teal-700 px-3 py-1 text-[11px] font-bold text-white hover:bg-teal-800"
+                >
+                    Tampilkan Note
+                </button>
+            </div>
+        );
+    }
+
+    return (
+        <section
+            aria-label="Note dan Instruksi Owner"
+            className="mb-5 rounded-2xl border border-teal-200 bg-gradient-to-br from-teal-50/90 via-white to-emerald-50/60 p-4 shadow-xs"
+        >
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-teal-700 text-white">
+                        <StickyNote className="h-3.5 w-3.5" />
+                    </span>
+                    <div>
+                        <h2 className="text-xs font-extrabold text-teal-950 sm:text-sm">
+                            Note &amp; Instruksi Owner ({pinnedNotes.length})
+                        </h2>
+                        <p className="text-[11px] text-teal-800">
+                            Catatan tugas langsung dari Owner yang perlu
+                            diperhatikan tim operasional.
+                        </p>
+                    </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                    <Link
+                        href="/tasks"
+                        className="text-[11px] font-bold text-teal-800 hover:underline"
+                    >
+                        Semua Tugas →
+                    </Link>
+                    <button
+                        type="button"
+                        onClick={() => setStaffMinimized(true)}
+                        className="rounded-lg border border-teal-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-teal-800 hover:bg-teal-50"
+                    >
+                        Sembunyikan
+                    </button>
+                </div>
+            </div>
+
+            <div className="space-y-2.5">
+                {pinnedNotes.map((note) => {
+                    const showSourceLink =
+                        isStaffNavigablePath(note.source_path) &&
+                        note.source_path !== cleanCurrentPath;
+                    const isReplying = replyTaskId === note.id;
+
+                    return (
+                        <div
+                            key={note.id}
+                            className="rounded-xl border border-teal-200/80 bg-white p-3.5 shadow-2xs"
+                        >
+                            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
+                                <div className="min-w-0 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <span
+                                            className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${priorityClass(note.priority)}`}
+                                        >
+                                            {note.priority_label}
+                                        </span>
+                                        <span className="rounded border border-border-subtle bg-surface-muted px-2 py-0.5 text-[10px] font-bold text-text-primary uppercase">
+                                            {note.status_label}
+                                        </span>
+                                        <span className="text-[10px] font-semibold text-text-muted">
+                                            Dari {note.creator_name} ·{' '}
+                                            {note.assignee_name}
+                                            {note.due_time
+                                                ? ` · Batas ${note.due_time} WIB`
+                                                : ''}
+                                        </span>
+                                    </div>
+
+                                    <p className="text-xs font-extrabold text-text-primary sm:text-sm">
+                                        {note.title}
+                                    </p>
+
+                                    {note.description && (
+                                        <p className="text-xs leading-relaxed text-text-muted">
+                                            {note.description}
+                                        </p>
+                                    )}
+
+                                    {note.source_label && (
+                                        <div className="pt-0.5">
+                                            {showSourceLink &&
+                                            note.source_path ? (
+                                                <Link
+                                                    href={note.source_path}
+                                                    className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800 hover:bg-teal-100"
+                                                >
+                                                    <MapPin className="h-3 w-3" />
+                                                    Terkait:{' '}
+                                                    {note.source_label}
+                                                    <ExternalLink className="h-2.5 w-2.5" />
+                                                </Link>
+                                            ) : (
+                                                <span className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-text-muted">
+                                                    <MapPin className="h-3 w-3" />
+                                                    Dari: {note.source_label}
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                                    {(note.status === 'pending' ||
+                                        note.status === 'revision') && (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                router.patch(
+                                                    `/tasks/${note.id}/status`,
+                                                    { status: 'in_progress' },
+                                                    { preserveScroll: true },
+                                                )
+                                            }
+                                            className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-[11px] font-bold text-sky-700 hover:bg-sky-100"
+                                        >
+                                            Kerjakan
+                                        </button>
+                                    )}
+
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setReplyTaskId(
+                                                isReplying ? null : note.id,
+                                            );
+                                            setReplyText('');
+                                        }}
+                                        className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-teal-800"
+                                    >
+                                        <MessageSquare className="h-3 w-3" />
+                                        {isReplying
+                                            ? 'Tutup'
+                                            : 'Feedback / Lapor'}
+                                    </button>
+                                </div>
+                            </div>
+
+                            {isReplying && (
+                                <div className="mt-3 flex flex-col gap-2 border-t border-border-subtle pt-3 sm:flex-row">
+                                    <input
+                                        type="text"
+                                        value={replyText}
+                                        onChange={(e) =>
+                                            setReplyText(e.target.value)
+                                        }
+                                        placeholder="Tulis laporan kerja atau feedback ke Owner..."
+                                        className="flex-1 rounded-xl border border-border-subtle px-3 py-1.5 text-xs outline-none focus:border-teal-700"
+                                    />
+                                    <div className="flex flex-wrap gap-1.5">
+                                        <button
+                                            type="button"
+                                            disabled={
+                                                submitting || !replyText.trim()
+                                            }
+                                            onClick={() =>
+                                                sendNoteMessage(note.id, false)
+                                            }
+                                            className="inline-flex items-center gap-1 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-[11px] font-bold text-teal-800 hover:bg-teal-100 disabled:opacity-50"
+                                        >
+                                            <Send className="h-3 w-3" />
+                                            Kirim Pesan
+                                        </button>
+                                        {note.status !== 'submitted' && (
+                                            <button
+                                                type="button"
+                                                disabled={submitting}
+                                                onClick={() =>
+                                                    sendNoteMessage(
+                                                        note.id,
+                                                        true,
+                                                    )
+                                                }
+                                                className="inline-flex items-center gap-1 rounded-xl bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+                                            >
+                                                <CheckCircle2 className="h-3 w-3" />
+                                                Laporkan Selesai
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+        </section>
+    );
+}

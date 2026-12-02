@@ -12,14 +12,42 @@ export type TaskPriorityCode = 'normal' | 'high' | 'urgent';
 export type DailyTaskPreview = {
     id: number;
     title: string;
+    description?: string | null;
     priority: TaskPriorityCode;
     priority_label: string;
     status: TaskStatusCode;
     status_label: string;
     task_date: string;
     due_time: string | null;
+    is_pinned_note?: boolean;
+    source_path?: string | null;
+    source_label?: string | null;
     assignee_name: string;
     creator_name: string;
+    messages_count: number;
+};
+
+export type QuickAssigneeOption = {
+    id: number;
+    name: string;
+    role_label: string;
+};
+
+export type PinnedNoteItem = {
+    id: number;
+    title: string;
+    description: string | null;
+    priority: TaskPriorityCode;
+    priority_label: string;
+    status: TaskStatusCode;
+    status_label: string;
+    task_date: string;
+    due_time: string | null;
+    creator_name: string;
+    assignee_name: string;
+    is_team: boolean;
+    source_path: string | null;
+    source_label: string | null;
     messages_count: number;
 };
 
@@ -113,6 +141,8 @@ export type SharedProps = {
         failedSyncs24h?: number;
         failedLogins24h?: number;
     };
+    quickTaskAssignees?: QuickAssigneeOption[];
+    pinnedNotes?: PinnedNoteItem[];
     [key: string]: unknown;
 };
 
