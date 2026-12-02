@@ -4,13 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Enums\ChannelCode;
 use App\Enums\RfmSegment;
+use App\Enums\TaskStatus;
 use App\Enums\UnifiedOrderStatus;
 use App\Models\Channel;
 use App\Models\CrmCustomer;
+use App\Models\DailyTask;
 use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\OmnichannelOrderItem;
 use App\Models\SyncLog;
+use App\Models\User;
 use App\Services\AiInsightService;
 use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
@@ -131,6 +134,8 @@ class DashboardController extends Controller
                 ->all()
             : [];
 
+        $dailyTaskOverview = $this->collectDailyTasksPreview($request->user(), $canViewFinancials);
+
         if (! $canViewFinancials) {
             return Inertia::render('dashboard', [
                 'period' => $period,
@@ -160,6 +165,8 @@ class DashboardController extends Controller
                 'recentOrders' => $recentOrders,
                 'lowStockItems' => $lowStockItems,
                 'recentLogs' => [],
+                'dailyTasks' => $dailyTaskOverview['tasks'],
+                'taskSummary' => $dailyTaskOverview['summary'],
                 'executiveSummary' => null,
             ]);
         }
@@ -179,8 +186,60 @@ class DashboardController extends Controller
             'recentOrders' => $recentOrders,
             'lowStockItems' => $lowStockItems,
             'recentLogs' => $recentLogs,
+            'dailyTasks' => $dailyTaskOverview['tasks'],
+            'taskSummary' => $dailyTaskOverview['summary'],
             'executiveSummary' => $summary,
         ]);
+    }
+
+    /**
+     * @return array{tasks: list<array<string, mixed>>, summary: array<string, int>}
+     */
+    private function collectDailyTasksPreview(?User $user, bool $canAssign): array
+    {
+        $query = DailyTask::query()
+            ->with(['creator:id,name', 'assignee:id,name'])
+            ->withCount('messages')
+            ->when(! $canAssign && $user !== null, function (Builder $q) use ($user): void {
+                $q->where(function (Builder $sub) use ($user): void {
+                    $sub->where('assigned_to', $user->id)
+                        ->orWhereNull('assigned_to');
+                });
+            });
+
+        $all = (clone $query)->get(['id', 'status']);
+        $tasks = (clone $query)
+            ->orderByRaw("CASE status WHEN 'revision' THEN 1 WHEN 'submitted' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'pending' THEN 4 ELSE 5 END")
+            ->orderByDesc('task_date')
+            ->latest('id')
+            ->limit(5)
+            ->get()
+            ->map(fn (DailyTask $t): array => [
+                'id' => $t->id,
+                'title' => $t->title,
+                'priority' => $t->priority->value,
+                'priority_label' => $t->priority->label(),
+                'status' => $t->status->value,
+                'status_label' => $t->status->label(),
+                'task_date' => $t->task_date->toDateString(),
+                'due_time' => $t->due_time,
+                'assignee_name' => $t->assignee?->name ?? 'Semua Karyawan',
+                'creator_name' => $t->creator?->name ?? 'Owner',
+                'messages_count' => (int) ($t->getAttribute('messages_count') ?? 0),
+            ])
+            ->all();
+
+        return [
+            'tasks' => $tasks,
+            'summary' => [
+                'total' => $all->count(),
+                'pending' => $all->where('status', TaskStatus::Pending)->count(),
+                'in_progress' => $all->where('status', TaskStatus::InProgress)->count(),
+                'submitted' => $all->where('status', TaskStatus::Submitted)->count(),
+                'completed' => $all->where('status', TaskStatus::Completed)->count(),
+                'revision' => $all->where('status', TaskStatus::Revision)->count(),
+            ],
+        ];
     }
 
     public function aiSummary(

@@ -3,6 +3,7 @@ import {
     Activity,
     Bell,
     Boxes,
+    ClipboardCheck,
     Download,
     FileSpreadsheet,
     KeyRound,
@@ -125,6 +126,13 @@ export default function CrmLayout({
 
     const reportSidebarItems: NavItem[] = [
         {
+            label: 'Tugas Harian',
+            shortLabel: 'Tugas',
+            href: '/tasks',
+            icon: ClipboardCheck,
+            badge: props.navStats?.pendingTasks,
+        },
+        {
             label: 'Pesanan & Resi',
             shortLabel: 'Order',
             href: '/orders',
@@ -189,6 +197,7 @@ export default function CrmLayout({
     const alertCount =
         (props.navStats?.readyToShip ?? 0) +
         (props.navStats?.lowStock ?? 0) +
+        (props.navStats?.pendingTasks ?? 0) +
         (canViewReports ? (props.navStats?.pendingVips ?? 0) : 0);
 
     const initials = (user?.name ?? 'Admin Junso')
@@ -455,6 +464,16 @@ export default function CrmLayout({
                                 </div>
                                 <div className="space-y-1.5 text-xs">
                                     <Link
+                                        href="/tasks"
+                                        onClick={() => setNotifOpen(false)}
+                                        className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
+                                    >
+                                        <span>Tugas harian &amp; laporan</span>
+                                        <span className="tabular-nums font-bold text-navy">
+                                            {props.navStats?.pendingTasks ?? 0}
+                                        </span>
+                                    </Link>
+                                    <Link
                                         href="/orders?status=ready_to_ship"
                                         onClick={() => setNotifOpen(false)}
                                         className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
@@ -640,6 +659,17 @@ export default function CrmLayout({
                                 <RefreshCw className="h-4 w-4 shrink-0" />
                                 Sinkron Pesanan
                             </button>
+
+                            <Link
+                                href="/tasks"
+                                onClick={() => setQuickSheetOpen(false)}
+                                className="flex items-center gap-2 rounded-xl border border-navy/25 bg-navy/5 px-3.5 py-3 text-navy"
+                            >
+                                <ClipboardCheck className="h-4 w-4 shrink-0" />
+                                {canViewReports
+                                    ? 'Buat / Pantau Tugas'
+                                    : 'Tugas & Feedback'}
+                            </Link>
 
                             <Link
                                 href="/account/security"

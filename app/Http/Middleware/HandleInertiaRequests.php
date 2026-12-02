@@ -2,9 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\TaskStatus;
 use App\Enums\UnifiedOrderStatus;
 use App\Models\Channel;
 use App\Models\CrmCustomer;
+use App\Models\DailyTask;
 use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\User;
@@ -49,13 +51,14 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
             ],
-            'navStats' => function (): array {
+            'navStats' => function () use ($user): array {
                 if (! Schema::hasTable('omnichannel_orders')) {
                     return [
                         'readyToShip' => 0,
                         'connectedChannels' => 0,
                         'lowStock' => 0,
                         'pendingVips' => 0,
+                        'pendingTasks' => 0,
                     ];
                 }
 
@@ -71,6 +74,27 @@ class HandleInertiaRequests extends Middleware
                     ? CrmCustomer::query()->where('membership_status', 'pending')->count()
                     : 0;
 
+                $pendingTasks = 0;
+                if ($user !== null && Schema::hasTable('daily_tasks')) {
+                    $taskQuery = DailyTask::query();
+                    if ($user->canViewFinancialReports()) {
+                        $pendingTasks = $taskQuery->whereIn('status', [
+                            TaskStatus::Pending->value,
+                            TaskStatus::InProgress->value,
+                            TaskStatus::Submitted->value,
+                            TaskStatus::Revision->value,
+                        ])->count();
+                    } else {
+                        $pendingTasks = $taskQuery
+                            ->where(fn ($q) => $q->where('assigned_to', $user->id)->orWhereNull('assigned_to'))
+                            ->whereIn('status', [
+                                TaskStatus::Pending->value,
+                                TaskStatus::InProgress->value,
+                                TaskStatus::Revision->value,
+                            ])->count();
+                    }
+                }
+
                 return [
                     'readyToShip' => OmnichannelOrder::query()
                         ->where('status_unified', UnifiedOrderStatus::ReadyToShip->value)
@@ -80,6 +104,7 @@ class HandleInertiaRequests extends Middleware
                         ->count(),
                     'lowStock' => $lowStock,
                     'pendingVips' => $pendingVips,
+                    'pendingTasks' => $pendingTasks,
                 ];
             },
         ];

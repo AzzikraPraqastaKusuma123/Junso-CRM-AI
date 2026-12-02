@@ -4,11 +4,14 @@ namespace Tests\Feature;
 
 use App\Enums\ChannelCode;
 use App\Enums\RfmSegment;
+use App\Enums\TaskStatus;
 use App\Enums\UnifiedOrderStatus;
 use App\Enums\UserRole;
 use App\Models\Channel;
 use App\Models\ChannelListing;
 use App\Models\CrmCustomer;
+use App\Models\DailyTask;
+use App\Models\DailyTaskMessage;
 use App\Models\InventoryMovement;
 use App\Models\LoginAuditLog;
 use App\Models\MasterSku;
@@ -51,32 +54,36 @@ class OmnichannelHubTest extends TestCase
 
         Http::fake([
             '127.0.0.1:8000/api/bridge/orders*' => Http::response([
-                'data' => [[
-                    'id' => 77,
-                    'order_number' => 'JNS-20261201-0077',
-                    'status' => 'diproses',
-                    'subtotal' => 558000,
-                    'member_discount' => 0,
-                    'voucher_discount' => 0,
-                    'shipping_cost' => 0,
-                    'total' => 558000,
-                    'customer' => [
-                        'user_id' => 12,
-                        'name' => 'Rafi Ahmad',
-                        'email' => 'rafi@example.com',
-                        'phone' => '081211223344',
-                        'city' => 'Jakarta',
-                    ],
-                    'items' => [[
-                        'product_variant_id' => 1,
-                        'product_name' => 'Daily Face Cleanser',
-                        'sku' => 'JUNSOFW',
-                        'price' => 279000,
-                        'qty' => 2,
-                        'line_total' => 558000,
-                    ]],
-                    'created_at' => now()->toIso8601String(),
-                ]],
+                'data' => [
+                    [
+                        'id' => 77,
+                        'order_number' => 'JNS-20261201-0077',
+                        'status' => 'diproses',
+                        'subtotal' => 558000,
+                        'member_discount' => 0,
+                        'voucher_discount' => 0,
+                        'shipping_cost' => 0,
+                        'total' => 558000,
+                        'customer' => [
+                            'user_id' => 12,
+                            'name' => 'Rafi Ahmad',
+                            'email' => 'rafi@example.com',
+                            'phone' => '081211223344',
+                            'city' => 'Jakarta',
+                        ],
+                        'items' => [
+                            [
+                                'product_variant_id' => 1,
+                                'product_name' => 'Daily Face Cleanser',
+                                'sku' => 'JUNSOFW',
+                                'price' => 279000,
+                                'qty' => 2,
+                                'line_total' => 558000,
+                            ]
+                        ],
+                        'created_at' => now()->toIso8601String(),
+                    ]
+                ],
                 'meta' => ['current_page' => 1, 'last_page' => 1, 'total' => 1],
             ], 200),
         ]);
@@ -87,7 +94,7 @@ class OmnichannelHubTest extends TestCase
         ], JSON_UNESCAPED_SLASHES) ?: '{}';
 
         $timestamp = (string) time();
-        $signature = hash_hmac('sha256', $timestamp.'.POST./webhooks/junso.'.$body, 'test-secret-123');
+        $signature = hash_hmac('sha256', $timestamp . '.POST./webhooks/junso.' . $body, 'test-secret-123');
 
         // Reject invalid signature
         $this->withHeaders([
@@ -172,13 +179,15 @@ class OmnichannelHubTest extends TestCase
             'buyer_name' => 'Budi',
             'buyer_phone' => '081199887766',
             'ordered_at' => now()->toIso8601String(),
-            'items' => [[
-                'sku' => 'KIT-DUO',
-                'product_name' => 'Acne Duo Kit',
-                'qty' => 1,
-                'unit_price' => 620000,
-                'line_total' => 620000,
-            ]],
+            'items' => [
+                [
+                    'sku' => 'KIT-DUO',
+                    'product_name' => 'Acne Duo Kit',
+                    'qty' => 1,
+                    'unit_price' => 620000,
+                    'line_total' => 620000,
+                ]
+            ],
         ]);
 
         $this->assertSame(9, $cleanser->fresh()->stock_on_hand);
@@ -222,8 +231,8 @@ class OmnichannelHubTest extends TestCase
             OmnichannelOrder::query()->create([
                 'channel_id' => $shopee->id,
                 'crm_customer_id' => $customer->id,
-                'external_order_id' => 'SHP-'.$i,
-                'order_number' => 'SHP-'.$i,
+                'external_order_id' => 'SHP-' . $i,
+                'order_number' => 'SHP-' . $i,
                 'status_unified' => $i === 4 ? UnifiedOrderStatus::ReadyToShip : UnifiedOrderStatus::Completed,
                 'status_raw' => 'READY_TO_SHIP',
                 'subtotal' => 450000,
@@ -310,7 +319,7 @@ class OmnichannelHubTest extends TestCase
         // 15 stock - 2 buffer = 13 pushed
         $this->assertSame(13, $listing->fresh()->last_synced_stock);
 
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/api/bridge/variants/JUNSOSS/stock')
+        Http::assertSent(fn($request) => str_contains($request->url(), '/api/bridge/variants/JUNSOSS/stock')
             && $request['stock'] === 13);
     }
 
@@ -364,7 +373,7 @@ class OmnichannelHubTest extends TestCase
         $this->actingAs($user)
             ->get('/')
             ->assertOk()
-            ->assertInertia(fn ($page) => $page
+            ->assertInertia(fn($page) => $page
                 ->component('dashboard')
                 ->where('kpis.gross_revenue', 279000)
                 ->where('kpis.total_orders', 1)
@@ -394,44 +403,52 @@ class OmnichannelHubTest extends TestCase
 
         Http::fake([
             '127.0.0.1:8000/api/bridge/products' => Http::response([
-                'data' => [[
-                    'id' => 1,
-                    'name' => 'Junso Daily Face Cleanser',
-                    'slug' => 'face-cleanser',
-                    'is_active' => true,
-                    'category' => 'Cleanser',
-                    'variants' => [[
+                'data' => [
+                    [
                         'id' => 1,
-                        'name' => '100 ml',
-                        'sku' => 'JUNSOFW',
-                        'price' => 279000,
-                        'weight_grams' => 100,
-                        'stock' => 85,
+                        'name' => 'Junso Daily Face Cleanser',
+                        'slug' => 'face-cleanser',
                         'is_active' => true,
-                    ]],
-                ]],
+                        'category' => 'Cleanser',
+                        'variants' => [
+                            [
+                                'id' => 1,
+                                'name' => '100 ml',
+                                'sku' => 'JUNSOFW',
+                                'price' => 279000,
+                                'weight_grams' => 100,
+                                'stock' => 85,
+                                'is_active' => true,
+                            ]
+                        ],
+                    ]
+                ],
             ], 200),
             '127.0.0.1:8000/api/bridge/orders*' => Http::response([
-                'data' => [[
-                    'id' => 5,
-                    'order_number' => 'JNS-20260805-0001',
-                    'status' => 'selesai',
-                    'subtotal' => 1395000,
-                    'member_discount' => 139500,
-                    'voucher_discount' => 0,
-                    'shipping_cost' => 8500,
-                    'total' => 1264000,
-                    'customer' => ['user_id' => 5, 'name' => 'Samuel'],
-                    'items' => [[
-                        'product_variant_id' => 1,
-                        'product_name' => 'Junso Daily Face Cleanser',
-                        'sku' => 'JUNSOFW',
-                        'price' => 279000,
-                        'qty' => 5,
-                        'line_total' => 1395000,
-                    ]],
-                    'created_at' => now()->subMonths(3)->toIso8601String(),
-                ]],
+                'data' => [
+                    [
+                        'id' => 5,
+                        'order_number' => 'JNS-20260805-0001',
+                        'status' => 'selesai',
+                        'subtotal' => 1395000,
+                        'member_discount' => 139500,
+                        'voucher_discount' => 0,
+                        'shipping_cost' => 8500,
+                        'total' => 1264000,
+                        'customer' => ['user_id' => 5, 'name' => 'Samuel'],
+                        'items' => [
+                            [
+                                'product_variant_id' => 1,
+                                'product_name' => 'Junso Daily Face Cleanser',
+                                'sku' => 'JUNSOFW',
+                                'price' => 279000,
+                                'qty' => 5,
+                                'line_total' => 1395000,
+                            ]
+                        ],
+                        'created_at' => now()->subMonths(3)->toIso8601String(),
+                    ]
+                ],
                 'meta' => ['current_page' => 1, 'last_page' => 1, 'total' => 1],
             ], 200),
         ]);
@@ -500,7 +517,7 @@ class OmnichannelHubTest extends TestCase
         $this->actingAs($user)
             ->get('/')
             ->assertOk()
-            ->assertInertia(fn ($page) => $page
+            ->assertInertia(fn($page) => $page
                 ->component('dashboard')
                 ->has('reports.daily', 3)
                 ->has('reports.monthly', 3)
@@ -630,7 +647,7 @@ class OmnichannelHubTest extends TestCase
         $this->actingAs($karyawan)
             ->get('/')
             ->assertOk()
-            ->assertInertia(fn ($page) => $page
+            ->assertInertia(fn($page) => $page
                 ->component('dashboard')
                 ->where('financialsRestricted', true)
                 ->where('kpis.gross_revenue', 0)
@@ -640,7 +657,7 @@ class OmnichannelHubTest extends TestCase
         $this->actingAs($karyawan)
             ->get('/orders')
             ->assertOk()
-            ->assertInertia(fn ($page) => $page
+            ->assertInertia(fn($page) => $page
                 ->where('orders.data.0.gross_amount', null)
                 ->where('orders.data.0.net_payout', null));
 
@@ -663,7 +680,7 @@ class OmnichannelHubTest extends TestCase
         $this->actingAs($owner)
             ->get('/')
             ->assertOk()
-            ->assertInertia(fn ($page) => $page
+            ->assertInertia(fn($page) => $page
                 ->where('financialsRestricted', false)
                 ->where('kpis.gross_revenue', 279000));
         $this->actingAs($owner)->get('/reports/export?mode=monthly')->assertOk();
@@ -689,5 +706,102 @@ class OmnichannelHubTest extends TestCase
 
         $created = User::query()->where('email', 'cs-baru@junso.id')->firstOrFail();
         $this->assertSame(UserRole::Karyawan, $created->userRole());
+    }
+
+    public function test_owner_creates_daily_task_and_karyawan_updates_status_with_two_way_feedback(): void
+    {
+        $owner = User::query()->create([
+            'name' => 'Owner Tugas',
+            'email' => 'owner-task@junso.id',
+            'role' => UserRole::Owner,
+            'password' => 'Owner1234',
+        ]);
+        $karyawanA = User::query()->create([
+            'name' => 'Karyawan A',
+            'email' => 'karyawan-a@junso.id',
+            'role' => UserRole::Karyawan,
+            'password' => 'StaffA123',
+        ]);
+        $karyawanB = User::query()->create([
+            'name' => 'Karyawan B',
+            'email' => 'karyawan-b@junso.id',
+            'role' => UserRole::Karyawan,
+            'password' => 'StaffB123',
+        ]);
+
+        // Karyawan tidak boleh membuat tugas baru
+        $this->actingAs($karyawanA)->post('/tasks', [
+            'title' => 'Ilegal',
+            'category' => 'operasional',
+            'priority' => 'normal',
+            'task_date' => '2026-12-02',
+        ])->assertForbidden();
+
+        // Owner membuat tugas harian untuk Karyawan A
+        $this->actingAs($owner)->post('/tasks', [
+            'title' => 'Cek stok rak & packing order pagi',
+            'description' => 'Pastikan bubble wrap cukup sebelum jam 15:00.',
+            'assigned_to' => $karyawanA->id,
+            'category' => 'packing_order',
+            'priority' => 'urgent',
+            'task_date' => '2026-12-02',
+            'due_time' => '15:00',
+        ])->assertRedirect();
+
+        $task = DailyTask::query()->firstOrFail();
+        $this->assertSame(TaskStatus::Pending, $task->status);
+
+        // Karyawan B tidak boleh mengutak-atik tugas milik Karyawan A
+        $this->actingAs($karyawanB)
+            ->patch("/tasks/{$task->id}/status", ['status' => 'in_progress'])
+            ->assertForbidden();
+        $this->actingAs($karyawanB)
+            ->post("/tasks/{$task->id}/messages", ['message' => 'Menyelinap'])
+            ->assertForbidden();
+
+        // Karyawan A melihat tugas & mengirim feedback
+        $this->actingAs($karyawanA)
+            ->get('/tasks')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('tasks/index')
+                ->has('tasks', 1)
+                ->where('tasks.0.id', $task->id));
+
+        $this->actingAs($karyawanA)
+            ->post("/tasks/{$task->id}/messages", [
+                'message' => 'Siap Owner, sedang dicek. Bubble wrap sisa 1 roll.',
+            ])->assertRedirect();
+
+        // Karyawan A tidak boleh langsung approve 'completed' sendiri
+        $this->actingAs($karyawanA)
+            ->patch("/tasks/{$task->id}/status", ['status' => 'completed'])
+            ->assertForbidden();
+
+        // Karyawan A melaporkan selesai beserta catatan laporan
+        $this->actingAs($karyawanA)
+            ->patch("/tasks/{$task->id}/status", [
+                'status' => 'submitted',
+                'note' => 'Semua 5 paket sudah terpacking & resi dicetak.',
+            ])->assertRedirect();
+
+        $task->refresh();
+        $this->assertSame(TaskStatus::Submitted, $task->status);
+        $this->assertNotNull($task->submitted_at);
+
+        // Owner membalas pesan & menyetujui selesai
+        $this->actingAs($owner)
+            ->post("/tasks/{$task->id}/messages", [
+                'message' => 'Bagus, besok saya kirim stok bubble wrap tambahan.',
+            ])->assertRedirect();
+
+        $this->actingAs($owner)
+            ->patch("/tasks/{$task->id}/status", ['status' => 'completed'])
+            ->assertRedirect();
+
+        $task->refresh();
+        $this->assertSame(TaskStatus::Completed, $task->status);
+        $this->assertNotNull($task->completed_at);
+        $this->assertSame(3, DailyTaskMessage::query()->where('daily_task_id', $task->id)->count());
     }
 }

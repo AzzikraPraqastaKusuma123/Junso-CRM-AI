@@ -5,8 +5,10 @@ import {
     ArrowUpRight,
     BarChart3,
     Boxes,
+    ClipboardCheck,
     Download,
     FlaskConical,
+    MessageSquare,
     RefreshCw,
     ShoppingBag,
     TrendingUp,
@@ -29,6 +31,7 @@ import {
     statusBadgeClass,
 } from '@/lib/format';
 import type {
+    DailyTaskPreview,
     DashboardPeriod,
     ExecutiveSummary,
     PeriodComparison,
@@ -121,6 +124,15 @@ type DashboardProps = SharedProps & {
         message: string | null;
         created_at: string | null;
     }>;
+    dailyTasks: DailyTaskPreview[];
+    taskSummary: {
+        total: number;
+        pending: number;
+        in_progress: number;
+        submitted: number;
+        completed: number;
+        revision: number;
+    };
     executiveSummary: ExecutiveSummary | null;
 };
 
@@ -138,6 +150,15 @@ export default function Dashboard() {
         recentOrders,
         lowStockItems,
         recentLogs,
+        dailyTasks = [],
+        taskSummary = {
+            total: 0,
+            pending: 0,
+            in_progress: 0,
+            submitted: 0,
+            completed: 0,
+            revision: 0,
+        },
         executiveSummary: initialSummary,
     } = usePage<DashboardProps>().props;
 
@@ -431,6 +452,86 @@ export default function Dashboard() {
                             </div>
                         </SectionCard>
                     </div>
+
+                    <SectionCard
+                        title="Tugas Harian & Feedback"
+                        subtitle={`Total ${taskSummary.total} tugas · ${taskSummary.pending + taskSummary.in_progress + taskSummary.revision} aktif`}
+                        action={
+                            <Link
+                                href="/tasks"
+                                className="inline-flex items-center gap-1 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white hover:bg-navy-hover"
+                            >
+                                <ClipboardCheck className="h-3.5 w-3.5" />
+                                Buka Tugas &amp; Balas Pesan
+                            </Link>
+                        }
+                    >
+                        {dailyTasks.length === 0 ? (
+                            <p className="py-6 text-center text-xs text-text-muted">
+                                Belum ada tugas harian yang diberikan Owner.
+                            </p>
+                        ) : (
+                            <div className="space-y-2.5">
+                                {dailyTasks.map((t) => (
+                                    <div
+                                        key={t.id}
+                                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-muted/40 p-3.5"
+                                    >
+                                        <div className="min-w-0">
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <span className="rounded-md border border-navy/25 bg-navy/10 px-2 py-0.5 text-[10px] font-bold text-navy uppercase">
+                                                    {t.status_label}
+                                                </span>
+                                                <span className="text-[11px] text-text-muted">
+                                                    {t.task_date}
+                                                    {t.due_time
+                                                        ? ` · ${t.due_time} WIB`
+                                                        : ''}
+                                                </span>
+                                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy">
+                                                    <MessageSquare className="h-3 w-3" />
+                                                    {t.messages_count} balasan
+                                                </span>
+                                            </div>
+                                            <p className="mt-1 text-xs font-bold text-text-primary">
+                                                {t.title}
+                                            </p>
+                                            <p className="text-[11px] text-text-muted">
+                                                Dari {t.creator_name} · Untuk{' '}
+                                                {t.assignee_name}
+                                            </p>
+                                        </div>
+
+                                        <div className="flex shrink-0 items-center gap-1.5">
+                                            {t.status !== 'in_progress' &&
+                                                t.status !== 'completed' && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            router.patch(
+                                                                `/tasks/${t.id}/status`,
+                                                                {
+                                                                    status: 'in_progress',
+                                                                },
+                                                            )
+                                                        }
+                                                        className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700"
+                                                    >
+                                                        Kerjakan
+                                                    </button>
+                                                )}
+                                            <Link
+                                                href="/tasks"
+                                                className="rounded-lg bg-navy px-3 py-1 text-[11px] font-bold text-white"
+                                            >
+                                                Feedback / Balas
+                                            </Link>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </SectionCard>
                 </div>
             </>
         );
@@ -1433,6 +1534,53 @@ export default function Dashboard() {
                         </div>
                     </SectionCard>
                 </div>
+
+                {/* Pelaporan Tugas Harian Tim (Owner & Administrator) */}
+                <SectionCard
+                    title="Pelaporan Tugas Harian & Feedback Karyawan"
+                    subtitle={`${taskSummary.submitted} menunggu review · ${taskSummary.in_progress + taskSummary.pending} aktif · ${taskSummary.completed} disetujui selesai`}
+                    action={
+                        <Link
+                            href="/tasks"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3.5 py-2 text-xs font-bold text-white hover:bg-navy-hover"
+                        >
+                            <ClipboardCheck className="h-3.5 w-3.5" />
+                            Kelola &amp; Buat Tugas
+                        </Link>
+                    }
+                >
+                    {dailyTasks.length === 0 ? (
+                        <p className="py-4 text-center text-xs text-text-muted">
+                            Belum ada tugas harian dibuat. Klik &ldquo;Kelola &amp; Buat Tugas&rdquo; untuk menugaskan karyawan.
+                        </p>
+                    ) : (
+                        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+                            {dailyTasks.slice(0, 3).map((t) => (
+                                <Link
+                                    key={t.id}
+                                    href="/tasks"
+                                    className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3.5 transition-colors hover:border-navy/40"
+                                >
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="rounded-md border border-navy/25 bg-navy/10 px-2 py-0.5 text-[10px] font-bold text-navy uppercase">
+                                            {t.status_label}
+                                        </span>
+                                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted">
+                                            <MessageSquare className="h-3 w-3 text-navy" />
+                                            {t.messages_count} pesan
+                                        </span>
+                                    </div>
+                                    <p className="mt-2 line-clamp-2 text-xs font-bold text-text-primary">
+                                        {t.title}
+                                    </p>
+                                    <p className="mt-1 text-[11px] text-text-muted">
+                                        Untuk: {t.assignee_name} · {t.task_date}
+                                    </p>
+                                </Link>
+                            ))}
+                        </div>
+                    )}
+                </SectionCard>
             </div>
         </>
     );

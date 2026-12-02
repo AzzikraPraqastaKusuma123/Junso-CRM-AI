@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ChannelController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\DailyTaskController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\OrderController;
@@ -33,6 +34,11 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     Route::get('/account/security', [UserManagementController::class, 'security'])->name('account.security');
     Route::put('/account/password', [UserManagementController::class, 'updateOwnPassword'])->name('account.password');
 
+    // Tugas Harian & Feedback / Balasan Pesan Dua Arah
+    Route::get('/tasks', [DailyTaskController::class, 'index'])->name('tasks.index');
+    Route::patch('/tasks/{dailyTask}/status', [DailyTaskController::class, 'updateStatus'])->name('tasks.status');
+    Route::post('/tasks/{dailyTask}/messages', [DailyTaskController::class, 'storeMessage'])->name('tasks.messages.store');
+
     Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
     Route::post('/orders/sync-all', [OrderController::class, 'syncAll'])->name('orders.sync-all');
     Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
@@ -50,10 +56,13 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     Route::get('/customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
     Route::post('/customers/{customer}/ai-insight', [CustomerController::class, 'aiInsight'])->name('customers.ai-insight');
 
-    // Rute khusus Laporan Keuangan, AI Briefing, Kanal, Log Sinkronisasi & Audit Keamanan (Owner & Administrator).
+    // Rute khusus Laporan Keuangan, AI Briefing, Kanal, Log Sinkronisasi, Pembuatan Tugas & Audit Keamanan (Owner & Administrator).
     Route::middleware('role:administrator,owner')->group(function (): void {
         Route::post('/ai-summary', [DashboardController::class, 'aiSummary'])->name('dashboard.ai-summary');
         Route::get('/reports/export', [DashboardController::class, 'exportCsv'])->name('reports.export');
+
+        Route::post('/tasks', [DailyTaskController::class, 'store'])->name('tasks.store');
+        Route::delete('/tasks/{dailyTask}', [DailyTaskController::class, 'destroy'])->name('tasks.destroy');
 
         Route::get('/channels', [ChannelController::class, 'index'])->name('channels.index');
         Route::post('/channels/{channel}/test', [ChannelController::class, 'test'])->name('channels.test');

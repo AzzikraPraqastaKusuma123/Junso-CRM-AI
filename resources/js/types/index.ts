@@ -1,5 +1,28 @@
 export type UserRoleCode = 'administrator' | 'owner' | 'karyawan';
 
+export type TaskStatusCode =
+    | 'pending'
+    | 'in_progress'
+    | 'submitted'
+    | 'completed'
+    | 'revision';
+
+export type TaskPriorityCode = 'normal' | 'high' | 'urgent';
+
+export type DailyTaskPreview = {
+    id: number;
+    title: string;
+    priority: TaskPriorityCode;
+    priority_label: string;
+    status: TaskStatusCode;
+    status_label: string;
+    task_date: string;
+    due_time: string | null;
+    assignee_name: string;
+    creator_name: string;
+    messages_count: number;
+};
+
 export type ChannelCode = 'web_junso' | 'shopee' | 'tiktok';
 
 export type UnifiedOrderStatus =
@@ -85,6 +108,7 @@ export type SharedProps = {
         connectedChannels: number;
         lowStock?: number;
         pendingVips?: number;
+        pendingTasks?: number;
     };
     [key: string]: unknown;
 };
