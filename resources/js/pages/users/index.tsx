@@ -116,53 +116,43 @@ export default function UsersIndex() {
             <div className="space-y-6">
                 <div className="flex flex-wrap items-end justify-between gap-4">
                     <div>
-                        <h1 className="text-xl font-extrabold tracking-tight text-text-primary sm:text-2xl">
-                            Manajemen Akun, Role &amp; Audit Login
+                        <h1 className="text-xl font-bold tracking-tight text-text-primary sm:text-2xl">
+                            Akun Tim
                         </h1>
-                        <p className="mt-0.5 text-xs text-text-muted sm:text-sm">
-                            Pemisahan hak akses laporan untuk Karyawan, Owner,
-                            dan Administrator beserta riwayat login CAPTCHA.
-                        </p>
                     </div>
                     <Link
                         href="/account/security"
                         className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-navy hover:border-navy"
                     >
                         <KeyRound className="h-3.5 w-3.5" />
-                        Ubah Sandi Saya
+                        Sandi Saya
                     </Link>
                 </div>
 
-                {/* Matriks Penjelasan 3 Role */}
+                {/* Hak Akses 3 Role */}
                 <div className="grid gap-3 md:grid-cols-3">
-                    <div className="rounded-2xl border border-navy/25 bg-surface p-4">
-                        <span className="inline-block rounded-lg bg-navy px-2.5 py-0.5 text-[10px] font-bold text-white uppercase">
+                    <div className="rounded-2xl border border-slate-300 bg-surface p-4">
+                        <span className="inline-block rounded-lg bg-slate-800 px-2.5 py-0.5 text-[10px] font-bold text-white uppercase">
                             Administrator
                         </span>
                         <p className="mt-2 text-xs text-text-muted">
-                            Akses penuh semua laporan omzet, ekspor CSV,
-                            pengaturan API Key / Bridge Secret, serta kelola &amp;
-                            reset akun seluruh user.
+                            Kelola akun, toko online, API Key, keamanan login.
                         </p>
                     </div>
-                    <div className="rounded-2xl border border-pink-200 bg-surface p-4">
-                        <span className="inline-block rounded-lg border border-pink-200 bg-pink-50 px-2.5 py-0.5 text-[10px] font-bold text-pink-800 uppercase">
+                    <div className="rounded-2xl border border-indigo-200 bg-surface p-4">
+                        <span className="inline-block rounded-lg bg-indigo-50 px-2.5 py-0.5 text-[10px] font-bold text-navy uppercase">
                             Owner
                         </span>
                         <p className="mt-2 text-xs text-text-muted">
-                            Akses penuh laporan omzet Harian, Bulanan &amp;
-                            Tahunan, Net Payout, Fee, Ekspor CSV, AI Summary,
-                            serta memantau Audit Log Login.
+                            Pantau omzet, laporan penjualan, tugas staf, audit.
                         </p>
                     </div>
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4">
-                        <span className="inline-block rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-700 uppercase">
+                    <div className="rounded-2xl border border-teal-200 bg-surface p-4">
+                        <span className="inline-block rounded-lg bg-teal-50 px-2.5 py-0.5 text-[10px] font-bold text-teal-800 uppercase">
                             Karyawan
                         </span>
                         <p className="mt-2 text-xs text-text-muted">
-                            Fokus operasional harian: packing &amp; kirim resi
-                            pesanan, cek/update stok SKU, dan layanan CRM.
-                            Laporan omzet, profit &amp; setelan sistem diblokir.
+                            Kerjakan tugas, kemas paket, cek stok gudang.
                         </p>
                     </div>
                 </div>

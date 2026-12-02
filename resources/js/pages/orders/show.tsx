@@ -65,9 +65,9 @@ export default function OrderShow() {
             <div className="space-y-5">
                 <PageHeader
                     backHref="/orders"
-                    backLabel="Kembali ke Daftar Pesanan"
+                    backLabel="Daftar Pesanan"
                     title={`Pesanan ${order.order_number}`}
-                    description={`Masuk dari ${order.channel_name || 'Toko Online'} pada ${formatDateTime(order.ordered_at)}.`}
+                    description={`${order.channel_name || 'Toko'} · ${formatDateTime(order.ordered_at)}`}
                     actions={
                         <>
                             <span
@@ -89,7 +89,7 @@ export default function OrderShow() {
                                     className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
                                 >
                                     <Truck className="h-4 w-4" />
-                                    Kemas &amp; Buat Resi
+                                    Buat Resi
                                 </button>
                             )}
                         </>

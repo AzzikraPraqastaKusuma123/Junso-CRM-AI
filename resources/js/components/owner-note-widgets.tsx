@@ -217,19 +217,14 @@ export function OwnerQuickNoteModal({
             <div className="relative z-10 max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-border-subtle bg-surface p-5 shadow-2xl sm:rounded-2xl sm:p-6">
                 <div className="flex items-start justify-between gap-3">
                     <div>
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-navy/10 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-navy uppercase">
-                            <StickyNote className="h-3 w-3" />
-                            Note Halaman &amp; Tugas Karyawan
-                        </span>
                         <h2
                             id="owner-quick-note-title"
-                            className="mt-1.5 text-base font-extrabold text-text-primary sm:text-lg"
+                            className="text-base font-bold text-text-primary"
                         >
-                            Buat Catatan &amp; Tugas Cepat
+                            Buat Note Karyawan
                         </h2>
                         <p className="mt-0.5 text-xs text-text-muted">
-                            Tulis instruksi langsung dari halaman ini agar tampil
-                            di workspace Karyawan.
+                            Halaman: <strong>{context.label}</strong>
                         </p>
                     </div>
                     <button
@@ -242,21 +237,10 @@ export function OwnerQuickNoteModal({
                     </button>
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-indigo-200/70 bg-indigo-50/70 px-3 py-2 text-[11px] text-indigo-950">
-                    <MapPin className="h-3.5 w-3.5 shrink-0 text-navy" />
-                    <span>
-                        Halaman asal:{' '}
-                        <strong>{context.label}</strong>{' '}
-                        <span className="font-mono text-[10px] text-indigo-700">
-                            ({context.path})
-                        </span>
-                    </span>
-                </div>
-
                 <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
                     <div>
                         <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            Judul Catatan / Tugas *
+                            Judul Tugas *
                         </label>
                         <input
                             type="text"
@@ -386,25 +370,18 @@ export function OwnerQuickNoteModal({
                         />
                     </div>
 
-                    <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-teal-200/80 bg-teal-50/70 p-3 text-xs">
+                    <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-teal-200/80 bg-teal-50/60 px-3 py-2.5 text-xs">
                         <input
                             type="checkbox"
                             checked={form.data.is_pinned_note}
                             onChange={(e) =>
                                 form.setData('is_pinned_note', e.target.checked)
                             }
-                            className="mt-0.5 h-4 w-4 rounded border-teal-400 text-teal-700 accent-teal-700"
+                            className="h-4 w-4 rounded border-teal-400 text-teal-700 accent-teal-700"
                         />
-                        <div>
-                            <span className="font-bold text-teal-950">
-                                Tempel sebagai Note Halaman di atas workspace
-                                Karyawan
-                            </span>
-                            <p className="mt-0.5 text-[11px] leading-snug text-teal-800">
-                                Note langsung muncul menonjol di setiap halaman
-                                Karyawan agar segera dikerjakan dan dibalas.
-                            </p>
-                        </div>
+                        <span className="font-semibold text-teal-950">
+                            Tempel di atas halaman Karyawan
+                        </span>
                     </label>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -413,7 +390,7 @@ export function OwnerQuickNoteModal({
                             onClick={onClose}
                             className="text-xs font-semibold text-navy hover:underline"
                         >
-                            Lihat semua daftar tugas →
+                            Daftar Tugas →
                         </Link>
                         <div className="flex items-center gap-2">
                             <button
@@ -426,10 +403,10 @@ export function OwnerQuickNoteModal({
                             <button
                                 type="submit"
                                 disabled={form.processing}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white shadow-[0_6px_16px_rgba(91,76,228,0.25)] hover:bg-navy-hover disabled:opacity-60"
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
                             >
                                 <Send className="h-3.5 w-3.5" />
-                                Kirim Note &amp; Tugas
+                                Kirim Note
                             </button>
                         </div>
                     </div>
@@ -479,8 +456,7 @@ export function PinnedNotesBanner({
                             <Pin className="h-3.5 w-3.5" />
                         </span>
                         <span>
-                            {pinnedNotes.length} Note Halaman Aktif tertempel di
-                            workspace Karyawan
+                            {pinnedNotes.length} Note aktif untuk Karyawan
                         </span>
                     </div>
 
@@ -492,7 +468,7 @@ export function PinnedNotesBanner({
                                 className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-navy-hover"
                             >
                                 <Plus className="h-3 w-3" />
-                                Tambah Note
+                                Tambah
                             </button>
                         )}
                         <button
@@ -507,7 +483,7 @@ export function PinnedNotesBanner({
                                 </>
                             ) : (
                                 <>
-                                    Kelola Note
+                                    Kelola
                                     <ChevronDown className="h-3 w-3" />
                                 </>
                             )}
@@ -651,13 +627,9 @@ export function PinnedNotesBanner({
                         <StickyNote className="h-3.5 w-3.5" />
                     </span>
                     <div>
-                        <h2 className="text-xs font-extrabold text-teal-950 sm:text-sm">
-                            Note &amp; Instruksi Owner ({pinnedNotes.length})
+                        <h2 className="text-xs font-bold text-teal-950 sm:text-sm">
+                            Note dari Owner ({pinnedNotes.length})
                         </h2>
-                        <p className="text-[11px] text-teal-800">
-                            Catatan tugas langsung dari Owner yang perlu
-                            diperhatikan tim operasional.
-                        </p>
                     </div>
                 </div>
 
@@ -673,7 +645,7 @@ export function PinnedNotesBanner({
                         onClick={() => setStaffMinimized(true)}
                         className="rounded-lg border border-teal-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-teal-800 hover:bg-teal-50"
                     >
-                        Sembunyikan
+                        Lipat
                     </button>
                 </div>
             </div>
@@ -772,9 +744,7 @@ export function PinnedNotesBanner({
                                         className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-teal-800"
                                     >
                                         <MessageSquare className="h-3 w-3" />
-                                        {isReplying
-                                            ? 'Tutup'
-                                            : 'Feedback / Lapor'}
+                                        {isReplying ? 'Tutup' : 'Balas'}
                                     </button>
                                 </div>
                             </div>
@@ -787,7 +757,7 @@ export function PinnedNotesBanner({
                                         onChange={(e) =>
                                             setReplyText(e.target.value)
                                         }
-                                        placeholder="Tulis laporan kerja atau feedback ke Owner..."
+                                        placeholder="Tulis pesan untuk Owner..."
                                         className="flex-1 rounded-xl border border-border-subtle px-3 py-1.5 text-xs outline-none focus:border-teal-700"
                                     />
                                     <div className="flex flex-wrap gap-1.5">
@@ -802,7 +772,7 @@ export function PinnedNotesBanner({
                                             className="inline-flex items-center gap-1 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-[11px] font-bold text-teal-800 hover:bg-teal-100 disabled:opacity-50"
                                         >
                                             <Send className="h-3 w-3" />
-                                            Kirim Pesan
+                                            Kirim
                                         </button>
                                         {note.status !== 'submitted' && (
                                             <button
@@ -817,7 +787,7 @@ export function PinnedNotesBanner({
                                                 className="inline-flex items-center gap-1 rounded-xl bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-teal-800 disabled:opacity-50"
                                             >
                                                 <CheckCircle2 className="h-3 w-3" />
-                                                Laporkan Selesai
+                                                Selesai
                                             </button>
                                         )}
                                     </div>

@@ -40,34 +40,26 @@ export default function ChannelsIndex() {
             <Head title="Toko & Marketplace" />
 
             <div className="space-y-5">
-                <PageHeader
-                    context="Sambungan Toko"
-                    title="Website & Marketplace Terhubung"
-                    description="Atur sambungan ke Website junso.id, Shopee, dan TikTok Shop agar pesanan dan stok otomatis sinkron."
-                />
+                <PageHeader title="Toko Online" />
 
                 <WorkflowStepsBar
-                    heading="Urutan menyiapkan sambungan toko baru:"
                     steps={[
                         {
                             step: 1,
-                            title: 'Masukkan Kunci API di Setelan',
-                            hint: 'Isi URL Website dan token toko terlebih dahulu.',
+                            title: 'Isi Setelan API',
                             href: '/settings',
                             tone: 'slate',
                         },
                         {
                             step: 2,
-                            title: 'Uji Koneksi & Atur Toko',
-                            hint: 'Pastikan status sambungan normal sebelum diaktifkan.',
+                            title: 'Cek Koneksi',
                             count: activeCount,
-                            countLabel: 'toko aktif',
+                            countLabel: 'aktif',
                             tone: 'indigo',
                         },
                         {
                             step: 3,
-                            title: 'Tarik Produk & Pesanan',
-                            hint: 'Klik Tarik Produk dan Tarik Order di kartu toko di bawah.',
+                            title: 'Tarik Data Toko',
                             tone: 'teal',
                         },
                     ]}
@@ -161,7 +153,7 @@ export default function ChannelsIndex() {
                                         onClick={() => setEditing(ch)}
                                         className="rounded-xl border border-border-subtle px-3 py-2 text-[11px] font-bold text-text-primary hover:border-navy"
                                     >
-                                        Ubah Pengaturan
+                                        Atur Toko
                                     </button>
                                 </div>
 
@@ -203,7 +195,7 @@ export default function ChannelsIndex() {
                                         className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-[11px] font-bold text-white hover:bg-navy-hover"
                                     >
                                         <Users className="h-3.5 w-3.5" />
-                                        Tarik Data Pembeli &amp; Member VIP
+                                        Tarik Member
                                     </button>
                                 ) : (
                                     <div className="space-y-2">
@@ -217,7 +209,7 @@ export default function ChannelsIndex() {
                                             className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-navy/40 px-3 py-2 text-[11px] font-semibold text-navy hover:bg-surface-muted"
                                         >
                                             <FlaskConical className="h-3.5 w-3.5" />
-                                            Buat Pesanan Uji Coba
+                                            Order Simulasi
                                         </button>
                                         {ch.oauth_url && (
                                             <a

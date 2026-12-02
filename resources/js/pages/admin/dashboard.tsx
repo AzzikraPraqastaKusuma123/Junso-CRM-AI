@@ -101,9 +101,7 @@ export default function AdminDashboard() {
 
             <div className="space-y-5">
                 <PageHeader
-                    context={`Administrator · ${auth.user?.name}`}
-                    title="Pengaturan Akun, Toko & Keamanan"
-                    description="Kelola akun tim, sambungkan toko online (Website Junso, Shopee, TikTok), serta pantau keamanan login aplikasi."
+                    title="Kontrol Sistem"
                     actions={
                         <>
                             <Link
@@ -111,48 +109,44 @@ export default function AdminDashboard() {
                                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-4 py-2 text-xs font-bold text-white hover:bg-slate-900"
                             >
                                 <Users className="h-3.5 w-3.5" />
-                                Kelola Akun Tim
+                                Akun Tim
                             </Link>
                             <Link
                                 href="/settings"
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-text-primary hover:border-slate-400"
                             >
                                 <Settings className="h-3.5 w-3.5" />
-                                Kunci API &amp; Setelan
+                                Setelan API
                             </Link>
                         </>
                     }
                 />
 
                 <WorkflowStepsBar
-                    heading="Tugas utama Administrator sistem:"
                     steps={[
                         {
                             step: 1,
-                            title: 'Atur Akun & Role Tim',
-                            hint: 'Buat akun baru untuk Owner atau Karyawan, atau reset kata sandi lupa.',
+                            title: 'Akun Tim',
                             count: securityStats.active_users,
-                            countLabel: 'akun aktif',
+                            countLabel: 'aktif',
                             href: '/users',
                             tone: 'slate',
                         },
                         {
                             step: 2,
-                            title: 'Hubungkan Toko Online',
-                            hint: 'Sambungkan Website Junso, Shopee & TikTok lalu uji koneksinya.',
+                            title: 'Toko Online',
                             count: activeChannels,
-                            countLabel: 'toko aktif',
+                            countLabel: 'aktif',
                             href: '/channels',
                             tone: 'indigo',
                         },
                         {
                             step: 3,
-                            title: 'Cek Gangguan & Keamanan',
-                            hint: 'Periksa percobaan login gagal atau sinkronisasi yang bermasalah.',
+                            title: 'Peringatan 24j',
                             count:
                                 securityStats.login_blocked_24h +
                                 systemConfig.sync_failed_24h,
-                            countLabel: 'perlu dicek',
+                            countLabel: 'perlu cek',
                             href: '/sync-logs',
                             tone: 'amber',
                         },
@@ -231,14 +225,13 @@ export default function AdminDashboard() {
 
                 {/* Status Koneksi Toko */}
                 <SectionCard
-                    title="Status Sambungan Toko Online"
-                    subtitle="Mode Simulasi aman dipakai uji coba sebelum memasukkan kunci API asli toko"
+                    title="Koneksi Toko Online"
                     action={
                         <Link
                             href="/channels"
                             className="text-xs font-semibold text-navy hover:underline"
                         >
-                            Atur Semua Toko →
+                            Semua Toko →
                         </Link>
                     }
                 >
@@ -317,13 +310,13 @@ export default function AdminDashboard() {
                 {/* Riwayat Login & Sinkronisasi */}
                 <div className="grid gap-5 lg:grid-cols-2">
                     <SectionCard
-                        title="Riwayat Login Akun Terbaru"
+                        title="Riwayat Login"
                         action={
                             <Link
                                 href="/users"
                                 className="text-xs font-semibold text-navy hover:underline"
                             >
-                                Lihat Semua →
+                                Semua →
                             </Link>
                         }
                     >
@@ -360,13 +353,13 @@ export default function AdminDashboard() {
                     </SectionCard>
 
                     <SectionCard
-                        title="Riwayat Kirim & Terima Data Toko"
+                        title="Log Sinkron"
                         action={
                             <Link
                                 href="/sync-logs"
                                 className="text-xs font-semibold text-navy hover:underline"
                             >
-                                Buka Semua →
+                                Semua →
                             </Link>
                         }
                     >

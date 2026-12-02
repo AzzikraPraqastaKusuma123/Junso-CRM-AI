@@ -68,9 +68,7 @@ export default function KaryawanDashboard() {
 
             <div className="space-y-5">
                 <PageHeader
-                    context={`Staf Operasional · ${auth.user?.name}`}
-                    title="Panduan Kerja Hari Ini"
-                    description="Ikuti urutan kerja harian di bawah: selesaikan tugas dari Owner, kemas paket siap kirim, lalu pantau stok di rak gudang."
+                    title={`Halo, ${auth.user?.name}`}
                     actions={
                         <>
                             <Link
@@ -78,7 +76,7 @@ export default function KaryawanDashboard() {
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50/70 px-3.5 py-2 text-xs font-bold text-teal-800 hover:bg-teal-100/70"
                             >
                                 <ClipboardCheck className="h-3.5 w-3.5" />
-                                Buka Semua Tugas
+                                Tugas Saya
                             </Link>
                             <button
                                 type="button"
@@ -86,40 +84,35 @@ export default function KaryawanDashboard() {
                                 className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-bold text-white hover:bg-teal-800"
                             >
                                 <RefreshCw className="h-3.5 w-3.5" />
-                                Perbarui Daftar Paket
+                                Sync Order
                             </button>
                         </>
                     }
                 />
 
-                {/* Urutan Proses Kerja Harian Staf */}
                 <WorkflowStepsBar
-                    heading="Urutan kerja yang perlu dilakukan:"
                     steps={[
                         {
                             step: 1,
-                            title: 'Cek Tugas dari Owner',
-                            hint: 'Kerjakan tugas aktif & tulis balasan bila ada kendala.',
+                            title: 'Tugas Owner',
                             count: opsKpis.tasks_active,
-                            countLabel: 'tugas aktif',
+                            countLabel: 'aktif',
                             href: '/tasks',
                             tone: 'teal',
                         },
                         {
                             step: 2,
-                            title: 'Kemas & Buat Resi Paket',
-                            hint: 'Siapkan paket yang sudah lunas lalu cetak resi.',
+                            title: 'Paket Siap Kirim',
                             count: opsKpis.ready_to_ship,
-                            countLabel: 'paket siap kirim',
+                            countLabel: 'paket',
                             href: '/orders?status=ready_to_ship',
                             tone: 'indigo',
                         },
                         {
                             step: 3,
-                            title: 'Cek Rak Stok Menipis',
-                            hint: 'Cocokkan stok fisik gudang dengan jumlah di sistem.',
+                            title: 'Stok Menipis',
                             count: opsKpis.low_stock_count,
-                            countLabel: 'perlu dicek',
+                            countLabel: 'produk',
                             href: '/inventory?filter=low_stock',
                             tone: 'amber',
                         },
@@ -190,25 +183,22 @@ export default function KaryawanDashboard() {
                     </Link>
                 </div>
 
-                {/* Daftar Tugas + Antrean Pengiriman */}
                 <div className="grid gap-5 lg:grid-cols-12">
                     <SectionCard
-                        title="Tugas Harian Saya dari Owner"
-                        subtitle="Klik Mulai Kerjakan saat mulai, lalu Laporkan Selesai bila sudah beres"
+                        title="Tugas dari Owner"
                         className="lg:col-span-6"
                         action={
                             <Link
                                 href="/tasks"
                                 className="text-xs font-semibold text-teal-700 hover:underline"
                             >
-                                Lihat Semua Tugas →
+                                Semua →
                             </Link>
                         }
                     >
                         {myTasks.length === 0 ? (
                             <p className="py-8 text-center text-xs text-text-muted">
-                                Belum ada tugas dari Owner hari ini. Silakan
-                                lanjut cek paket siap kirim.
+                                Belum ada tugas.
                             </p>
                         ) : (
                             <div className="space-y-3">
@@ -264,7 +254,7 @@ export default function KaryawanDashboard() {
                                                         }
                                                         className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700"
                                                     >
-                                                        Mulai Kerjakan
+                                                        Kerjakan
                                                     </button>
                                                 )}
                                             {t.status !== 'submitted' &&
@@ -281,7 +271,7 @@ export default function KaryawanDashboard() {
                                                         }
                                                         className="rounded-lg bg-teal-700 px-3 py-1 text-[11px] font-bold text-white"
                                                     >
-                                                        Laporkan Selesai
+                                                        Selesai
                                                     </button>
                                                 )}
                                             {isStaffNavigablePath(
@@ -293,14 +283,14 @@ export default function KaryawanDashboard() {
                                                         href={t.source_path}
                                                         className="rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800"
                                                     >
-                                                        Buka {t.source_label}
+                                                        {t.source_label}
                                                     </Link>
                                                 )}
                                             <Link
                                                 href="/tasks"
                                                 className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-primary"
                                             >
-                                                Balas Pesan
+                                                Balas
                                             </Link>
                                         </div>
                                     </div>
@@ -310,15 +300,14 @@ export default function KaryawanDashboard() {
                     </SectionCard>
 
                     <SectionCard
-                        title="Paket yang Perlu Dikemas & Dikirim"
-                        subtitle="Pesanan lunas yang menunggu nomor resi pengiriman"
+                        title="Paket Siap Kirim"
                         className="lg:col-span-6"
                         action={
                             <Link
                                 href="/orders"
                                 className="text-xs font-semibold text-teal-700 hover:underline"
                             >
-                                Lihat Semua Pesanan →
+                                Semua →
                             </Link>
                         }
                     >
@@ -384,23 +373,21 @@ export default function KaryawanDashboard() {
                     </SectionCard>
                 </div>
 
-                {/* Stok Gudang Hampir Habis & Barang Terlaris Dikemas */}
                 <div className="grid gap-5 lg:grid-cols-2">
                     <SectionCard
-                        title="Barang yang Stoknya Hampir Habis"
-                        subtitle="Periksa stok fisik di rak dan perbarui bila perlu"
+                        title="Stok Hampir Habis"
                         action={
                             <Link
                                 href="/inventory"
                                 className="text-xs font-semibold text-teal-700 hover:underline"
                             >
-                                Buka Stok Gudang →
+                                Stok Gudang →
                             </Link>
                         }
                     >
                         {lowStockItems.length === 0 ? (
                             <p className="py-4 text-xs text-text-muted">
-                                Semua barang masih di atas batas aman gudang.
+                                Semua stok aman.
                             </p>
                         ) : (
                             <div className="space-y-2">
@@ -421,10 +408,7 @@ export default function KaryawanDashboard() {
                         )}
                     </SectionCard>
 
-                    <SectionCard
-                        title="Barang Paling Sering Dikemas"
-                        subtitle="Produk dengan pergerakan keluar terbanyak untuk persiapan rak"
-                    >
+                    <SectionCard title="Sering Dikemas">
                         {topUnitMovers.length === 0 ? (
                             <p className="py-4 text-xs text-text-muted">
                                 Belum ada pergerakan barang keluar.

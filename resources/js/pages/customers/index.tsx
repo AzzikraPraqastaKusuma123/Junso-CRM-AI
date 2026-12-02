@@ -52,9 +52,7 @@ export default function CustomersIndex() {
 
             <div className="space-y-5">
                 <PageHeader
-                    context="Pelanggan & Member"
-                    title="Data Pembeli Semua Toko"
-                    description="Pembeli otomatis dikelompokkan berdasarkan seberapa sering dan baru mereka berbelanja agar tim mudah menyapa ulang."
+                    title="Data Pelanggan"
                     actions={
                         <button
                             type="button"
@@ -64,7 +62,7 @@ export default function CustomersIndex() {
                             className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
                         >
                             <RefreshCw className="h-3.5 w-3.5" />
-                            Perbarui Kelompok Pembeli
+                            Perbarui Grup
                         </button>
                     }
                 />
@@ -268,7 +266,7 @@ export default function CustomersIndex() {
                                     href={`/customers/${c.id}`}
                                     className="font-bold text-navy hover:underline"
                                 >
-                                    Buka Profil &amp; Sapaan WA →
+                                    Lihat Profil →
                                 </Link>
                             </div>
                         </div>

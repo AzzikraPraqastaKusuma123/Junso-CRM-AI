@@ -52,11 +52,7 @@ export default function SyncLogsIndex() {
             <Head title="Riwayat Sinkronisasi" />
 
             <div className="space-y-5">
-                <PageHeader
-                    context="Pemantauan Sistem"
-                    title="Riwayat Kirim & Terima Data Toko"
-                    description="Catat setiap kali aplikasi menerima pesanan masuk atau mengirim pembaruan stok ke Website Junso, Shopee, dan TikTok."
-                />
+                <PageHeader title="Log Sinkronisasi" />
 
                 <div className="flex flex-wrap gap-3 rounded-2xl border border-border-subtle bg-surface p-3 text-xs shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
                     <select

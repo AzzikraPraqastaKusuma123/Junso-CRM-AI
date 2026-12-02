@@ -40,13 +40,9 @@ export default function OwnerAudit() {
             <div className="space-y-6">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
-                        <h1 className="text-xl font-extrabold tracking-tight text-text-primary sm:text-2xl">
-                            Audit Keamanan Akun &amp; Login Tim
+                        <h1 className="text-xl font-bold tracking-tight text-text-primary sm:text-2xl">
+                            Audit Login Tim
                         </h1>
-                        <p className="mt-0.5 text-xs text-text-muted sm:text-sm">
-                            Mode pantau Owner. Penambahan user atau ubah sandi
-                            akun lain dikelola oleh Administrator.
-                        </p>
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -54,14 +50,14 @@ export default function OwnerAudit() {
                             href="/owner"
                             className="rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-text-muted hover:text-text-primary"
                         >
-                            ← Laporan Owner
+                            ← Beranda
                         </Link>
                         <Link
                             href="/account/security"
                             className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3.5 py-2 text-xs font-bold text-white"
                         >
                             <KeyRound className="h-3.5 w-3.5" />
-                            Ubah Sandi Saya
+                            Sandi Saya
                         </Link>
                     </div>
                 </div>

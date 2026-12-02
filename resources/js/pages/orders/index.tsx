@@ -58,9 +58,7 @@ export default function OrdersIndex() {
 
             <div className="space-y-5">
                 <PageHeader
-                    context="Alur Pesanan & Pengiriman"
-                    title="Daftar Pesanan Semua Toko"
-                    description="Pantau pesanan dari Website Junso, Shopee, dan TikTok. Pesanan berstatus Siap Dikirim tinggal klik Buat Resi."
+                    title="Pesanan Masuk"
                     actions={
                         <button
                             type="button"
@@ -68,49 +66,43 @@ export default function OrdersIndex() {
                             className="inline-flex items-center gap-2 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
                         >
                             <RefreshCw className="h-3.5 w-3.5" />
-                            Ambil Pesanan Terbaru
+                            Sync Order
                         </button>
                     }
                 />
 
-                {/* Alur Sederhana Proses Pesanan */}
                 <WorkflowStepsBar
-                    heading="Alur pemrosesan pesanan dari masuk sampai selesai:"
                     steps={[
                         {
                             step: 1,
-                            title: 'Belum Dibayar',
-                            hint: 'Pembeli baru checkout, menunggu transfer masuk.',
+                            title: 'Belum Bayar',
                             count: countByStatus('unpaid'),
-                            countLabel: 'menunggu bayar',
+                            countLabel: 'order',
                             onClick: () => navigate({ status: 'unpaid' }),
                             tone: 'slate',
                         },
                         {
                             step: 2,
                             title: 'Siap Dikemas',
-                            hint: 'Sudah lunas — kemas paket lalu klik Buat Resi.',
                             count: countByStatus('ready_to_ship'),
-                            countLabel: 'siap dikirim',
+                            countLabel: 'order',
                             onClick: () =>
                                 navigate({ status: 'ready_to_ship' }),
                             tone: 'amber',
                         },
                         {
                             step: 3,
-                            title: 'Dalam Pengiriman',
-                            hint: 'Resi sudah terbit dan paket sedang dibawa kurir.',
+                            title: 'Dikirim',
                             count: countByStatus('shipped'),
-                            countLabel: 'sedang dikirim',
+                            countLabel: 'order',
                             onClick: () => navigate({ status: 'shipped' }),
                             tone: 'indigo',
                         },
                         {
                             step: 4,
-                            title: 'Pesanan Selesai',
-                            hint: 'Paket diterima pembeli dan dana masuk rekap.',
+                            title: 'Selesai',
                             count: countByStatus('completed'),
-                            countLabel: 'selesai',
+                            countLabel: 'order',
                             onClick: () => navigate({ status: 'completed' }),
                             tone: 'teal',
                         },

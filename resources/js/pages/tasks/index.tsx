@@ -137,13 +137,8 @@ export default function TasksIndex() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h1 className="text-xl font-bold tracking-tight text-text-primary sm:text-2xl">
-                            Catatan &amp; Tugas Harian Tim
+                            Tugas Harian
                         </h1>
-                        <p className="mt-0.5 text-xs text-text-muted sm:text-sm">
-                            {canAssign
-                                ? 'Buat instruksi kerja harian untuk staf, pantau progresnya, dan balas kendala lapangan di satu tempat.'
-                                : 'Daftar pekerjaan Anda dari Owner. Klik Mulai Kerjakan, kirim pesan kendala, atau Laporkan Selesai.'}
-                        </p>
                     </div>
 
                     <div className="flex items-center gap-2">
@@ -151,16 +146,16 @@ export default function TasksIndex() {
                             href={auth.user?.home_path ?? '/owner'}
                             className="rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-text-muted hover:text-text-primary"
                         >
-                            ← Dashboard
+                            ← Beranda
                         </Link>
                         {canAssign && (
                             <button
                                 type="button"
                                 onClick={() => setShowForm((prev) => !prev)}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white shadow-[0_6px_16px_rgba(91,76,228,0.25)] hover:bg-navy-hover"
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
                             >
                                 <Plus className="h-4 w-4" />
-                                Buat Tugas Harian
+                                Buat Tugas
                             </button>
                         )}
                     </div>
@@ -395,8 +390,7 @@ export default function TasksIndex() {
                                     className="h-4 w-4 rounded border-teal-400 text-teal-700 accent-teal-700"
                                 />
                                 <span className="font-semibold text-teal-950">
-                                    Tempelkan juga sebagai Note Halaman di atas
-                                    workspace Karyawan
+                                    Tempel di atas halaman Karyawan
                                 </span>
                             </label>
 
@@ -413,7 +407,7 @@ export default function TasksIndex() {
                                     disabled={createForm.processing}
                                     className="rounded-xl bg-navy px-5 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
                                 >
-                                    Kirim Tugas ke Karyawan
+                                    Kirim Tugas
                                 </button>
                             </div>
                         </form>
@@ -656,7 +650,7 @@ function TaskCard({
                                         }
                                         className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-700 hover:bg-sky-100"
                                     >
-                                        Mulai Kerjakan
+                                        Kerjakan
                                     </button>
                                 )}
                             {task.status !== 'submitted' &&
@@ -669,7 +663,7 @@ function TaskCard({
                                         className="inline-flex items-center gap-1 rounded-xl bg-navy px-3.5 py-1.5 text-xs font-bold text-white hover:bg-navy-hover"
                                     >
                                         <CheckCircle2 className="h-3.5 w-3.5" />
-                                        Laporkan Selesai
+                                        Selesai
                                     </button>
                                 )}
                         </>
@@ -693,12 +687,12 @@ function TaskCard({
                                 {task.is_pinned_note ? (
                                     <>
                                         <PinOff className="h-3.5 w-3.5" />
-                                        Lepas Note
+                                        Lepas Pin
                                     </>
                                 ) : (
                                     <>
                                         <Pin className="h-3.5 w-3.5" />
-                                        Tempel Note
+                                        Pin Note
                                     </>
                                 )}
                             </button>
@@ -709,7 +703,7 @@ function TaskCard({
                                     className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
                                 >
                                     <CheckCircle2 className="h-3.5 w-3.5" />
-                                    Setujui Selesai
+                                    Setujui
                                 </button>
                             )}
                             {task.status !== 'revision' && (
@@ -719,7 +713,7 @@ function TaskCard({
                                     className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100"
                                 >
                                     <RotateCcw className="h-3.5 w-3.5" />
-                                    Minta Revisi
+                                    Revisi
                                 </button>
                             )}
                             <button

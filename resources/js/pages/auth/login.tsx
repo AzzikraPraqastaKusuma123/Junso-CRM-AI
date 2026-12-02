@@ -48,8 +48,7 @@ export default function Login() {
                             Masuk ke Junso CRM
                         </h1>
                         <p className="mt-1 text-xs text-text-muted">
-                            Kelola pesanan, stok gudang, penjualan, dan tugas tim
-                            dalam satu tempat.
+                            Akses sesuai akun Admin, Owner, atau Staf.
                         </p>
                     </div>
 

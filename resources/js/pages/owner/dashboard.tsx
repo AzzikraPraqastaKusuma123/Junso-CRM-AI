@@ -236,12 +236,10 @@ export default function OwnerDashboard() {
             <Head title="Beranda Owner" />
 
             <div className="space-y-5">
-                {/* Desktop Header Bersih */}
+                {/* Desktop Header */}
                 <div className="hidden lg:block">
                     <PageHeader
-                        context={`Pemilik Toko · ${auth.user?.name}`}
-                        title="Ringkasan Penjualan & Pantauan Tim"
-                        description="Lihat total omzet toko, uang bersih yang masuk setelah biaya marketplace, serta laporan kerja staf hari ini."
+                        title="Beranda Penjualan"
                         actions={
                             <>
                                 <a
@@ -249,14 +247,14 @@ export default function OwnerDashboard() {
                                     className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-text-primary hover:border-navy hover:text-navy"
                                 >
                                     <Download className="h-3.5 w-3.5" />
-                                    Unduh CSV {granularityLabel}
+                                    CSV {granularityLabel}
                                 </a>
                                 <Link
                                     href="/tasks"
                                     className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2 text-xs font-bold text-navy hover:bg-indigo-100/70"
                                 >
                                     <ClipboardCheck className="h-3.5 w-3.5" />
-                                    Tugas Tim ({taskSummary.submitted} laporan)
+                                    Tugas ({taskSummary.submitted})
                                 </Link>
                                 <button
                                     type="button"
@@ -266,7 +264,7 @@ export default function OwnerDashboard() {
                                     className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover"
                                 >
                                     <RefreshCw className="h-3.5 w-3.5" />
-                                    Perbarui Data Pesanan
+                                    Sync Order
                                 </button>
                             </>
                         }
@@ -380,54 +378,49 @@ export default function OwnerDashboard() {
                     </div>
                 </div>
 
-                {/* Panduan Alur Kerja Harian untuk Pemula */}
+                {/* Langkah Cepat */}
                 <WorkflowStepsBar
-                    heading="Alur pantauan harian pemilik toko:"
                     steps={[
                         {
                             step: 1,
-                            title: 'Cek Pesanan Masuk',
-                            hint: 'Lihat pesanan lunas yang perlu segera dikirim tim.',
+                            title: 'Pesanan Siap Kirim',
                             count: kpis.ready_to_ship,
-                            countLabel: 'siap dikirim',
+                            countLabel: 'paket',
                             href: '/orders?status=ready_to_ship',
                             tone: 'indigo',
                         },
                         {
                             step: 2,
-                            title: 'Tinjau Tugas Staf',
-                            hint: 'Cek laporan pekerjaan selesai atau kirim arahan baru.',
+                            title: 'Laporan Tugas',
                             count: taskSummary.submitted,
-                            countLabel: 'menunggu dicek',
+                            countLabel: 'menunggu cek',
                             href: '/tasks',
                             tone: 'teal',
                         },
                         {
                             step: 3,
-                            title: 'Pantau Stok Menipis',
-                            hint: 'Pastikan barang di bawah batas aman segera ditambah.',
+                            title: 'Stok Menipis',
                             count: kpis.low_stock_count,
-                            countLabel: 'hampir habis',
+                            countLabel: 'produk',
                             href: '/inventory?filter=low_stock',
                             tone: 'amber',
                         },
                         {
                             step: 4,
-                            title: 'Sapa Pelanggan',
-                            hint: 'Lihat pelanggan rutin dan yang lama belum belanja.',
+                            title: 'Member VIP',
                             count: kpis.active_vips,
-                            countLabel: 'member VIP',
+                            countLabel: 'orang',
                             href: '/customers',
                             tone: 'slate',
                         },
                     ]}
                 />
 
-                {/* Filter Rentang Waktu */}
+                {/* Filter Periode */}
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface px-4 py-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
                     <div className="flex flex-wrap items-center gap-1.5">
                         <span className="mr-1 text-xs font-semibold text-text-muted">
-                            Tampilkan data:
+                            Periode:
                         </span>
                         {(
                             [
@@ -466,10 +459,10 @@ export default function OwnerDashboard() {
                 <div className="hidden gap-4 lg:grid lg:grid-cols-12">
                     <div className="grid grid-cols-4 gap-4 lg:col-span-8">
                         <SparkKpiCard
-                            title="Pembeli Terdaftar"
-                            helper={`${kpis.active_vips} member VIP aktif`}
+                            title="Pelanggan"
+                            helper={`${kpis.active_vips} member VIP`}
                             value={kpis.total_customers.toLocaleString('id-ID')}
-                            badge={`${kpis.total_customers} orang`}
+                            badge={`${kpis.total_customers}`}
                             badgePositive
                             iconBg="bg-indigo-50 text-navy"
                             icon={<Users className="h-4 w-4" />}
@@ -479,8 +472,8 @@ export default function OwnerDashboard() {
                             href="/customers"
                         />
                         <SparkKpiCard
-                            title="Penjualan Kotor (Omzet)"
-                            helper="Total nilai pesanan lunas"
+                            title="Omzet Kotor"
+                            helper="Sebelum potongan admin"
                             value={formatRupiahCompact(kpis.gross_revenue)}
                             titleAttr={formatRupiah(kpis.gross_revenue)}
                             badge={
@@ -502,8 +495,8 @@ export default function OwnerDashboard() {
                             series={grossSeries}
                         />
                         <SparkKpiCard
-                            title="Uang Bersih Masuk"
-                            helper="Setelah biaya admin marketplace"
+                            title="Uang Bersih"
+                            helper="Setelah biaya platform"
                             value={formatRupiahCompact(kpis.net_payout)}
                             titleAttr={formatRupiah(kpis.net_payout)}
                             badge={`${kpis.total_orders} order`}
@@ -516,17 +509,17 @@ export default function OwnerDashboard() {
                             href="/orders"
                         />
                         <SparkKpiCard
-                            title="Barang Terjual"
+                            title="Unit Terjual"
                             helper={
                                 kpis.low_stock_count > 0
-                                    ? `${kpis.low_stock_count} produk perlu restok`
-                                    : 'Semua stok masih aman'
+                                    ? `${kpis.low_stock_count} stok tipis`
+                                    : 'Stok aman'
                             }
                             value={`${kpis.total_units} pcs`}
                             badge={
                                 kpis.low_stock_count > 0
                                     ? `${kpis.low_stock_count} tipis`
-                                    : 'Stok aman'
+                                    : 'Aman'
                             }
                             badgePositive={kpis.low_stock_count === 0}
                             iconBg="bg-slate-100 text-slate-700"
@@ -540,14 +533,9 @@ export default function OwnerDashboard() {
 
                     <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-[0_1px_3px_rgba(17,24,39,0.03)] lg:col-span-4">
                         <div className="mb-3 flex items-center justify-between">
-                            <div>
-                                <h2 className="text-sm font-bold text-text-primary">
-                                    Porsi Per Toko
-                                </h2>
-                                <p className="text-[11px] text-text-muted">
-                                    Perbandingan omzet antar toko online
-                                </p>
-                            </div>
+                            <h2 className="text-sm font-bold text-text-primary">
+                                Porsi Toko
+                            </h2>
                             <Link
                                 href="/orders"
                                 className="text-[11px] font-semibold text-navy hover:underline"
@@ -559,11 +547,10 @@ export default function OwnerDashboard() {
                     </div>
                 </div>
 
-                {/* Row 2: Grafik Penjualan + Perbandingan + Catatan Ringkas */}
+                {/* Row 2: Grafik + Perbandingan + Ringkasan */}
                 <div className="grid gap-5 xl:grid-cols-12">
                     <SectionCard
                         title={`Grafik Penjualan ${granularityLabel}`}
-                        subtitle="Arahkan kursor atau sentuh grafik untuk melihat rincian omzet per toko"
                         className="xl:col-span-6"
                         action={
                             <div className="inline-flex rounded-xl border border-border-subtle bg-surface-muted p-0.5">
@@ -576,7 +563,7 @@ export default function OwnerDashboard() {
                                             : 'text-text-muted'
                                     }`}
                                 >
-                                    Grafik Garis
+                                    Garis
                                 </button>
                                 <button
                                     type="button"
@@ -587,7 +574,7 @@ export default function OwnerDashboard() {
                                             : 'text-text-muted'
                                     }`}
                                 >
-                                    Grafik Batang
+                                    Batang
                                 </button>
                             </div>
                         }
@@ -599,8 +586,7 @@ export default function OwnerDashboard() {
                     </SectionCard>
 
                     <SectionCard
-                        title="Perbandingan Waktu & Tipe Pembeli"
-                        subtitle="Pilih Harian, Bulanan, atau Tahunan untuk ubah tampilan laporan"
+                        title="Perbandingan Periode"
                         className="xl:col-span-3"
                     >
                         <div className="space-y-2.5">
@@ -693,12 +679,12 @@ export default function OwnerDashboard() {
                                     className="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted hover:text-navy"
                                 >
                                     <ShieldCheck className="h-3.5 w-3.5" />
-                                    Cek Keamanan
+                                    Audit
                                 </Link>
                             </div>
                             <h2 className="mt-3 text-sm font-bold leading-snug text-text-primary">
                                 {summary?.headline ??
-                                    'Ringkasan kondisi penjualan siap dibuat.'}
+                                    'Ringkasan siap diperbarui.'}
                             </h2>
                             <ul className="mt-3 space-y-2 text-xs leading-relaxed text-text-muted">
                                 {(summary?.highlights ?? [])
@@ -726,8 +712,8 @@ export default function OwnerDashboard() {
                             className="mt-5 w-full rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-2 text-xs font-bold text-navy hover:bg-indigo-100/70 disabled:opacity-60"
                         >
                             {loadingSummary
-                                ? 'Sedang merangkum...'
-                                : 'Perbarui Ringkasan'}
+                                ? 'Memproses...'
+                                : 'Update Ringkasan'}
                         </button>
                     </section>
                 </div>
@@ -735,8 +721,7 @@ export default function OwnerDashboard() {
                 {/* Row 3: Laporan Tabel Penjualan + Pesanan Masuk Terbaru */}
                 <div className="grid gap-5 xl:grid-cols-12">
                     <SectionCard
-                        title={`Tabel Rekap Penjualan (${granularityLabel})`}
-                        subtitle="Hanya menghitung pesanan yang sudah dibayar (lunas) di Website, Shopee & TikTok"
+                        title={`Rekap Penjualan (${granularityLabel})`}
                         className="xl:col-span-8"
                         action={
                             <div className="flex flex-wrap items-center gap-2">
@@ -974,8 +959,7 @@ export default function OwnerDashboard() {
                     </SectionCard>
 
                     <SectionCard
-                        title="Pesanan Masuk Terbaru"
-                        subtitle="Pembaruan dari Website, Shopee & TikTok"
+                        title="Pesanan Terbaru"
                         className="xl:col-span-4"
                         action={
                             <Link
@@ -1041,11 +1025,11 @@ export default function OwnerDashboard() {
                     </SectionCard>
                 </div>
 
-                {/* Row 4: Tugas Tim & Produk Terlaris */}
+                {/* Row 4: Tugas Tim + Produk Terlaris */}
                 <div className="grid gap-5 xl:grid-cols-12">
                     <SectionCard
-                        title="Pelaporan Tugas Harian Karyawan"
-                        subtitle={`${taskSummary.submitted} menunggu dicek · ${taskSummary.in_progress + taskSummary.pending} sedang dikerjakan · ${taskSummary.completed} selesai`}
+                        title="Tugas Harian Tim"
+                        subtitle={`${taskSummary.submitted} menunggu cek · ${taskSummary.in_progress + taskSummary.pending} aktif`}
                         className="xl:col-span-6"
                         action={
                             <Link
@@ -1053,14 +1037,13 @@ export default function OwnerDashboard() {
                                 className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white hover:bg-navy-hover"
                             >
                                 <ClipboardCheck className="h-3.5 w-3.5" />
-                                Kelola Tugas
+                                Buka Tugas
                             </Link>
                         }
                     >
                         {dailyTasks.length === 0 ? (
                             <p className="py-6 text-center text-xs text-text-muted">
-                                Belum ada tugas harian. Gunakan tombol Catatan &
-                                Tugas di atas untuk memberi instruksi ke staf.
+                                Belum ada tugas harian.
                             </p>
                         ) : (
                             <div className="space-y-2.5">
@@ -1095,14 +1078,14 @@ export default function OwnerDashboard() {
                     </SectionCard>
 
                     <SectionCard
-                        title="Produk Paling Laku & Omzet Per Toko"
+                        title="Produk Terlaris"
                         className="xl:col-span-6"
                         action={
                             <Link
                                 href="/inventory"
                                 className="text-xs font-semibold text-navy hover:underline"
                             >
-                                Cek Semua Stok →
+                                Semua Stok →
                             </Link>
                         }
                     >

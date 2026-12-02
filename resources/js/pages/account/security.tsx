@@ -44,18 +44,14 @@ export default function AccountSecurity() {
 
             <div className="space-y-6">
                 <div>
-                    <h1 className="text-xl font-extrabold tracking-tight text-text-primary sm:text-2xl">
-                        Keamanan Akun &amp; Kata Sandi
+                    <h1 className="text-xl font-bold tracking-tight text-text-primary sm:text-2xl">
+                        Keamanan Akun
                     </h1>
-                    <p className="mt-0.5 text-xs text-text-muted sm:text-sm">
-                        Kelola kata sandi pribadi dan pantau riwayat login akun
-                        Anda.
-                    </p>
                 </div>
 
                 <div className="grid gap-6 lg:grid-cols-12">
                     <SectionCard
-                        title="Informasi Profil & Akses"
+                        title="Profil Akun"
                         className="lg:col-span-5"
                     >
                         <dl className="space-y-3 text-xs">

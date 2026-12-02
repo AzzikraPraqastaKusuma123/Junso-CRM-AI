@@ -95,9 +95,8 @@ export default function CustomerShow() {
             <div className="space-y-5">
                 <PageHeader
                     backHref="/customers"
-                    backLabel="Kembali ke Daftar Pelanggan"
+                    backLabel="Daftar Pelanggan"
                     title={customer.name}
-                    description="Lihat profil lengkap, riwayat transaksi, dan buat contoh pesan sapaan WhatsApp agar pembeli kembali belanja."
                     actions={
                         <>
                             <span
@@ -112,9 +111,7 @@ export default function CustomerShow() {
                                 className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
                             >
                                 <Sparkles className="h-3.5 w-3.5" />
-                                {loading
-                                    ? 'Menyusun...'
-                                    : 'Buat Saran & Draf Sapaan WA'}
+                                {loading ? 'Memproses...' : 'Buat Sapaan WA'}
                             </button>
                         </>
                     }

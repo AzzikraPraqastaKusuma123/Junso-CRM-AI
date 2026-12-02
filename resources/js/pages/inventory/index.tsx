@@ -87,9 +87,7 @@ export default function InventoryIndex() {
 
             <div className="space-y-5">
                 <PageHeader
-                    context="Pengelolaan Gudang"
-                    title="Stok Gudang & Daftar Produk"
-                    description="Catat perubahan stok fisik di rak dan kirim jumlah terbaru ke semua toko. Stok jual otomatis dikurangi batas aman agar tidak kelebihan jual."
+                    title="Stok Gudang"
                     actions={
                         <button
                             type="button"
@@ -97,39 +95,34 @@ export default function InventoryIndex() {
                             className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
                         >
                             <Plus className="h-3.5 w-3.5" />
-                            Tambah Produk / Paket
+                            Tambah Produk
                         </button>
                     }
                 />
 
-                {/* Alur Singkat Stok Gudang */}
                 <WorkflowStepsBar
-                    heading="Cara kerja stok di sistem ini:"
                     steps={[
                         {
                             step: 1,
-                            title: 'Cek Semua Produk',
-                            hint: 'Lihat stok di gudang dan versi paket hemat (bundle).',
+                            title: 'Semua Produk',
                             count: skus.length,
-                            countLabel: 'produk tampil',
+                            countLabel: 'SKU',
                             onClick: () => applyFilter('all'),
                             tone: 'indigo',
                         },
                         {
                             step: 2,
-                            title: 'Pantau Stok Hampir Habis',
-                            hint: 'Produk menyentuh batas minimum perlu ditambah.',
+                            title: 'Stok Menipis',
                             count: lowStockCount,
-                            countLabel: 'perlu restok',
+                            countLabel: 'SKU',
                             onClick: () => applyFilter('low_stock'),
                             tone: 'amber',
                         },
                         {
                             step: 3,
-                            title: 'Cek Paket Bundling',
-                            hint: 'Stok paket otomatis mengikuti isi komponen termurah.',
+                            title: 'Paket Bundle',
                             count: bundleCount,
-                            countLabel: 'paket bundle',
+                            countLabel: 'paket',
                             onClick: () => applyFilter('bundle'),
                             tone: 'teal',
                         },
@@ -338,7 +331,7 @@ export default function InventoryIndex() {
                                                     className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-bold text-navy hover:bg-navy hover:text-white"
                                                 >
                                                     <RefreshCw className="h-3 w-3" />
-                                                    Kirim ke Toko
+                                                    Update Toko
                                                 </button>
                                             </div>
                                         </td>
@@ -397,17 +390,14 @@ export default function InventoryIndex() {
                                     className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white"
                                 >
                                     <RefreshCw className="h-3 w-3" />
-                                    Kirim ke Toko
+                                    Update Toko
                                 </button>
                             </div>
                         </div>
                     ))}
                 </div>
 
-                <SectionCard
-                    title="Catatan Keluar Masuk Stok Terbaru"
-                    subtitle="Riwayat penambahan stok gudang dan pengurangan otomatis dari pesanan"
-                >
+                <SectionCard title="Riwayat Mutasi Stok">
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-xs">
                             <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
@@ -547,7 +537,7 @@ function AdjustStockModal({
                         disabled={form.processing}
                         className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
                     >
-                        Simpan &amp; Update Toko
+                        Simpan
                     </button>
                 </div>
             </form>

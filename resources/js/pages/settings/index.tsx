@@ -40,17 +40,10 @@ export default function SettingsIndex() {
             <Head title="Pengaturan API & Toko" />
 
             <div className="space-y-5">
-                <PageHeader
-                    context="Pengaturan Sistem"
-                    title="Kunci API, Sambungan Toko & Otomatisasi"
-                    description="Isi kredensial sambungan toko Anda di sini. Jika belum siap ke toko asli, biarkan mode Simulasi agar aman saat belajar."
-                />
+                <PageHeader title="Setelan API & Toko" />
 
                 <form onSubmit={submit} className="space-y-5">
-                    <SectionCard
-                        title="Sambungan Website junso.id"
-                        subtitle="Alamat website utama serta kunci rahasia untuk menyamakan data pesanan dan stok secara otomatis"
-                    >
+                    <SectionCard title="Website junso.id">
                         <div className="grid gap-4 md:grid-cols-2">
                             <Field
                                 label="Alamat Website junso.id"
@@ -178,14 +171,11 @@ export default function SettingsIndex() {
                         </SectionCard>
                     </div>
 
-                    <SectionCard
-                        title="Ringkasan Otomatis & Update Stok"
-                        subtitle="Pilih mesin penyusun ringkasan bisnis serta aktifkan sinkronisasi stok otomatis"
-                    >
+                    <SectionCard title="Mesin Ringkasan & Sinkron Stok">
                         <div className="grid gap-4 md:grid-cols-3">
                             <div>
                                 <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                    Sumber Ringkasan &amp; Saran
+                                    Penyedia AI
                                 </label>
                                 <select
                                     value={form.data.ai_provider}
