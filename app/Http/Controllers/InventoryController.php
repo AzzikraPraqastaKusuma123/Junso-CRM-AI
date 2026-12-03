@@ -66,7 +66,7 @@ class InventoryController extends Controller
                     'is_bundle' => $sku->is_bundle,
                     'is_sellable' => $sku->is_sellable,
                     'is_active' => $sku->is_active,
-                    'is_low' => $sku->is_active && $effective <= $sku->safety_buffer,
+                    'is_low' => $sku->isLowStock(),
                     'bundle_items' => $sku->bundleItems->map(fn (SkuBundleItem $item): array => [
                         'component_sku_id' => $item->component_sku_id,
                         'component_sku' => $item->component?->sku,
@@ -125,7 +125,7 @@ class InventoryController extends Controller
             'all' => $allActiveSkus->count(),
             'sellable' => $allActiveSkus->where('is_sellable', true)->count(),
             'material' => $allActiveSkus->where('is_sellable', false)->count(),
-            'low_stock' => $allActiveSkus->filter(fn (MasterSku $s): bool => $s->is_active && $s->effectiveStock() <= $s->safety_buffer)->count(),
+            'low_stock' => $allActiveSkus->filter(fn (MasterSku $s): bool => $s->isLowStock())->count(),
             'bundle' => $allActiveSkus->where('is_bundle', true)->count(),
         ];
 

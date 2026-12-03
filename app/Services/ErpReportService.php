@@ -1,0 +1,245 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\UnifiedOrderStatus;
+use App\Models\Channel;
+use App\Models\ErpExpense;
+use App\Models\MasterSku;
+use App\Models\OmnichannelOrder;
+use App\Models\PurchaseOrder;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+
+/**
+ * Perhitungan Laba Rugi, HPP modal, kemasan, beban operasional, piutang/unpaid,
+ * serta status Purchase Order untuk halaman Keuangan dan Dashboard Owner.
+ */
+class ErpReportService
+{
+    public const REPORT_TZ = 'Asia/Jakarta';
+
+    /** @var list<string> */
+    public const PAID_STATUSES = [
+        UnifiedOrderStatus::ReadyToShip->value,
+        UnifiedOrderStatus::Processing->value,
+        UnifiedOrderStatus::Shipped->value,
+        UnifiedOrderStatus::Completed->value,
+    ];
+
+    /** @var list<array{value: string, label: string}> */
+    public const EXPENSE_CATEGORIES = [
+        ['value' => 'ads_meta', 'label' => 'Iklan Meta atau Instagram'],
+        ['value' => 'ads_tiktok', 'label' => 'Iklan TikTok'],
+        ['value' => 'ads_shopee', 'label' => 'Iklan Shopee Ads'],
+        ['value' => 'marketing', 'label' => 'Beban Iklan dan Promosi'],
+        ['value' => 'packaging', 'label' => 'Pembelian Kemasan'],
+        ['value' => 'maklon', 'label' => 'Produksi Maklon'],
+        ['value' => 'shipping_subsidy', 'label' => 'Subsidi Ongkir'],
+        ['value' => 'operational', 'label' => 'Operasional dan Gaji Tim'],
+        ['value' => 'other', 'label' => 'Pengeluaran Lainnya'],
+    ];
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function buildSummary(?Carbon $rangeStart = null): array
+    {
+        $orders = OmnichannelOrder::query()
+            ->with(['channel:id,code,name', 'items.masterSku.bundleItems.component'])
+            ->whereIn('status_unified', self::PAID_STATUSES)
+            ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart))
+            ->get();
+
+        $allSkus = MasterSku::query()
+            ->with('bundleItems.component')
+            ->orderBy('sku')
+            ->get()
+            ->keyBy('sku');
+
+        $grossRevenue = 0;
+        $netPayout = 0;
+        $platformFees = 0;
+        $discountTotal = 0;
+        $cogsTotal = 0;
+        $packagingTotal = 0;
+
+        $channelStats = [];
+        foreach (Channel::query()->orderBy('id')->get() as $ch) {
+            $channelStats[$ch->id] = [
+                'channel_id' => $ch->id,
+                'channel_code' => $ch->code->value,
+                'channel_name' => $ch->name,
+                'orders_count' => 0,
+                'units_sold' => 0,
+                'gross_revenue' => 0,
+                'platform_fee' => 0,
+                'net_payout' => 0,
+                'cogs_total' => 0,
+                'packaging_total' => 0,
+                'direct_expenses' => 0,
+                'net_profit' => 0,
+            ];
+        }
+
+        $skuStats = [];
+        foreach ($allSkus as $skuModel) {
+            $skuStats[$skuModel->sku] = [
+                'id' => $skuModel->id,
+                'sku' => $skuModel->sku,
+                'name' => $skuModel->name,
+                'is_bundle' => $skuModel->is_bundle,
+                'is_sellable' => $skuModel->is_sellable,
+                'price' => $skuModel->price,
+                'cost_price' => $skuModel->effectiveCostPrice(),
+                'packaging_cost' => $skuModel->effectivePackagingCost(),
+                'raw_cost_price' => $skuModel->cost_price,
+                'raw_packaging_cost' => $skuModel->packaging_cost,
+                'units_sold' => 0,
+                'gross_sales' => 0,
+                'total_cogs' => 0,
+                'estimated_profit' => 0,
+            ];
+        }
+
+        foreach ($orders as $order) {
+            $grossRevenue += (int) $order->gross_amount;
+            $netPayout += (int) $order->net_payout;
+            $platformFees += (int) $order->platform_fee;
+            $discountTotal += (int) $order->discount_amount;
+
+            $orderCogs = 0;
+            $orderPkg = 0;
+            $orderUnits = 0;
+
+            foreach ($order->items as $item) {
+                $qty = max(1, (int) $item->qty);
+                $orderUnits += $qty;
+                $skuModel = $item->masterSku ?? $allSkus->get($item->sku);
+
+                $unitCogs = $skuModel !== null ? $skuModel->effectiveCostPrice() : 0;
+                $unitPkg = $skuModel !== null ? $skuModel->effectivePackagingCost() : 0;
+
+                $lineCogs = $unitCogs * $qty;
+                $linePkg = $unitPkg * $qty;
+                $orderCogs += $lineCogs;
+                $orderPkg += $linePkg;
+
+                if (isset($skuStats[$item->sku])) {
+                    $skuStats[$item->sku]['units_sold'] += $qty;
+                    $skuStats[$item->sku]['gross_sales'] += (int) $item->line_total;
+                    $skuStats[$item->sku]['total_cogs'] += ($lineCogs + $linePkg);
+                    $skuStats[$item->sku]['estimated_profit'] += ((int) $item->line_total - $lineCogs - $linePkg);
+                }
+            }
+
+            $cogsTotal += $orderCogs;
+            $packagingTotal += $orderPkg;
+
+            if (isset($channelStats[$order->channel_id])) {
+                $channelStats[$order->channel_id]['orders_count']++;
+                $channelStats[$order->channel_id]['units_sold'] += $orderUnits;
+                $channelStats[$order->channel_id]['gross_revenue'] += (int) $order->gross_amount;
+                $channelStats[$order->channel_id]['platform_fee'] += (int) $order->platform_fee;
+                $channelStats[$order->channel_id]['net_payout'] += (int) $order->net_payout;
+                $channelStats[$order->channel_id]['cogs_total'] += $orderCogs;
+                $channelStats[$order->channel_id]['packaging_total'] += $orderPkg;
+            }
+        }
+
+        $expenseQuery = ErpExpense::query()
+            ->with(['channel:id,name,code', 'creator:id,name'])
+            ->when($rangeStart !== null, function (Builder $q) use ($rangeStart): void {
+                $startDate = $rangeStart->copy()->timezone(self::REPORT_TZ)->toDateString();
+                $q->whereDate('expense_date', '>=', $startDate);
+            });
+
+        $filteredExpenses = (clone $expenseQuery)->get();
+        $expensesTotal = (int) $filteredExpenses->sum('amount');
+
+        foreach ($filteredExpenses as $exp) {
+            if ($exp->channel_id !== null && isset($channelStats[$exp->channel_id])) {
+                $channelStats[$exp->channel_id]['direct_expenses'] += (int) $exp->amount;
+            }
+        }
+
+        foreach ($channelStats as &$chRow) {
+            $chRow['net_profit'] = $chRow['net_payout'] - $chRow['cogs_total'] - $chRow['packaging_total'] - $chRow['direct_expenses'];
+        }
+        unset($chRow);
+
+        $grossProfit = $netPayout - $cogsTotal - $packagingTotal;
+        $netProfit = $grossProfit - $expensesTotal;
+        $netMarginPct = $grossRevenue > 0 ? round(($netProfit / $grossRevenue) * 100, 1) : 0.0;
+
+        $categoryLabels = collect(self::EXPENSE_CATEGORIES)->pluck('label', 'value')->all();
+
+        $expenseBreakdown = $filteredExpenses
+            ->groupBy('category')
+            ->map(fn ($items, $cat): array => [
+                'category' => (string) $cat,
+                'label' => $categoryLabels[(string) $cat] ?? (string) $cat,
+                'total' => (int) $items->sum('amount'),
+            ])
+            ->sortByDesc('total')
+            ->values()
+            ->all();
+
+        $expensesList = ErpExpense::query()
+            ->with(['channel:id,name,code', 'creator:id,name'])
+            ->orderByDesc('expense_date')
+            ->orderByDesc('id')
+            ->limit(30)
+            ->get()
+            ->map(fn (ErpExpense $exp): array => [
+                'id' => $exp->id,
+                'expense_date' => $exp->expense_date->toDateString(),
+                'category' => $exp->category,
+                'category_label' => $categoryLabels[$exp->category] ?? $exp->category,
+                'channel_id' => $exp->channel_id,
+                'channel_name' => $exp->channel?->name ?? 'Semua Kanal / Umum',
+                'title' => $exp->title,
+                'amount' => $exp->amount,
+                'note' => $exp->note,
+                'creator_name' => $exp->creator?->name ?? 'Owner',
+            ])
+            ->all();
+
+        $unpaidOrdersQuery = OmnichannelOrder::query()
+            ->where('status_unified', UnifiedOrderStatus::Unpaid->value)
+            ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart));
+
+        $unpaidSalesAmount = (int) (clone $unpaidOrdersQuery)->sum('gross_amount');
+        $unpaidSalesCount = (int) (clone $unpaidOrdersQuery)->count();
+
+        $receivedPoTotal = (int) PurchaseOrder::query()->where('status', 'received')->sum('total_cost');
+        $openPoTotal = (int) PurchaseOrder::query()->where('status', 'ordered')->sum('total_cost');
+        $openPoCount = (int) PurchaseOrder::query()->where('status', 'ordered')->count();
+
+        return [
+            'kpis' => [
+                'gross_revenue' => $grossRevenue,
+                'net_payout' => $netPayout,
+                'platform_fees' => $platformFees,
+                'discount_total' => $discountTotal,
+                'cogs_total' => $cogsTotal,
+                'packaging_total' => $packagingTotal,
+                'gross_profit' => $grossProfit,
+                'expenses_total' => $expensesTotal,
+                'net_profit' => $netProfit,
+                'net_margin_pct' => $netMarginPct,
+                'orders_count' => $orders->count(),
+                'unpaid_sales_amount' => $unpaidSalesAmount,
+                'unpaid_sales_count' => $unpaidSalesCount,
+                'received_po_total' => $receivedPoTotal,
+                'open_po_total' => $openPoTotal,
+                'open_po_count' => $openPoCount,
+                'missing_cogs_skus' => collect($skuStats)->where('is_sellable', true)->where('is_bundle', false)->where('raw_cost_price', 0)->count(),
+            ],
+            'channelProfitability' => array_values($channelStats),
+            'skuProfitability' => collect($skuStats)->sortByDesc('gross_sales')->values()->all(),
+            'expenseBreakdown' => $expenseBreakdown,
+            'expenses' => $expensesList,
+        ];
+    }
+}

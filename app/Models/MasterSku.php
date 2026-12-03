@@ -121,6 +121,11 @@ class MasterSku extends Model
         );
     }
 
+    public function isLowStock(): bool
+    {
+        return $this->is_active && $this->safety_buffer > 0 && $this->effectiveStock() <= $this->safety_buffer;
+    }
+
     public function effectiveCostPrice(): int
     {
         if (! $this->is_bundle) {

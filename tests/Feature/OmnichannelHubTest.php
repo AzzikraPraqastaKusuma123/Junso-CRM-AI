@@ -1915,5 +1915,17 @@ class OmnichannelHubTest extends TestCase
         $this->assertStringContainsString('Kode Barang', $exported);
         $this->assertStringContainsString('100037', $exported);
         $this->assertStringContainsString('100022', $exported);
+
+        // Owner Dashboard langsung menampilkan ringkasan katalog, ERP Laba/Rugi, & Barang Stok Minimum
+        $this->actingAs($owner)
+            ->get('/owner')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('catalogSummary.total_items', 3)
+                ->where('catalogSummary.sellable_items', 2)
+                ->where('catalogSummary.material_items', 1)
+                ->where('lowStockItems.0.accurate_code', '100022')
+                ->has('erpOverview.kpis.net_profit')
+                ->has('erpOverview.kpis.unpaid_sales_amount'));
     }
 }

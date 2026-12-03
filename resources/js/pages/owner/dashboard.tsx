@@ -107,11 +107,44 @@ type OwnerDashboardProps = SharedProps & {
     lowStockItems: Array<{
         id: number;
         sku: string;
+        accurate_code?: string;
         name: string;
+        category_name?: string | null;
+        unit?: string;
+        is_sellable?: boolean;
         is_bundle: boolean;
         effective_stock: number;
         safety_buffer: number;
     }>;
+    catalogSummary?: {
+        total_items: number;
+        sellable_items: number;
+        material_items: number;
+        low_stock_items: number;
+    };
+    erpOverview?: {
+        kpis: {
+            gross_revenue: number;
+            net_payout: number;
+            cogs_total: number;
+            packaging_total: number;
+            expenses_total: number;
+            net_profit: number;
+            net_margin_pct: number;
+            orders_count: number;
+            unpaid_sales_amount: number;
+            unpaid_sales_count: number;
+            received_po_total: number;
+            open_po_total: number;
+            open_po_count: number;
+            missing_cogs_skus: number;
+        };
+        expenseBreakdown: Array<{
+            category: string;
+            label: string;
+            total: number;
+        }>;
+    };
     dailyTasks: DailyTaskPreview[];
     taskSummary: {
         total: number;
@@ -136,6 +169,8 @@ export default function OwnerDashboard() {
         rfmBreakdown,
         recentOrders,
         lowStockItems,
+        catalogSummary,
+        erpOverview,
         dailyTasks = [],
         taskSummary = {
             total: 0,
@@ -1025,7 +1060,310 @@ export default function OwnerDashboard() {
                     </SectionCard>
                 </div>
 
-                {/* Row 4: Tugas Tim + Produk Terlaris */}
+                {/* Row 4: Ringkasan Keuangan & Gudang (selaras Dashboard Accurate) */}
+                {erpOverview && (
+                    <div className="grid gap-5 xl:grid-cols-12">
+                        <SectionCard
+                            title="Laba Rugi Usaha"
+                            subtitle="Pendapatan bersih dikurangi modal HPP, kemasan, dan beban operasional"
+                            className="xl:col-span-4"
+                            action={
+                                <Link
+                                    href="/finance"
+                                    className="text-xs font-semibold text-navy hover:underline"
+                                >
+                                    Detail Keuangan →
+                                </Link>
+                            }
+                        >
+                            <div className="space-y-2.5 text-xs">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-text-muted">
+                                        Pendapatan Net Kanal
+                                    </span>
+                                    <span className="tabular-nums font-bold text-text-primary">
+                                        {formatRupiah(
+                                            erpOverview.kpis.net_payout,
+                                        )}
+                                    </span>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <span className="text-text-muted">
+                                        Nilai HPP dan Kemasan
+                                    </span>
+                                    <span className="tabular-nums font-semibold text-rose-700">
+                                        {formatRupiah(
+                                            erpOverview.kpis.cogs_total +
+                                                erpOverview.kpis
+                                                    .packaging_total,
+                                        )}
+                                    </span>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <span className="text-text-muted">
+                                        Beban Operasional
+                                    </span>
+                                    <span className="tabular-nums font-semibold text-amber-700">
+                                        {formatRupiah(
+                                            erpOverview.kpis.expenses_total,
+                                        )}
+                                    </span>
+                                </div>
+                                <div className="flex items-center justify-between border-t border-border-subtle pt-2.5">
+                                    <span className="font-bold text-text-primary">
+                                        {erpOverview.kpis.net_profit >= 0
+                                            ? 'Laba Bersih'
+                                            : 'Rugi Bersih'}{' '}
+                                        ({erpOverview.kpis.net_margin_pct}%)
+                                    </span>
+                                    <span
+                                        className={`tabular-nums text-base font-extrabold ${
+                                            erpOverview.kpis.net_profit >= 0
+                                                ? 'text-emerald-700'
+                                                : 'text-rose-700'
+                                        }`}
+                                    >
+                                        {formatRupiah(
+                                            erpOverview.kpis.net_profit,
+                                        )}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="mt-4 space-y-2 border-t border-border-subtle pt-3">
+                                <p className="text-xs font-bold text-text-primary">
+                                    Beban Perusahaan
+                                </p>
+                                {erpOverview.expenseBreakdown.length === 0 ? (
+                                    <p className="text-[11px] text-text-muted">
+                                        Belum ada catatan beban iklan atau operasional di rentang ini.
+                                    </p>
+                                ) : (
+                                    erpOverview.expenseBreakdown.map((exp) => (
+                                        <div
+                                            key={exp.category}
+                                            className="flex items-center justify-between text-xs"
+                                        >
+                                            <span className="truncate pr-2 text-text-muted">
+                                                {exp.label}
+                                            </span>
+                                            <span className="tabular-nums shrink-0 font-semibold text-text-primary">
+                                                {formatRupiah(exp.total)}
+                                            </span>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </SectionCard>
+
+                        <SectionCard
+                            title="Penjualan dan Pembelian PO"
+                            subtitle="Perbandingan faktur lunas dengan tagihan menunggu dan PO maklon"
+                            className="xl:col-span-4"
+                            action={
+                                <Link
+                                    href="/warehouse"
+                                    className="text-xs font-semibold text-navy hover:underline"
+                                >
+                                    Gudang Maklon →
+                                </Link>
+                            }
+                        >
+                            <div className="space-y-4">
+                                <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+                                    <div className="flex items-center justify-between text-xs font-bold text-text-primary">
+                                        <span>Penjualan</span>
+                                        <span className="text-[11px] font-medium text-text-muted">
+                                            {erpOverview.kpis.orders_count} lunas · {erpOverview.kpis.unpaid_sales_count} belum lunas
+                                        </span>
+                                    </div>
+                                    <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                                        <div>
+                                            <p className="text-[11px] text-text-muted">
+                                                Lunas
+                                            </p>
+                                            <p className="tabular-nums font-bold text-emerald-700">
+                                                {formatRupiah(
+                                                    erpOverview.kpis
+                                                        .gross_revenue,
+                                                )}
+                                            </p>
+                                        </div>
+                                        <div className="text-right">
+                                            <p className="text-[11px] text-text-muted">
+                                                Belum Lunas
+                                            </p>
+                                            <p className="tabular-nums font-bold text-rose-700">
+                                                {formatRupiah(
+                                                    erpOverview.kpis
+                                                        .unpaid_sales_amount,
+                                                )}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-surface-muted">
+                                        {erpOverview.kpis.gross_revenue +
+                                            erpOverview.kpis
+                                                .unpaid_sales_amount >
+                                        0 ? (
+                                            <>
+                                                <div
+                                                    className="h-full bg-emerald-600"
+                                                    style={{
+                                                        width: `${Math.round((erpOverview.kpis.gross_revenue / (erpOverview.kpis.gross_revenue + erpOverview.kpis.unpaid_sales_amount)) * 100)}%`,
+                                                    }}
+                                                />
+                                                <div
+                                                    className="h-full bg-rose-500"
+                                                    style={{
+                                                        width: `${100 - Math.round((erpOverview.kpis.gross_revenue / (erpOverview.kpis.gross_revenue + erpOverview.kpis.unpaid_sales_amount)) * 100)}%`,
+                                                    }}
+                                                />
+                                            </>
+                                        ) : (
+                                            <div className="h-full w-full bg-slate-200" />
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+                                    <div className="flex items-center justify-between text-xs font-bold text-text-primary">
+                                        <span>Pembelian PO Maklon</span>
+                                        <span className="text-[11px] font-medium text-text-muted">
+                                            {erpOverview.kpis.open_po_count} menunggu kirim
+                                        </span>
+                                    </div>
+                                    <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                                        <div>
+                                            <p className="text-[11px] text-text-muted">
+                                                Diterima
+                                            </p>
+                                            <p className="tabular-nums font-bold text-emerald-700">
+                                                {formatRupiah(
+                                                    erpOverview.kpis
+                                                        .received_po_total,
+                                                )}
+                                            </p>
+                                        </div>
+                                        <div className="text-right">
+                                            <p className="text-[11px] text-text-muted">
+                                                Belum Diterima
+                                            </p>
+                                            <p className="tabular-nums font-bold text-amber-700">
+                                                {formatRupiah(
+                                                    erpOverview.kpis
+                                                        .open_po_total,
+                                                )}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-surface-muted">
+                                        {erpOverview.kpis.received_po_total +
+                                            erpOverview.kpis.open_po_total >
+                                        0 ? (
+                                            <>
+                                                <div
+                                                    className="h-full bg-emerald-600"
+                                                    style={{
+                                                        width: `${Math.round((erpOverview.kpis.received_po_total / (erpOverview.kpis.received_po_total + erpOverview.kpis.open_po_total)) * 100)}%`,
+                                                    }}
+                                                />
+                                                <div
+                                                    className="h-full bg-amber-500"
+                                                    style={{
+                                                        width: `${100 - Math.round((erpOverview.kpis.received_po_total / (erpOverview.kpis.received_po_total + erpOverview.kpis.open_po_total)) * 100)}%`,
+                                                    }}
+                                                />
+                                            </>
+                                        ) : (
+                                            <div className="h-full w-full bg-slate-200" />
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        </SectionCard>
+
+                        <SectionCard
+                            title="Barang Stok Minimum"
+                            subtitle={
+                                catalogSummary
+                                    ? `${catalogSummary.total_items} item gudang (${catalogSummary.sellable_items} jual, ${catalogSummary.material_items} bahan kemas)`
+                                    : 'Produk atau kemasan di bawah batas aman'
+                            }
+                            className="xl:col-span-4"
+                            action={
+                                <Link
+                                    href="/inventory?filter=low_stock"
+                                    className="text-xs font-semibold text-navy hover:underline"
+                                >
+                                    Stok Gudang →
+                                </Link>
+                            }
+                        >
+                            {lowStockItems.length === 0 ? (
+                                <p className="py-6 text-center text-xs text-text-muted">
+                                    Semua produk dan bahan kemas berada di atas batas aman.
+                                </p>
+                            ) : (
+                                <div className="space-y-2">
+                                    {lowStockItems.slice(0, 5).map((item) => (
+                                        <Link
+                                            key={item.id}
+                                            href={`/inventory?search=${encodeURIComponent(item.sku)}`}
+                                            className="flex items-center justify-between gap-2 rounded-xl border border-rose-200/70 bg-rose-50/40 px-3 py-2 text-xs transition-colors hover:border-navy/40"
+                                        >
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-1.5">
+                                                    <span className="font-mono font-bold text-navy">
+                                                        {item.accurate_code ||
+                                                            item.sku}
+                                                    </span>
+                                                    {item.is_sellable ===
+                                                        false && (
+                                                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 uppercase">
+                                                            Kemasan
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p className="truncate font-semibold text-text-primary">
+                                                    {item.name}
+                                                </p>
+                                            </div>
+                                            <div className="shrink-0 text-right">
+                                                <span className="tabular-nums font-extrabold text-rose-700">
+                                                    {item.effective_stock}{' '}
+                                                    {item.unit || 'PCS'}
+                                                </span>
+                                                <p className="text-[10px] text-text-muted">
+                                                    Min {item.safety_buffer}
+                                                </p>
+                                            </div>
+                                        </Link>
+                                    ))}
+                                </div>
+                            )}
+
+                            <div className="mt-3 flex flex-wrap gap-2 border-t border-border-subtle pt-3">
+                                <a
+                                    href="/inventory/export-accurate"
+                                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs font-semibold text-text-primary hover:border-navy hover:text-navy"
+                                >
+                                    <Download className="h-3.5 w-3.5" />
+                                    CSV Accurate
+                                </a>
+                                <Link
+                                    href="/inventory"
+                                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-xs font-bold text-white hover:bg-navy-hover"
+                                >
+                                    <Boxes className="h-3.5 w-3.5" />
+                                    Kelola Stok
+                                </Link>
+                            </div>
+                        </SectionCard>
+                    </div>
+                )}
+
+                {/* Row 5: Tugas Tim + Produk Terlaris */}
                 <div className="grid gap-5 xl:grid-cols-12">
                     <SectionCard
                         title="Catatan Tim (NOT)"

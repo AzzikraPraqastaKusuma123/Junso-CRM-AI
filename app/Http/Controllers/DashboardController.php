@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Services\AiInsightService;
 use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
+use App\Services\ErpReportService;
 use App\Services\OmnichannelSyncService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -71,6 +72,7 @@ class DashboardController extends Controller
         AiInsightService $ai,
         ShopeeAdapter $shopee,
         TikTokShopAdapter $tiktok,
+        ErpReportService $erp,
     ): Response {
         $sync->ensureDefaultChannels();
 
@@ -78,6 +80,7 @@ class DashboardController extends Controller
         $period = $this->normalizePeriod((string) $request->query('period', 'all'));
         $rangeStart = $this->resolvePeriodStart($period);
         $metrics = $this->collectMetrics($period, $rangeStart, $shopee, $tiktok);
+        $erpSummary = $erp->buildSummary($rangeStart);
 
         $recentOrders = OmnichannelOrder::query()
             ->with('channel:id,code,name')
@@ -98,23 +101,36 @@ class DashboardController extends Controller
                 'ordered_at' => $order->ordered_at->toIso8601String(),
             ]);
 
-        $lowStockItems = MasterSku::query()
+        $allCatalogSkus = MasterSku::query()
             ->with('bundleItems.component')
             ->where('is_active', true)
-            ->get()
+            ->get();
+
+        $lowStockItems = $allCatalogSkus
+            ->filter(fn (MasterSku $sku): bool => $sku->safety_buffer > 0 && $sku->effectiveStock() <= $sku->safety_buffer)
             ->map(fn (MasterSku $sku): array => [
                 'id' => $sku->id,
                 'sku' => $sku->sku,
+                'accurate_code' => $sku->resolvedAccurateCode(),
                 'name' => $sku->name,
+                'category_name' => $sku->category_name,
+                'unit' => $sku->unit ?: ($sku->is_bundle ? 'Paket' : 'PCS'),
+                'is_sellable' => $sku->is_sellable,
                 'is_bundle' => $sku->is_bundle,
                 'effective_stock' => $sku->effectiveStock(),
                 'safety_buffer' => $sku->safety_buffer,
             ])
-            ->filter(fn (array $row): bool => $row['effective_stock'] <= ($row['safety_buffer'] + 5))
             ->sortBy('effective_stock')
             ->values()
-            ->take(6)
+            ->take(8)
             ->all();
+
+        $catalogSummary = [
+            'total_items' => $allCatalogSkus->count(),
+            'sellable_items' => $allCatalogSkus->where('is_sellable', true)->count(),
+            'material_items' => $allCatalogSkus->where('is_sellable', false)->count(),
+            'low_stock_items' => $allCatalogSkus->filter(fn (MasterSku $sku): bool => $sku->safety_buffer > 0 && $sku->effectiveStock() <= $sku->safety_buffer)->count(),
+        ];
 
         $recentLogs = $canViewFinancials
             ? SyncLog::query()
@@ -150,6 +166,11 @@ class DashboardController extends Controller
             'rfmBreakdown' => $metrics['rfm_breakdown'],
             'recentOrders' => $recentOrders,
             'lowStockItems' => $lowStockItems,
+            'catalogSummary' => $catalogSummary,
+            'erpOverview' => [
+                'kpis' => $erpSummary['kpis'],
+                'expenseBreakdown' => array_slice($erpSummary['expenseBreakdown'], 0, 5),
+            ],
             'recentLogs' => $recentLogs,
             'dailyTasks' => $dailyTaskOverview['tasks'],
             'taskSummary' => $dailyTaskOverview['summary'],
@@ -422,7 +443,7 @@ class DashboardController extends Controller
         $atRiskCount = CrmCustomer::query()->where('rfm_segment', RfmSegment::AtRisk->value)->count();
 
         $allSkus = MasterSku::query()->with('bundleItems.component')->where('is_active', true)->get();
-        $lowStockCount = $allSkus->filter(fn (MasterSku $sku): bool => $sku->effectiveStock() <= $sku->safety_buffer)->count();
+        $lowStockCount = $allSkus->filter(fn (MasterSku $sku): bool => $sku->isLowStock())->count();
 
         $channels = Channel::query()->withCount('listings')->orderBy('id')->get();
         $channelBreakdown = $channels->map(function (Channel $ch) use ($paidOrders, $rangeStart, $shopee, $tiktok): array {

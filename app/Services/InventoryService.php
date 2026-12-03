@@ -162,7 +162,7 @@ class InventoryService
             ->with('bundleItems.component')
             ->where('is_active', true)
             ->get()
-            ->filter(fn (MasterSku $sku): bool => $sku->effectiveStock() <= $sku->safety_buffer)
+            ->filter(fn (MasterSku $sku): bool => $sku->isLowStock())
             ->count();
     }
 
