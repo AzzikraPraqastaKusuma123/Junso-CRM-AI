@@ -400,6 +400,10 @@ export default function TasksIndex() {
                         [activeTask.id]: false,
                     }));
                     clearComposerAttachment();
+                    leftListRef.current?.scrollTo({
+                        top: 0,
+                        behavior: 'smooth',
+                    });
                 },
                 onFinish: () => {
                     setSending(false);
@@ -617,7 +621,10 @@ export default function TasksIndex() {
                             </div>
                         </div>
 
-                        <div className="min-h-0 flex-1 divide-y divide-border-subtle overflow-y-auto">
+                        <div
+                            ref={leftListRef}
+                            className="min-h-0 flex-1 divide-y divide-border-subtle overflow-y-auto"
+                        >
                             {filteredTasks.length === 0 ? (
                                 <div className="flex h-full flex-col items-center justify-center p-8 text-center text-xs text-text-muted">
                                     <MessageSquare className="mb-2 h-6 w-6 text-text-muted/60" />
