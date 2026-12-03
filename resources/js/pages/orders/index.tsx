@@ -228,7 +228,7 @@ export default function OrdersIndex() {
                     <table className="w-full text-left text-xs">
                         <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11px] font-semibold text-text-muted">
                             <tr>
-                                <th className="px-4 py-3">Pesanan &amp; Toko</th>
+                                <th className="px-4 py-3">Pesanan</th>
                                 <th className="px-4 py-3">Pembeli</th>
                                 <th className="px-4 py-3">Status</th>
                                 <th className="px-4 py-3 text-right">
@@ -268,7 +268,7 @@ export default function OrdersIndex() {
                                             </Link>
                                             <div className="mt-1 flex items-center gap-2">
                                                 <span
-                                                    className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${channelBadgeClass(order.channel_code)}`}
+                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${channelBadgeClass(order.channel_code)}`}
                                                 >
                                                     {order.channel_name}
                                                 </span>

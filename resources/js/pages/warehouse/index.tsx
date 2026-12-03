@@ -143,15 +143,15 @@ export default function WarehouseErpIndex() {
 
     return (
         <>
-            <Head title="PO Maklon, Batch & Opname" />
+            <Head title="Gudang Maklon" />
 
             <div className="space-y-5">
                 <PageHeader
-                    title="PO Maklon & Gudang ERP"
+                    title="Gudang Maklon"
                     description={
                         canManageErp
-                            ? 'Kelola Purchase Order ke maklon, pantau tanggal expired BPOM, dan setujui Stock Opname yang langsung sinkron ke Website, Shopee, & TikTok.'
-                            : 'Terima barang PO dari maklon beserta nomor batch/expired, pantau batch skincare, dan laporkan hitung fisik Stock Opname.'
+                            ? 'Kelola Purchase Order ke maklon, pantau tanggal kedaluwarsa BPOM, dan setujui Stock Opname agar stok tersinkron ke semua toko.'
+                            : 'Terima barang PO dari maklon beserta nomor batch dan tanggal kedaluwarsa, lalu laporkan hitung fisik Stock Opname.'
                     }
                     actions={
                         canManageErp ? (
@@ -209,7 +209,7 @@ export default function WarehouseErpIndex() {
                         },
                         {
                             key: 'batches',
-                            label: `Batch & Expired (${stockBatches.length})`,
+                            label: `Batch BPOM (${stockBatches.length})`,
                         },
                         {
                             key: 'opname',
@@ -312,8 +312,7 @@ export default function WarehouseErpIndex() {
                                                             className="inline-flex items-center gap-1 rounded-xl bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-teal-800"
                                                         >
                                                             <PackageCheck className="h-3.5 w-3.5" />
-                                                            Terima &amp; Input
-                                                            Batch
+                                                            Terima Barang
                                                         </button>
                                                         {canManageErp && (
                                                             <button
@@ -377,7 +376,7 @@ export default function WarehouseErpIndex() {
                 )}
 
                 {activeTab === 'batches' && (
-                    <SectionCard title="Pelacakan Batch & Kedaluwarsa BPOM (FEFO)">
+                    <SectionCard title="Daftar Batch Kedaluwarsa BPOM">
                         {stockBatches.length === 0 ? (
                             <p className="py-8 text-center text-xs text-text-muted">
                                 Belum ada batch stok tercatat. Batch otomatis
@@ -430,7 +429,7 @@ export default function WarehouseErpIndex() {
                 )}
 
                 {activeTab === 'opname' && (
-                    <SectionCard title="Riwayat & Sesi Stock Opname Fisik">
+                    <SectionCard title="Sesi Stock Opname">
                         {stockOpnames.length === 0 ? (
                             <p className="py-8 text-center text-xs text-text-muted">
                                 Belum ada sesi Stock Opname.
@@ -461,7 +460,7 @@ export default function WarehouseErpIndex() {
                                                     >
                                                         {op.status ===
                                                         'approved'
-                                                            ? 'Disetujui & Sinkron'
+                                                            ? 'Disetujui'
                                                             : op.status ===
                                                                 'submitted'
                                                               ? 'Menunggu Approval Owner'
@@ -514,7 +513,7 @@ export default function WarehouseErpIndex() {
                                                             {busyId ===
                                                             `approve-${op.id}`
                                                                 ? 'Menerapkan...'
-                                                                : 'Setujui & Sync 3 Toko'}
+                                                                : 'Setujui Stok'}
                                                         </button>
                                                     )}
                                             </div>
@@ -806,9 +805,9 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
                     <h2 className="text-base font-bold text-text-primary">
                         Terima PO {po.po_number}
                     </h2>
-                    <p className="mt-0.5 text-[11px] text-text-muted">
+                    <p className="mt-0.5 text-xs text-text-muted">
                         Stok masuk akan otomatis dicatat ke batch BPOM dan
-                        disinkronkan ke Website, Shopee, &amp; TikTok.
+                        disinkronkan ke Website, Shopee, serta TikTok Shop.
                     </p>
                 </div>
 

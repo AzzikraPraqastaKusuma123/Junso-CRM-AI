@@ -432,7 +432,7 @@ export function DualTrendAreaChart({
 
                     <div>
                         <p className="text-[11px] font-medium text-text-muted">
-                            Omzet Bruto &amp; Net Payout
+                            Total Omzet
                         </p>
                         <p className="tabular-nums mt-0.5 text-sm font-bold text-navy">
                             {formatRupiah(activeRow.gross_amount)}
@@ -561,7 +561,7 @@ export function ChannelShareDonut({
                     <span className="tabular-nums text-sm font-extrabold text-text-primary">
                         {topPct}%
                     </span>
-                    <span className="text-[9px] font-medium text-text-muted">
+                    <span className="text-[11px] font-medium text-text-muted">
                         Dominan
                     </span>
                 </div>

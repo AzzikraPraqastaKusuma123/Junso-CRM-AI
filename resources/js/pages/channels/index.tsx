@@ -56,12 +56,12 @@ export default function ChannelsIndex() {
 
     return (
         <>
-            <Head title="Toko & Marketplace" />
+            <Head title="Toko Online" />
 
             <div className="space-y-5">
                 <PageHeader
-                    title="Toko Online & Integrasi 3 Kanal"
-                    description="Hubungkan Website junso.id, Shopee, dan TikTok Shop agar produk, pesanan, dan stok terpusat otomatis."
+                    title="Koneksi Toko Online"
+                    description="Hubungkan Website junso.id, Shopee, dan TikTok Shop agar produk, pesanan, dan stok diperbarui otomatis."
                     actions={
                         <button
                             type="button"
@@ -332,7 +332,7 @@ export default function ChannelsIndex() {
                     <div className="rounded-2xl border border-border-subtle bg-surface p-4 text-xs">
                         <p className="font-bold text-text-primary">
                             Redirect URL OAuth Marketplace (Untuk Shopee Open
-                            Platform &amp; TikTok Partner Portal)
+                            Platform dan TikTok Partner Portal)
                         </p>
                         <div className="mt-2 grid gap-2 sm:grid-cols-2">
                             <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
@@ -491,7 +491,7 @@ function EditChannelModal({
                         }
                         className="accent-navy"
                     />
-                    Aktifkan sinkronisasi pesanan &amp; stok untuk toko ini
+                    Aktifkan sinkronisasi pesanan serta stok untuk toko ini
                 </label>
 
                 <div className="flex justify-end gap-2 pt-2">

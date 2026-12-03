@@ -32,9 +32,9 @@ import type {
 
 const TASK_CATEGORIES = [
     { value: 'operasional', label: 'Operasional Harian' },
-    { value: 'packing_order', label: 'Packing & Kirim Order' },
+    { value: 'packing_order', label: 'Kirim Pesanan' },
     { value: 'cek_stok', label: 'Cek Stok Gudang' },
-    { value: 'crm_followup', label: 'Follow-up Pelanggan CRM' },
+    { value: 'crm_followup', label: 'Follow-up Pelanggan' },
     { value: 'lainnya', label: 'Lainnya' },
 ] as const;
 
@@ -84,18 +84,18 @@ function HumanPortraitSvg({
 }) {
     const isOwnerLook = preset === 'owner_female' || preset === 'owner_hijab';
     const isAdminLook = preset === 'admin_ops';
-    const bgGradient = isOwnerLook
-        ? 'from-[#5B4CE4] to-[#EC4899]'
+    const bgSolid = isOwnerLook
+        ? 'bg-[#4338CA]'
         : isAdminLook
-          ? 'from-slate-700 to-slate-900'
-          : 'from-teal-600 to-emerald-700';
+          ? 'bg-slate-700'
+          : 'bg-teal-700';
 
     if (preset === 'owner_female' || preset === 'staff_female') {
         const shirtColor = preset === 'owner_female' ? '#FDE68A' : '#CCFBF1';
         const hairColor = preset === 'owner_female' ? '#2E1065' : '#1E293B';
         return (
             <div
-                className={`flex items-center justify-center rounded-full bg-gradient-to-br ${bgGradient} ${className}`}
+                className={`flex items-center justify-center rounded-full ${bgSolid} ${className}`}
             >
                 <svg viewBox="0 0 40 40" className="h-[88%] w-[88%]" fill="none">
                     {/* Rambut panjang perempuan */}
@@ -132,7 +132,7 @@ function HumanPortraitSvg({
     if (preset === 'owner_hijab') {
         return (
             <div
-                className={`flex items-center justify-center rounded-full bg-gradient-to-br ${bgGradient} ${className}`}
+                className={`flex items-center justify-center rounded-full ${bgSolid} ${className}`}
             >
                 <svg viewBox="0 0 40 40" className="h-[88%] w-[88%]" fill="none">
                     <path
@@ -165,7 +165,7 @@ function HumanPortraitSvg({
               : '#E2E8F0';
     return (
         <div
-            className={`flex items-center justify-center rounded-full bg-gradient-to-br ${bgGradient} ${className}`}
+            className={`flex items-center justify-center rounded-full ${bgSolid} ${className}`}
         >
             <svg viewBox="0 0 40 40" className="h-[88%] w-[88%]" fill="none">
                 <path
@@ -296,7 +296,7 @@ export function resolvePageContext(currentUrl: string): {
     if (pathname === '/owner') {
         return {
             path: rawPath,
-            label: 'Laporan & Omzet',
+            label: 'Laporan Toko',
             defaultCategory: 'operasional',
         };
     }
@@ -310,49 +310,49 @@ export function resolvePageContext(currentUrl: string): {
     if (pathname.startsWith('/orders')) {
         return {
             path: rawPath,
-            label: 'Pesanan & Payout',
+            label: 'Pesanan',
             defaultCategory: 'packing_order',
         };
     }
     if (pathname.startsWith('/inventory')) {
         return {
             path: rawPath,
-            label: 'Inventori & SKU',
+            label: 'Stok Produk',
             defaultCategory: 'cek_stok',
         };
     }
     if (/^\/customers\/\d+/.test(pathname)) {
         return {
             path: rawPath,
-            label: 'Detail Pelanggan CRM',
+            label: 'Detail Pelanggan',
             defaultCategory: 'crm_followup',
         };
     }
     if (pathname.startsWith('/customers')) {
         return {
             path: rawPath,
-            label: 'Pelanggan & VIP',
+            label: 'Pelanggan',
             defaultCategory: 'crm_followup',
         };
     }
     if (pathname.startsWith('/finance')) {
         return {
             path: rawPath,
-            label: 'Keuangan & Profit ERP',
+            label: 'Keuangan',
             defaultCategory: 'operasional',
         };
     }
     if (pathname.startsWith('/warehouse')) {
         return {
             path: rawPath,
-            label: 'PO & Opname Gudang',
+            label: 'Gudang',
             defaultCategory: 'cek_stok',
         };
     }
     if (pathname.startsWith('/tasks')) {
         return {
             path: rawPath,
-            label: 'Chat & Tugas',
+            label: 'Catatan Tim',
             defaultCategory: 'operasional',
         };
     }
@@ -1329,7 +1329,7 @@ function PinnedNoteRow({
                         <MessageSquare className="h-3 w-3" />
                         <span>{isReplying ? 'Tutup' : 'Balas'}</span>
                         {noteUnread > 0 && !isReplying && (
-                            <span className="tabular-nums rounded-full bg-navy px-1.5 py-0.5 text-[9px] font-bold text-white">
+                            <span className="tabular-nums rounded-full bg-navy px-1.5 py-0.5 text-[10px] font-bold text-white">
                                 {noteUnread}
                             </span>
                         )}

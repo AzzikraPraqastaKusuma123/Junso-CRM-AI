@@ -121,7 +121,7 @@ export default function InventoryIndex() {
 
     return (
         <>
-            <Head title="Stok Gudang & Produk" />
+            <Head title="Stok Gudang" />
 
             <div className="space-y-5">
                 <PageHeader
@@ -222,7 +222,7 @@ export default function InventoryIndex() {
                     <table className="w-full text-left text-xs">
                         <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11px] font-semibold text-text-muted">
                             <tr>
-                                <th className="px-4 py-3">Kode &amp; Produk</th>
+                                <th className="px-4 py-3">Produk</th>
                                 <th className="px-4 py-3 text-right">
                                     {canViewReports
                                         ? 'Harga Jual'
@@ -264,12 +264,12 @@ export default function InventoryIndex() {
                                                     {sku.sku}
                                                 </span>
                                                 {sku.is_bundle && (
-                                                    <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[9px] font-bold text-navy uppercase">
+                                                    <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-bold text-navy uppercase">
                                                         Paket
                                                     </span>
                                                 )}
                                                 {!sku.is_active && (
-                                                    <span className="rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 text-[9px] font-bold text-text-muted uppercase">
+                                                    <span className="rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 text-[11px] font-bold text-text-muted uppercase">
                                                         Nonaktif
                                                     </span>
                                                 )}
@@ -465,12 +465,12 @@ export default function InventoryIndex() {
                                                 {sku.sku}
                                             </span>
                                             {sku.is_bundle && (
-                                                <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[9px] font-bold text-navy uppercase">
+                                                <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-bold text-navy uppercase">
                                                     Paket
                                                 </span>
                                             )}
                                             {!sku.is_active && (
-                                                <span className="rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 text-[9px] font-bold text-text-muted uppercase">
+                                                <span className="rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 text-[11px] font-bold text-text-muted uppercase">
                                                     Nonaktif
                                                 </span>
                                             )}
@@ -803,7 +803,7 @@ function EditSkuModal({
             >
                 <div className="border-b border-border-subtle pb-3">
                     <h2 className="text-base font-bold text-text-primary">
-                        Edit Produk &amp; BOM ({sku.sku})
+                        Edit Produk ({sku.sku})
                     </h2>
                     <p className="mt-0.5 text-[11px] text-text-muted">
                         Atur harga, modal HPP, kemasan, isi paket bundle, dan
@@ -908,7 +908,7 @@ function EditSkuModal({
                         }
                         className="accent-navy"
                     />
-                    Paket Bundle (stok &amp; HPP otomatis dihitung dari SKU
+                    Paket Bundle (stok dan modal otomatis dihitung dari SKU
                     satuan)
                 </label>
 
@@ -992,7 +992,7 @@ function EditSkuModal({
                         }
                         className="accent-navy"
                     />
-                    Produk aktif dipantau &amp; dijual di Hub
+                    Produk aktif dijual dan dipantau stoknya
                 </label>
 
                 <div className="flex justify-end gap-2 pt-1">
@@ -1053,9 +1053,9 @@ function LinkListingModal({
                     <h2 className="text-base font-bold text-text-primary">
                         Tautkan {sku.sku} ke Toko / Marketplace
                     </h2>
-                    <p className="mt-0.5 text-[11px] text-text-muted">
-                        Petakan ID produk &amp; varian Shopee / TikTok Shop agar
-                        stok otomatis ter-push lintas 3 kanal.
+                    <p className="mt-0.5 text-xs text-text-muted">
+                        Petakan ID produk dan varian Shopee atau TikTok Shop
+                        agar stok otomatis diperbarui ke semua toko.
                     </p>
                 </div>
 

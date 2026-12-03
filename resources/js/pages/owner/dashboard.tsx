@@ -999,12 +999,12 @@ export default function OwnerDashboard() {
                                                 </p>
                                                 <div className="mt-1 flex items-center gap-1">
                                                     <span
-                                                        className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${channelBadgeClass(order.channel_code)}`}
+                                                        className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${channelBadgeClass(order.channel_code)}`}
                                                     >
                                                         {order.channel_name}
                                                     </span>
                                                     <span
-                                                        className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${statusBadgeClass(order.status_unified)}`}
+                                                        className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${statusBadgeClass(order.status_unified)}`}
                                                     >
                                                         {order.status_label}
                                                     </span>
@@ -1028,7 +1028,7 @@ export default function OwnerDashboard() {
                 {/* Row 4: Tugas Tim + Produk Terlaris */}
                 <div className="grid gap-5 xl:grid-cols-12">
                     <SectionCard
-                        title="Chat & Tugas Tim"
+                        title="Catatan Tim (NOT)"
                         subtitle={`${taskSummary.submitted} menunggu cek · ${taskSummary.in_progress + taskSummary.pending} aktif`}
                         className="xl:col-span-6"
                         action={

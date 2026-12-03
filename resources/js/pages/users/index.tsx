@@ -114,7 +114,7 @@ export default function UsersIndex() {
 
     return (
         <>
-            <Head title="Akun, Role & Audit Keamanan" />
+            <Head title="Akun Tim" />
 
             <div className="space-y-6">
                 <div className="flex flex-wrap items-end justify-between gap-4">
@@ -447,7 +447,7 @@ export default function UsersIndex() {
                         <table className="w-full text-left text-xs">
                             <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
                                 <tr>
-                                    <th className="py-2.5 pr-3">Nama &amp; Email</th>
+                                    <th className="py-2.5 pr-3">Nama Pengguna</th>
                                     <th className="px-2 py-2.5">Role</th>
                                     <th className="px-2 py-2.5">Status</th>
                                     <th className="px-2 py-2.5">
@@ -670,7 +670,7 @@ export default function UsersIndex() {
                                         <tr>
                                             <th className="py-2 pr-3">Waktu</th>
                                             <th className="px-2 py-2">
-                                                Email &amp; Role
+                                                Akun dan Peran
                                             </th>
                                             <th className="px-2 py-2">Status</th>
                                             <th className="px-2 py-2">

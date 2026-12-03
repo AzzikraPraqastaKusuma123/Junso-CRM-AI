@@ -99,18 +99,18 @@ export default function AccountSecurity() {
 
     return (
         <>
-            <Head title="Profil & Keamanan Akun" />
+            <Head title="Profil Akun" />
 
             <div className="space-y-6">
                 <div>
                     <h1 className="text-xl font-bold tracking-tight text-text-primary sm:text-2xl">
-                        Profil &amp; Keamanan Akun
+                        Profil Akun
                     </h1>
                 </div>
 
                 <div className="grid gap-6 lg:grid-cols-12">
                     <SectionCard
-                        title="Edit Profil & Avatar"
+                        title="Profil Saya"
                         subtitle="Ubah nama tampilan, foto profil, atau pilih karakter avatar"
                         className="lg:col-span-5"
                     >

@@ -145,7 +145,7 @@ export default function CustomersIndex() {
                                 <th className="px-4 py-3">Pembeli</th>
                                 <th className="px-4 py-3">Kelompok</th>
                                 <th className="px-4 py-3">
-                                    Member VIP &amp; Profil
+                                    Member VIP
                                 </th>
                                 <th className="px-4 py-3 text-right">
                                     Pesanan

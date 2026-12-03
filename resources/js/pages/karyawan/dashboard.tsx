@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+﻿import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ClipboardCheck,
     ExternalLink,
@@ -385,12 +385,12 @@ export default function KaryawanDashboard() {
                                                     {order.order_number}
                                                 </Link>
                                                 <span
-                                                    className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${channelBadgeClass(order.channel_code)}`}
+                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${channelBadgeClass(order.channel_code)}`}
                                                 >
                                                     {order.channel_name}
                                                 </span>
                                                 <span
-                                                    className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${statusBadgeClass(order.status_unified)}`}
+                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${statusBadgeClass(order.status_unified)}`}
                                                 >
                                                     {order.status_label}
                                                 </span>

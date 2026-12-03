@@ -37,10 +37,10 @@ export default function SettingsIndex() {
 
     return (
         <>
-            <Head title="Pengaturan API & Toko" />
+            <Head title="Pengaturan API" />
 
             <div className="space-y-5">
-                <PageHeader title="Setelan API & Toko" />
+                <PageHeader title="Pengaturan API" />
 
                 <form onSubmit={submit} className="space-y-5">
                     <SectionCard title="Website junso.id">
@@ -171,11 +171,11 @@ export default function SettingsIndex() {
                         </SectionCard>
                     </div>
 
-                    <SectionCard title="Mesin Ringkasan & Sinkron Stok">
+                    <SectionCard title="Pengaturan Sinkronisasi">
                         <div className="grid gap-4 md:grid-cols-3">
                             <div>
                                 <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                    Penyedia AI
+                                    Layanan Ringkasan
                                 </label>
                                 <select
                                     value={form.data.ai_provider}

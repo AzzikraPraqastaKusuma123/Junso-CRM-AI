@@ -4,14 +4,14 @@
 @source '../js';
 
 @theme {
-    --color-navy: #4338ca;
-    --color-navy-hover: #3730a3;
+    --color-navy: #3730a3;
+    --color-navy-hover: #312e81;
     --color-accent: #e11d48;
     --color-surface: #ffffff;
-    --color-surface-muted: #f6f7f9;
-    --color-border-subtle: #e5e7eb;
-    --color-text-primary: #111827;
-    --color-text-muted: #6b7280;
+    --color-surface-muted: #f4f6f9;
+    --color-border-subtle: #dbe1ea;
+    --color-text-primary: #0f172a;
+    --color-text-muted: #475569;
     --color-success: #15803d;
     --color-danger: #be123c;
 

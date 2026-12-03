@@ -723,12 +723,12 @@ export default function TasksIndex() {
                                                 <div className="mt-1.5 flex items-center justify-between gap-1.5">
                                                     <div className="flex items-center gap-1 overflow-hidden">
                                                         <span
-                                                            className={`rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase ${statusPillClass(t.status)}`}
+                                                            className={`rounded border px-1.5 py-0.5 text-[11px] font-bold uppercase ${statusPillClass(t.status)}`}
                                                         >
                                                             {t.status_label}
                                                         </span>
                                                         {t.proof_count > 0 && (
-                                                            <span className="inline-flex items-center gap-0.5 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">
+                                                            <span className="inline-flex items-center gap-0.5 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700">
                                                                 <Paperclip className="h-2.5 w-2.5" />
                                                                 {t.proof_count}{' '}
                                                                 bukti
@@ -851,7 +851,7 @@ export default function TasksIndex() {
                                                     {activeTask.title}
                                                 </h2>
                                                 <span
-                                                    className={`rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase ${statusPillClass(activeTask.status)}`}
+                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-bold uppercase ${statusPillClass(activeTask.status)}`}
                                                 >
                                                     {activeTask.status_label}
                                                 </span>
@@ -1066,7 +1066,7 @@ export default function TasksIndex() {
                                                 {activeTask.creator_name}
                                             </span>
                                             <span
-                                                className={`rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase ${priorityPillClass(activeTask.priority)}`}
+                                                className={`rounded border px-1.5 py-0.5 text-[11px] font-bold uppercase ${priorityPillClass(activeTask.priority)}`}
                                             >
                                                 {activeTask.priority_label}
                                             </span>
@@ -1130,7 +1130,7 @@ export default function TasksIndex() {
                                                                     )}
                                                                 </span>
                                                                 {msg.is_proof && (
-                                                                    <span className="rounded bg-emerald-700 px-1.5 py-0.5 text-[9px] text-white uppercase">
+                                                                    <span className="rounded bg-emerald-700 px-1.5 py-0.5 text-[11px] text-white uppercase">
                                                                         Bukti
                                                                     </span>
                                                                 )}
@@ -1217,7 +1217,7 @@ export default function TasksIndex() {
                                                                 )}
                                                                 {msg.is_daily_note && (
                                                                     <span
-                                                                        className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                                                                        className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-bold uppercase ${
                                                                             msg.is_mine
                                                                                 ? 'bg-amber-300 text-slate-900'
                                                                                 : 'bg-amber-100 text-amber-900'
@@ -1229,7 +1229,7 @@ export default function TasksIndex() {
                                                                 )}
                                                                 {msg.is_proof && (
                                                                     <span
-                                                                        className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                                                                        className={`rounded px-1.5 py-0.5 text-[11px] font-bold uppercase ${
                                                                             msg.is_mine
                                                                                 ? 'bg-emerald-400/25 text-white'
                                                                                 : 'bg-emerald-100 text-emerald-800'
@@ -1376,7 +1376,7 @@ export default function TasksIndex() {
                                                         className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
                                                     >
                                                         <CheckCircle2 className="h-3 w-3" />
-                                                        Kirim &amp; Selesai
+                                                        Kirim Selesai
                                                     </button>
                                                 )}
 
@@ -1415,7 +1415,7 @@ export default function TasksIndex() {
                                         <button
                                             type="button"
                                             onClick={() => setCameraOpen(true)}
-                                            title="Buka Kamera Live (Depan & Belakang)"
+                                            title="Buka Kamera Live"
                                             aria-label="Kamera Live"
                                             className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-teal-200 bg-teal-50/80 px-2.5 text-[11px] font-bold text-teal-800 hover:bg-teal-100 sm:h-[38px]"
                                         >
@@ -1747,7 +1747,7 @@ function CreateTaskModal({
             <div className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-border-subtle bg-surface p-5 shadow-2xl sm:rounded-2xl sm:p-6">
                 <div className="mb-4 flex items-center justify-between">
                     <h2 className="text-base font-bold text-text-primary">
-                        Buat Tugas &amp; Note
+                        Buat Catatan Baru
                     </h2>
                     <button
                         type="button"

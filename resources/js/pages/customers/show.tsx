@@ -1,5 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { Check, Copy, Sparkles } from 'lucide-react';
+import { Check, Copy, MessageSquareText } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, SectionCard } from '@/components/ui';
 import {
@@ -110,21 +110,20 @@ export default function CustomerShow() {
                                 disabled={loading}
                                 className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
                             >
-                                <Sparkles className="h-3.5 w-3.5" />
+                                <MessageSquareText className="h-3.5 w-3.5" />
                                 {loading ? 'Memproses...' : 'Buat Sapaan WA'}
                             </button>
                         </>
                     }
                 />
 
-                {/* Saran & Contoh Sapaan WhatsApp — tenang & mudah dibaca */}
+                {/* Saran dan contoh sapaan WhatsApp */}
                 {(insight || notes) && (
                     <section className="rounded-2xl border border-border-subtle border-l-4 border-l-navy bg-surface p-5 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
                         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-bold text-navy">
-                                <Sparkles className="h-3.5 w-3.5" />
-                                Saran Pendekatan Pelanggan
-                                {insight ? ` (${insight.provider})` : ''}
+                                <MessageSquareText className="h-3.5 w-3.5" />
+                                Saran Sapaan Pelanggan
                             </span>
                         </div>
 
@@ -204,7 +203,7 @@ export default function CustomerShow() {
 
                 <div className="grid gap-5 lg:grid-cols-3">
                     <div className="space-y-5">
-                        <SectionCard title="Kontak & Riwayat Belanja">
+                        <SectionCard title="Riwayat Belanja">
                             <dl className="space-y-3 text-xs">
                                 <div>
                                     <dt className="text-text-muted">
@@ -230,7 +229,7 @@ export default function CustomerShow() {
                                 </div>
                                 <div>
                                     <dt className="text-text-muted">
-                                        Jumlah Order &amp; Nilai Belanja
+                                        Total Belanja
                                     </dt>
                                     <dd className="font-bold text-navy">
                                         {customer.orders_count}x pesanan
@@ -251,7 +250,7 @@ export default function CustomerShow() {
                             </dl>
                         </SectionCard>
 
-                        <SectionCard title="Profil Kulit & Member VIP">
+                        <SectionCard title="Profil Kulit">
                             <dl className="space-y-3 text-xs">
                                 <div>
                                     <dt className="text-text-muted">
@@ -323,7 +322,7 @@ export default function CustomerShow() {
                                                     {order.order_number}
                                                 </Link>
                                                 <span
-                                                    className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${channelBadgeClass(order.channel_code)}`}
+                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${channelBadgeClass(order.channel_code)}`}
                                                 >
                                                     {order.channel_name}
                                                 </span>
@@ -347,7 +346,7 @@ export default function CustomerShow() {
                                                     : 'Mode Staf'}
                                             </p>
                                             <span
-                                                className={`mt-1 inline-block rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${statusBadgeClass(order.status_unified)}`}
+                                                className={`mt-1 inline-block rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${statusBadgeClass(order.status_unified)}`}
                                             >
                                                 {order.status_label}
                                             </span>

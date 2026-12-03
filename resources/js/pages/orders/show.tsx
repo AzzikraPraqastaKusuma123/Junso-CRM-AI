@@ -261,14 +261,14 @@ export default function OrderShow() {
                             </div>
                         ) : (
                             <p className="mt-4 rounded-xl border border-border-subtle bg-surface-muted px-3.5 py-2.5 text-xs text-text-muted">
-                                Rincian nominal harga &amp; potongan biaya hanya
+                                Rincian nominal harga serta potongan biaya hanya
                                 ditampilkan untuk akun Owner.
                             </p>
                         )}
                     </SectionCard>
 
                     <div className="space-y-5">
-                        <SectionCard title="Tujuan & Pengiriman">
+                        <SectionCard title="Pengiriman">
                             <dl className="space-y-3 text-xs">
                                 <div>
                                     <dt className="text-text-muted">
@@ -296,7 +296,7 @@ export default function OrderShow() {
                                 )}
                                 <div>
                                     <dt className="text-text-muted">
-                                        No. Telepon &amp; Kota
+                                        Kontak dan Kota
                                     </dt>
                                     <dd className="font-medium text-text-primary">
                                         {order.buyer_phone || '—'} ·{' '}
@@ -305,7 +305,7 @@ export default function OrderShow() {
                                 </div>
                                 <div>
                                     <dt className="text-text-muted">
-                                        Ekspedisi &amp; Nomor Resi
+                                        Ekspedisi dan Nomor Resi
                                     </dt>
                                     <dd className="font-mono text-text-primary">
                                         {order.shipping_provider || '—'}{' '}

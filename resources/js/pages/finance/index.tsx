@@ -149,12 +149,12 @@ export default function FinanceErpIndex() {
 
     return (
         <>
-            <Head title="Keuangan & Profit ERP" />
+            <Head title="Keuangan" />
 
             <div className="space-y-5">
                 <PageHeader
-                    title="Keuangan & Profit ERP"
-                    description="Perhitungan Laba Bersih riil dari Website junso.id, Shopee, dan TikTok Shop setelah Fee Kanal, HPP, Kemasan, & Iklan."
+                    title="Laporan Keuangan"
+                    description="Perhitungan laba bersih riil dari Website junso.id, Shopee, dan TikTok Shop setelah biaya kanal, HPP, kemasan, serta iklan."
                     actions={
                         <button
                             type="button"
@@ -188,8 +188,8 @@ export default function FinanceErpIndex() {
                     <div className="flex flex-wrap gap-1.5">
                         {[
                             { key: 'overview', label: 'Laba Per Kanal' },
-                            { key: 'cogs', label: 'Atur HPP & Margin SKU' },
-                            { key: 'expenses', label: 'Biaya Iklan & Ops' },
+                            { key: 'cogs', label: 'HPP Produk' },
+                            { key: 'expenses', label: 'Biaya Operasional' },
                         ].map((tab) => (
                             <button
                                 key={tab.key}
@@ -278,18 +278,18 @@ export default function FinanceErpIndex() {
                     </div>
 
                     <div className="rounded-2xl border border-border-subtle bg-surface p-4">
-                        <p className="text-[11px] font-medium text-text-muted">
-                            Biaya Iklan &amp; Ops
+                        <p className="text-xs font-medium text-text-muted">
+                            Biaya Operasional
                         </p>
                         <p className="tabular-nums mt-1 text-lg font-extrabold text-amber-700 sm:text-xl">
                             {formatRupiah(kpis.expenses_total)}
                         </p>
-                        <p className="mt-0.5 text-[10px] text-text-muted">
+                        <p className="mt-0.5 text-[11px] text-text-muted">
                             Laba Kotor: {formatRupiah(kpis.gross_profit)}
                         </p>
                     </div>
 
-                    <div className="col-span-2 rounded-2xl border border-indigo-200 bg-gradient-to-br from-[#5B4CE4] to-[#4334C8] p-4 text-white lg:col-span-1">
+                    <div className="col-span-2 rounded-2xl border border-navy bg-navy p-4 text-white lg:col-span-1">
                         <div className="flex items-center justify-between text-[11px] text-white/80">
                             <span>Laba Bersih Riil</span>
                             <TrendingUp className="h-3.5 w-3.5" />
@@ -402,8 +402,8 @@ export default function FinanceErpIndex() {
 
                 {activeTab === 'cogs' && (
                     <SectionCard
-                        title="Atur HPP Modal, Kemasan & Margin per Produk"
-                        subtitle="Paket Bundle (is_bundle) otomatis menjumlahkan HPP komponen penyusunnya."
+                        title="Modal Produk dan Margin"
+                        subtitle="Paket Bundle otomatis menjumlahkan modal HPP komponen penyusunnya."
                         action={
                             <button
                                 type="button"
@@ -537,7 +537,7 @@ export default function FinanceErpIndex() {
                                                         {s.sku}
                                                     </span>
                                                     {s.is_bundle && (
-                                                        <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[9px] font-bold text-navy uppercase">
+                                                        <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-bold text-navy uppercase">
                                                             Bundle
                                                         </span>
                                                     )}

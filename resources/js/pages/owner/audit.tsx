@@ -62,7 +62,7 @@ export default function OwnerAudit() {
                     </div>
                 </div>
 
-                <SectionCard title="Daftar Akun & Aktivitas Terakhir">
+                <SectionCard title="Aktivitas Akun">
                     <div className="space-y-2.5 md:hidden">
                         {users.map((u) => (
                             <div
@@ -107,7 +107,7 @@ export default function OwnerAudit() {
                         <table className="w-full text-left text-xs">
                             <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
                                 <tr>
-                                    <th className="py-2 pr-3">Nama &amp; Email</th>
+                                    <th className="py-2 pr-3">Nama Pengguna</th>
                                     <th className="px-2 py-2">Role</th>
                                     <th className="px-2 py-2">Status</th>
                                     <th className="py-2 pl-2">Login Terakhir</th>

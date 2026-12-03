@@ -170,7 +170,7 @@ export default function CrmLayout({
                     icon: Settings,
                 },
                 {
-                    label: 'Profil & Sandi',
+                    label: 'Profil',
                     shortLabel: 'Profil',
                     href: '/account/security',
                     icon: KeyRound,
@@ -222,13 +222,13 @@ export default function CrmLayout({
                     badge: props.navStats?.lowStock,
                 },
                 {
-                    label: 'PO & Opname',
+                    label: 'Gudang',
                     shortLabel: 'Gudang',
                     href: '/warehouse',
                     icon: ClipboardList,
                 },
                 {
-                    label: 'Keuangan ERP',
+                    label: 'Keuangan',
                     shortLabel: 'Profit',
                     href: '/finance',
                     icon: Calculator,
@@ -246,7 +246,7 @@ export default function CrmLayout({
                     icon: ShieldCheck,
                 },
                 {
-                    label: 'Profil & Sandi',
+                    label: 'Profil',
                     shortLabel: 'Profil',
                     href: '/account/security',
                     icon: KeyRound,
@@ -297,7 +297,7 @@ export default function CrmLayout({
                 badge: props.navStats?.lowStock,
             },
             {
-                label: 'PO & Opname',
+                label: 'Gudang',
                 shortLabel: 'Gudang',
                 href: '/warehouse',
                 icon: ClipboardList,
@@ -309,8 +309,8 @@ export default function CrmLayout({
                 icon: Users,
             },
             {
-                label: 'Kata Sandi',
-                shortLabel: 'Sandi',
+                label: 'Profil',
+                shortLabel: 'Profil',
                 href: '/account/security',
                 icon: KeyRound,
             },
@@ -641,7 +641,7 @@ export default function CrmLayout({
                         >
                             <Bell className="h-4 w-4" />
                             {alertCount > 0 && (
-                                <span className="tabular-nums absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-navy px-1 text-[9px] font-bold text-white">
+                                <span className="tabular-nums absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-navy px-1 text-[10px] font-bold text-white">
                                     {alertCount}
                                 </span>
                             )}
@@ -705,7 +705,7 @@ export default function CrmLayout({
                                                 className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
                                             >
                                                 <span>
-                                                    Chat &amp; tugas masuk
+                                                    Pesan masuk
                                                 </span>
                                                 <span className="tabular-nums font-bold text-navy">
                                                     {props.navStats
@@ -746,7 +746,7 @@ export default function CrmLayout({
 
                         <Link
                             href="/account/security"
-                            title="Edit Profil & Kata Sandi"
+                            title="Profil Saya"
                             className="flex items-center gap-2.5 rounded-xl border border-transparent p-1 pr-2 transition-colors hover:border-border-subtle hover:bg-surface-muted/60"
                         >
                             <RolePersonAvatar
@@ -887,7 +887,7 @@ export default function CrmLayout({
                         <Link
                             key={item.href}
                             href={item.href}
-                            className={`relative flex flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-semibold transition-colors ${
+                            className={`relative flex flex-col items-center justify-center gap-1 py-1.5 text-[11px] font-semibold transition-colors ${
                                 active
                                     ? 'text-navy'
                                     : 'text-text-muted hover:text-text-primary'
@@ -897,7 +897,7 @@ export default function CrmLayout({
                                 <Icon className="h-5 w-5" />
                                 {typeof item.badge === 'number' &&
                                     item.badge > 0 && (
-                                        <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold text-white">
+                                        <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-white">
                                             {item.badge}
                                         </span>
                                     )}
@@ -917,7 +917,7 @@ export default function CrmLayout({
                                 ? 'bg-teal-700'
                                 : role === 'administrator'
                                   ? 'bg-slate-800'
-                                  : 'bg-gradient-to-br from-[#5B4CE4] to-[#4334C8]'
+                                  : 'bg-navy hover:bg-navy-hover'
                         }`}
                     >
                         <Plus className="h-6 w-6" />
@@ -932,7 +932,7 @@ export default function CrmLayout({
                         <Link
                             key={item.href}
                             href={item.href}
-                            className={`relative flex flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-semibold transition-colors ${
+                            className={`relative flex flex-col items-center justify-center gap-1 py-1.5 text-[11px] font-semibold transition-colors ${
                                 active
                                     ? 'text-navy'
                                     : 'text-text-muted hover:text-text-primary'
@@ -942,7 +942,7 @@ export default function CrmLayout({
                                 <Icon className="h-5 w-5" />
                                 {typeof item.badge === 'number' &&
                                     item.badge > 0 && (
-                                        <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
+                                        <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
                                             {item.badge}
                                         </span>
                                     )}
@@ -991,7 +991,7 @@ export default function CrmLayout({
                                         className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
                                     >
                                         <Settings className="h-4 w-4 shrink-0 text-navy" />
-                                        API &amp; Webhook
+                                        Pengaturan API
                                     </Link>
                                     <Link
                                         href="/channels"
@@ -1081,7 +1081,7 @@ export default function CrmLayout({
                                         className="flex items-center gap-2 rounded-xl bg-teal-700 px-3.5 py-3 text-white"
                                     >
                                         <ClipboardCheck className="h-4 w-4 shrink-0" />
-                                        Tugas &amp; Feedback
+                                        Catatan Tim
                                     </Link>
                                     <button
                                         type="button"
@@ -1119,7 +1119,7 @@ export default function CrmLayout({
                                 className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
                             >
                                 <KeyRound className="h-4 w-4 shrink-0 text-navy" />
-                                Profil &amp; Sandi
+                                Profil Akun
                             </Link>
                             <button
                                 type="button"
