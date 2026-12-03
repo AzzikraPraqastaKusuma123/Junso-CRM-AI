@@ -5,6 +5,7 @@ import {
     RefreshCw,
     Truck,
 } from 'lucide-react';
+import { useState } from 'react';
 import { PageHeader, SectionCard, WorkflowStepsBar } from '@/components/ui';
 import { isStaffNavigablePath } from '@/components/owner-note-widgets';
 import {
@@ -61,6 +62,19 @@ export default function KaryawanDashboard() {
         lowStockItems,
         topUnitMovers,
     } = usePage<KaryawanDashboardProps>().props;
+    const [syncingAll, setSyncingAll] = useState(false);
+
+    const handleSyncAll = () => {
+        router.post(
+            '/orders/sync-all',
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setSyncingAll(true),
+                onFinish: () => setSyncingAll(false),
+            },
+        );
+    };
 
     return (
         <>
@@ -80,11 +94,14 @@ export default function KaryawanDashboard() {
                             </Link>
                             <button
                                 type="button"
-                                onClick={() => router.post('/orders/sync-all')}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-bold text-white hover:bg-teal-800"
+                                disabled={syncingAll}
+                                onClick={handleSyncAll}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-bold text-white hover:bg-teal-800 disabled:opacity-60"
                             >
-                                <RefreshCw className="h-3.5 w-3.5" />
-                                Sync Order
+                                <RefreshCw
+                                    className={`h-3.5 w-3.5 ${syncingAll ? 'animate-spin' : ''}`}
+                                />
+                                {syncingAll ? 'Menyinkronkan...' : 'Sync Order'}
                             </button>
                         </>
                     }

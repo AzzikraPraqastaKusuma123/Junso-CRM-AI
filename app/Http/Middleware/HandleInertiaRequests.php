@@ -13,6 +13,7 @@ use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\SyncLog;
 use App\Models\User;
+use App\Services\InventoryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -84,11 +85,7 @@ class HandleInertiaRequests extends Middleware
                     ];
                 }
 
-                $lowStock = MasterSku::query()
-                    ->where('is_active', true)
-                    ->where('is_bundle', false)
-                    ->whereColumn('stock_on_hand', '<=', 'safety_buffer')
-                    ->count();
+                $lowStock = app(InventoryService::class)->countLowStockSkus();
 
                 $readyToShip = OmnichannelOrder::query()
                     ->where('status_unified', UnifiedOrderStatus::ReadyToShip->value)

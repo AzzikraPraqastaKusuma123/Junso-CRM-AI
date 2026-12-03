@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { RefreshCw, Search, Truck } from 'lucide-react';
+import { ExternalLink, RefreshCw, Search, Truck } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, Pagination, WorkflowStepsBar } from '@/components/ui';
 import {
@@ -25,6 +25,7 @@ type OrderRow = {
     platform_fee: number | null;
     net_payout: number | null;
     airwaybill_number: string | null;
+    web_order_url?: string | null;
     ordered_at: string;
 };
 
@@ -40,6 +41,32 @@ export default function OrdersIndex() {
         usePage<OrdersProps>().props;
     const canViewReports = Boolean(auth.user?.can_view_reports);
     const [search, setSearch] = useState(filters.search);
+    const [syncingAll, setSyncingAll] = useState(false);
+    const [shippingId, setShippingId] = useState<number | null>(null);
+
+    const handleSyncAll = () => {
+        router.post(
+            '/orders/sync-all',
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setSyncingAll(true),
+                onFinish: () => setSyncingAll(false),
+            },
+        );
+    };
+
+    const handleShip = (orderId: number) => {
+        router.post(
+            `/orders/${orderId}/ship`,
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setShippingId(orderId),
+                onFinish: () => setShippingId(null),
+            },
+        );
+    };
 
     const navigate = (patch: Partial<OrdersProps['filters']>) => {
         router.get(
@@ -62,11 +89,14 @@ export default function OrdersIndex() {
                     actions={
                         <button
                             type="button"
-                            onClick={() => router.post('/orders/sync-all')}
-                            className="inline-flex items-center gap-2 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
+                            disabled={syncingAll}
+                            onClick={handleSyncAll}
+                            className="inline-flex items-center gap-2 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
                         >
-                            <RefreshCw className="h-3.5 w-3.5" />
-                            Sync Order
+                            <RefreshCw
+                                className={`h-3.5 w-3.5 ${syncingAll ? 'animate-spin' : ''}`}
+                            />
+                            {syncingAll ? 'Menyinkronkan...' : 'Sync Order'}
                         </button>
                     }
                 />
@@ -296,20 +326,43 @@ export default function OrdersIndex() {
                                         <td className="px-4 py-3 text-right">
                                             <div className="inline-flex gap-1.5">
                                                 {order.status_unified ===
-                                                    'ready_to_ship' && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            router.post(
-                                                                `/orders/${order.id}/ship`,
-                                                            )
-                                                        }
-                                                        className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1 text-[11px] font-bold text-white hover:bg-navy-hover"
-                                                    >
-                                                        <Truck className="h-3 w-3" />
-                                                        Buat Resi
-                                                    </button>
-                                                )}
+                                                    'ready_to_ship' &&
+                                                    (order.channel_code ===
+                                                    'web_junso' ? (
+                                                        order.web_order_url ? (
+                                                            <a
+                                                                href={
+                                                                    order.web_order_url
+                                                                }
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-bold text-navy hover:bg-navy hover:text-white"
+                                                            >
+                                                                <ExternalLink className="h-3 w-3" />
+                                                                Kirim di Web
+                                                            </a>
+                                                        ) : null
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            disabled={
+                                                                shippingId ===
+                                                                order.id
+                                                            }
+                                                            onClick={() =>
+                                                                handleShip(
+                                                                    order.id,
+                                                                )
+                                                            }
+                                                            className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1 text-[11px] font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                                        >
+                                                            <Truck className="h-3 w-3" />
+                                                            {shippingId ===
+                                                            order.id
+                                                                ? 'Memproses...'
+                                                                : 'Buat Resi'}
+                                                        </button>
+                                                    ))}
                                                 <Link
                                                     href={`/orders/${order.id}`}
                                                     className="rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
@@ -371,21 +424,36 @@ export default function OrdersIndex() {
                                         )}
                                 </div>
                                 <div className="mt-3 flex flex-wrap gap-2">
-                                    {order.status_unified ===
-                                        'ready_to_ship' && (
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                router.post(
-                                                    `/orders/${order.id}/ship`,
-                                                )
-                                            }
-                                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white"
-                                        >
-                                            <Truck className="h-3.5 w-3.5" />
-                                            Buat Resi
-                                        </button>
-                                    )}
+                                    {order.status_unified === 'ready_to_ship' &&
+                                        (order.channel_code === 'web_junso' ? (
+                                            order.web_order_url ? (
+                                                <a
+                                                    href={order.web_order_url}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-bold text-navy"
+                                                >
+                                                    <ExternalLink className="h-3.5 w-3.5" />
+                                                    Kirim di Web
+                                                </a>
+                                            ) : null
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                disabled={
+                                                    shippingId === order.id
+                                                }
+                                                onClick={() =>
+                                                    handleShip(order.id)
+                                                }
+                                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white disabled:opacity-60"
+                                            >
+                                                <Truck className="h-3.5 w-3.5" />
+                                                {shippingId === order.id
+                                                    ? 'Memproses...'
+                                                    : 'Buat Resi'}
+                                            </button>
+                                        ))}
                                     <Link
                                         href={`/orders/${order.id}`}
                                         className="inline-flex flex-1 items-center justify-center rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-primary"

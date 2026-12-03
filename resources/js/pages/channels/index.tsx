@@ -32,6 +32,19 @@ export default function ChannelsIndex() {
     const { channels } = usePage<SharedProps & { channels: ChannelItem[] }>()
         .props;
     const [editing, setEditing] = useState<ChannelItem | null>(null);
+    const [busyAction, setBusyAction] = useState<string | null>(null);
+
+    const runAction = (key: string, url: string) => {
+        router.post(
+            url,
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setBusyAction(key),
+                onFinish: () => setBusyAction(null),
+            },
+        );
+    };
 
     const activeCount = channels.filter((c) => c.is_active).length;
 
@@ -138,20 +151,25 @@ export default function ChannelsIndex() {
                                 <div className="grid grid-cols-2 gap-2">
                                     <button
                                         type="button"
+                                        disabled={busyAction !== null}
                                         onClick={() =>
-                                            router.post(
+                                            runAction(
+                                                `${ch.id}-test`,
                                                 `/channels/${ch.id}/test`,
                                             )
                                         }
-                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-navy px-3 py-2 text-[11px] font-bold text-navy transition-colors hover:bg-navy hover:text-white"
+                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-navy px-3 py-2 text-[11px] font-bold text-navy transition-colors hover:bg-navy hover:text-white disabled:opacity-60"
                                     >
                                         <Link2 className="h-3.5 w-3.5" />
-                                        Cek Koneksi
+                                        {busyAction === `${ch.id}-test`
+                                            ? 'Mengecek...'
+                                            : 'Cek Koneksi'}
                                     </button>
                                     <button
                                         type="button"
+                                        disabled={busyAction !== null}
                                         onClick={() => setEditing(ch)}
-                                        className="rounded-xl border border-border-subtle px-3 py-2 text-[11px] font-bold text-text-primary hover:border-navy"
+                                        className="rounded-xl border border-border-subtle px-3 py-2 text-[11px] font-bold text-text-primary hover:border-navy disabled:opacity-60"
                                     >
                                         Atur Toko
                                     </button>
@@ -160,56 +178,72 @@ export default function ChannelsIndex() {
                                 <div className="grid grid-cols-2 gap-2">
                                     <button
                                         type="button"
+                                        disabled={busyAction !== null}
                                         onClick={() =>
-                                            router.post(
+                                            runAction(
+                                                `${ch.id}-products`,
                                                 `/channels/${ch.id}/sync-products`,
                                             )
                                         }
-                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-surface-muted px-3 py-2 text-[11px] font-semibold text-text-primary hover:bg-border-subtle"
+                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-surface-muted px-3 py-2 text-[11px] font-semibold text-text-primary hover:bg-border-subtle disabled:opacity-60"
                                     >
                                         <PackageCheck className="h-3.5 w-3.5" />
-                                        Tarik Produk
+                                        {busyAction === `${ch.id}-products`
+                                            ? 'Menarik...'
+                                            : 'Tarik Produk'}
                                     </button>
                                     <button
                                         type="button"
+                                        disabled={busyAction !== null}
                                         onClick={() =>
-                                            router.post(
+                                            runAction(
+                                                `${ch.id}-orders`,
                                                 `/channels/${ch.id}/sync-orders`,
                                             )
                                         }
-                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-surface-muted px-3 py-2 text-[11px] font-semibold text-text-primary hover:bg-border-subtle"
+                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-surface-muted px-3 py-2 text-[11px] font-semibold text-text-primary hover:bg-border-subtle disabled:opacity-60"
                                     >
                                         <ShoppingBag className="h-3.5 w-3.5" />
-                                        Tarik Pesanan
+                                        {busyAction === `${ch.id}-orders`
+                                            ? 'Menarik...'
+                                            : 'Tarik Pesanan'}
                                     </button>
                                 </div>
 
                                 {ch.code === 'web_junso' ? (
                                     <button
                                         type="button"
+                                        disabled={busyAction !== null}
                                         onClick={() =>
-                                            router.post(
+                                            runAction(
+                                                `${ch.id}-customers`,
                                                 `/channels/${ch.id}/sync-customers`,
                                             )
                                         }
-                                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-[11px] font-bold text-white hover:bg-navy-hover"
+                                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-[11px] font-bold text-white hover:bg-navy-hover disabled:opacity-60"
                                     >
                                         <Users className="h-3.5 w-3.5" />
-                                        Tarik Member
+                                        {busyAction === `${ch.id}-customers`
+                                            ? 'Menarik Member...'
+                                            : 'Tarik Member'}
                                     </button>
                                 ) : (
                                     <div className="space-y-2">
                                         <button
                                             type="button"
+                                            disabled={busyAction !== null}
                                             onClick={() =>
-                                                router.post(
+                                                runAction(
+                                                    `${ch.id}-simulate`,
                                                     `/channels/${ch.id}/simulate-order`,
                                                 )
                                             }
-                                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-navy/40 px-3 py-2 text-[11px] font-semibold text-navy hover:bg-surface-muted"
+                                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-navy/40 px-3 py-2 text-[11px] font-semibold text-navy hover:bg-surface-muted disabled:opacity-60"
                                         >
                                             <FlaskConical className="h-3.5 w-3.5" />
-                                            Order Simulasi
+                                            {busyAction === `${ch.id}-simulate`
+                                                ? 'Membuat...'
+                                                : 'Order Simulasi'}
                                         </button>
                                         {ch.oauth_url && (
                                             <a
@@ -218,7 +252,7 @@ export default function ChannelsIndex() {
                                                 rel="noreferrer"
                                                 className="inline-flex w-full items-center justify-center gap-1.5 text-[11px] font-semibold text-navy hover:underline"
                                             >
-                                                Sambungkan Akun Shopee
+                                                Sambungkan Akun {ch.label}
                                                 <ExternalLink className="h-3 w-3" />
                                             </a>
                                         )}

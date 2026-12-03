@@ -10,6 +10,7 @@ use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\OmnichannelOrderItem;
 use App\Models\User;
+use App\Services\InventoryService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,7 @@ use Inertia\Response;
 
 class KaryawanDashboardController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, InventoryService $inventory): Response
     {
         /** @var User $user */
         $user = $request->user();
@@ -130,7 +131,7 @@ class KaryawanDashboardController extends Controller
                 'tasks_active' => $allMyTasks->whereIn('status', [TaskStatus::Pending, TaskStatus::InProgress, TaskStatus::Revision])->count(),
                 'tasks_submitted' => $allMyTasks->where('status', TaskStatus::Submitted)->count(),
                 'tasks_completed' => $allMyTasks->where('status', TaskStatus::Completed)->count(),
-                'low_stock_count' => count($lowStockItems),
+                'low_stock_count' => $inventory->countLowStockSkus(),
                 'total_customers' => CrmCustomer::query()->count(),
             ],
             'myTasks' => $myTasks,

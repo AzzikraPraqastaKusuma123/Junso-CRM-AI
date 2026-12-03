@@ -17,8 +17,10 @@ use App\Models\LoginAuditLog;
 use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\SkuBundleItem;
+use App\Models\SyncLog;
 use App\Models\User;
 use App\Services\CaptchaService;
+use App\Services\Channels\WebsiteJunsoAdapter;
 use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
 use App\Services\OmnichannelSyncService;
@@ -1232,5 +1234,189 @@ class OmnichannelHubTest extends TestCase
         $guideSavedPath = $openingMessage->attachment_path;
         $this->actingAs($owner)->delete("/tasks/{$pinnedWithFile->id}")->assertRedirect();
         Storage::disk('local')->assertMissing($guideSavedPath);
+    }
+
+    public function test_loopback_proxy_bypass_sync_logging_and_cross_page_metrics_stay_synchronized(): void
+    {
+        $admin = User::query()->create([
+            'name' => 'Admin Sync Audit',
+            'email' => 'admin-sync-audit@junso.id',
+            'role' => UserRole::Administrator,
+            'password' => 'Admin1234',
+        ]);
+        $owner = User::query()->create([
+            'name' => 'Owner Sync Audit',
+            'email' => 'owner-sync-audit@junso.id',
+            'role' => UserRole::Owner,
+            'password' => 'Owner1234',
+        ]);
+        $karyawan = User::query()->create([
+            'name' => 'Karyawan Sync Audit',
+            'email' => 'staff-sync-audit@junso.id',
+            'role' => UserRole::Karyawan,
+            'password' => 'Staff1234',
+        ]);
+
+        /** @var CrmSettingsService $settings */
+        $settings = app(CrmSettingsService::class);
+        $settings->update([
+            'junso_web_base_url' => 'http://127.0.0.1:8000',
+            'junso_bridge_secret' => 'loopback-secret',
+            'auto_sync_stock' => true,
+        ]);
+
+        Http::fake([
+            'http://127.0.0.1:8000/api/bridge/products' => Http::response([
+                'data' => [
+                    [
+                        'id' => 1,
+                        'name' => 'Junso Cleanser',
+                        'category' => 'Cleanser',
+                        'is_active' => true,
+                        'variants' => [
+                            [
+                                'id' => 11,
+                                'sku' => 'JUNSOCLS',
+                                'name' => '100ml',
+                                'price' => 150000,
+                                'weight_grams' => 120,
+                                'stock' => 2,
+                                'is_active' => true,
+                            ],
+                        ],
+                    ],
+                ],
+            ], 200),
+            'http://127.0.0.1:8000/api/bridge/customers*' => Http::response([
+                'data' => [],
+                'meta' => ['last_page' => 1],
+            ], 200),
+            'http://127.0.0.1:8000/api/bridge/orders*' => Http::response([
+                'data' => [],
+                'meta' => ['last_page' => 1],
+            ], 500),
+        ]);
+
+        /** @var OmnichannelSyncService $sync */
+        $sync = app(OmnichannelSyncService::class);
+        $sync->ensureDefaultChannels();
+
+        $web = Channel::query()->where('code', ChannelCode::WebJunso->value)->firstOrFail();
+        $shopee = Channel::query()->where('code', ChannelCode::Shopee->value)->firstOrFail();
+
+        // /orders/sync-all tetap mencatat kegagalan ke SyncLog agar halaman Admin Log Sinkron sinkron
+        $this->actingAs($owner)
+            ->post('/orders/sync-all')
+            ->assertRedirect();
+
+        $this->assertTrue(
+            SyncLog::query()
+                ->where('channel_id', $web->id)
+                ->where('topic', 'orders.sync_all')
+                ->where('status', 'failed')
+                ->exists()
+        );
+
+        // URL loopback otomatis bypass proxy Guzzle agar tidak terkena cURL error 28 saat env memakai HTTP_PROXY
+        $this->assertTrue(WebsiteJunsoAdapter::isLoopbackUrl('http://127.0.0.1:8000/api/bridge/products'));
+        $this->assertTrue(WebsiteJunsoAdapter::isLoopbackUrl('http://localhost:8000/api/bridge/products'));
+        $this->assertFalse(WebsiteJunsoAdapter::isLoopbackUrl('https://junso.id/api/bridge/products'));
+
+        Http::assertSent(fn ($request): bool => str_starts_with(
+            $request->url(),
+            'http://127.0.0.1:8000/api/bridge/products'
+        ) && $request->hasHeader('X-Bridge-Signature'));
+
+        // SKU JUNSOCLS punya stok 2 dan safety_buffer 2 -> terhitung low stock secara konsisten di semua halaman
+        MasterSku::query()->create([
+            'sku' => 'JUNSOAMAN',
+            'name' => 'Junso Toner',
+            'product_name' => 'Junso Toner',
+            'price' => 120000,
+            'stock_on_hand' => 6,
+            'safety_buffer' => 2,
+            'is_bundle' => false,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($karyawan)
+            ->get('/karyawan')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('navStats.lowStock', 1)
+                ->where('opsKpis.low_stock_count', 1));
+
+        $this->actingAs($owner)
+            ->get('/owner')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('kpis.low_stock_count', 1));
+
+        $this->actingAs($karyawan)
+            ->get('/inventory?filter=low_stock')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('skus', 1)
+                ->where('summaryCounts.all', 2)
+                ->where('summaryCounts.low_stock', 1));
+
+        // Update SKU via PUT /inventory/skus/{id}
+        $toner = MasterSku::query()->where('sku', 'JUNSOAMAN')->firstOrFail();
+        $this->actingAs($owner)
+            ->put("/inventory/skus/{$toner->id}", [
+                'name' => 'Junso Toner Updated',
+                'price' => 135000,
+                'safety_buffer' => 6,
+                'is_active' => true,
+            ])
+            ->assertRedirect();
+
+        $toner->refresh();
+        $this->assertSame('Junso Toner Updated', $toner->name);
+        $this->assertSame(135000, $toner->price);
+        $this->assertSame(6, $toner->safety_buffer);
+
+        // Status counts di /orders mengikuti filter channel aktif + search Admin di /sync-logs bekerja
+        $sync->upsertNormalizedOrder($web, [
+            'external_order_id' => 'W-1',
+            'order_number' => 'JNS-WEB-901',
+            'status_unified' => UnifiedOrderStatus::ReadyToShip,
+            'status_raw' => 'diproses',
+            'gross_amount' => 150000,
+            'net_payout' => 150000,
+            'buyer_name' => 'Pembeli Web',
+            'ordered_at' => now()->toIso8601String(),
+            'items' => [],
+        ], affectStock: false);
+
+        $sync->upsertNormalizedOrder($shopee, [
+            'external_order_id' => 'S-1',
+            'order_number' => 'SHP-ORD-901',
+            'status_unified' => UnifiedOrderStatus::Completed,
+            'status_raw' => 'COMPLETED',
+            'gross_amount' => 150000,
+            'net_payout' => 140000,
+            'buyer_name' => 'Pembeli Shopee',
+            'ordered_at' => now()->toIso8601String(),
+            'items' => [],
+        ], affectStock: false);
+
+        $this->actingAs($owner)
+            ->get('/orders?channel=shopee')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('statuses', function ($list) {
+                    $ready = collect($list)->firstWhere('value', 'ready_to_ship');
+                    $completed = collect($list)->firstWhere('value', 'completed');
+
+                    return ($ready['count'] ?? -1) === 0 && ($completed['count'] ?? -1) === 1;
+                }));
+
+        $this->actingAs($admin)
+            ->get('/sync-logs?search=orders.sync_all')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.search', 'orders.sync_all')
+                ->has('logs.data', 1));
     }
 }

@@ -9,6 +9,7 @@ use App\Models\Channel;
 use App\Models\ChannelListing;
 use App\Models\OmnichannelOrder;
 use App\Services\CrmSettingsService;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -247,17 +248,29 @@ class WebsiteJunsoAdapter implements MarketplaceChannelInterface
             $url .= '?'.http_build_query($query);
         }
 
-        $pending = Http::timeout((int) config('services.junso_web.timeout', 10))
+        $pending = Http::connectTimeout(5)
+            ->timeout((int) config('services.junso_web.timeout', 10))
             ->withHeaders([
                 'Accept' => 'application/json',
                 'X-Bridge-Timestamp' => $timestamp,
                 'X-Bridge-Signature' => $signature,
             ]);
 
+        if (self::isLoopbackUrl($url)) {
+            $pending = $pending->withOptions(['proxy' => '']);
+        }
+
         if (strtoupper($method) === 'POST') {
             return $pending->withBody($body, 'application/json')->post($url);
         }
 
         return $pending->get($url);
+    }
+
+    public static function isLoopbackUrl(string $url): bool
+    {
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+
+        return in_array($host, ['127.0.0.1', 'localhost', '::1'], true);
     }
 }

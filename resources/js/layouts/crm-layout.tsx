@@ -53,6 +53,9 @@ export default function CrmLayout({
     const [quickSheetOpen, setQuickSheetOpen] = useState(false);
     const [quickNoteModalOpen, setQuickNoteModalOpen] = useState(false);
     const [notifOpen, setNotifOpen] = useState(false);
+    const [dismissedFlashKey, setDismissedFlashKey] = useState<string | null>(
+        null,
+    );
     const [searchTerm, setSearchTerm] = useState('');
     const [installPrompt, setInstallPrompt] =
         useState<InstallPromptEvent | null>(null);
@@ -62,6 +65,12 @@ export default function CrmLayout({
     const user = props.auth.user;
     const role = user?.role ?? 'karyawan';
     const homePath = user?.home_path ?? '/karyawan';
+
+    useEffect(() => {
+        if (!props.flash.error && !props.flash.success) {
+            setDismissedFlashKey(null);
+        }
+    }, [props.flash.error, props.flash.success]);
 
     useEffect(() => {
         if (typeof window === 'undefined') {
@@ -105,7 +114,11 @@ export default function CrmLayout({
             return;
         }
         if (role === 'administrator') {
-            router.get('/sync-logs');
+            router.get('/sync-logs', { search: q });
+            return;
+        }
+        if (/^(\+?62|08)[0-9\-\s]{5,}$/.test(q) || q.includes('@')) {
+            router.get('/customers', { search: q });
             return;
         }
         if (q.toUpperCase().startsWith('JUNSO') && !q.includes('-202')) {
@@ -783,20 +796,44 @@ export default function CrmLayout({
                     )}
                 </header>
 
-                {(props.flash.success || props.flash.error) && (
-                    <div className="px-3 pt-3 sm:px-4 sm:pt-4 lg:px-8">
-                        {props.flash.success && (
-                            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-900">
-                                {props.flash.success}
+                {(() => {
+                    const flashText = props.flash.error ?? props.flash.success;
+                    const flashKind = props.flash.error ? 'error' : 'success';
+                    const flashKey = flashText
+                        ? `${flashKind}:${flashText}`
+                        : null;
+
+                    if (!flashText || flashKey === dismissedFlashKey) {
+                        return null;
+                    }
+
+                    return (
+                        <div className="fixed inset-x-3 bottom-20 z-50 sm:inset-x-auto sm:top-20 sm:right-6 sm:bottom-auto sm:w-full sm:max-w-md">
+                            <div
+                                role="status"
+                                className={`flex items-start justify-between gap-3 rounded-2xl border px-4 py-3 text-xs font-medium shadow-xl backdrop-blur-md ${
+                                    flashKind === 'error'
+                                        ? 'border-rose-200 bg-rose-50/95 text-rose-900'
+                                        : 'border-emerald-200 bg-emerald-50/95 text-emerald-900'
+                                }`}
+                            >
+                                <span className="leading-relaxed">
+                                    {flashText}
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setDismissedFlashKey(flashKey)
+                                    }
+                                    aria-label="Tutup pemberitahuan"
+                                    className="shrink-0 rounded-lg p-1 opacity-70 hover:bg-black/5 hover:opacity-100"
+                                >
+                                    <X className="h-3.5 w-3.5" />
+                                </button>
                             </div>
-                        )}
-                        {props.flash.error && (
-                            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
-                                {props.flash.error}
-                            </div>
-                        )}
-                    </div>
-                )}
+                        </div>
+                    );
+                })()}
 
                 <main className="mx-auto w-full max-w-[1440px] flex-1 p-3 pb-24 sm:p-4 sm:pb-28 lg:p-7 lg:pb-10">
                     <PinnedNotesBanner

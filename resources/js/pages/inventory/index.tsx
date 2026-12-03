@@ -1,5 +1,5 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Plus, RefreshCw, Search } from 'lucide-react';
+import { Pencil, Plus, RefreshCw, Search } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, SectionCard, WorkflowStepsBar } from '@/components/ui';
 import {
@@ -53,6 +53,11 @@ type MovementRow = {
 
 type InventoryProps = SharedProps & {
     skus: SkuRow[];
+    summaryCounts?: {
+        all: number;
+        low_stock: number;
+        bundle: number;
+    };
     componentOptions: Array<{
         id: number;
         sku: string;
@@ -64,11 +69,25 @@ type InventoryProps = SharedProps & {
 };
 
 export default function InventoryIndex() {
-    const { skus, componentOptions, movements, filters } =
+    const { skus, summaryCounts, componentOptions, movements, filters } =
         usePage<InventoryProps>().props;
     const [search, setSearch] = useState(filters.search);
     const [showCreate, setShowCreate] = useState(false);
+    const [editing, setEditing] = useState<SkuRow | null>(null);
     const [adjusting, setAdjusting] = useState<SkuRow | null>(null);
+    const [pushingSkuId, setPushingSkuId] = useState<number | null>(null);
+
+    const handlePushStock = (skuId: number) => {
+        router.post(
+            `/inventory/skus/${skuId}/push`,
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setPushingSkuId(skuId),
+                onFinish: () => setPushingSkuId(null),
+            },
+        );
+    };
 
     const applyFilter = (nextFilter: string, nextSearch = search) => {
         router.get(
@@ -78,8 +97,11 @@ export default function InventoryIndex() {
         );
     };
 
-    const lowStockCount = skus.filter((s) => s.is_low).length;
-    const bundleCount = skus.filter((s) => s.is_bundle).length;
+    const allCount = summaryCounts?.all ?? skus.length;
+    const lowStockCount =
+        summaryCounts?.low_stock ?? skus.filter((s) => s.is_low).length;
+    const bundleCount =
+        summaryCounts?.bundle ?? skus.filter((s) => s.is_bundle).length;
 
     return (
         <>
@@ -105,7 +127,7 @@ export default function InventoryIndex() {
                         {
                             step: 1,
                             title: 'Semua Produk',
-                            count: skus.length,
+                            count: allCount,
                             countLabel: 'SKU',
                             onClick: () => applyFilter('all'),
                             tone: 'indigo',
@@ -226,6 +248,11 @@ export default function InventoryIndex() {
                                                         Paket
                                                     </span>
                                                 )}
+                                                {!sku.is_active && (
+                                                    <span className="rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 text-[9px] font-bold text-text-muted uppercase">
+                                                        Nonaktif
+                                                    </span>
+                                                )}
                                             </div>
                                             <p className="mt-0.5 font-semibold text-text-primary">
                                                 {sku.name}
@@ -309,7 +336,17 @@ export default function InventoryIndex() {
                                             </div>
                                         </td>
                                         <td className="px-4 py-3 text-right">
-                                            <div className="inline-flex gap-1.5">
+                                            <div className="inline-flex flex-wrap justify-end gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setEditing(sku)
+                                                    }
+                                                    className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
+                                                >
+                                                    <Pencil className="h-3 w-3" />
+                                                    Edit
+                                                </button>
                                                 {!sku.is_bundle && (
                                                     <button
                                                         type="button"
@@ -323,15 +360,20 @@ export default function InventoryIndex() {
                                                 )}
                                                 <button
                                                     type="button"
-                                                    onClick={() =>
-                                                        router.post(
-                                                            `/inventory/skus/${sku.id}/push`,
-                                                        )
+                                                    disabled={
+                                                        pushingSkuId === sku.id
                                                     }
-                                                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-bold text-navy hover:bg-navy hover:text-white"
+                                                    onClick={() =>
+                                                        handlePushStock(sku.id)
+                                                    }
+                                                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-bold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
                                                 >
-                                                    <RefreshCw className="h-3 w-3" />
-                                                    Update Toko
+                                                    <RefreshCw
+                                                        className={`h-3 w-3 ${pushingSkuId === sku.id ? 'animate-spin' : ''}`}
+                                                    />
+                                                    {pushingSkuId === sku.id
+                                                        ? 'Mengirim...'
+                                                        : 'Update Toko'}
                                                 </button>
                                             </div>
                                         </td>
@@ -344,57 +386,129 @@ export default function InventoryIndex() {
 
                 {/* Kartu Mobile (< md) */}
                 <div className="space-y-3 md:hidden">
-                    {skus.map((sku) => (
-                        <div
-                            key={sku.id}
-                            className="rounded-2xl border border-border-subtle bg-surface p-4"
-                        >
-                            <div className="flex items-start justify-between gap-2">
-                                <div>
-                                    <span className="font-mono text-xs font-bold text-navy">
-                                        {sku.sku}
-                                    </span>
-                                    <p className="text-xs font-bold text-text-primary">
-                                        {sku.name}
-                                    </p>
+                    {skus.length === 0 ? (
+                        <div className="rounded-2xl border border-dashed border-border-subtle bg-surface p-8 text-center text-xs text-text-muted">
+                            Belum ada data produk untuk filter ini.
+                        </div>
+                    ) : (
+                        skus.map((sku) => (
+                            <div
+                                key={sku.id}
+                                className="rounded-2xl border border-border-subtle bg-surface p-4"
+                            >
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <span className="font-mono text-xs font-bold text-navy">
+                                                {sku.sku}
+                                            </span>
+                                            {sku.is_bundle && (
+                                                <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[9px] font-bold text-navy uppercase">
+                                                    Paket
+                                                </span>
+                                            )}
+                                            {!sku.is_active && (
+                                                <span className="rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 text-[9px] font-bold text-text-muted uppercase">
+                                                    Nonaktif
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="mt-0.5 text-xs font-bold text-text-primary">
+                                            {sku.name}
+                                        </p>
+                                        <p className="tabular-nums mt-0.5 text-[11px] font-semibold text-navy">
+                                            {formatRupiah(sku.price)}
+                                        </p>
+                                        {sku.is_bundle &&
+                                            sku.bundle_items.length > 0 && (
+                                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                                    Isi:{' '}
+                                                    {sku.bundle_items
+                                                        .map(
+                                                            (b) =>
+                                                                `${b.component_sku} x${b.qty}`,
+                                                        )
+                                                        .join(' + ')}
+                                                </p>
+                                            )}
+                                    </div>
+                                    <div className="tabular-nums shrink-0 text-right">
+                                        <p
+                                            className={`text-sm font-bold ${sku.is_low ? 'text-danger' : 'text-text-primary'}`}
+                                        >
+                                            {sku.effective_stock} pcs
+                                        </p>
+                                        <p className="text-[10px] text-emerald-700">
+                                            Jual {sku.available_stock} (aman{' '}
+                                            {sku.safety_buffer})
+                                        </p>
+                                    </div>
                                 </div>
-                                <div className="tabular-nums text-right">
-                                    <p
-                                        className={`text-sm font-bold ${sku.is_low ? 'text-danger' : 'text-text-primary'}`}
-                                    >
-                                        {sku.effective_stock} pcs
-                                    </p>
-                                    <p className="text-[10px] text-emerald-700">
-                                        Jual {sku.available_stock} (aman{' '}
-                                        {sku.safety_buffer})
-                                    </p>
-                                </div>
-                            </div>
-                            <div className="mt-3 flex gap-2">
-                                {!sku.is_bundle && (
+                                {sku.listings.length > 0 && (
+                                    <div className="mt-2.5 flex flex-wrap gap-1">
+                                        {sku.listings.map((l) => (
+                                            <button
+                                                key={l.id}
+                                                type="button"
+                                                onClick={() =>
+                                                    router.patch(
+                                                        `/inventory/listings/${l.id}`,
+                                                        {
+                                                            sync_stock:
+                                                                !l.sync_stock,
+                                                        },
+                                                        { preserveScroll: true },
+                                                    )
+                                                }
+                                                className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${
+                                                    l.sync_stock
+                                                        ? channelBadgeClass(
+                                                              l.channel_code,
+                                                          )
+                                                        : 'border-border-subtle bg-surface-muted text-text-muted line-through'
+                                                }`}
+                                            >
+                                                {l.channel_name} (
+                                                {l.last_synced_stock ?? '-'})
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                                <div className="mt-3 flex flex-wrap gap-2">
                                     <button
                                         type="button"
-                                        onClick={() => setAdjusting(sku)}
-                                        className="flex-1 rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-primary"
+                                        onClick={() => setEditing(sku)}
+                                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-primary"
                                     >
-                                        Ubah Stok
+                                        <Pencil className="h-3 w-3" />
+                                        Edit
                                     </button>
-                                )}
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        router.post(
-                                            `/inventory/skus/${sku.id}/push`,
-                                        )
-                                    }
-                                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white"
-                                >
-                                    <RefreshCw className="h-3 w-3" />
-                                    Update Toko
-                                </button>
+                                    {!sku.is_bundle && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setAdjusting(sku)}
+                                            className="flex-1 rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-primary"
+                                        >
+                                            Ubah Stok
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        disabled={pushingSkuId === sku.id}
+                                        onClick={() => handlePushStock(sku.id)}
+                                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white disabled:opacity-60"
+                                    >
+                                        <RefreshCw
+                                            className={`h-3 w-3 ${pushingSkuId === sku.id ? 'animate-spin' : ''}`}
+                                        />
+                                        {pushingSkuId === sku.id
+                                            ? 'Mengirim...'
+                                            : 'Update Toko'}
+                                    </button>
+                                </div>
                             </div>
-                        </div>
-                    ))}
+                        ))
+                    )}
                 </div>
 
                 <SectionCard title="Riwayat Mutasi Stok">
@@ -503,6 +617,13 @@ export default function InventoryIndex() {
                     />
                 )}
 
+                {editing && (
+                    <EditSkuModal
+                        sku={editing}
+                        onClose={() => setEditing(null)}
+                    />
+                )}
+
                 {adjusting && (
                     <AdjustStockModal
                         sku={adjusting}
@@ -511,6 +632,124 @@ export default function InventoryIndex() {
                 )}
             </div>
         </>
+    );
+}
+
+function EditSkuModal({ sku, onClose }: { sku: SkuRow; onClose: () => void }) {
+    const form = useForm({
+        name: sku.name,
+        price: sku.price,
+        safety_buffer: sku.safety_buffer,
+        is_active: sku.is_active,
+    });
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        form.put(`/inventory/skus/${sku.id}`, {
+            preserveScroll: true,
+            onSuccess: () => onClose(),
+        });
+    };
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+            <form
+                onSubmit={submit}
+                className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+            >
+                <div className="border-b border-border-subtle pb-3">
+                    <h2 className="text-base font-bold text-text-primary">
+                        Edit Produk ({sku.sku})
+                    </h2>
+                    <p className="mt-0.5 text-[11px] text-text-muted">
+                        Perubahan cadangan aman akan otomatis menyesuaikan batas
+                        jual &amp; mendorong stok bila auto-sync aktif.
+                    </p>
+                </div>
+
+                <div>
+                    <label className="mb-1 block text-xs font-semibold text-text-primary">
+                        Nama Produk
+                    </label>
+                    <input
+                        required
+                        value={form.data.name}
+                        onChange={(e) => form.setData('name', e.target.value)}
+                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                    />
+                    {form.errors.name && (
+                        <p className="mt-1 text-[11px] text-rose-600">
+                            {form.errors.name}
+                        </p>
+                    )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            Harga Jual (Rp)
+                        </label>
+                        <input
+                            type="number"
+                            required
+                            min={0}
+                            value={form.data.price}
+                            onChange={(e) =>
+                                form.setData('price', Number(e.target.value))
+                            }
+                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                        />
+                    </div>
+                    <div>
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            Stok Cadangan Aman
+                        </label>
+                        <input
+                            type="number"
+                            required
+                            min={0}
+                            value={form.data.safety_buffer}
+                            onChange={(e) =>
+                                form.setData(
+                                    'safety_buffer',
+                                    Number(e.target.value),
+                                )
+                            }
+                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                        />
+                    </div>
+                </div>
+
+                <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3 py-2 text-xs">
+                    <input
+                        type="checkbox"
+                        checked={form.data.is_active}
+                        onChange={(e) =>
+                            form.setData('is_active', e.target.checked)
+                        }
+                        className="accent-navy"
+                    />
+                    Produk aktif dipantau &amp; dijual di Hub
+                </label>
+
+                <div className="flex justify-end gap-2 pt-1">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="rounded-xl border border-border-subtle px-4 py-2 text-xs font-semibold text-text-muted hover:text-text-primary"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={form.processing}
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                    >
+                        {form.processing ? 'Menyimpan...' : 'Simpan Perubahan'}
+                    </button>
+                </div>
+            </form>
+        </div>
     );
 }
 

@@ -7,6 +7,8 @@ use App\Enums\UnifiedOrderStatus;
 use App\Models\Channel;
 use App\Models\OmnichannelOrder;
 use App\Models\OmnichannelOrderItem;
+use App\Models\SyncLog;
+use App\Services\CrmSettingsService;
 use App\Services\OmnichannelSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,26 +18,29 @@ use Throwable;
 
 class OrderController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, CrmSettingsService $settings): Response
     {
         $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
         $channelCode = (string) $request->query('channel', 'all');
         $status = (string) $request->query('status', 'all');
         $search = trim((string) $request->query('search', ''));
+        $webBaseUrl = rtrim((string) $settings->get('junso_web_base_url'), '/');
 
-        $orders = OmnichannelOrder::query()
-            ->with(['channel:id,code,name', 'items'])
+        $baseQuery = OmnichannelOrder::query()
             ->when($channelCode !== 'all', function ($q) use ($channelCode): void {
                 $q->whereHas('channel', fn ($ch) => $ch->where('code', $channelCode));
             })
-            ->when($status !== 'all', fn ($q) => $q->where('status_unified', $status))
             ->when($search !== '', function ($q) use ($search): void {
                 $q->where(function ($sub) use ($search): void {
                     $sub->where('order_number', 'like', "%{$search}%")
                         ->orWhere('buyer_name', 'like', "%{$search}%")
                         ->orWhere('airwaybill_number', 'like', "%{$search}%");
                 });
-            })
+            });
+
+        $orders = (clone $baseQuery)
+            ->with(['channel:id,code,name', 'items'])
+            ->when($status !== 'all', fn ($q) => $q->where('status_unified', $status))
             ->latest('ordered_at')
             ->paginate(20)
             ->withQueryString()
@@ -54,10 +59,13 @@ class OrderController extends Controller
                 'platform_fee' => $canViewFinancials ? $order->platform_fee : null,
                 'net_payout' => $canViewFinancials ? $order->net_payout : null,
                 'airwaybill_number' => $order->airwaybill_number,
+                'web_order_url' => $order->channel?->code === ChannelCode::WebJunso && $webBaseUrl !== ''
+                    ? $webBaseUrl.'/admin/orders/'.$order->external_order_id
+                    : null,
                 'ordered_at' => $order->ordered_at->toIso8601String(),
             ]);
 
-        $statusCounts = OmnichannelOrder::query()
+        $statusCounts = (clone $baseQuery)
             ->selectRaw('status_unified, count(*) as total')
             ->groupBy('status_unified')
             ->pluck('total', 'status_unified')
@@ -82,10 +90,11 @@ class OrderController extends Controller
         ]);
     }
 
-    public function show(Request $request, OmnichannelOrder $order): Response
+    public function show(Request $request, OmnichannelOrder $order, CrmSettingsService $settings): Response
     {
         $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
         $order->load(['channel', 'customer', 'items']);
+        $webBaseUrl = rtrim((string) $settings->get('junso_web_base_url'), '/');
 
         return Inertia::render('orders/show', [
             'order' => [
@@ -94,6 +103,9 @@ class OrderController extends Controller
                 'order_number' => $order->order_number,
                 'channel_code' => $order->channel?->code->value,
                 'channel_name' => $order->channel?->name,
+                'web_order_url' => $order->channel?->code === ChannelCode::WebJunso && $webBaseUrl !== ''
+                    ? $webBaseUrl.'/admin/orders/'.$order->external_order_id
+                    : null,
                 'status_unified' => $order->status_unified->value,
                 'status_label' => $order->status_unified->label(),
                 'status_raw' => $order->status_raw,
@@ -156,6 +168,16 @@ class OrderController extends Controller
                 $totalOrders += $res['synced'];
             } catch (Throwable $e) {
                 $errors[] = "{$channel->name}: {$e->getMessage()}";
+                SyncLog::query()->create([
+                    'channel_id' => $channel->id,
+                    'direction' => 'inbound',
+                    'topic' => 'orders.sync_all',
+                    'external_id' => null,
+                    'status' => 'failed',
+                    'message' => $e->getMessage(),
+                    'payload' => ['channel' => $channel->code->value],
+                    'created_at' => now(),
+                ]);
             }
         }
 

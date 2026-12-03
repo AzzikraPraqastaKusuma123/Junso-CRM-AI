@@ -15,12 +15,21 @@ class SyncLogController extends Controller
         $channelId = $request->query('channel_id', 'all');
         $status = (string) $request->query('status', 'all');
         $direction = (string) $request->query('direction', 'all');
+        $search = trim((string) $request->query('search', ''));
 
         $logs = SyncLog::query()
             ->with('channel:id,code,name')
             ->when($channelId !== 'all', fn ($q) => $q->where('channel_id', (int) $channelId))
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
             ->when($direction !== 'all', fn ($q) => $q->where('direction', $direction))
+            ->when($search !== '', function ($q) use ($search): void {
+                $q->where(function ($sub) use ($search): void {
+                    $sub->where('topic', 'like', "%{$search}%")
+                        ->orWhere('external_id', 'like', "%{$search}%")
+                        ->orWhere('message', 'like', "%{$search}%")
+                        ->orWhereHas('channel', fn ($ch) => $ch->where('name', 'like', "%{$search}%"));
+                });
+            })
             ->latest('id')
             ->paginate(25)
             ->withQueryString()
@@ -43,6 +52,7 @@ class SyncLogController extends Controller
                 'channel_id' => $channelId,
                 'status' => $status,
                 'direction' => $direction,
+                'search' => $search,
             ],
         ]);
     }

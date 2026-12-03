@@ -37,6 +37,19 @@ export default function CustomersIndex() {
         usePage<CustomersProps>().props;
     const canViewReports = Boolean(auth.user?.can_view_reports);
     const [search, setSearch] = useState(filters.search);
+    const [recalculating, setRecalculating] = useState(false);
+
+    const handleRecalculateRfm = () => {
+        router.post(
+            '/customers/recalculate-rfm',
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setRecalculating(true),
+                onFinish: () => setRecalculating(false),
+            },
+        );
+    };
 
     const navigate = (patch: Partial<CustomersProps['filters']>) => {
         router.get(
@@ -56,13 +69,16 @@ export default function CustomersIndex() {
                     actions={
                         <button
                             type="button"
-                            onClick={() =>
-                                router.post('/customers/recalculate-rfm')
-                            }
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
+                            disabled={recalculating}
+                            onClick={handleRecalculateRfm}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
                         >
-                            <RefreshCw className="h-3.5 w-3.5" />
-                            Perbarui Grup
+                            <RefreshCw
+                                className={`h-3.5 w-3.5 ${recalculating ? 'animate-spin' : ''}`}
+                            />
+                            {recalculating
+                                ? 'Menghitung...'
+                                : 'Perbarui Grup'}
                         </button>
                     }
                 />

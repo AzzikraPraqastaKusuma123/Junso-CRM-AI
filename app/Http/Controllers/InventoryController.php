@@ -6,6 +6,7 @@ use App\Models\ChannelListing;
 use App\Models\InventoryMovement;
 use App\Models\MasterSku;
 use App\Models\SkuBundleItem;
+use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -51,7 +52,7 @@ class InventoryController extends Controller
                     'safety_buffer' => $sku->safety_buffer,
                     'is_bundle' => $sku->is_bundle,
                     'is_active' => $sku->is_active,
-                    'is_low' => $effective <= $sku->safety_buffer,
+                    'is_low' => $sku->is_active && $effective <= $sku->safety_buffer,
                     'bundle_items' => $sku->bundleItems->map(fn (SkuBundleItem $item): array => [
                         'component_sku_id' => $item->component_sku_id,
                         'component_sku' => $item->component?->sku,
@@ -102,8 +103,19 @@ class InventoryController extends Controller
                 'created_at' => $mov->created_at?->toIso8601String(),
             ]);
 
+        $allActiveSkus = MasterSku::query()
+            ->with('bundleItems.component')
+            ->get(['id', 'stock_on_hand', 'safety_buffer', 'is_bundle', 'is_active']);
+
+        $summaryCounts = [
+            'all' => $allActiveSkus->count(),
+            'low_stock' => $allActiveSkus->filter(fn (MasterSku $s): bool => $s->is_active && $s->effectiveStock() <= $s->safety_buffer)->count(),
+            'bundle' => $allActiveSkus->where('is_bundle', true)->count(),
+        ];
+
         return Inertia::render('inventory/index', [
             'skus' => $skus,
+            'summaryCounts' => $summaryCounts,
             'componentOptions' => $componentOptions,
             'movements' => $movements,
             'filters' => ['search' => $search, 'filter' => $filter],
@@ -164,14 +176,20 @@ class InventoryController extends Controller
         return back()->with('success', 'Master SKU baru berhasil ditambahkan.');
     }
 
-    public function updateSku(Request $request, MasterSku $masterSku): RedirectResponse
-    {
+    public function updateSku(
+        Request $request,
+        MasterSku $masterSku,
+        CrmSettingsService $settings,
+        InventoryService $inventory,
+    ): RedirectResponse {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'price' => ['required', 'integer', 'min:0'],
             'safety_buffer' => ['required', 'integer', 'min:0'],
             'is_active' => ['required', 'boolean'],
         ]);
+
+        $originalBuffer = $masterSku->safety_buffer;
 
         $masterSku->update([
             'name' => $validated['name'],
@@ -180,6 +198,10 @@ class InventoryController extends Controller
             'safety_buffer' => (int) $validated['safety_buffer'],
             'is_active' => (bool) $validated['is_active'],
         ]);
+
+        if ($originalBuffer !== $masterSku->safety_buffer && $settings->get('auto_sync_stock')) {
+            $inventory->pushSkuAndParentBundles($masterSku);
+        }
 
         return back()->with('success', "SKU {$masterSku->sku} berhasil diperbarui.");
     }

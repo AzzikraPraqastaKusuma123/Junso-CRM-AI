@@ -1,4 +1,6 @@
 import { Head, router, usePage } from '@inertiajs/react';
+import { Search } from 'lucide-react';
+import { useState } from 'react';
 import { PageHeader, Pagination } from '@/components/ui';
 import { formatDateTime, statusBadgeClass } from '@/lib/format';
 import type { Paginated, SharedProps } from '@/types';
@@ -17,11 +19,17 @@ type LogRow = {
 type SyncLogsProps = SharedProps & {
     logs: Paginated<LogRow>;
     channels: Array<{ id: number; name: string }>;
-    filters: { channel_id: string; status: string; direction: string };
+    filters: {
+        channel_id: string;
+        status: string;
+        direction: string;
+        search?: string;
+    };
 };
 
 export default function SyncLogsIndex() {
     const { logs, channels, filters } = usePage<SyncLogsProps>().props;
+    const [search, setSearch] = useState(filters.search ?? '');
 
     const navigate = (patch: Partial<SyncLogsProps['filters']>) => {
         router.get(
@@ -92,6 +100,30 @@ export default function SyncLogsIndex() {
                         <option value="failed">Gagal</option>
                         <option value="skipped">Dilewati</option>
                     </select>
+
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            navigate({ search });
+                        }}
+                        className="flex flex-1 gap-2 sm:max-w-xs sm:ml-auto"
+                    >
+                        <div className="relative flex-1">
+                            <Search className="absolute top-2 left-3 h-3.5 w-3.5 text-text-muted" />
+                            <input
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                placeholder="Cari topik, SKU, pesan..."
+                                className="w-full rounded-xl border border-border-subtle bg-surface py-1.5 pr-3 pl-8 text-xs outline-none focus:border-navy"
+                            />
+                        </div>
+                        <button
+                            type="submit"
+                            className="rounded-xl border border-navy px-3 py-1.5 font-bold text-navy hover:bg-navy hover:text-white"
+                        >
+                            Cari
+                        </button>
+                    </form>
                 </div>
 
                 {/* Tabel Desktop */}

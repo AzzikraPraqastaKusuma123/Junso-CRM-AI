@@ -1,5 +1,6 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Truck } from 'lucide-react';
+import { ExternalLink, Truck } from 'lucide-react';
+import { useState } from 'react';
 import { PageHeader, SectionCard } from '@/components/ui';
 import {
     channelBadgeClass,
@@ -16,6 +17,7 @@ type OrderDetailProps = SharedProps & {
         order_number: string;
         channel_code: string | null;
         channel_name: string | null;
+        web_order_url?: string | null;
         status_unified: string;
         status_label: string;
         status_raw: string;
@@ -57,6 +59,19 @@ type OrderDetailProps = SharedProps & {
 export default function OrderShow() {
     const { auth, order } = usePage<OrderDetailProps>().props;
     const canViewReports = Boolean(auth.user?.can_view_reports);
+    const [shipping, setShipping] = useState(false);
+
+    const handleShip = () => {
+        router.post(
+            `/orders/${order.id}/ship`,
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setShipping(true),
+                onFinish: () => setShipping(false),
+            },
+        );
+    };
 
     return (
         <>
@@ -80,18 +95,30 @@ export default function OrderShow() {
                             >
                                 {order.status_label}
                             </span>
-                            {order.status_unified === 'ready_to_ship' && (
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        router.post(`/orders/${order.id}/ship`)
-                                    }
-                                    className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
-                                >
-                                    <Truck className="h-4 w-4" />
-                                    Buat Resi
-                                </button>
-                            )}
+                            {order.status_unified === 'ready_to_ship' &&
+                                (order.channel_code === 'web_junso' ? (
+                                    order.web_order_url ? (
+                                        <a
+                                            href={order.web_order_url}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-bold text-navy hover:bg-navy hover:text-white"
+                                        >
+                                            <ExternalLink className="h-4 w-4" />
+                                            Kirim di Web junso.id
+                                        </a>
+                                    ) : null
+                                ) : (
+                                    <button
+                                        type="button"
+                                        disabled={shipping}
+                                        onClick={handleShip}
+                                        className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                    >
+                                        <Truck className="h-4 w-4" />
+                                        {shipping ? 'Memproses...' : 'Buat Resi'}
+                                    </button>
+                                ))}
                         </>
                     }
                 />

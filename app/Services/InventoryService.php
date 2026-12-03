@@ -156,6 +156,16 @@ class InventoryService
         }
     }
 
+    public function countLowStockSkus(): int
+    {
+        return MasterSku::query()
+            ->with('bundleItems.component')
+            ->where('is_active', true)
+            ->get()
+            ->filter(fn (MasterSku $sku): bool => $sku->effectiveStock() <= $sku->safety_buffer)
+            ->count();
+    }
+
     /**
      * Dorong stok terhitung (effectiveStock - safety_buffer) SKU & semua bundle
      * yang memakai komponen tersebut ke seluruh kanal aktif.
