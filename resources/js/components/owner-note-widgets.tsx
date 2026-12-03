@@ -16,6 +16,7 @@ import {
     Search,
     Send,
     StickyNote,
+    User,
     Users,
     X,
 } from 'lucide-react';
@@ -51,6 +52,56 @@ function getTodayWib(): string {
     } catch {
         return new Date().toISOString().slice(0, 10);
     }
+}
+
+export function RolePersonAvatar({
+    variant,
+    size = 'md',
+    dotClass,
+    title,
+}: {
+    variant: 'owner' | 'karyawan' | 'team';
+    size?: 'xs' | 'sm' | 'md';
+    dotClass?: string;
+    title?: string;
+}) {
+    const sizeBox =
+        size === 'xs'
+            ? 'h-5 w-5'
+            : size === 'sm'
+              ? 'h-7 w-7'
+              : 'h-9 w-9';
+    const sizeIcon =
+        size === 'xs'
+            ? 'h-3 w-3'
+            : size === 'sm'
+              ? 'h-3.5 w-3.5'
+              : 'h-4 w-4';
+    const toneClass =
+        variant === 'owner'
+            ? 'bg-gradient-to-br from-[#5B4CE4] to-[#EC4899] text-white shadow-xs'
+            : variant === 'team'
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'bg-teal-700 text-white shadow-xs';
+    const Icon = variant === 'team' ? Users : User;
+
+    return (
+        <div
+            title={title}
+            className="relative inline-flex shrink-0 items-center justify-center"
+        >
+            <div
+                className={`flex items-center justify-center rounded-full ${sizeBox} ${toneClass}`}
+            >
+                <Icon className={sizeIcon} />
+            </div>
+            {dotClass && (
+                <span
+                    className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-surface ${dotClass}`}
+                />
+            )}
+        </div>
+    );
 }
 
 export function resolvePageContext(currentUrl: string): {
@@ -909,13 +960,34 @@ function PinnedNoteRow({
         ? null
         : note.latest_message_preview;
 
+    const previewIsMine = Boolean(visiblePreview?.startsWith('Anda:'));
+    const previewSenderVariant: 'owner' | 'karyawan' = isOwner
+        ? previewIsMine
+            ? 'owner'
+            : 'karyawan'
+        : previewIsMine
+          ? 'karyawan'
+          : 'owner';
+
+    const avatarVariant: 'owner' | 'karyawan' | 'team' = isOwner
+        ? note.is_team
+            ? 'team'
+            : 'karyawan'
+        : 'owner';
+
     return (
         <div className="px-4 py-3 transition-colors hover:bg-surface-muted/30">
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
-                <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                    <span
-                        title={`Prioritas ${note.priority_label}`}
-                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dotClass}`}
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <RolePersonAvatar
+                        variant={avatarVariant}
+                        size="md"
+                        dotClass={dotClass}
+                        title={
+                            isOwner
+                                ? `${note.assignee_name} · Prioritas ${note.priority_label}`
+                                : `Dari ${note.creator_name} · Prioritas ${note.priority_label}`
+                        }
                     />
                     <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -931,11 +1003,14 @@ function PinnedNoteRow({
                             )}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-text-muted">
-                            <span>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-text-muted">
+                            <span className="inline-flex items-center gap-1.5">
                                 {isOwner ? (
                                     <>
-                                        Untuk{' '}
+                                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-navy">
+                                            Owner →{' '}
+                                            {note.is_team ? 'Tim' : 'Karyawan'}
+                                        </span>
                                         <strong className="font-semibold text-text-primary">
                                             {note.assignee_name}
                                         </strong>
@@ -944,7 +1019,15 @@ function PinnedNoteRow({
                                             : ''}
                                     </>
                                 ) : (
-                                    <>Dari {note.creator_name}</>
+                                    <>
+                                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-navy">
+                                            Owner →{' '}
+                                            {note.is_team
+                                                ? 'Semua Staf'
+                                                : 'Anda'}
+                                        </span>
+                                        <span>Dari {note.creator_name}</span>
+                                    </>
                                 )}
                             </span>
                             {note.due_time && (
@@ -973,9 +1056,15 @@ function PinnedNoteRow({
                                     </p>
                                 )}
                                 {visiblePreview && (
-                                    <p className="truncate rounded-md bg-surface-muted px-2 py-0.5 text-[11px] text-text-primary">
-                                        {visiblePreview}
-                                    </p>
+                                    <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-surface-muted px-2 py-0.5 text-[11px] text-text-primary">
+                                        <RolePersonAvatar
+                                            variant={previewSenderVariant}
+                                            size="xs"
+                                        />
+                                        <span className="truncate">
+                                            {visiblePreview}
+                                        </span>
+                                    </span>
                                 )}
                                 {note.latest_attachment_url && (
                                     <a
@@ -1214,13 +1303,10 @@ export function PinnedNotesBanner({
                 }`}
             >
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span
-                        className={`flex h-6 w-6 items-center justify-center rounded-lg text-white ${
-                            isOwner ? 'bg-navy' : 'bg-teal-700'
-                        }`}
-                    >
-                        <StickyNote className="h-3.5 w-3.5" />
-                    </span>
+                    <RolePersonAvatar
+                        variant={isOwner ? 'karyawan' : 'owner'}
+                        size="sm"
+                    />
                     <span className="font-bold text-text-primary">
                         {isOwner ? 'Catatan untuk Staf' : 'Catatan dari Owner'}
                     </span>

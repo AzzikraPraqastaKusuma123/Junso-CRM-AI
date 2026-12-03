@@ -29,6 +29,7 @@ import { LiveCameraModal } from '@/components/live-camera-modal';
 import {
     AssigneePicker,
     isStaffNavigablePath,
+    RolePersonAvatar,
 } from '@/components/owner-note-widgets';
 import type {
     QuickAssigneeOption,
@@ -644,9 +645,14 @@ export default function TasksIndex() {
                                     const incomingUnread = hasLocallyRead
                                         ? 0
                                         : t.unread_count;
-                                    const peerName = isOwner
-                                        ? t.assignee_name
-                                        : t.creator_name;
+                                    const peerVariant:
+                                        | 'owner'
+                                        | 'karyawan'
+                                        | 'team' = isOwner
+                                        ? t.assigned_to === null
+                                            ? 'team'
+                                            : 'karyawan'
+                                        : 'owner';
                                     const lastTime = lastMsg
                                         ? formatClock(lastMsg.created_at)
                                         : t.task_date.slice(5);
@@ -665,20 +671,18 @@ export default function TasksIndex() {
                                                     : 'hover:bg-surface-muted/50'
                                             }`}
                                         >
-                                            <div className="relative shrink-0">
-                                                <div
-                                                    className={`flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold text-white ${
-                                                        isOwner
-                                                            ? 'bg-slate-700'
-                                                            : 'bg-teal-700'
-                                                    }`}
-                                                >
-                                                    {getInitials(peerName)}
-                                                </div>
-                                                <span
-                                                    className={`absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full ring-2 ring-surface ${statusDotClass(t.status)}`}
-                                                />
-                                            </div>
+                                            <RolePersonAvatar
+                                                variant={peerVariant}
+                                                size="md"
+                                                dotClass={statusDotClass(
+                                                    t.status,
+                                                )}
+                                                title={
+                                                    isOwner
+                                                        ? `Untuk ${t.assignee_name}`
+                                                        : `Dari ${t.creator_name}`
+                                                }
+                                            />
 
                                             <div className="min-w-0 flex-1">
                                                 <div className="flex items-center justify-between gap-2">
@@ -689,6 +693,12 @@ export default function TasksIndex() {
                                                         {lastTime}
                                                     </span>
                                                 </div>
+
+                                                <p className="mt-0.5 truncate text-[10px] font-semibold text-navy">
+                                                    {isOwner
+                                                        ? `Owner → ${t.assignee_name}`
+                                                        : `Dari ${t.creator_name}`}
+                                                </p>
 
                                                 <p className="mt-0.5 truncate text-[11px] text-text-muted">
                                                     {previewText}
@@ -797,19 +807,17 @@ export default function TasksIndex() {
                                             <ArrowLeft className="h-4 w-4" />
                                         </button>
 
-                                        <div
-                                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${
+                                        <RolePersonAvatar
+                                            variant={
                                                 isOwner
-                                                    ? 'bg-slate-800'
-                                                    : 'bg-teal-700'
-                                            }`}
-                                        >
-                                            {getInitials(
-                                                isOwner
-                                                    ? activeTask.assignee_name
-                                                    : activeTask.creator_name,
-                                            )}
-                                        </div>
+                                                    ? activeTask.assigned_to ===
+                                                      null
+                                                        ? 'team'
+                                                        : 'karyawan'
+                                                    : 'owner'
+                                            }
+                                            size="md"
+                                        />
 
                                         <div className="min-w-0">
                                             <div className="flex flex-wrap items-center gap-1.5">
@@ -824,8 +832,8 @@ export default function TasksIndex() {
                                             </div>
                                             <p className="truncate text-[11px] text-text-muted">
                                                 {isOwner
-                                                    ? `Untuk: ${activeTask.assignee_name}`
-                                                    : `Dari: ${activeTask.creator_name}`}
+                                                    ? `Owner → Untuk: ${activeTask.assignee_name}`
+                                                    : `Dari Owner (${activeTask.creator_name}) → ${activeTask.assignee_name}`}
                                                 {activeTask.due_time
                                                     ? ` · Batas ${activeTask.due_time} WIB`
                                                     : ''}
@@ -1017,8 +1025,13 @@ export default function TasksIndex() {
                                     {/* Kartu Instruksi Awal */}
                                     <div className="mx-auto max-w-xl rounded-2xl border border-indigo-200/70 bg-surface p-3.5 shadow-2xs">
                                         <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <span className="text-[11px] font-bold text-navy">
-                                                Instruksi {activeTask.creator_name}
+                                            <span className="inline-flex items-center gap-2 text-[11px] font-bold text-navy">
+                                                <RolePersonAvatar
+                                                    variant="owner"
+                                                    size="xs"
+                                                />
+                                                Instruksi{' '}
+                                                {activeTask.creator_name}
                                             </span>
                                             <span
                                                 className={`rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase ${priorityPillClass(activeTask.priority)}`}
@@ -1044,6 +1057,13 @@ export default function TasksIndex() {
                                         </div>
                                     ) : (
                                         activeTask.messages.map((msg) => {
+                                            const senderVariant:
+                                                | 'owner'
+                                                | 'karyawan' =
+                                                msg.sender_role === 'owner'
+                                                    ? 'owner'
+                                                    : 'karyawan';
+
                                             if (
                                                 msg.message_type ===
                                                 'status_update'
@@ -1055,10 +1075,17 @@ export default function TasksIndex() {
                                                     >
                                                         <div className="max-w-md rounded-2xl border border-emerald-200/80 bg-emerald-50/95 px-3.5 py-2.5 text-center text-xs text-emerald-950 shadow-2xs">
                                                             <div className="flex items-center justify-center gap-1.5 text-[10px] font-bold text-emerald-800">
+                                                                <RolePersonAvatar
+                                                                    variant={
+                                                                        senderVariant
+                                                                    }
+                                                                    size="xs"
+                                                                />
                                                                 <span>
                                                                     {
                                                                         msg.sender_name
                                                                     }{' '}
+                                                                    ({msg.sender_role_label})
                                                                     ·{' '}
                                                                     {formatClock(
                                                                         msg.created_at,
@@ -1100,14 +1127,23 @@ export default function TasksIndex() {
                                             return (
                                                 <div
                                                     key={msg.id}
-                                                    className={`flex ${
+                                                    className={`flex items-end gap-2 ${
                                                         msg.is_mine
                                                             ? 'justify-end'
                                                             : 'justify-start'
                                                     }`}
                                                 >
+                                                    {!msg.is_mine && (
+                                                        <RolePersonAvatar
+                                                            variant={
+                                                                senderVariant
+                                                            }
+                                                            size="sm"
+                                                            title={`${msg.sender_name} (${msg.sender_role_label})`}
+                                                        />
+                                                    )}
                                                     <div
-                                                        className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 shadow-[0_1px_2px_rgba(17,24,39,0.06)] sm:max-w-[72%] ${
+                                                        className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 shadow-[0_1px_2px_rgba(17,24,39,0.06)] sm:max-w-[70%] ${
                                                             msg.is_mine
                                                                 ? `${bubbleMine} rounded-br-sm`
                                                                 : 'rounded-bl-sm border border-border-subtle bg-surface text-text-primary'
@@ -1205,6 +1241,15 @@ export default function TasksIndex() {
                                                             )}
                                                         </div>
                                                     </div>
+                                                    {msg.is_mine && (
+                                                        <RolePersonAvatar
+                                                            variant={
+                                                                senderVariant
+                                                            }
+                                                            size="sm"
+                                                            title={`Anda (${msg.sender_role_label})`}
+                                                        />
+                                                    )}
                                                 </div>
                                             );
                                         })

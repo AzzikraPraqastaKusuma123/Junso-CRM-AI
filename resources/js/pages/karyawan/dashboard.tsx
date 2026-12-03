@@ -8,7 +8,10 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, SectionCard, WorkflowStepsBar } from '@/components/ui';
-import { isStaffNavigablePath } from '@/components/owner-note-widgets';
+import {
+    isStaffNavigablePath,
+    RolePersonAvatar,
+} from '@/components/owner-note-widgets';
 import {
     channelBadgeClass,
     formatDateTime,
@@ -263,21 +266,30 @@ export default function KaryawanDashboard() {
                                                 {t.messages_count}
                                             </span>
                                         </div>
-                                        <p className="mt-1.5 text-xs font-bold text-text-primary">
-                                            {t.title}
-                                        </p>
-                                        {t.description && (
-                                            <p className="mt-0.5 line-clamp-2 text-[11px] text-text-muted">
-                                                {t.description}
-                                            </p>
-                                        )}
-                                        <p className="mt-1 text-[11px] text-text-muted">
-                                            {t.task_date}
-                                            {t.due_time
-                                                ? ` · Batas ${t.due_time} WIB`
-                                                : ''}{' '}
-                                            · Dari {t.creator_name}
-                                        </p>
+                                        <div className="mt-1.5 flex items-start gap-2.5">
+                                            <RolePersonAvatar
+                                                variant="owner"
+                                                size="sm"
+                                                title={`Dari ${t.creator_name}`}
+                                            />
+                                            <div className="min-w-0 flex-1">
+                                                <p className="text-xs font-bold text-text-primary">
+                                                    {t.title}
+                                                </p>
+                                                {t.description && (
+                                                    <p className="mt-0.5 line-clamp-2 text-[11px] text-text-muted">
+                                                        {t.description}
+                                                    </p>
+                                                )}
+                                                <p className="mt-1 text-[11px] text-text-muted">
+                                                    {t.task_date}
+                                                    {t.due_time
+                                                        ? ` · Batas ${t.due_time} WIB`
+                                                        : ''}{' '}
+                                                    · Dari {t.creator_name}
+                                                </p>
+                                            </div>
+                                        </div>
 
                                         <div className="mt-3 flex flex-wrap gap-1.5">
                                             {t.status !== 'in_progress' &&
