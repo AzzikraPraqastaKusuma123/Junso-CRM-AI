@@ -1,4 +1,4 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+﻿import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
     CheckCircle2,
@@ -145,7 +145,7 @@ export default function WarehouseErpIndex() {
         <>
             <Head title="Gudang Maklon" />
 
-            <div className="space-y-5">
+            <div className="space-y-3.5">
                 <PageHeader
                     title="Gudang Maklon"
                     description={

@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+﻿import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ExternalLink, RefreshCw, Search, Truck } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, Pagination, WorkflowStepsBar } from '@/components/ui';
@@ -83,7 +83,7 @@ export default function OrdersIndex() {
         <>
             <Head title="Pesanan Masuk" />
 
-            <div className="space-y-5">
+            <div className="space-y-3.5">
                 <PageHeader
                     title="Pesanan Masuk"
                     actions={
@@ -139,88 +139,89 @@ export default function OrdersIndex() {
                     ]}
                 />
 
-                {/* Filter Status */}
-                <div className="flex flex-wrap gap-1.5 rounded-2xl border border-border-subtle bg-surface p-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
-                    <button
-                        type="button"
-                        onClick={() => navigate({ status: 'all' })}
-                        className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                            filters.status === 'all'
-                                ? 'border-navy bg-navy text-white'
-                                : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary'
-                        }`}
-                    >
-                        Semua Status
-                    </button>
-                    {statuses.map((st) => (
+                {/* Filter Status, Toko, dan Pencarian dalam satu panel kompak */}
+                <div className="space-y-2.5 rounded-2xl border border-border-subtle bg-surface p-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
+                    <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
                         <button
-                            key={st.value}
                             type="button"
-                            onClick={() => navigate({ status: st.value })}
-                            className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                                filters.status === st.value
+                            onClick={() => navigate({ status: 'all' })}
+                            className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                filters.status === 'all'
                                     ? 'border-navy bg-navy text-white'
                                     : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary'
                             }`}
                         >
-                            {st.label} ({st.count})
+                            Semua Status
                         </button>
-                    ))}
-                </div>
-
-                {/* Toko & Pencarian */}
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap gap-1.5">
-                        <button
-                            type="button"
-                            onClick={() => navigate({ channel: 'all' })}
-                            className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                                filters.channel === 'all'
-                                    ? 'border-navy bg-navy text-white'
-                                    : 'border-border-subtle bg-surface text-text-muted hover:text-text-primary'
-                            }`}
-                        >
-                            Semua Toko
-                        </button>
-                        {channels.map((c) => (
+                        {statuses.map((st) => (
                             <button
-                                key={c.value}
+                                key={st.value}
                                 type="button"
-                                onClick={() => navigate({ channel: c.value })}
-                                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                                    filters.channel === c.value
+                                onClick={() => navigate({ status: st.value })}
+                                className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                    filters.status === st.value
                                         ? 'border-navy bg-navy text-white'
-                                        : 'border-border-subtle bg-surface text-text-muted hover:text-text-primary'
+                                        : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary'
                                 }`}
                             >
-                                {c.label}
+                                {st.label} ({st.count})
                             </button>
                         ))}
                     </div>
 
-                    <form
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            navigate({ search });
-                        }}
-                        className="flex w-full gap-2 sm:w-auto"
-                    >
-                        <div className="relative flex-1 sm:w-60">
-                            <Search className="absolute top-2.5 left-3 h-3.5 w-3.5 text-text-muted" />
-                            <input
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder="No. pesanan, nama pembeli, resi..."
-                                className="w-full rounded-xl border border-border-subtle bg-surface py-1.5 pr-3 pl-8 text-xs outline-none focus:border-navy"
-                            />
+                    <div className="flex flex-col gap-2 border-t border-border-subtle pt-2.5 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+                            <button
+                                type="button"
+                                onClick={() => navigate({ channel: 'all' })}
+                                className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                    filters.channel === 'all'
+                                        ? 'border-navy bg-navy text-white'
+                                        : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary'
+                                }`}
+                            >
+                                Semua Toko
+                            </button>
+                            {channels.map((c) => (
+                                <button
+                                    key={c.value}
+                                    type="button"
+                                    onClick={() => navigate({ channel: c.value })}
+                                    className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                        filters.channel === c.value
+                                            ? 'border-navy bg-navy text-white'
+                                            : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary'
+                                    }`}
+                                >
+                                    {c.label}
+                                </button>
+                            ))}
                         </div>
-                        <button
-                            type="submit"
-                            className="rounded-xl border border-navy bg-surface px-3.5 py-1.5 text-xs font-bold text-navy hover:bg-navy hover:text-white"
+
+                        <form
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                navigate({ search });
+                            }}
+                            className="flex w-full gap-2 sm:w-auto"
                         >
-                            Cari
-                        </button>
-                    </form>
+                            <div className="relative flex-1 sm:w-60">
+                                <Search className="absolute top-2.5 left-3 h-3.5 w-3.5 text-text-muted" />
+                                <input
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    placeholder="No. pesanan, nama pembeli, resi..."
+                                    className="w-full rounded-xl border border-border-subtle bg-surface py-1.5 pr-3 pl-8 text-xs outline-none focus:border-navy"
+                                />
+                            </div>
+                            <button
+                                type="submit"
+                                className="rounded-xl border border-navy bg-surface px-3.5 py-1.5 text-xs font-bold text-navy hover:bg-navy hover:text-white"
+                            >
+                                Cari
+                            </button>
+                        </form>
+                    </div>
                 </div>
 
                 {/* Tabel Desktop */}
@@ -247,7 +248,7 @@ export default function OrdersIndex() {
                                 <tr>
                                     <td
                                         colSpan={6}
-                                        className="px-4 py-12 text-center text-text-muted"
+                                        className="px-4 py-8 text-center text-text-muted"
                                     >
                                         Belum ada pesanan yang cocok dengan
                                         pilihan di atas.

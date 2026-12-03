@@ -1,4 +1,4 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+﻿import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { Download, Link2, Pencil, Plus, RefreshCw, Search, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, SectionCard, WorkflowStepsBar } from '@/components/ui';
@@ -134,7 +134,7 @@ export default function InventoryIndex() {
         <>
             <Head title="Stok Gudang" />
 
-            <div className="space-y-5">
+            <div className="space-y-3.5">
                 <PageHeader
                     title="Stok Gudang"
                     actions={
@@ -205,9 +205,8 @@ export default function InventoryIndex() {
                     ]}
                 />
 
-                {/* Filter & Pencarian */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
-                    <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-col gap-2.5 rounded-2xl border border-border-subtle bg-surface p-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)] sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
                         {[
                             { key: 'all', label: `Semua Item (${allCount})` },
                             { key: 'sellable', label: `Produk Jual (${sellableCount})` },
@@ -219,7 +218,7 @@ export default function InventoryIndex() {
                                 key={tab.key}
                                 type="button"
                                 onClick={() => applyFilter(tab.key)}
-                                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                                     filters.filter === tab.key
                                         ? 'border-navy bg-navy text-white'
                                         : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary'
@@ -283,7 +282,7 @@ export default function InventoryIndex() {
                                 <tr>
                                     <td
                                         colSpan={6}
-                                        className="px-4 py-12 text-center text-text-muted"
+                                        className="px-4 py-8 text-center text-text-muted"
                                     >
                                         Belum ada data produk. Klik “Tambah
                                         Produk / Paket” di kanan atas untuk
@@ -346,7 +345,7 @@ export default function InventoryIndex() {
                                                     </p>
                                                 )}
                                         </td>
-                                        <td className="tabular-nums px-4 py-3 text-right font-medium">
+                                        <td className="tabular-nums px-4 py-2.5 text-right font-medium whitespace-nowrap">
                                             {canViewReports &&
                                             sku.price !== null ? (
                                                 formatRupiah(sku.price)
@@ -438,8 +437,8 @@ export default function InventoryIndex() {
                                                 )}
                                             </div>
                                         </td>
-                                        <td className="px-4 py-3 text-right">
-                                            <div className="inline-flex flex-wrap justify-end gap-1.5">
+                                        <td className="px-4 py-2.5 text-right">
+                                            <div className="inline-flex flex-wrap items-center justify-end gap-1">
                                                 {canViewReports && (
                                                     <>
                                                         <button
@@ -447,7 +446,7 @@ export default function InventoryIndex() {
                                                             onClick={() =>
                                                                 setEditing(sku)
                                                             }
-                                                            className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
+                                                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-border-subtle px-2 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
                                                         >
                                                             <Pencil className="h-3 w-3" />
                                                             Edit
@@ -457,11 +456,11 @@ export default function InventoryIndex() {
                                                             onClick={() =>
                                                                 setLinking(sku)
                                                             }
-                                                            className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
+                                                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-border-subtle px-2 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
                                                             title="Tautkan SKU ini ke ID Shopee, TikTok, atau Website"
                                                         >
                                                             <Link2 className="h-3 w-3" />
-                                                            Tautkan Toko
+                                                            Tautkan
                                                         </button>
                                                     </>
                                                 )}
@@ -471,9 +470,9 @@ export default function InventoryIndex() {
                                                         onClick={() =>
                                                             setAdjusting(sku)
                                                         }
-                                                        className="rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
+                                                        className="whitespace-nowrap rounded-lg border border-border-subtle px-2 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
                                                     >
-                                                        Ubah Stok
+                                                        Stok
                                                     </button>
                                                 )}
                                                 <button
@@ -484,14 +483,14 @@ export default function InventoryIndex() {
                                                     onClick={() =>
                                                         handlePushStock(sku.id)
                                                     }
-                                                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-bold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
+                                                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50/70 px-2 py-1 text-[11px] font-bold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
                                                 >
                                                     <RefreshCw
                                                         className={`h-3 w-3 ${pushingSkuId === sku.id ? 'animate-spin' : ''}`}
                                                     />
                                                     {pushingSkuId === sku.id
-                                                        ? 'Mengirim...'
-                                                        : 'Update Toko'}
+                                                        ? 'Kirim...'
+                                                        : 'Push'}
                                                 </button>
                                             </div>
                                         </td>

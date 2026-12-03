@@ -1,4 +1,4 @@
-import { Head, useForm, usePage } from '@inertiajs/react';
+﻿import { Head, useForm, usePage } from '@inertiajs/react';
 import { Camera, KeyRound, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import {
@@ -101,14 +101,14 @@ export default function AccountSecurity() {
         <>
             <Head title="Profil Akun" />
 
-            <div className="space-y-6">
+            <div className="space-y-3.5">
                 <div>
                     <h1 className="text-xl font-bold tracking-tight text-text-primary sm:text-2xl">
                         Profil Akun
                     </h1>
                 </div>
 
-                <div className="grid gap-6 lg:grid-cols-12">
+                <div className="grid gap-3.5 lg:grid-cols-12">
                     <SectionCard
                         title="Profil Saya"
                         subtitle="Ubah nama tampilan, foto profil, atau pilih karakter avatar"

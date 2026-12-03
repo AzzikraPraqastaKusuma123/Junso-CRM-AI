@@ -98,7 +98,7 @@ export default function KaryawanDashboard() {
         <>
             <Head title="Kerja Hari Ini (Staf)" />
 
-            <div className="space-y-5">
+            <div className="space-y-3.5">
                 <PageHeader
                     title={`Halo, ${auth.user?.name}`}
                     actions={
@@ -218,7 +218,7 @@ export default function KaryawanDashboard() {
                     </Link>
                 </div>
 
-                <div className="grid gap-5 lg:grid-cols-12">
+                <div className="grid gap-3.5 lg:grid-cols-12">
                     <SectionCard
                         title="Tugas dari Owner"
                         className="lg:col-span-6"
@@ -457,7 +457,7 @@ export default function KaryawanDashboard() {
                     </SectionCard>
                 </div>
 
-                <div className="grid gap-5 lg:grid-cols-2">
+                <div className="grid gap-3.5 lg:grid-cols-2">
                     <SectionCard
                         title="Stok Hampir Habis"
                         action={

@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+﻿import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ArrowDownRight,
     ArrowUpRight,
@@ -270,7 +270,7 @@ export default function OwnerDashboard() {
         <>
             <Head title="Beranda Owner" />
 
-            <div className="space-y-5">
+            <div className="space-y-3.5">
                 {/* Desktop Header */}
                 <div className="hidden lg:block">
                     <PageHeader
@@ -583,7 +583,7 @@ export default function OwnerDashboard() {
                 </div>
 
                 {/* Row 2: Grafik + Perbandingan + Ringkasan */}
-                <div className="grid gap-5 xl:grid-cols-12">
+                <div className="grid gap-3.5 xl:grid-cols-12">
                     <SectionCard
                         title={`Grafik Penjualan ${granularityLabel}`}
                         className="xl:col-span-6"
@@ -754,7 +754,7 @@ export default function OwnerDashboard() {
                 </div>
 
                 {/* Row 3: Laporan Tabel Penjualan + Pesanan Masuk Terbaru */}
-                <div className="grid gap-5 xl:grid-cols-12">
+                <div className="grid gap-3.5 xl:grid-cols-12">
                     <SectionCard
                         title={`Rekap Penjualan (${granularityLabel})`}
                         className="xl:col-span-8"
@@ -1062,7 +1062,7 @@ export default function OwnerDashboard() {
 
                 {/* Row 4: Ringkasan Keuangan & Gudang (selaras Dashboard Accurate) */}
                 {erpOverview && (
-                    <div className="grid gap-5 xl:grid-cols-12">
+                    <div className="grid gap-3.5 xl:grid-cols-12">
                         <SectionCard
                             title="Laba Rugi Usaha"
                             subtitle="Pendapatan bersih dikurangi modal HPP, kemasan, dan beban operasional"
@@ -1364,7 +1364,7 @@ export default function OwnerDashboard() {
                 )}
 
                 {/* Row 5: Tugas Tim + Produk Terlaris */}
-                <div className="grid gap-5 xl:grid-cols-12">
+                <div className="grid gap-3.5 xl:grid-cols-12">
                     <SectionCard
                         title="Catatan Tim (NOT)"
                         subtitle={`${taskSummary.submitted} menunggu cek · ${taskSummary.in_progress + taskSummary.pending} aktif`}
@@ -1435,7 +1435,7 @@ export default function OwnerDashboard() {
                             </Link>
                         }
                     >
-                        <div className="grid gap-5 md:grid-cols-2">
+                        <div className="grid gap-3.5 md:grid-cols-2">
                             <div>
                                 <p className="mb-2.5 text-xs font-bold text-text-muted">
                                     Produk Terlaris

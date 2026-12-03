@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+﻿import { Head, Link, router, usePage } from '@inertiajs/react';
 import { RefreshCw, Search } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, Pagination } from '@/components/ui';
@@ -63,7 +63,7 @@ export default function CustomersIndex() {
         <>
             <Head title="Data Pelanggan" />
 
-            <div className="space-y-5">
+            <div className="space-y-3.5">
                 <PageHeader
                     title="Data Pelanggan"
                     actions={
@@ -83,12 +83,12 @@ export default function CustomersIndex() {
                     }
                 />
 
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
-                    <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-col gap-2.5 rounded-2xl border border-border-subtle bg-surface p-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)] sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
                         <button
                             type="button"
                             onClick={() => navigate({ segment: 'all' })}
-                            className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                                 filters.segment === 'all'
                                     ? 'border-navy bg-navy text-white'
                                     : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary'
@@ -101,7 +101,7 @@ export default function CustomersIndex() {
                                 key={seg.value}
                                 type="button"
                                 onClick={() => navigate({ segment: seg.value })}
-                                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                                     filters.segment === seg.value
                                         ? 'border-navy bg-navy text-white'
                                         : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary'
@@ -164,7 +164,7 @@ export default function CustomersIndex() {
                                 <tr>
                                     <td
                                         colSpan={7}
-                                        className="px-4 py-12 text-center text-text-muted"
+                                        className="px-4 py-8 text-center text-text-muted"
                                     >
                                         Belum ada data pelanggan yang cocok.
                                     </td>

@@ -1,4 +1,4 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+﻿import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
     Calculator,
@@ -155,7 +155,7 @@ export default function FinanceErpIndex() {
         <>
             <Head title="Keuangan" />
 
-            <div className="space-y-5">
+            <div className="space-y-3.5">
                 <PageHeader
                     title="Laporan Keuangan"
                     description="Perhitungan laba bersih riil dari Website junso.id, Shopee, dan TikTok Shop setelah biaya kanal, HPP, kemasan, serta iklan."
@@ -410,7 +410,7 @@ export default function FinanceErpIndex() {
                 </div>
 
                 {activeTab === 'overview' && (
-                    <div className="space-y-5">
+                    <div className="space-y-3.5">
                         <SectionCard title="Profitabilitas per Kanal Penjualan">
                             <div className="grid gap-4 lg:grid-cols-3">
                                 {channelProfitability.map((ch) => (
@@ -476,33 +476,6 @@ export default function FinanceErpIndex() {
                                 ))}
                             </div>
                         </SectionCard>
-
-                        <WorkflowStepsBar
-                            steps={[
-                                {
-                                    step: 1,
-                                    title: 'Isi Modal HPP SKU',
-                                    count: skuProfitability.length,
-                                    countLabel: 'SKU',
-                                    onClick: () => setActiveTab('cogs'),
-                                    tone: 'indigo',
-                                },
-                                {
-                                    step: 2,
-                                    title: 'Catat Biaya Iklan',
-                                    count: expenses.length,
-                                    countLabel: 'transaksi',
-                                    onClick: () => setActiveTab('expenses'),
-                                    tone: 'amber',
-                                },
-                                {
-                                    step: 3,
-                                    title: 'Cek PO & Batch Gudang',
-                                    href: '/warehouse',
-                                    tone: 'teal',
-                                },
-                            ]}
-                        />
                     </div>
                 )}
 
@@ -743,7 +716,7 @@ export default function FinanceErpIndex() {
                 )}
 
                 {activeTab === 'expenses' && (
-                    <div className="grid gap-5 lg:grid-cols-12">
+                    <div className="grid gap-3.5 lg:grid-cols-12">
                         <SectionCard
                             title="Ringkasan per Kategori"
                             className="lg:col-span-4"

@@ -1,4 +1,4 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+﻿import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
     ExternalLink,
     FlaskConical,
@@ -58,7 +58,7 @@ export default function ChannelsIndex() {
         <>
             <Head title="Toko Online" />
 
-            <div className="space-y-5">
+            <div className="space-y-3.5">
                 <PageHeader
                     title="Koneksi Toko Online"
                     description="Hubungkan Website junso.id, Shopee, dan TikTok Shop agar produk, pesanan, dan stok diperbarui otomatis."
@@ -104,7 +104,7 @@ export default function ChannelsIndex() {
                     ]}
                 />
 
-                <div className="grid gap-5 lg:grid-cols-3">
+                <div className="grid gap-3.5 lg:grid-cols-3">
                     {channels.map((ch) => (
                         <div
                             key={ch.id}

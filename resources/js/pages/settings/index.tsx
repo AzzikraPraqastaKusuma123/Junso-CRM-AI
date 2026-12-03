@@ -1,4 +1,4 @@
-import { Head, useForm, usePage } from '@inertiajs/react';
+﻿import { Head, useForm, usePage } from '@inertiajs/react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, SectionCard } from '@/components/ui';
@@ -39,10 +39,10 @@ export default function SettingsIndex() {
         <>
             <Head title="Pengaturan API" />
 
-            <div className="space-y-5">
+            <div className="space-y-3.5">
                 <PageHeader title="Pengaturan API" />
 
-                <form onSubmit={submit} className="space-y-5">
+                <form onSubmit={submit} className="space-y-3.5">
                     <SectionCard title="Website junso.id">
                         <div className="grid gap-4 md:grid-cols-2">
                             <Field
@@ -71,7 +71,7 @@ export default function SettingsIndex() {
                         </p>
                     </SectionCard>
 
-                    <div className="grid gap-5 lg:grid-cols-2">
+                    <div className="grid gap-3.5 lg:grid-cols-2">
                         <SectionCard title="Koneksi Toko Shopee">
                             <div className="space-y-3">
                                 <div>

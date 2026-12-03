@@ -1,4 +1,4 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+﻿import { Head, Link, usePage } from '@inertiajs/react';
 import { Check, Copy, MessageSquareText } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, SectionCard } from '@/components/ui';
@@ -92,7 +92,7 @@ export default function CustomerShow() {
         <>
             <Head title={`Profil ${customer.name}`} />
 
-            <div className="space-y-5">
+            <div className="space-y-3.5">
                 <PageHeader
                     backHref="/customers"
                     backLabel="Daftar Pelanggan"
@@ -128,7 +128,7 @@ export default function CustomerShow() {
                         </div>
 
                         {insight ? (
-                            <div className="grid gap-5 lg:grid-cols-2">
+                            <div className="grid gap-3.5 lg:grid-cols-2">
                                 <div className="space-y-3 text-xs">
                                     <div>
                                         <p className="font-bold text-text-primary">
@@ -201,8 +201,8 @@ export default function CustomerShow() {
                     </section>
                 )}
 
-                <div className="grid gap-5 lg:grid-cols-3">
-                    <div className="space-y-5">
+                <div className="grid gap-3.5 lg:grid-cols-3">
+                    <div className="space-y-3.5">
                         <SectionCard title="Riwayat Belanja">
                             <dl className="space-y-3 text-xs">
                                 <div>

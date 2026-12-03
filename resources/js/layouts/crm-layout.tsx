@@ -363,7 +363,7 @@ export default function CrmLayout({
               : 'bg-navy text-white';
 
     const sidebarLinkClass = (active: boolean): string =>
-        `flex items-center justify-between rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition-all ${
+        `flex items-center justify-between rounded-xl px-3 py-1.5 text-[13px] font-semibold transition-all ${
             active
                 ? activePillColor
                 : 'text-text-muted hover:bg-surface-muted hover:text-text-primary'
@@ -377,21 +377,21 @@ export default function CrmLayout({
               : 'text-navy';
 
     const sidebarContent = (
-        <div className="flex h-full flex-col justify-between bg-surface p-4">
-            <div className="space-y-5 overflow-y-auto pr-0.5">
-                <div className="flex items-center justify-between px-2 pt-1">
+        <div className="flex h-full flex-col justify-between bg-surface p-3">
+            <div className="space-y-3 overflow-y-auto pr-0.5">
+                <div className="flex items-center justify-between px-1.5 pt-0.5">
                     <Link
                         href={homePath}
                         onClick={() => setMobileOpen(false)}
-                        className="flex items-center gap-2.5"
+                        className="flex items-center gap-2"
                     >
                         <img
                             src="/icons/junso-app-icon.svg"
                             alt="Junso CRM"
-                            className="h-8 w-8 rounded-xl shadow-xs"
+                            className="h-7 w-7 rounded-xl shadow-xs"
                         />
                         <div>
-                            <span className="block text-base font-extrabold tracking-tight text-text-primary">
+                            <span className="block text-[15px] font-extrabold tracking-tight text-text-primary">
                                 JUNSO<span className="text-navy">CRM</span>
                             </span>
                             <span
@@ -403,7 +403,7 @@ export default function CrmLayout({
                     </Link>
                 </div>
 
-                <nav className="space-y-1">
+                <nav className="space-y-0.5">
                     {primaryItems.map((item) => {
                         const Icon = item.icon;
                         const active = isActive(item.href);
@@ -415,7 +415,7 @@ export default function CrmLayout({
                                 onClick={() => setMobileOpen(false)}
                                 className={sidebarLinkClass(active)}
                             >
-                                <span className="flex items-center gap-3">
+                                <span className="flex items-center gap-2.5">
                                     <Icon className="h-4 w-4 shrink-0" />
                                     {item.label}
                                 </span>
@@ -437,10 +437,10 @@ export default function CrmLayout({
                 </nav>
 
                 <div>
-                    <p className="px-3.5 pb-2 text-[10px] font-bold tracking-[0.12em] text-text-muted uppercase">
+                    <p className="px-3 pb-1 text-[10px] font-bold tracking-[0.12em] text-text-muted uppercase">
                         {groupTitle}
                     </p>
-                    <nav className="space-y-1">
+                    <nav className="space-y-0.5">
                         {groupItems.map((item) => {
                             const Icon = item.icon;
                             const active = isActive(item.href);
@@ -452,7 +452,7 @@ export default function CrmLayout({
                                     onClick={() => setMobileOpen(false)}
                                     className={sidebarLinkClass(active)}
                                 >
-                                    <span className="flex items-center gap-3">
+                                    <span className="flex items-center gap-2.5">
                                         <Icon className="h-4 w-4 shrink-0" />
                                         {item.label}
                                     </span>
@@ -475,11 +475,11 @@ export default function CrmLayout({
                 </div>
             </div>
 
-            <div className="space-y-3 pt-4">
+            <div className="space-y-2 border-t border-border-subtle pt-2.5">
                 {role === 'owner' && (
                     <a
                         href="/reports/export?mode=monthly"
-                        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/60 px-3 py-2 text-xs font-bold text-navy hover:bg-indigo-100/60"
+                        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/60 px-3 py-1.5 text-xs font-bold text-navy hover:bg-indigo-100/60"
                     >
                         <Download className="h-3.5 w-3.5" />
                         Unduh CSV Bulanan
@@ -490,7 +490,7 @@ export default function CrmLayout({
                     <Link
                         href="/settings"
                         onClick={() => setMobileOpen(false)}
-                        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface-muted/70 px-3 py-2 text-xs font-bold text-text-primary hover:border-slate-400"
+                        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface-muted/70 px-3 py-1.5 text-xs font-bold text-text-primary hover:border-slate-400"
                     >
                         <Settings className="h-3.5 w-3.5" />
                         Setelan API
@@ -501,7 +501,7 @@ export default function CrmLayout({
                     <Link
                         href="/tasks"
                         onClick={() => setMobileOpen(false)}
-                        className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-3 py-2 text-xs font-bold text-white hover:bg-teal-800"
+                        className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-800"
                     >
                         <ClipboardCheck className="h-3.5 w-3.5" />
                         Buka NOT
@@ -511,7 +511,7 @@ export default function CrmLayout({
                 <button
                     type="button"
                     onClick={() => router.post('/logout')}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-border-subtle px-3 py-2 text-xs font-semibold text-text-muted transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-muted transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
                 >
                     <LogOut className="h-3.5 w-3.5" />
                     Keluar
@@ -548,7 +548,7 @@ export default function CrmLayout({
 
             <div className="flex min-w-0 flex-1 flex-col">
                 <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface/95 backdrop-blur-md">
-                    <div className="flex h-16 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4 lg:px-8">
+                    <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4 lg:px-5">
                     <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
                         <button
                             type="button"
@@ -859,7 +859,7 @@ export default function CrmLayout({
                     );
                 })()}
 
-                <main className="mx-auto w-full max-w-[1440px] flex-1 p-3 pb-24 sm:p-4 sm:pb-28 lg:p-7 lg:pb-10">
+                <main className="mx-auto w-full max-w-[1440px] flex-1 p-3 pb-22 sm:p-4 sm:pb-24 lg:px-5 lg:py-4 lg:pb-8">
                     <PinnedNotesBanner
                         role={role}
                         pinnedNotes={props.pinnedNotes ?? []}

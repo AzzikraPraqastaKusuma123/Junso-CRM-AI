@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+﻿import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     Activity,
     CheckCircle2,
@@ -99,7 +99,7 @@ export default function AdminDashboard() {
         <>
             <Head title="Beranda Administrator" />
 
-            <div className="space-y-5">
+            <div className="space-y-3.5">
                 <PageHeader
                     title="Kontrol Sistem"
                     actions={
@@ -308,7 +308,7 @@ export default function AdminDashboard() {
                 </SectionCard>
 
                 {/* Riwayat Login & Sinkronisasi */}
-                <div className="grid gap-5 lg:grid-cols-2">
+                <div className="grid gap-3.5 lg:grid-cols-2">
                     <SectionCard
                         title="Riwayat Login"
                         action={

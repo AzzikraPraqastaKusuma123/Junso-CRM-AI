@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+﻿import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ExternalLink, Truck } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, SectionCard } from '@/components/ui';
@@ -77,7 +77,7 @@ export default function OrderShow() {
         <>
             <Head title={`Pesanan ${order.order_number}`} />
 
-            <div className="space-y-5">
+            <div className="space-y-3.5">
                 <PageHeader
                     backHref="/orders"
                     backLabel="Daftar Pesanan"
@@ -123,7 +123,7 @@ export default function OrderShow() {
                     }
                 />
 
-                <div className="grid gap-5 lg:grid-cols-3">
+                <div className="grid gap-3.5 lg:grid-cols-3">
                     <SectionCard
                         title="Barang yang Dipesan"
                         className="lg:col-span-2"
@@ -267,7 +267,7 @@ export default function OrderShow() {
                         )}
                     </SectionCard>
 
-                    <div className="space-y-5">
+                    <div className="space-y-3.5">
                         <SectionCard title="Pengiriman">
                             <dl className="space-y-3 text-xs">
                                 <div>

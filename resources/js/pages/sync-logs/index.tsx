@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+﻿import { Head, router, usePage } from '@inertiajs/react';
 import { Search } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, Pagination } from '@/components/ui';
@@ -59,7 +59,7 @@ export default function SyncLogsIndex() {
         <>
             <Head title="Riwayat Sinkronisasi" />
 
-            <div className="space-y-5">
+            <div className="space-y-3.5">
                 <PageHeader title="Log Sinkronisasi" />
 
                 <div className="flex flex-wrap gap-3 rounded-2xl border border-border-subtle bg-surface p-3 text-xs shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
@@ -144,7 +144,7 @@ export default function SyncLogsIndex() {
                                 <tr>
                                     <td
                                         colSpan={6}
-                                        className="px-4 py-12 text-center text-text-muted"
+                                        className="px-4 py-8 text-center text-text-muted"
                                     >
                                         Belum ada catatan sinkronisasi.
                                     </td>

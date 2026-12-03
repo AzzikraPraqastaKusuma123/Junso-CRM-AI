@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+﻿import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     KeyRound,
     ShieldAlert,
@@ -116,7 +116,7 @@ export default function UsersIndex() {
         <>
             <Head title="Akun Tim" />
 
-            <div className="space-y-6">
+            <div className="space-y-3.5">
                 <div className="flex flex-wrap items-end justify-between gap-4">
                     <div>
                         <h1 className="text-xl font-bold tracking-tight text-text-primary sm:text-2xl">
