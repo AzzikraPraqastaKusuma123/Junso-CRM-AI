@@ -7,6 +7,7 @@ import {
     UserPlus,
 } from 'lucide-react';
 import { useState } from 'react';
+import { RolePersonAvatar } from '@/components/owner-note-widgets';
 import { SectionCard } from '@/components/ui';
 import { formatDateTime } from '@/lib/format';
 import type { SharedProps, UserRoleCode } from '@/types';
@@ -17,6 +18,8 @@ type UserRow = {
     email: string;
     role: UserRoleCode;
     role_label: string;
+    avatar_url?: string | null;
+    avatar_preset?: string | null;
     is_active: boolean;
     last_login_at: string | null;
     last_login_ip: string | null;
@@ -315,18 +318,30 @@ export default function UsersIndex() {
                                 className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs"
                             >
                                 <div className="flex items-start justify-between gap-2">
-                                    <div className="min-w-0">
-                                        <p className="truncate font-bold text-text-primary">
-                                            {u.name}
-                                            {u.id === currentUserId && (
-                                                <span className="ml-1.5 text-[10px] font-semibold text-navy">
-                                                    (Anda)
-                                                </span>
-                                            )}
-                                        </p>
-                                        <p className="truncate text-[11px] text-text-muted">
-                                            {u.email}
-                                        </p>
+                                    <div className="flex min-w-0 items-center gap-2.5">
+                                        <RolePersonAvatar
+                                            variant={
+                                                u.role === 'owner'
+                                                    ? 'owner'
+                                                    : 'karyawan'
+                                            }
+                                            avatarUrl={u.avatar_url}
+                                            preset={u.avatar_preset}
+                                            size="sm"
+                                        />
+                                        <div className="min-w-0">
+                                            <p className="truncate font-bold text-text-primary">
+                                                {u.name}
+                                                {u.id === currentUserId && (
+                                                    <span className="ml-1.5 text-[10px] font-semibold text-navy">
+                                                        (Anda)
+                                                    </span>
+                                                )}
+                                            </p>
+                                            <p className="truncate text-[11px] text-text-muted">
+                                                {u.email}
+                                            </p>
+                                        </div>
                                     </div>
                                     <span
                                         className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
@@ -449,17 +464,32 @@ export default function UsersIndex() {
                                 {users.map((u) => (
                                     <tr key={u.id}>
                                         <td className="py-3 pr-3">
-                                            <p className="font-bold text-text-primary">
-                                                {u.name}
-                                                {u.id === currentUserId && (
-                                                    <span className="ml-1.5 text-[10px] font-semibold text-navy">
-                                                        (Anda)
-                                                    </span>
-                                                )}
-                                            </p>
-                                            <p className="text-[11px] text-text-muted">
-                                                {u.email}
-                                            </p>
+                                            <div className="flex items-center gap-2.5">
+                                                <RolePersonAvatar
+                                                    variant={
+                                                        u.role === 'owner'
+                                                            ? 'owner'
+                                                            : 'karyawan'
+                                                    }
+                                                    avatarUrl={u.avatar_url}
+                                                    preset={u.avatar_preset}
+                                                    size="sm"
+                                                />
+                                                <div className="min-w-0">
+                                                    <p className="font-bold text-text-primary">
+                                                        {u.name}
+                                                        {u.id ===
+                                                            currentUserId && (
+                                                            <span className="ml-1.5 text-[10px] font-semibold text-navy">
+                                                                (Anda)
+                                                            </span>
+                                                        )}
+                                                    </p>
+                                                    <p className="text-[11px] text-text-muted">
+                                                        {u.email}
+                                                    </p>
+                                                </div>
+                                            </div>
                                         </td>
                                         <td className="px-2 py-3">
                                             {canManageUsers &&

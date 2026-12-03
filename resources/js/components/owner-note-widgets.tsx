@@ -430,8 +430,17 @@ export function AssigneePicker({
                 onClick={() => setOpen((prev) => !prev)}
                 className="flex w-full items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-muted/45 px-3 py-2 text-left transition-colors hover:border-navy"
             >
-                <span className="flex min-w-0 items-center gap-2">
-                    <Users className="h-3.5 w-3.5 shrink-0 text-navy" />
+                <span className="flex min-w-0 items-center gap-2.5">
+                    {selected ? (
+                        <RolePersonAvatar
+                            variant="karyawan"
+                            avatarUrl={selected.avatar_url}
+                            preset={selected.avatar_preset}
+                            size="xs"
+                        />
+                    ) : (
+                        <RolePersonAvatar variant="team" size="xs" />
+                    )}
                     {selected ? (
                         <span className="truncate text-xs text-text-primary">
                             <strong className="font-semibold">
@@ -470,8 +479,8 @@ export function AssigneePicker({
                                 : 'border-transparent text-text-primary hover:bg-surface-muted/70'
                         }`}
                     >
-                        <span className="flex items-center gap-2">
-                            <Users className="h-3.5 w-3.5 shrink-0" />
+                        <span className="flex items-center gap-2.5">
+                            <RolePersonAvatar variant="team" size="xs" />
                             <span>Semua Akun (Semua Karyawan)</span>
                         </span>
                         {value === '' && (
@@ -522,13 +531,21 @@ export function AssigneePicker({
                                                 : 'text-text-primary hover:bg-surface-muted/60'
                                         }`}
                                     >
-                                        <div className="min-w-0">
-                                            <p className="truncate text-xs font-semibold">
-                                                {emp.name}
-                                            </p>
-                                            <p className="truncate text-[10px] text-text-muted">
-                                                {emp.email || emp.role_label}
-                                            </p>
+                                        <div className="flex min-w-0 items-center gap-2.5">
+                                            <RolePersonAvatar
+                                                variant="karyawan"
+                                                avatarUrl={emp.avatar_url}
+                                                preset={emp.avatar_preset}
+                                                size="sm"
+                                            />
+                                            <div className="min-w-0">
+                                                <p className="truncate text-xs font-semibold">
+                                                    {emp.name}
+                                                </p>
+                                                <p className="truncate text-[10px] text-text-muted">
+                                                    {emp.email || emp.role_label}
+                                                </p>
+                                            </div>
                                         </div>
                                         {isSelected && (
                                             <Check className="h-3.5 w-3.5 shrink-0 text-navy" />

@@ -43,6 +43,8 @@ class UserManagementController extends Controller
                 'email' => $u->email,
                 'role' => $u->userRole()->value,
                 'role_label' => $u->userRole()->label(),
+                'avatar_url' => $u->avatarUrl(),
+                'avatar_preset' => $u->resolvedAvatarPreset(),
                 'is_active' => $u->is_active,
                 'last_login_at' => $u->last_login_at?->toIso8601String(),
                 'last_login_ip' => $u->last_login_ip,

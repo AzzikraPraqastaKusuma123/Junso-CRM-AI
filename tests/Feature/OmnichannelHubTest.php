@@ -1788,6 +1788,15 @@ class OmnichannelHubTest extends TestCase
             ])
             ->assertRedirect();
 
+        $this->actingAs($owner)
+            ->get('/tasks')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('quickTaskAssignees.0.name', 'Rafi Packing')
+                ->where('quickTaskAssignees.0.avatar_preset', 'staff_cap')
+                ->where('employees.0.name', 'Rafi Packing')
+                ->where('employees.0.avatar_preset', 'staff_cap'));
+
         $this->actingAs($karyawan)
             ->get('/tasks')
             ->assertOk()

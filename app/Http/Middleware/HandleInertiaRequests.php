@@ -157,12 +157,14 @@ class HandleInertiaRequests extends Middleware
                     ->where('is_active', true)
                     ->where('role', UserRole::Karyawan->value)
                     ->orderBy('name')
-                    ->get(['id', 'name', 'email', 'role'])
+                    ->get(['id', 'name', 'email', 'role', 'avatar_path', 'avatar_preset', 'updated_at'])
                     ->map(fn (User $u): array => [
                         'id' => $u->id,
                         'name' => $u->name,
                         'email' => $u->email,
                         'role_label' => $u->userRole()->label(),
+                        'avatar_url' => $u->avatarUrl(),
+                        'avatar_preset' => $u->resolvedAvatarPreset(),
                     ])
                     ->all();
             },

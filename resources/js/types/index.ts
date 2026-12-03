@@ -38,6 +38,8 @@ export type QuickAssigneeOption = {
     name: string;
     email?: string;
     role_label: string;
+    avatar_url?: string | null;
+    avatar_preset?: string | null;
 };
 
 export type PinnedNoteItem = {
