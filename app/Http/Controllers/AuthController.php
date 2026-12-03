@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -71,6 +72,36 @@ class AuthController extends Controller
             ])->onlyInput('email');
         }
 
+        $existingUser = User::query()->where('email', $email)->first();
+
+        if ($existingUser === null) {
+            RateLimiter::hit($throttleKey, self::LOCKOUT_SECONDS);
+            $remaining = RateLimiter::retriesLeft($throttleKey, self::MAX_ATTEMPTS);
+            $this->recordAudit($request, null, $email, null, 'login_failed', 'Email tidak terdaftar');
+
+            $suffix = $remaining > 0 && $remaining <= 2
+                ? " (Sisa {$remaining} percobaan sebelum akun dikunci sementara.)"
+                : '';
+
+            return back()->withErrors([
+                'email' => 'Email belum terdaftar di sistem. Periksa kembali penulisan email Anda.'.$suffix,
+            ])->onlyInput('email');
+        }
+
+        if (! Hash::check($validated['password'], (string) $existingUser->password)) {
+            RateLimiter::hit($throttleKey, self::LOCKOUT_SECONDS);
+            $remaining = RateLimiter::retriesLeft($throttleKey, self::MAX_ATTEMPTS);
+            $this->recordAudit($request, $existingUser->id, $email, $existingUser->userRole()->value, 'login_failed', 'Kata sandi salah');
+
+            $suffix = $remaining > 0 && $remaining <= 2
+                ? " (Sisa {$remaining} percobaan sebelum akun dikunci sementara.)"
+                : '';
+
+            return back()->withErrors([
+                'password' => 'Kata sandi salah. Silakan cek kembali kata sandi Anda.'.$suffix,
+            ])->onlyInput('email');
+        }
+
         $credentials = [
             'email' => $email,
             'password' => $validated['password'],
@@ -78,15 +109,9 @@ class AuthController extends Controller
 
         if (! Auth::attempt($credentials, $request->boolean('remember'))) {
             RateLimiter::hit($throttleKey, self::LOCKOUT_SECONDS);
-            $remaining = RateLimiter::retriesLeft($throttleKey, self::MAX_ATTEMPTS);
-            $this->recordAudit($request, null, $email, null, 'login_failed', 'Email atau kata sandi salah');
-
-            $suffix = $remaining > 0 && $remaining <= 2
-                ? " (Sisa {$remaining} percobaan sebelum akun dikunci sementara.)"
-                : '';
 
             return back()->withErrors([
-                'email' => 'Email atau kata sandi tidak cocok.'.$suffix,
+                'password' => 'Gagal memverifikasi kata sandi akun.',
             ])->onlyInput('email');
         }
 

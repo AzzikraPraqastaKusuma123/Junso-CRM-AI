@@ -573,15 +573,22 @@ class OmnichannelHubTest extends TestCase
         $this->assertGuest();
         $this->assertSame(1, LoginAuditLog::query()->where('event', 'captcha_failed')->count());
 
-        // Uji CAPTCHA valid sekali pakai + proteksi brute-force 5x gagal
+        // Uji CAPTCHA valid sekali pakai + cek email tidak terdaftar vs kata sandi salah + brute-force 5x gagal
         $captchaService = app(CaptchaService::class);
+        $missingCode = $captchaService->issue($this->app['session.store']);
+        $this->post('/login', [
+            'email' => 'tidak-ada@junso.id',
+            'password' => 'Aman12345',
+            'captcha' => $missingCode,
+        ])->assertSessionHasErrors('email');
+
         for ($i = 0; $i < 4; $i++) {
             $code = $captchaService->issue($this->app['session.store']);
             $this->post('/login', [
                 'email' => 'owner-safe@junso.id',
                 'password' => 'WrongPass123',
                 'captcha' => $code,
-            ])->assertSessionHasErrors('email');
+            ])->assertSessionHasErrors('password');
         }
 
         // Percobaan ke-6 harus terkunci oleh RateLimiter walaupun CAPTCHA valid
