@@ -4,6 +4,7 @@ import {
     FlaskConical,
     Link2,
     PackageCheck,
+    RefreshCw,
     ShoppingBag,
     Users,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ type ChannelItem = {
     external_shop_id: string | null;
     mode: 'live' | 'sandbox';
     is_active: boolean;
+    is_configured?: boolean;
     has_token: boolean;
     listings_count: number;
     orders_count: number;
@@ -29,8 +31,12 @@ type ChannelItem = {
 };
 
 export default function ChannelsIndex() {
-    const { channels } = usePage<SharedProps & { channels: ChannelItem[] }>()
-        .props;
+    const { channels, callbackUrls } = usePage<
+        SharedProps & {
+            channels: ChannelItem[];
+            callbackUrls?: { shopee: string; tiktok: string };
+        }
+    >().props;
     const [editing, setEditing] = useState<ChannelItem | null>(null);
     const [busyAction, setBusyAction] = useState<string | null>(null);
 
@@ -53,7 +59,27 @@ export default function ChannelsIndex() {
             <Head title="Toko & Marketplace" />
 
             <div className="space-y-5">
-                <PageHeader title="Toko Online" />
+                <PageHeader
+                    title="Toko Online & Integrasi 3 Kanal"
+                    description="Hubungkan Website junso.id, Shopee, dan TikTok Shop agar produk, pesanan, dan stok terpusat otomatis."
+                    actions={
+                        <button
+                            type="button"
+                            disabled={busyAction !== null}
+                            onClick={() =>
+                                runAction('sync-all', '/channels/sync-all')
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                        >
+                            <RefreshCw
+                                className={`h-3.5 w-3.5 ${busyAction === 'sync-all' ? 'animate-spin' : ''}`}
+                            />
+                            {busyAction === 'sync-all'
+                                ? 'Menyinkronkan...'
+                                : 'Sinkron Semua 3 Kanal'}
+                        </button>
+                    }
+                />
 
                 <WorkflowStepsBar
                     steps={[
@@ -211,24 +237,63 @@ export default function ChannelsIndex() {
                                 </div>
 
                                 {ch.code === 'web_junso' ? (
-                                    <button
-                                        type="button"
-                                        disabled={busyAction !== null}
-                                        onClick={() =>
-                                            runAction(
-                                                `${ch.id}-customers`,
-                                                `/channels/${ch.id}/sync-customers`,
-                                            )
-                                        }
-                                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-[11px] font-bold text-white hover:bg-navy-hover disabled:opacity-60"
-                                    >
-                                        <Users className="h-3.5 w-3.5" />
-                                        {busyAction === `${ch.id}-customers`
-                                            ? 'Menarik Member...'
-                                            : 'Tarik Member'}
-                                    </button>
+                                    <div className="space-y-2">
+                                        <button
+                                            type="button"
+                                            disabled={busyAction !== null}
+                                            onClick={() =>
+                                                runAction(
+                                                    `${ch.id}-customers`,
+                                                    `/channels/${ch.id}/sync-customers`,
+                                                )
+                                            }
+                                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-[11px] font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                        >
+                                            <Users className="h-3.5 w-3.5" />
+                                            {busyAction ===
+                                            `${ch.id}-customers`
+                                                ? 'Menarik Member...'
+                                                : 'Tarik Member'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={busyAction !== null}
+                                            onClick={() =>
+                                                runAction(
+                                                    `${ch.id}-push`,
+                                                    `/channels/${ch.id}/push-stock`,
+                                                )
+                                            }
+                                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-[11px] font-bold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
+                                        >
+                                            <RefreshCw
+                                                className={`h-3.5 w-3.5 ${busyAction === `${ch.id}-push` ? 'animate-spin' : ''}`}
+                                            />
+                                            {busyAction === `${ch.id}-push`
+                                                ? 'Mengirim Stok...'
+                                                : 'Push Stok ke Website'}
+                                        </button>
+                                    </div>
                                 ) : (
                                     <div className="space-y-2">
+                                        <button
+                                            type="button"
+                                            disabled={busyAction !== null}
+                                            onClick={() =>
+                                                runAction(
+                                                    `${ch.id}-push`,
+                                                    `/channels/${ch.id}/push-stock`,
+                                                )
+                                            }
+                                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-[11px] font-bold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
+                                        >
+                                            <RefreshCw
+                                                className={`h-3.5 w-3.5 ${busyAction === `${ch.id}-push` ? 'animate-spin' : ''}`}
+                                            />
+                                            {busyAction === `${ch.id}-push`
+                                                ? 'Mengirim Stok...'
+                                                : `Push Stok ke ${ch.label}`}
+                                        </button>
                                         <button
                                             type="button"
                                             disabled={busyAction !== null}
@@ -250,7 +315,7 @@ export default function ChannelsIndex() {
                                                 href={ch.oauth_url}
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                className="inline-flex w-full items-center justify-center gap-1.5 text-[11px] font-semibold text-navy hover:underline"
+                                                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-[11px] font-bold text-white hover:bg-navy-hover"
                                             >
                                                 Sambungkan Akun {ch.label}
                                                 <ExternalLink className="h-3 w-3" />
@@ -262,6 +327,29 @@ export default function ChannelsIndex() {
                         </div>
                     ))}
                 </div>
+
+                {callbackUrls && (
+                    <div className="rounded-2xl border border-border-subtle bg-surface p-4 text-xs">
+                        <p className="font-bold text-text-primary">
+                            Redirect URL OAuth Marketplace (Untuk Shopee Open
+                            Platform &amp; TikTok Partner Portal)
+                        </p>
+                        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                            <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
+                                Callback Shopee:{' '}
+                                <span className="break-all font-mono text-navy">
+                                    {callbackUrls.shopee}
+                                </span>
+                            </p>
+                            <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
+                                Callback TikTok Shop:{' '}
+                                <span className="break-all font-mono text-navy">
+                                    {callbackUrls.tiktok}
+                                </span>
+                            </p>
+                        </div>
+                    </div>
+                )}
 
                 {editing && (
                     <EditChannelModal

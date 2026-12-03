@@ -3,7 +3,9 @@ import {
     Activity,
     Bell,
     Boxes,
+    Calculator,
     ClipboardCheck,
+    ClipboardList,
     Download,
     FileSpreadsheet,
     KeyRound,
@@ -219,6 +221,18 @@ export default function CrmLayout({
                     badge: props.navStats?.lowStock,
                 },
                 {
+                    label: 'PO & Opname',
+                    shortLabel: 'Gudang',
+                    href: '/warehouse',
+                    icon: ClipboardList,
+                },
+                {
+                    label: 'Keuangan ERP',
+                    shortLabel: 'Profit',
+                    href: '/finance',
+                    icon: Calculator,
+                },
+                {
                     label: 'Pelanggan',
                     shortLabel: 'Pembeli',
                     href: '/customers',
@@ -280,6 +294,12 @@ export default function CrmLayout({
                 href: '/inventory',
                 icon: Boxes,
                 badge: props.navStats?.lowStock,
+            },
+            {
+                label: 'PO & Opname',
+                shortLabel: 'Gudang',
+                href: '/warehouse',
+                icon: ClipboardList,
             },
             {
                 label: 'Pelanggan',

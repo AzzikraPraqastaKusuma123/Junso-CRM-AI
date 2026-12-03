@@ -34,6 +34,83 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
         return $appKey !== '' && $appSecret !== '' && (string) $channel->access_token !== '' && (string) $channel->external_shop_id !== '';
     }
 
+    public function authorizationUrl(string $state = 'junso_crm'): ?string
+    {
+        $appKey = (string) $this->settings->get('tiktok_app_key');
+        if ($appKey === '') {
+            return null;
+        }
+
+        $authHost = $this->settings->get('tiktok_env') === 'production'
+            ? 'https://services.tiktokshop.com/open/authorize'
+            : 'https://auth-sandbox.tiktok-shops.com/oauth/authorize';
+
+        return $authHost.'?'.http_build_query([
+            'app_key' => $appKey,
+            'state' => $state,
+        ]);
+    }
+
+    /**
+     * @return array{ok: bool, message: string}
+     */
+    public function exchangeAuthCode(Channel $channel, string $code): array
+    {
+        $appKey = (string) $this->settings->get('tiktok_app_key');
+        $secret = (string) $this->settings->get('tiktok_app_secret');
+
+        if ($appKey === '' || $secret === '') {
+            return ['ok' => false, 'message' => 'App Key / App Secret TikTok Shop belum diisi di Setelan API.'];
+        }
+
+        $tokenUrl = $this->settings->get('tiktok_env') === 'production'
+            ? 'https://auth.tiktok-shops.com/api/v2/token/get'
+            : 'https://auth-sandbox.tiktok-shops.com/api/v2/token/get';
+
+        try {
+            $res = Http::timeout(15)->get($tokenUrl, [
+                'app_key' => $appKey,
+                'app_secret' => $secret,
+                'auth_code' => $code,
+                'grant_type' => 'authorized_code',
+            ])->json();
+
+            $tokenData = (array) ($res['data'] ?? []);
+            if (empty($tokenData['access_token'])) {
+                return [
+                    'ok' => false,
+                    'message' => 'OAuth TikTok Shop gagal: '.(string) ($res['message'] ?? 'Access token tidak tersedia.'),
+                ];
+            }
+
+            $channel->access_token = (string) $tokenData['access_token'];
+            $channel->refresh_token = (string) ($tokenData['refresh_token'] ?? '');
+            $channel->token_expires_at = isset($tokenData['access_token_expire_in'])
+                ? Carbon::createFromTimestamp((int) $tokenData['access_token_expire_in'])
+                : null;
+            $channel->mode = 'live';
+            $channel->is_active = true;
+
+            $shopsRes = $this->callApi($channel, 'GET', '/authorization/202309/shops');
+            $firstShop = $shopsRes['data']['shops'][0] ?? null;
+            if (is_array($firstShop)) {
+                $channel->external_shop_id = (string) ($firstShop['id'] ?? $channel->external_shop_id);
+                $channel->shop_name = (string) ($firstShop['name'] ?? $channel->shop_name);
+                $creds = is_array($channel->credentials) ? $channel->credentials : [];
+                if (! empty($firstShop['cipher'])) {
+                    $creds['shop_cipher'] = (string) $firstShop['cipher'];
+                }
+                $channel->credentials = $creds;
+            }
+
+            $channel->save();
+
+            return ['ok' => true, 'message' => 'Akun TikTok Shop berhasil terhubung.'];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => 'Gagal menghubungi OAuth TikTok Shop: '.$e->getMessage()];
+        }
+    }
+
     public function testConnection(Channel $channel): array
     {
         if (! $this->isConfigured($channel)) {
@@ -172,20 +249,30 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
             default => UnifiedOrderStatus::Processing,
         };
 
-        $items = [];
+        $itemBuckets = [];
         $subtotal = 0;
         foreach ((array) ($row['line_items'] ?? []) as $item) {
             $price = (int) round((float) ($item['sale_price'] ?? 0));
-            $items[] = [
-                'sku' => (string) ($item['seller_sku'] ?? ''),
-                'product_name' => (string) ($item['product_name'] ?? ''),
-                'variant_name' => $item['sku_name'] ?? null,
-                'qty' => 1,
-                'unit_price' => $price,
-                'line_total' => $price,
-            ];
-            $subtotal += $price;
+            $qty = max(1, (int) ($item['quantity'] ?? 1));
+            $sku = (string) ($item['seller_sku'] ?? '');
+            $key = $sku !== '' ? $sku : (string) ($item['sku_id'] ?? $item['product_name'] ?? uniqid('tts_', true));
+
+            if (! isset($itemBuckets[$key])) {
+                $itemBuckets[$key] = [
+                    'sku' => $sku,
+                    'product_name' => (string) ($item['product_name'] ?? ''),
+                    'variant_name' => $item['sku_name'] ?? null,
+                    'qty' => 0,
+                    'unit_price' => $price,
+                    'line_total' => 0,
+                ];
+            }
+
+            $itemBuckets[$key]['qty'] += $qty;
+            $itemBuckets[$key]['line_total'] += $price * $qty;
+            $subtotal += $price * $qty;
         }
+        $items = array_values($itemBuckets);
 
         $total = (int) round((float) ($row['payment']['total_amount'] ?? $subtotal));
         $fee = (int) round($total * 0.08); // estimasi admin + affiliate TikTok Shop

@@ -110,6 +110,20 @@ export function resolvePageContext(currentUrl: string): {
             defaultCategory: 'crm_followup',
         };
     }
+    if (pathname.startsWith('/finance')) {
+        return {
+            path: rawPath,
+            label: 'Keuangan & Profit ERP',
+            defaultCategory: 'operasional',
+        };
+    }
+    if (pathname.startsWith('/warehouse')) {
+        return {
+            path: rawPath,
+            label: 'PO & Opname Gudang',
+            defaultCategory: 'cek_stok',
+        };
+    }
     if (pathname.startsWith('/tasks')) {
         return {
             path: rawPath,
@@ -137,7 +151,11 @@ export function isStaffNavigablePath(path: string | null | undefined): boolean {
         return false;
     }
 
-    return !path.startsWith('/owner') && !path.startsWith('/admin');
+    return (
+        !path.startsWith('/owner') &&
+        !path.startsWith('/admin') &&
+        !path.startsWith('/finance')
+    );
 }
 
 export function AssigneePicker({

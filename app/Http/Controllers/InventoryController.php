@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Channel;
 use App\Models\ChannelListing;
 use App\Models\InventoryMovement;
 use App\Models\MasterSku;
@@ -46,6 +47,8 @@ class InventoryController extends Controller
                     'variant_name' => $sku->variant_name,
                     'category_name' => $sku->category_name,
                     'price' => $canViewFinancials ? $sku->price : null,
+                    'cost_price' => $canViewFinancials ? $sku->effectiveCostPrice() : null,
+                    'packaging_cost' => $canViewFinancials ? $sku->effectivePackagingCost() : null,
                     'weight_grams' => $sku->weight_grams,
                     'stock_on_hand' => $sku->stock_on_hand,
                     'effective_stock' => $effective,
@@ -118,6 +121,12 @@ class InventoryController extends Controller
             'skus' => $skus,
             'summaryCounts' => $summaryCounts,
             'componentOptions' => $componentOptions,
+            'channelOptions' => Channel::query()->orderBy('id')->get(['id', 'code', 'name'])
+                ->map(fn (Channel $c): array => [
+                    'id' => $c->id,
+                    'code' => $c->code->value,
+                    'name' => $c->name,
+                ])->all(),
             'movements' => $movements,
             'filters' => ['search' => $search, 'filter' => $filter],
         ]);
@@ -130,6 +139,8 @@ class InventoryController extends Controller
             'name' => ['required', 'string', 'max:150'],
             'category_name' => ['nullable', 'string', 'max:100'],
             'price' => ['required', 'integer', 'min:0'],
+            'cost_price' => ['nullable', 'integer', 'min:0'],
+            'packaging_cost' => ['nullable', 'integer', 'min:0'],
             'weight_grams' => ['nullable', 'integer', 'min:0'],
             'stock_on_hand' => ['required', 'integer', 'min:0'],
             'safety_buffer' => ['required', 'integer', 'min:0'],
@@ -146,6 +157,8 @@ class InventoryController extends Controller
                 'product_name' => $validated['name'],
                 'category_name' => $validated['category_name'] ?? null,
                 'price' => (int) $validated['price'],
+                'cost_price' => (int) ($validated['cost_price'] ?? 0),
+                'packaging_cost' => (int) ($validated['packaging_cost'] ?? 0),
                 'weight_grams' => (int) ($validated['weight_grams'] ?? 100),
                 'stock_on_hand' => $validated['is_bundle'] ? 0 : (int) $validated['stock_on_hand'],
                 'safety_buffer' => (int) $validated['safety_buffer'],
@@ -186,25 +199,100 @@ class InventoryController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'price' => ['required', 'integer', 'min:0'],
+            'cost_price' => ['nullable', 'integer', 'min:0'],
+            'packaging_cost' => ['nullable', 'integer', 'min:0'],
             'safety_buffer' => ['required', 'integer', 'min:0'],
             'is_active' => ['required', 'boolean'],
+            'is_bundle' => ['nullable', 'boolean'],
+            'bundle_items' => ['nullable', 'array'],
+            'bundle_items.*.component_sku_id' => ['required_with:bundle_items', 'integer', 'exists:master_skus,id'],
+            'bundle_items.*.qty' => ['required_with:bundle_items', 'integer', 'min:1'],
         ]);
 
         $originalBuffer = $masterSku->safety_buffer;
+        $isBundle = array_key_exists('is_bundle', $validated)
+            ? (bool) $validated['is_bundle']
+            : $masterSku->is_bundle;
 
-        $masterSku->update([
-            'name' => $validated['name'],
-            'product_name' => $validated['name'],
-            'price' => (int) $validated['price'],
-            'safety_buffer' => (int) $validated['safety_buffer'],
-            'is_active' => (bool) $validated['is_active'],
-        ]);
+        DB::transaction(function () use ($masterSku, $validated, $isBundle): void {
+            $payload = [
+                'name' => $validated['name'],
+                'product_name' => $validated['name'],
+                'price' => (int) $validated['price'],
+                'safety_buffer' => (int) $validated['safety_buffer'],
+                'is_active' => (bool) $validated['is_active'],
+                'is_bundle' => $isBundle,
+            ];
 
-        if ($originalBuffer !== $masterSku->safety_buffer && $settings->get('auto_sync_stock')) {
+            if (array_key_exists('cost_price', $validated) && $validated['cost_price'] !== null) {
+                $payload['cost_price'] = (int) $validated['cost_price'];
+            }
+            if (array_key_exists('packaging_cost', $validated) && $validated['packaging_cost'] !== null) {
+                $payload['packaging_cost'] = (int) $validated['packaging_cost'];
+            }
+
+            $masterSku->update($payload);
+
+            if ($isBundle && is_array($validated['bundle_items'] ?? null)) {
+                $masterSku->bundleItems()->delete();
+                foreach ($validated['bundle_items'] as $item) {
+                    if ((int) $item['component_sku_id'] === $masterSku->id) {
+                        continue;
+                    }
+                    SkuBundleItem::query()->updateOrCreate(
+                        [
+                            'bundle_sku_id' => $masterSku->id,
+                            'component_sku_id' => (int) $item['component_sku_id'],
+                        ],
+                        ['qty' => (int) $item['qty']]
+                    );
+                }
+            } elseif (! $isBundle) {
+                $masterSku->bundleItems()->delete();
+            }
+        });
+
+        $masterSku->refresh();
+
+        if (($originalBuffer !== $masterSku->safety_buffer || $isBundle) && $settings->get('auto_sync_stock')) {
             $inventory->pushSkuAndParentBundles($masterSku);
         }
 
         return back()->with('success', "SKU {$masterSku->sku} berhasil diperbarui.");
+    }
+
+    public function linkListing(Request $request, MasterSku $masterSku, InventoryService $inventory): RedirectResponse
+    {
+        $validated = $request->validate([
+            'channel_id' => ['required', 'integer', 'exists:channels,id'],
+            'external_product_id' => ['required', 'string', 'max:100'],
+            'external_variant_id' => ['nullable', 'string', 'max:100'],
+            'external_sku' => ['nullable', 'string', 'max:100'],
+            'channel_price' => ['nullable', 'integer', 'min:0'],
+            'sync_stock' => ['nullable', 'boolean'],
+        ]);
+
+        ChannelListing::query()->updateOrCreate(
+            [
+                'channel_id' => (int) $validated['channel_id'],
+                'external_product_id' => trim($validated['external_product_id']),
+                'external_variant_id' => trim((string) ($validated['external_variant_id'] ?? '')),
+            ],
+            [
+                'master_sku_id' => $masterSku->id,
+                'external_sku' => trim((string) ($validated['external_sku'] ?? '')) ?: $masterSku->sku,
+                'external_name' => $masterSku->name,
+                'channel_price' => isset($validated['channel_price']) ? (int) $validated['channel_price'] : $masterSku->price,
+                'sync_stock' => (bool) ($validated['sync_stock'] ?? true),
+            ]
+        );
+
+        $channel = Channel::query()->find((int) $validated['channel_id']);
+        if ($channel !== null) {
+            $inventory->pushSkuToChannels($masterSku, onlyChannel: $channel);
+        }
+
+        return back()->with('success', "Listing kanal untuk {$masterSku->sku} berhasil ditautkan.");
     }
 
     public function adjustStock(Request $request, MasterSku $masterSku, InventoryService $inventory): RedirectResponse

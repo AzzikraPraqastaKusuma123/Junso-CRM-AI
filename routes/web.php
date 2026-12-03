@@ -6,12 +6,14 @@ use App\Http\Controllers\ChannelController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DailyTaskController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\FinanceErpController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\KaryawanDashboardController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SyncLogController;
 use App\Http\Controllers\UserManagementController;
+use App\Http\Controllers\WarehouseErpController;
 use App\Http\Controllers\WebhookController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -56,11 +58,15 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
 
         Route::get('/channels', [ChannelController::class, 'index'])->name('channels.index');
+        Route::get('/channels/shopee/callback', [ChannelController::class, 'shopeeCallback'])->name('channels.shopee.callback');
+        Route::get('/channels/tiktok/callback', [ChannelController::class, 'tiktokCallback'])->name('channels.tiktok.callback');
+        Route::post('/channels/sync-all', [ChannelController::class, 'syncAll'])->name('channels.sync-all');
         Route::patch('/channels/{channel}', [ChannelController::class, 'update'])->name('channels.update');
         Route::post('/channels/{channel}/test', [ChannelController::class, 'test'])->name('channels.test');
         Route::post('/channels/{channel}/sync-products', [ChannelController::class, 'syncProducts'])->name('channels.sync-products');
         Route::post('/channels/{channel}/sync-orders', [ChannelController::class, 'syncOrders'])->name('channels.sync-orders');
         Route::post('/channels/{channel}/sync-customers', [ChannelController::class, 'syncCustomers'])->name('channels.sync-customers');
+        Route::post('/channels/{channel}/push-stock', [ChannelController::class, 'pushStock'])->name('channels.push-stock');
         Route::post('/channels/{channel}/simulate-order', [ChannelController::class, 'simulateOrder'])->name('channels.simulate-order');
 
         Route::get('/sync-logs', [SyncLogController::class, 'index'])->name('sync-logs.index');
@@ -81,7 +87,18 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::delete('/tasks/{dailyTask}', [DailyTaskController::class, 'destroy'])->name('tasks.destroy');
         Route::post('/inventory/skus', [InventoryController::class, 'storeSku'])->name('inventory.skus.store');
         Route::put('/inventory/skus/{masterSku}', [InventoryController::class, 'updateSku'])->name('inventory.skus.update');
+        Route::post('/inventory/skus/{masterSku}/listings', [InventoryController::class, 'linkListing'])->name('inventory.listings.store');
         Route::patch('/inventory/listings/{listing}', [InventoryController::class, 'toggleListing'])->name('inventory.listings.toggle');
+
+        Route::get('/finance', [FinanceErpController::class, 'index'])->name('finance.index');
+        Route::post('/finance/expenses', [FinanceErpController::class, 'storeExpense'])->name('finance.expenses.store');
+        Route::delete('/finance/expenses/{expense}', [FinanceErpController::class, 'destroyExpense'])->name('finance.expenses.destroy');
+        Route::put('/finance/sku-costs', [FinanceErpController::class, 'updateSkuCosts'])->name('finance.sku-costs.update');
+
+        Route::post('/warehouse/purchase-orders', [WarehouseErpController::class, 'storePo'])->name('warehouse.po.store');
+        Route::patch('/warehouse/purchase-orders/{purchaseOrder}/cancel', [WarehouseErpController::class, 'cancelPo'])->name('warehouse.po.cancel');
+        Route::post('/warehouse/opnames', [WarehouseErpController::class, 'storeOpname'])->name('warehouse.opname.store');
+        Route::post('/warehouse/opnames/{stockOpname}/approve', [WarehouseErpController::class, 'approveOpname'])->name('warehouse.opname.approve');
     });
 
     // ------------------------------------------------------------------
@@ -107,6 +124,10 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
         Route::post('/inventory/skus/{masterSku}/adjust', [InventoryController::class, 'adjustStock'])->name('inventory.skus.adjust');
         Route::post('/inventory/skus/{masterSku}/push', [InventoryController::class, 'pushStock'])->name('inventory.skus.push');
+
+        Route::get('/warehouse', [WarehouseErpController::class, 'index'])->name('warehouse.index');
+        Route::post('/warehouse/purchase-orders/{purchaseOrder}/receive', [WarehouseErpController::class, 'receivePo'])->name('warehouse.po.receive');
+        Route::post('/warehouse/opnames/{stockOpname}/submit', [WarehouseErpController::class, 'submitOpname'])->name('warehouse.opname.submit');
 
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::post('/customers/recalculate-rfm', [CustomerController::class, 'recalculateRfm'])->name('customers.recalculate-rfm');

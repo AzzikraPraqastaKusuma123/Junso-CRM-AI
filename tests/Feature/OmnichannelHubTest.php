@@ -16,7 +16,10 @@ use App\Models\InventoryMovement;
 use App\Models\LoginAuditLog;
 use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
+use App\Models\PurchaseOrder;
 use App\Models\SkuBundleItem;
+use App\Models\StockBatch;
+use App\Models\StockOpname;
 use App\Models\SyncLog;
 use App\Models\User;
 use App\Services\CaptchaService;
@@ -1480,5 +1483,241 @@ class OmnichannelHubTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('filters.search', 'orders.sync_all')
                 ->has('logs.data', 1));
+    }
+
+    public function test_erp_finance_warehouse_bom_and_three_channel_oauth_sync(): void
+    {
+        $admin = User::query()->create([
+            'name' => 'Admin ERP',
+            'email' => 'admin-erp@junso.id',
+            'role' => UserRole::Administrator,
+            'password' => 'Admin1234',
+        ]);
+        $owner = User::query()->create([
+            'name' => 'Owner ERP',
+            'email' => 'owner-erp@junso.id',
+            'role' => UserRole::Owner,
+            'password' => 'Owner1234',
+        ]);
+        $karyawan = User::query()->create([
+            'name' => 'Karyawan ERP',
+            'email' => 'staff-erp@junso.id',
+            'role' => UserRole::Karyawan,
+            'password' => 'Staff1234',
+        ]);
+
+        /** @var CrmSettingsService $settings */
+        $settings = app(CrmSettingsService::class);
+        $settings->update([
+            'junso_web_base_url' => 'https://junso.id',
+            'junso_bridge_secret' => 'erp-secret',
+            'shopee_partner_id' => '998877',
+            'shopee_partner_key' => 'shopee-key-erp',
+            'shopee_env' => 'sandbox',
+            'tiktok_app_key' => 'tt-app-key',
+            'tiktok_app_secret' => 'tt-app-secret',
+            'tiktok_env' => 'sandbox',
+            'auto_sync_stock' => true,
+        ]);
+
+        Http::fake([
+            '*auth/token/get*' => Http::response([
+                'access_token' => 'shp-access-123',
+                'refresh_token' => 'shp-refresh-456',
+                'expire_in' => 14400,
+            ], 200),
+            '*api/v2/token/get*' => Http::response([
+                'code' => 0,
+                'data' => [
+                    'access_token' => 'tt-access-789',
+                    'refresh_token' => 'tt-refresh-012',
+                    'access_token_expire_in' => time() + 3600,
+                ],
+            ], 200),
+            '*authorization/202309/shops*' => Http::response([
+                'code' => 0,
+                'data' => [
+                    'shops' => [[
+                        'id' => 'TT-SHOP-1',
+                        'name' => 'Junso Official TikTok',
+                        'cipher' => 'cipher-123',
+                    ]],
+                ],
+            ], 200),
+            'https://junso.id/api/bridge/variants/*/stock' => Http::response(['ok' => true], 200),
+            '*product/update_stock*' => Http::response(['error' => ''], 200),
+            '*inventory/update*' => Http::response(['code' => 0], 200),
+        ]);
+
+        /** @var OmnichannelSyncService $sync */
+        $sync = app(OmnichannelSyncService::class);
+        $sync->ensureDefaultChannels();
+
+        // 1. OAuth Callback Shopee & TikTok Shop menghubungkan kedua kanal marketplace ke mode live
+        $this->actingAs($admin)
+            ->get('/channels/shopee/callback?code=auth-code-shp&shop_id=556677')
+            ->assertRedirect('/channels');
+
+        $this->actingAs($admin)
+            ->get('/channels/tiktok/callback?code=auth-code-tt')
+            ->assertRedirect('/channels');
+
+        $shopee = Channel::query()->where('code', ChannelCode::Shopee->value)->firstOrFail();
+        $tiktok = Channel::query()->where('code', ChannelCode::TikTok->value)->firstOrFail();
+
+        $this->assertSame('556677', $shopee->external_shop_id);
+        $this->assertSame('live', $shopee->mode);
+        $this->assertSame('TT-SHOP-1', $tiktok->external_shop_id);
+        $this->assertSame('cipher-123', $tiktok->credentials['shop_cipher'] ?? null);
+
+        // 2. Owner kelola SKU, HPP modal, kemasan, BOM bundle, & tautkan listing ke Shopee & TikTok
+        $fw = MasterSku::query()->create([
+            'sku' => 'JUNSOFW',
+            'name' => 'Daily Face Cleanser',
+            'product_name' => 'Daily Face Cleanser',
+            'price' => 279000,
+            'cost_price' => 85000,
+            'packaging_cost' => 5000,
+            'stock_on_hand' => 10,
+            'safety_buffer' => 2,
+            'is_bundle' => false,
+            'is_active' => true,
+        ]);
+
+        $bundle = MasterSku::query()->create([
+            'sku' => 'JUNSO-BUNDLE',
+            'name' => 'Paket Hemat Pagi',
+            'product_name' => 'Paket Hemat Pagi',
+            'price' => 500000,
+            'stock_on_hand' => 0,
+            'safety_buffer' => 1,
+            'is_bundle' => false,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($owner)
+            ->put("/inventory/skus/{$bundle->id}", [
+                'name' => 'Paket Hemat Pagi (2x Cleanser)',
+                'price' => 500000,
+                'packaging_cost' => 8000,
+                'safety_buffer' => 1,
+                'is_active' => true,
+                'is_bundle' => true,
+                'bundle_items' => [
+                    ['component_sku_id' => $fw->id, 'qty' => 2],
+                ],
+            ])
+            ->assertRedirect();
+
+        $bundle->refresh();
+        $this->assertTrue($bundle->is_bundle);
+        $this->assertSame(5, $bundle->effectiveStock()); // 10 / 2 = 5
+        $this->assertSame(170000, $bundle->effectiveCostPrice()); // 85000 * 2
+
+        $this->actingAs($owner)
+            ->post("/inventory/skus/{$fw->id}/listings", [
+                'channel_id' => $shopee->id,
+                'external_product_id' => '9001',
+                'external_variant_id' => '9002',
+                'external_sku' => 'JUNSOFW',
+                'sync_stock' => true,
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($admin)
+            ->post("/channels/{$shopee->id}/push-stock")
+            ->assertRedirect();
+
+        // 3. Warehouse ERP: PO Maklon + Batch/Expired + Stock Opname lintas Owner & Karyawan
+        $this->actingAs($karyawan)->post('/warehouse/purchase-orders', [
+            'supplier_name' => 'Ilegal Staff',
+            'items' => [['master_sku_id' => $fw->id, 'qty_ordered' => 10]],
+        ])->assertForbidden();
+
+        $this->actingAs($owner)->post('/warehouse/purchase-orders', [
+            'supplier_name' => 'PT Maklon Skincare',
+            'items' => [['master_sku_id' => $fw->id, 'qty_ordered' => 20, 'unit_cost' => 85000]],
+        ])->assertRedirect();
+
+        $po = PurchaseOrder::query()->firstOrFail();
+        $poItem = $po->items()->firstOrFail();
+
+        // Karyawan membuka /warehouse: nominal biaya PO harus tersensor (null), Admin ditolak 403
+        $this->actingAs($admin)->get('/warehouse')->assertForbidden();
+        $this->actingAs($karyawan)
+            ->get('/warehouse')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('canManageErp', false)
+                ->where('purchaseOrders.0.total_cost', null));
+
+        // Karyawan menerima barang PO beserta Batch BPOM & Expired -> stok bertambah (10 + 20 = 30)
+        $this->actingAs($karyawan)->post("/warehouse/purchase-orders/{$po->id}/receive", [
+            'items' => [[
+                'id' => $poItem->id,
+                'qty_received' => 20,
+                'batch_code' => 'BPOM-FW-2612',
+                'expired_at' => '2028-12-31',
+            ]],
+        ])->assertRedirect();
+
+        $this->assertSame(30, $fw->fresh()->stock_on_hand);
+        $this->assertTrue(StockBatch::query()->where('batch_code', 'BPOM-FW-2612')->where('qty_remaining', 20)->exists());
+
+        // Stock Opname: Owner buat sesi -> Karyawan input hitung fisik -> Owner approve -> stok berubah (30 -> 28)
+        $this->actingAs($owner)->post('/warehouse/opnames', ['note' => 'Opname bulanan'])->assertRedirect();
+        $opname = StockOpname::query()->firstOrFail();
+        $opItem = $opname->items()->where('master_sku_id', $fw->id)->firstOrFail();
+
+        $this->actingAs($karyawan)->post("/warehouse/opnames/{$opname->id}/submit", [
+            'items' => [['id' => $opItem->id, 'physical_qty' => 28, 'reason' => '2 botol sample']],
+        ])->assertRedirect();
+
+        $this->actingAs($karyawan)->post("/warehouse/opnames/{$opname->id}/approve")->assertForbidden();
+        $this->actingAs($owner)->post("/warehouse/opnames/{$opname->id}/approve")->assertRedirect();
+
+        $this->assertSame(28, $fw->fresh()->stock_on_hand);
+
+        // 4. Finance ERP: Laba bersih dihitung akurat & terblokir untuk Karyawan & Admin
+        $sync->upsertNormalizedOrder($tiktok, [
+            'external_order_id' => 'TT-ERP-1',
+            'order_number' => 'TT-ERP-1',
+            'status_unified' => UnifiedOrderStatus::Completed,
+            'status_raw' => 'COMPLETED',
+            'gross_amount' => 279000,
+            'platform_fee' => 22000,
+            'net_payout' => 257000,
+            'buyer_name' => 'Pembeli TikTok',
+            'ordered_at' => now()->toIso8601String(),
+            'items' => [[
+                'sku' => 'JUNSOFW',
+                'product_name' => 'Daily Face Cleanser',
+                'qty' => 1,
+                'unit_price' => 279000,
+                'line_total' => 279000,
+            ]],
+        ], affectStock: false);
+
+        $this->actingAs($karyawan)->get('/finance')->assertForbidden();
+        $this->actingAs($admin)->get('/finance')->assertForbidden();
+
+        $this->actingAs($owner)->post('/finance/expenses', [
+            'expense_date' => now('Asia/Jakarta')->toDateString(),
+            'category' => 'ads_tiktok',
+            'channel_id' => $tiktok->id,
+            'title' => 'TikTok Live Ads',
+            'amount' => 50000,
+        ])->assertRedirect();
+
+        // Net payout 257.000 - HPP 85.000 - Packaging 5.000 - Ads 50.000 = 117.000
+        $this->actingAs($owner)
+            ->get('/finance?period=all')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('kpis.net_payout', 257000)
+                ->where('kpis.cogs_total', 85000)
+                ->where('kpis.packaging_total', 5000)
+                ->where('kpis.expenses_total', 50000)
+                ->where('kpis.net_profit', 117000));
     }
 }

@@ -202,6 +202,30 @@ class OmnichannelSyncService
     }
 
     /**
+     * Dorong stok seluruh Master SKU yang terhubung pada kanal tertentu.
+     *
+     * @return array{pushed: int, failed: int}
+     */
+    public function pushAllStockToChannel(Channel $channel): array
+    {
+        $summary = ['pushed' => 0, 'failed' => 0];
+
+        $skus = MasterSku::query()
+            ->with('bundleItems.component')
+            ->where('is_active', true)
+            ->whereHas('listings', fn ($q) => $q->where('channel_id', $channel->id)->where('sync_stock', true))
+            ->get();
+
+        foreach ($skus as $sku) {
+            $res = $this->inventory->pushSkuToChannels($sku, onlyChannel: $channel);
+            $summary['pushed'] += $res['pushed'];
+            $summary['failed'] += $res['failed'];
+        }
+
+        return $summary;
+    }
+
+    /**
      * @return array{synced: int}
      */
     public function syncOrders(Channel $channel, ?Carbon $since = null): array

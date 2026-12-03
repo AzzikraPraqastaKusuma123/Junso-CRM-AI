@@ -55,6 +55,57 @@ class ShopeeAdapter implements MarketplaceChannelInterface
         ]);
     }
 
+    /**
+     * @return array{ok: bool, message: string}
+     */
+    public function exchangeAuthCode(Channel $channel, string $code, string $shopId): array
+    {
+        $partnerId = (string) $this->settings->get('shopee_partner_id');
+        $partnerKey = (string) $this->settings->get('shopee_partner_key');
+
+        if ($partnerId === '' || $partnerKey === '') {
+            return ['ok' => false, 'message' => 'Partner ID / Partner Key Shopee belum diisi di Setelan API.'];
+        }
+
+        $path = '/api/v2/auth/token/get';
+        $timestamp = time();
+        $sign = hash_hmac('sha256', $partnerId.$path.$timestamp, $partnerKey);
+
+        try {
+            $url = $this->baseUrl().$path.'?'.http_build_query([
+                'partner_id' => (int) $partnerId,
+                'timestamp' => $timestamp,
+                'sign' => $sign,
+            ]);
+
+            $res = Http::timeout(15)->post($url, [
+                'code' => $code,
+                'shop_id' => (int) $shopId,
+                'partner_id' => (int) $partnerId,
+            ])->json();
+
+            if (! is_array($res) || empty($res['access_token'])) {
+                return [
+                    'ok' => false,
+                    'message' => 'OAuth Shopee gagal: '.(string) ($res['message'] ?? $res['error'] ?? 'Token tidak dikembalikan.'),
+                ];
+            }
+
+            $channel->update([
+                'external_shop_id' => $shopId,
+                'access_token' => (string) $res['access_token'],
+                'refresh_token' => (string) ($res['refresh_token'] ?? ''),
+                'token_expires_at' => isset($res['expire_in']) ? now()->addSeconds((int) $res['expire_in']) : null,
+                'mode' => 'live',
+                'is_active' => true,
+            ]);
+
+            return ['ok' => true, 'message' => "Akun Shopee (Shop ID {$shopId}) berhasil terhubung."];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => 'Gagal menghubungi server OAuth Shopee: '.$e->getMessage()];
+        }
+    }
+
     public function testConnection(Channel $channel): array
     {
         if (! $this->isConfigured($channel)) {
@@ -104,19 +155,54 @@ class ShopeeAdapter implements MarketplaceChannelInterface
 
         $products = [];
         foreach ((array) ($info['response']['item_list'] ?? []) as $item) {
+            $itemId = (string) $item['item_id'];
+            $itemName = (string) ($item['item_name'] ?? '');
+            $imageUrl = $item['image']['image_url_list'][0] ?? null;
+            $weightGrams = (int) round(((float) ($item['weight'] ?? 0.2)) * 1000);
+            $isActive = ($item['item_status'] ?? 'NORMAL') === 'NORMAL';
+
+            if (! empty($item['has_model'])) {
+                $models = $this->callShopApi($channel, 'GET', '/api/v2/product/get_model_list', [
+                    'item_id' => $itemId,
+                ]);
+                $modelList = (array) ($models['response']['model'] ?? []);
+                if ($modelList !== []) {
+                    foreach ($modelList as $model) {
+                        $modelName = (string) ($model['model_name'] ?? '');
+                        $products[] = [
+                            'external_product_id' => $itemId,
+                            'external_variant_id' => (string) ($model['model_id'] ?? ''),
+                            'external_sku' => (string) ($model['model_sku'] ?: $item['item_sku'] ?: ''),
+                            'name' => trim($itemName.($modelName !== '' ? ' — '.$modelName : '')),
+                            'product_name' => $itemName,
+                            'variant_name' => $modelName !== '' ? $modelName : null,
+                            'category_name' => null,
+                            'image_url' => $imageUrl,
+                            'price' => (int) ($model['price_info'][0]['current_price'] ?? $item['price_info'][0]['current_price'] ?? 0),
+                            'weight_grams' => $weightGrams,
+                            'stock' => (int) ($model['stock_info_v2']['summary_info']['total_available_stock'] ?? 0),
+                            'is_active' => $isActive,
+                            'junso_variant_id' => null,
+                        ];
+                    }
+
+                    continue;
+                }
+            }
+
             $products[] = [
-                'external_product_id' => (string) $item['item_id'],
+                'external_product_id' => $itemId,
                 'external_variant_id' => '',
                 'external_sku' => (string) ($item['item_sku'] ?? ''),
-                'name' => (string) ($item['item_name'] ?? ''),
-                'product_name' => (string) ($item['item_name'] ?? ''),
+                'name' => $itemName,
+                'product_name' => $itemName,
                 'variant_name' => null,
                 'category_name' => null,
-                'image_url' => $item['image']['image_url_list'][0] ?? null,
+                'image_url' => $imageUrl,
                 'price' => (int) ($item['price_info'][0]['current_price'] ?? 0),
-                'weight_grams' => (int) round(((float) ($item['weight'] ?? 0.2)) * 1000),
+                'weight_grams' => $weightGrams,
                 'stock' => (int) ($item['stock_info_v2']['summary_info']['total_available_stock'] ?? 0),
-                'is_active' => ($item['item_status'] ?? 'NORMAL') === 'NORMAL',
+                'is_active' => $isActive,
                 'junso_variant_id' => null,
             ];
         }

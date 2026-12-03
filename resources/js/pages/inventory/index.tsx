@@ -1,5 +1,5 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Pencil, Plus, RefreshCw, Search } from 'lucide-react';
+import { Link2, Pencil, Plus, RefreshCw, Search } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, SectionCard, WorkflowStepsBar } from '@/components/ui';
 import {
@@ -15,6 +15,8 @@ type SkuRow = {
     name: string;
     category_name: string | null;
     price: number | null;
+    cost_price?: number | null;
+    packaging_cost?: number | null;
     stock_on_hand: number;
     effective_stock: number;
     available_stock: number;
@@ -64,17 +66,30 @@ type InventoryProps = SharedProps & {
         name: string;
         stock_on_hand: number;
     }>;
+    channelOptions?: Array<{
+        id: number;
+        code: string;
+        name: string;
+    }>;
     movements: MovementRow[];
     filters: { search: string; filter: string };
 };
 
 export default function InventoryIndex() {
-    const { auth, skus, summaryCounts, componentOptions, movements, filters } =
-        usePage<InventoryProps>().props;
+    const {
+        auth,
+        skus,
+        summaryCounts,
+        componentOptions,
+        channelOptions = [],
+        movements,
+        filters,
+    } = usePage<InventoryProps>().props;
     const canViewReports = Boolean(auth.user?.can_view_reports);
     const [search, setSearch] = useState(filters.search);
     const [showCreate, setShowCreate] = useState(false);
     const [editing, setEditing] = useState<SkuRow | null>(null);
+    const [linking, setLinking] = useState<SkuRow | null>(null);
     const [adjusting, setAdjusting] = useState<SkuRow | null>(null);
     const [pushingSkuId, setPushingSkuId] = useState<number | null>(null);
 
@@ -370,16 +385,29 @@ export default function InventoryIndex() {
                                         <td className="px-4 py-3 text-right">
                                             <div className="inline-flex flex-wrap justify-end gap-1.5">
                                                 {canViewReports && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            setEditing(sku)
-                                                        }
-                                                        className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
-                                                    >
-                                                        <Pencil className="h-3 w-3" />
-                                                        Edit
-                                                    </button>
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setEditing(sku)
+                                                            }
+                                                            className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
+                                                        >
+                                                            <Pencil className="h-3 w-3" />
+                                                            Edit
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setLinking(sku)
+                                                            }
+                                                            className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
+                                                            title="Tautkan SKU ini ke ID Shopee, TikTok, atau Website"
+                                                        >
+                                                            <Link2 className="h-3 w-3" />
+                                                            Tautkan Toko
+                                                        </button>
+                                                    </>
                                                 )}
                                                 {!sku.is_bundle && (
                                                     <button
@@ -533,14 +561,24 @@ export default function InventoryIndex() {
                                 )}
                                 <div className="mt-3 flex flex-wrap gap-2">
                                     {canViewReports && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setEditing(sku)}
-                                            className="inline-flex items-center justify-center gap-1 rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-primary"
-                                        >
-                                            <Pencil className="h-3 w-3" />
-                                            Edit
-                                        </button>
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={() => setEditing(sku)}
+                                                className="inline-flex items-center justify-center gap-1 rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-primary"
+                                            >
+                                                <Pencil className="h-3 w-3" />
+                                                Edit
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setLinking(sku)}
+                                                className="inline-flex items-center justify-center gap-1 rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-primary"
+                                            >
+                                                <Link2 className="h-3 w-3" />
+                                                Toko
+                                            </button>
+                                        </>
                                     )}
                                     {!sku.is_bundle && (
                                         <button
@@ -679,7 +717,16 @@ export default function InventoryIndex() {
                 {editing && (
                     <EditSkuModal
                         sku={editing}
+                        componentOptions={componentOptions}
                         onClose={() => setEditing(null)}
+                    />
+                )}
+
+                {linking && (
+                    <LinkListingModal
+                        sku={linking}
+                        channels={channelOptions}
+                        onClose={() => setLinking(null)}
                     />
                 )}
 
@@ -694,13 +741,51 @@ export default function InventoryIndex() {
     );
 }
 
-function EditSkuModal({ sku, onClose }: { sku: SkuRow; onClose: () => void }) {
-    const form = useForm({
+function EditSkuModal({
+    sku,
+    componentOptions,
+    onClose,
+}: {
+    sku: SkuRow;
+    componentOptions: Array<{
+        id: number;
+        sku: string;
+        name: string;
+        stock_on_hand: number;
+    }>;
+    onClose: () => void;
+}) {
+    const form = useForm<{
+        name: string;
+        price: number;
+        cost_price: number;
+        packaging_cost: number;
+        safety_buffer: number;
+        is_active: boolean;
+        is_bundle: boolean;
+        bundle_items: Array<{ component_sku_id: number; qty: number }>;
+    }>({
         name: sku.name,
         price: sku.price ?? 0,
+        cost_price: sku.cost_price ?? 0,
+        packaging_cost: sku.packaging_cost ?? 0,
         safety_buffer: sku.safety_buffer,
         is_active: sku.is_active,
+        is_bundle: sku.is_bundle,
+        bundle_items: sku.bundle_items.map((b) => ({
+            component_sku_id: b.component_sku_id,
+            qty: b.qty,
+        })),
     });
+
+    const addComponent = () => {
+        const candidates = componentOptions.filter((c) => c.id !== sku.id);
+        if (candidates.length === 0) return;
+        form.setData('bundle_items', [
+            ...form.data.bundle_items,
+            { component_sku_id: candidates[0].id, qty: 1 },
+        ]);
+    };
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -714,15 +799,15 @@ function EditSkuModal({ sku, onClose }: { sku: SkuRow; onClose: () => void }) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
             <form
                 onSubmit={submit}
-                className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                className="max-h-[90dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
                 <div className="border-b border-border-subtle pb-3">
                     <h2 className="text-base font-bold text-text-primary">
-                        Edit Produk ({sku.sku})
+                        Edit Produk &amp; BOM ({sku.sku})
                     </h2>
                     <p className="mt-0.5 text-[11px] text-text-muted">
-                        Perubahan cadangan aman akan otomatis menyesuaikan batas
-                        jual &amp; mendorong stok bila auto-sync aktif.
+                        Atur harga, modal HPP, kemasan, isi paket bundle, dan
+                        cadangan aman lintas 3 toko.
                     </p>
                 </div>
 
@@ -743,7 +828,7 @@ function EditSkuModal({ sku, onClose }: { sku: SkuRow; onClose: () => void }) {
                     )}
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-2 gap-3">
                     <div>
                         <label className="mb-1 block text-xs font-semibold text-text-primary">
                             Harga Jual (Rp)
@@ -777,7 +862,126 @@ function EditSkuModal({ sku, onClose }: { sku: SkuRow; onClose: () => void }) {
                             className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                         />
                     </div>
+                    <div>
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            HPP Modal / pcs (Rp)
+                        </label>
+                        <input
+                            type="number"
+                            min={0}
+                            disabled={form.data.is_bundle}
+                            value={form.data.cost_price}
+                            onChange={(e) =>
+                                form.setData(
+                                    'cost_price',
+                                    Number(e.target.value),
+                                )
+                            }
+                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy disabled:bg-surface-muted"
+                        />
+                    </div>
+                    <div>
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            Biaya Kemasan (Rp)
+                        </label>
+                        <input
+                            type="number"
+                            min={0}
+                            value={form.data.packaging_cost}
+                            onChange={(e) =>
+                                form.setData(
+                                    'packaging_cost',
+                                    Number(e.target.value),
+                                )
+                            }
+                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                        />
+                    </div>
                 </div>
+
+                <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3 py-2 text-xs">
+                    <input
+                        type="checkbox"
+                        checked={form.data.is_bundle}
+                        onChange={(e) =>
+                            form.setData('is_bundle', e.target.checked)
+                        }
+                        className="accent-navy"
+                    />
+                    Paket Bundle (stok &amp; HPP otomatis dihitung dari SKU
+                    satuan)
+                </label>
+
+                {form.data.is_bundle && (
+                    <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+                        <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-text-primary">
+                                Komponen Paket
+                            </span>
+                            <button
+                                type="button"
+                                onClick={addComponent}
+                                className="text-xs font-bold text-navy hover:underline"
+                            >
+                                + Tambah Komponen
+                            </button>
+                        </div>
+                        {form.data.bundle_items.map((item, idx) => (
+                            <div key={idx} className="flex gap-2">
+                                <select
+                                    value={item.component_sku_id}
+                                    onChange={(e) => {
+                                        const next = [...form.data.bundle_items];
+                                        next[idx] = {
+                                            ...next[idx],
+                                            component_sku_id: Number(
+                                                e.target.value,
+                                            ),
+                                        };
+                                        form.setData('bundle_items', next);
+                                    }}
+                                    className="flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
+                                >
+                                    {componentOptions
+                                        .filter((opt) => opt.id !== sku.id)
+                                        .map((opt) => (
+                                            <option key={opt.id} value={opt.id}>
+                                                {opt.sku} — {opt.name}
+                                            </option>
+                                        ))}
+                                </select>
+                                <input
+                                    type="number"
+                                    min={1}
+                                    value={item.qty}
+                                    onChange={(e) => {
+                                        const next = [...form.data.bundle_items];
+                                        next[idx] = {
+                                            ...next[idx],
+                                            qty: Number(e.target.value),
+                                        };
+                                        form.setData('bundle_items', next);
+                                    }}
+                                    className="w-16 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        form.setData(
+                                            'bundle_items',
+                                            form.data.bundle_items.filter(
+                                                (_, i) => i !== idx,
+                                            ),
+                                        )
+                                    }
+                                    className="rounded-lg border border-rose-200 px-2 text-xs text-rose-600"
+                                >
+                                    ×
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+                )}
 
                 <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3 py-2 text-xs">
                     <input
@@ -805,6 +1009,150 @@ function EditSkuModal({ sku, onClose }: { sku: SkuRow; onClose: () => void }) {
                         className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
                         {form.processing ? 'Menyimpan...' : 'Simpan Perubahan'}
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+}
+
+function LinkListingModal({
+    sku,
+    channels,
+    onClose,
+}: {
+    sku: SkuRow;
+    channels: Array<{ id: number; code: string; name: string }>;
+    onClose: () => void;
+}) {
+    const defaultChannel =
+        channels.find((c) => c.code !== 'web_junso') ?? channels[0];
+    const form = useForm({
+        channel_id: defaultChannel?.id ?? 1,
+        external_product_id: '',
+        external_variant_id: '',
+        external_sku: sku.sku,
+        sync_stock: true,
+    });
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        form.post(`/inventory/skus/${sku.id}/listings`, {
+            preserveScroll: true,
+            onSuccess: () => onClose(),
+        });
+    };
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+            <form
+                onSubmit={submit}
+                className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+            >
+                <div className="border-b border-border-subtle pb-3">
+                    <h2 className="text-base font-bold text-text-primary">
+                        Tautkan {sku.sku} ke Toko / Marketplace
+                    </h2>
+                    <p className="mt-0.5 text-[11px] text-text-muted">
+                        Petakan ID produk &amp; varian Shopee / TikTok Shop agar
+                        stok otomatis ter-push lintas 3 kanal.
+                    </p>
+                </div>
+
+                <div>
+                    <label className="mb-1 block text-xs font-semibold text-text-primary">
+                        Pilih Kanal Toko
+                    </label>
+                    <select
+                        value={form.data.channel_id}
+                        onChange={(e) =>
+                            form.setData('channel_id', Number(e.target.value))
+                        }
+                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                    >
+                        {channels.map((ch) => (
+                            <option key={ch.id} value={ch.id}>
+                                {ch.name}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            ID Produk Eksternal *
+                        </label>
+                        <input
+                            required
+                            value={form.data.external_product_id}
+                            onChange={(e) =>
+                                form.setData(
+                                    'external_product_id',
+                                    e.target.value,
+                                )
+                            }
+                            placeholder="ID item Shopee/TikTok"
+                            className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                        />
+                    </div>
+                    <div>
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            ID Varian / Model
+                        </label>
+                        <input
+                            value={form.data.external_variant_id}
+                            onChange={(e) =>
+                                form.setData(
+                                    'external_variant_id',
+                                    e.target.value,
+                                )
+                            }
+                            placeholder="Opsional"
+                            className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                        />
+                    </div>
+                </div>
+
+                <div>
+                    <label className="mb-1 block text-xs font-semibold text-text-primary">
+                        Seller SKU di Marketplace
+                    </label>
+                    <input
+                        value={form.data.external_sku}
+                        onChange={(e) =>
+                            form.setData('external_sku', e.target.value)
+                        }
+                        className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                    />
+                </div>
+
+                <label className="flex items-center gap-2 text-xs">
+                    <input
+                        type="checkbox"
+                        checked={form.data.sync_stock}
+                        onChange={(e) =>
+                            form.setData('sync_stock', e.target.checked)
+                        }
+                        className="accent-navy"
+                    />
+                    Otomatis push stok gudang ke listing ini
+                </label>
+
+                <div className="flex justify-end gap-2">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="rounded-xl border border-border-subtle px-4 py-2 text-xs font-semibold text-text-muted"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={form.processing}
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                    >
+                        {form.processing ? 'Menyimpan...' : 'Simpan Tautan'}
                     </button>
                 </div>
             </form>
