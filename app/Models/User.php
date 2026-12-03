@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password', 'role', 'is_active', 'last_login_at', 'last_login_ip', 'password_changed_at'])]
+#[Fillable(['name', 'email', 'password', 'role', 'avatar_path', 'avatar_preset', 'is_active', 'last_login_at', 'last_login_ip', 'password_changed_at'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -64,5 +64,31 @@ class User extends Authenticatable
     public function canViewFinancialReports(): bool
     {
         return $this->userRole()->canViewFinancialReports();
+    }
+
+    public function resolvedAvatarPreset(): string
+    {
+        $preset = (string) ($this->avatar_preset ?? '');
+        if ($preset !== '') {
+            return $preset;
+        }
+
+        return match ($this->userRole()) {
+            UserRole::Owner => 'owner_female',
+            UserRole::Karyawan => 'staff_casual',
+            UserRole::Administrator => 'admin_ops',
+        };
+    }
+
+    public function avatarUrl(): ?string
+    {
+        if (! is_string($this->avatar_path) || $this->avatar_path === '') {
+            return null;
+        }
+
+        return route('users.avatar.show', [
+            'user' => $this->id,
+            'v' => $this->updated_at?->timestamp ?? 1,
+        ]);
     }
 }

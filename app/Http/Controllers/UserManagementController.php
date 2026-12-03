@@ -8,10 +8,13 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class UserManagementController extends Controller
 {
@@ -199,14 +202,80 @@ class UserManagementController extends Controller
 
         return Inertia::render('account/security', [
             'profile' => [
+                'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
+                'role' => $user->userRole()->value,
                 'role_label' => $user->userRole()->label(),
+                'avatar_url' => $user->avatarUrl(),
+                'avatar_preset' => $user->resolvedAvatarPreset(),
                 'last_login_at' => $user->last_login_at?->toIso8601String(),
                 'last_login_ip' => $user->last_login_ip,
                 'password_changed_at' => $user->password_changed_at?->toIso8601String(),
             ],
             'myLogs' => $myLogs,
+        ]);
+    }
+
+    public function updateOwnProfile(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'avatar_preset' => [
+                'nullable',
+                Rule::in(['owner_female', 'owner_hijab', 'staff_casual', 'staff_cap', 'staff_female', 'admin_ops']),
+            ],
+            'avatar' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'remove_avatar' => ['nullable', 'boolean'],
+        ], [
+            'avatar.image' => 'Foto profil harus berupa gambar JPG, PNG, atau WEBP.',
+            'avatar.mimes' => 'Format foto harus JPG, PNG, atau WEBP.',
+            'avatar.max' => 'Ukuran foto profil maksimal 4 MB.',
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        $payload = [
+            'name' => trim($validated['name']),
+        ];
+
+        if (! empty($validated['avatar_preset'])) {
+            $payload['avatar_preset'] = (string) $validated['avatar_preset'];
+        }
+
+        if (! empty($validated['remove_avatar']) && $user->avatar_path !== null) {
+            Storage::disk('local')->delete($user->avatar_path);
+            $payload['avatar_path'] = null;
+        }
+
+        $uploaded = $request->file('avatar');
+        if ($uploaded !== null) {
+            if ($user->avatar_path !== null) {
+                Storage::disk('local')->delete($user->avatar_path);
+            }
+            $ext = strtolower($uploaded->getClientOriginalExtension() ?: 'png');
+            $filename = Str::uuid()->toString().'.'.$ext;
+            $storedPath = $uploaded->storeAs('avatars/'.$user->id, $filename, 'local');
+            if ($storedPath !== false) {
+                $payload['avatar_path'] = $storedPath;
+            }
+        }
+
+        $user->forceFill($payload)->save();
+
+        return back()->with('success', 'Profil & avatar Anda berhasil diperbarui.');
+    }
+
+    public function showAvatar(User $user): BinaryFileResponse
+    {
+        if ($user->avatar_path === null || ! Storage::disk('local')->exists($user->avatar_path)) {
+            abort(404);
+        }
+
+        return response()->file(Storage::disk('local')->path($user->avatar_path), [
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, max-age=86400',
         ]);
     }
 

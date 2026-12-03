@@ -24,6 +24,8 @@ export type DailyTaskPreview = {
     source_label?: string | null;
     assignee_name: string;
     creator_name: string;
+    creator_avatar_url?: string | null;
+    creator_avatar_preset?: string;
     messages_count: number;
     attachments_count?: number;
     proof_count?: number;
@@ -49,8 +51,12 @@ export type PinnedNoteItem = {
     task_date: string;
     due_time: string | null;
     creator_name: string;
+    creator_avatar_url?: string | null;
+    creator_avatar_preset?: string;
     assignee_name: string;
     assignee_email?: string | null;
+    assignee_avatar_url?: string | null;
+    assignee_avatar_preset?: string;
     is_team: boolean;
     source_path: string | null;
     source_label: string | null;
@@ -134,6 +140,8 @@ export type SharedProps = {
             email: string;
             role: UserRoleCode;
             role_label: string;
+            avatar_url?: string | null;
+            avatar_preset?: string;
             home_path: string;
             can_view_reports: boolean;
             can_manage_users: boolean;

@@ -40,7 +40,9 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     })->name('dashboard');
 
     Route::get('/account/security', [UserManagementController::class, 'security'])->name('account.security');
+    Route::post('/account/profile', [UserManagementController::class, 'updateOwnProfile'])->name('account.profile');
     Route::put('/account/password', [UserManagementController::class, 'updateOwnPassword'])->name('account.password');
+    Route::get('/users/{user}/avatar', [UserManagementController::class, 'showAvatar'])->name('users.avatar.show');
 
     // ------------------------------------------------------------------
     // 1. WORKSPACE ADMINISTRATOR (IT, Keamanan, User, API Key & Webhook)

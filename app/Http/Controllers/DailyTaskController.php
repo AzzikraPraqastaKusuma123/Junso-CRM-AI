@@ -43,9 +43,9 @@ class DailyTaskController extends Controller
 
         $baseQuery = DailyTask::query()
             ->with([
-                'creator:id,name,role',
-                'assignee:id,name,role',
-                'messages.sender:id,name,role',
+                'creator:id,name,role,avatar_path,avatar_preset,updated_at',
+                'assignee:id,name,role,avatar_path,avatar_preset,updated_at',
+                'messages.sender:id,name,role,avatar_path,avatar_preset,updated_at',
                 'reads' => fn ($q) => $q->where('user_id', $user->id),
             ])
             ->when(! $canAssign, function ($q) use ($user): void {
@@ -111,8 +111,12 @@ class DailyTaskController extends Controller
                     'source_label' => $task->source_label,
                     'creator_name' => $task->creator?->name ?? 'Owner',
                     'creator_role_label' => $task->creator?->userRole()->label() ?? 'Owner',
+                    'creator_avatar_url' => $task->creator?->avatarUrl(),
+                    'creator_avatar_preset' => $task->creator?->resolvedAvatarPreset() ?? 'owner_female',
                     'assigned_to' => $task->assigned_to,
                     'assignee_name' => $task->assignee?->name ?? 'Semua Karyawan',
+                    'assignee_avatar_url' => $task->assignee?->avatarUrl(),
+                    'assignee_avatar_preset' => $task->assignee?->resolvedAvatarPreset() ?? 'staff_casual',
                     'submitted_at' => $task->submitted_at?->toIso8601String(),
                     'completed_at' => $task->completed_at?->toIso8601String(),
                     'created_at' => $task->created_at?->toIso8601String(),
@@ -125,6 +129,8 @@ class DailyTaskController extends Controller
                         'sender_name' => $msg->sender?->name ?? 'Pengguna',
                         'sender_role' => $msg->sender?->userRole()->value ?? 'karyawan',
                         'sender_role_label' => $msg->sender?->userRole()->label() ?? 'Karyawan',
+                        'sender_avatar_url' => $msg->sender?->avatarUrl(),
+                        'sender_avatar_preset' => $msg->sender?->resolvedAvatarPreset() ?? 'staff_casual',
                         'is_mine' => $msg->user_id === $user->id,
                         'message' => $msg->message,
                         'message_type' => $msg->message_type,

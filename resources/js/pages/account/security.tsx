@@ -1,14 +1,24 @@
 import { Head, useForm, usePage } from '@inertiajs/react';
-import { KeyRound, ShieldCheck } from 'lucide-react';
+import { Camera, KeyRound, Save, ShieldCheck, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import {
+    AVATAR_PRESETS,
+    type AvatarPresetKey,
+    RolePersonAvatar,
+} from '@/components/owner-note-widgets';
 import { SectionCard } from '@/components/ui';
 import { formatDateTime } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
 type SecurityProps = SharedProps & {
     profile: {
+        id: number;
         name: string;
         email: string;
+        role: 'administrator' | 'owner' | 'karyawan';
         role_label: string;
+        avatar_url: string | null;
+        avatar_preset: string;
         last_login_at: string | null;
         last_login_ip: string | null;
         password_changed_at: string | null;
@@ -24,12 +34,61 @@ type SecurityProps = SharedProps & {
 
 export default function AccountSecurity() {
     const { profile, myLogs } = usePage<SecurityProps>().props;
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    const [photoPreview, setPhotoPreview] = useState<string | null>(
+        profile.avatar_url,
+    );
+
+    const profileForm = useForm<{
+        name: string;
+        avatar_preset: AvatarPresetKey;
+        avatar: File | null;
+        remove_avatar: boolean;
+    }>({
+        name: profile.name,
+        avatar_preset: (profile.avatar_preset ||
+            (profile.role === 'owner'
+                ? 'owner_female'
+                : 'staff_casual')) as AvatarPresetKey,
+        avatar: null,
+        remove_avatar: false,
+    });
 
     const form = useForm({
         current_password: '',
         password: '',
         password_confirmation: '',
     });
+
+    const handlePickPhoto = (file: File | null) => {
+        if (!file) return;
+        profileForm.setData((prev) => ({
+            ...prev,
+            avatar: file,
+            remove_avatar: false,
+        }));
+        setPhotoPreview(URL.createObjectURL(file));
+    };
+
+    const handleClearPhoto = () => {
+        profileForm.setData((prev) => ({
+            ...prev,
+            avatar: null,
+            remove_avatar: true,
+        }));
+        setPhotoPreview(null);
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
+    };
+
+    const submitProfile = (e: React.FormEvent) => {
+        e.preventDefault();
+        profileForm.post('/account/profile', {
+            forceFormData: true,
+            preserveScroll: true,
+        });
+    };
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -40,64 +99,178 @@ export default function AccountSecurity() {
 
     return (
         <>
-            <Head title="Keamanan Akun" />
+            <Head title="Profil & Keamanan Akun" />
 
             <div className="space-y-6">
                 <div>
                     <h1 className="text-xl font-bold tracking-tight text-text-primary sm:text-2xl">
-                        Keamanan Akun
+                        Profil &amp; Keamanan Akun
                     </h1>
                 </div>
 
                 <div className="grid gap-6 lg:grid-cols-12">
                     <SectionCard
-                        title="Profil Akun"
+                        title="Edit Profil & Avatar"
+                        subtitle="Ubah nama tampilan, foto profil, atau pilih karakter avatar"
                         className="lg:col-span-5"
                     >
-                        <dl className="space-y-3 text-xs">
-                            <div>
-                                <dt className="text-text-muted">Nama Akun</dt>
-                                <dd className="mt-0.5 text-sm font-bold text-text-primary">
-                                    {profile.name}
-                                </dd>
+                        <form onSubmit={submitProfile} className="space-y-4">
+                            <div className="flex flex-wrap items-center gap-3.5 rounded-2xl border border-border-subtle bg-surface-muted/40 p-3.5">
+                                <RolePersonAvatar
+                                    variant={
+                                        profile.role === 'owner'
+                                            ? 'owner'
+                                            : 'karyawan'
+                                    }
+                                    avatarUrl={photoPreview}
+                                    preset={profileForm.data.avatar_preset}
+                                    size="lg"
+                                />
+                                <div className="min-w-0 flex-1 space-y-1.5">
+                                    <p className="truncate text-sm font-bold text-text-primary">
+                                        {profileForm.data.name || profile.name}
+                                    </p>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="inline-flex items-center gap-1 rounded-lg bg-navy px-2 py-0.5 text-[10px] font-bold text-white">
+                                            <ShieldCheck className="h-3 w-3" />
+                                            {profile.role_label}
+                                        </span>
+                                        <span className="truncate font-mono text-[11px] text-text-muted">
+                                            {profile.email}
+                                        </span>
+                                    </div>
+                                </div>
                             </div>
+
                             <div>
-                                <dt className="text-text-muted">Email</dt>
-                                <dd className="font-mono font-medium">
-                                    {profile.email}
-                                </dd>
+                                <label className="mb-1.5 block text-xs font-semibold">
+                                    Nama Tampilan Akun
+                                </label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={profileForm.data.name}
+                                    onChange={(e) =>
+                                        profileForm.setData(
+                                            'name',
+                                            e.target.value,
+                                        )
+                                    }
+                                    className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-sm outline-none focus:border-navy"
+                                />
+                                {profileForm.errors.name && (
+                                    <p className="mt-1 text-xs text-danger">
+                                        {profileForm.errors.name}
+                                    </p>
+                                )}
                             </div>
+
                             <div>
-                                <dt className="text-text-muted">Role Akses</dt>
-                                <dd className="mt-1">
-                                    <span className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1 text-[11px] font-bold text-white">
-                                        <ShieldCheck className="h-3.5 w-3.5" />
-                                        {profile.role_label}
-                                    </span>
-                                </dd>
-                            </div>
-                            <div>
-                                <dt className="text-text-muted">
-                                    Login Terakhir
-                                </dt>
-                                <dd className="tabular-nums font-medium">
-                                    {formatDateTime(profile.last_login_at)}
-                                    {profile.last_login_ip
-                                        ? ` (IP ${profile.last_login_ip})`
-                                        : ''}
-                                </dd>
-                            </div>
-                            <div>
-                                <dt className="text-text-muted">
-                                    Sandi Terakhir Diubah
-                                </dt>
-                                <dd className="tabular-nums font-medium">
-                                    {formatDateTime(
-                                        profile.password_changed_at,
+                                <label className="mb-1.5 block text-xs font-semibold">
+                                    Foto Profil (Opsional)
+                                </label>
+                                <input
+                                    ref={fileInputRef}
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/webp"
+                                    onChange={(e) =>
+                                        handlePickPhoto(
+                                            e.target.files?.[0] ?? null,
+                                        )
+                                    }
+                                    className="hidden"
+                                />
+                                <div className="flex flex-wrap gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            fileInputRef.current?.click()
+                                        }
+                                        className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-text-primary hover:border-navy hover:text-navy"
+                                    >
+                                        <Camera className="h-3.5 w-3.5" />
+                                        Unggah Foto
+                                    </button>
+                                    {photoPreview && (
+                                        <button
+                                            type="button"
+                                            onClick={handleClearPhoto}
+                                            className="inline-flex items-center gap-1 rounded-xl border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                            Pakai Avatar Karakter
+                                        </button>
                                     )}
-                                </dd>
+                                </div>
+                                {profileForm.errors.avatar && (
+                                    <p className="mt-1 text-xs text-danger">
+                                        {profileForm.errors.avatar}
+                                    </p>
+                                )}
                             </div>
-                        </dl>
+
+                            <div>
+                                <label className="mb-2 block text-xs font-semibold">
+                                    Pilih Karakter Avatar
+                                </label>
+                                <div className="grid grid-cols-3 gap-2">
+                                    {AVATAR_PRESETS.map((opt) => {
+                                        const selected =
+                                            profileForm.data.avatar_preset ===
+                                            opt.key;
+                                        return (
+                                            <button
+                                                key={opt.key}
+                                                type="button"
+                                                onClick={() =>
+                                                    profileForm.setData(
+                                                        'avatar_preset',
+                                                        opt.key,
+                                                    )
+                                                }
+                                                className={`flex flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition-all ${
+                                                    selected
+                                                        ? 'border-navy bg-indigo-50/70 ring-1 ring-navy'
+                                                        : 'border-border-subtle hover:border-navy/40'
+                                                }`}
+                                            >
+                                                <RolePersonAvatar
+                                                    variant={
+                                                        opt.key.startsWith(
+                                                            'owner',
+                                                        )
+                                                            ? 'owner'
+                                                            : 'karyawan'
+                                                    }
+                                                    preset={opt.key}
+                                                    size="md"
+                                                />
+                                                <span className="line-clamp-1 text-[10px] font-semibold text-text-primary">
+                                                    {opt.label}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3 text-[11px] text-text-muted">
+                                <span>
+                                    Login:{' '}
+                                    {formatDateTime(profile.last_login_at)}
+                                </span>
+                                <button
+                                    type="submit"
+                                    disabled={profileForm.processing}
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                >
+                                    <Save className="h-3.5 w-3.5" />
+                                    {profileForm.processing
+                                        ? 'Menyimpan...'
+                                        : 'Simpan Profil'}
+                                </button>
+                            </div>
+                        </form>
                     </SectionCard>
 
                     <SectionCard

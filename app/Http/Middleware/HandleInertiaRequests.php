@@ -49,6 +49,8 @@ class HandleInertiaRequests extends Middleware
                     'email' => $user->email,
                     'role' => $role?->value ?? 'karyawan',
                     'role_label' => $role?->label() ?? 'Karyawan',
+                    'avatar_url' => $user->avatarUrl(),
+                    'avatar_preset' => $user->resolvedAvatarPreset(),
                     'home_path' => $role?->homePath() ?? '/karyawan',
                     'can_view_reports' => $role?->canViewFinancialReports() ?? false,
                     'can_manage_users' => $role?->canManageUsers() ?? false,
@@ -172,9 +174,9 @@ class HandleInertiaRequests extends Middleware
                 $hasReadsTable = Schema::hasTable('daily_task_reads');
 
                 $withRelations = [
-                    'creator:id,name',
-                    'assignee:id,name,email',
-                    'messages' => fn ($q) => $q->with('sender:id,name')->orderBy('id'),
+                    'creator:id,name,role,avatar_path,avatar_preset,updated_at',
+                    'assignee:id,name,email,role,avatar_path,avatar_preset,updated_at',
+                    'messages' => fn ($q) => $q->with('sender:id,name,role,avatar_path,avatar_preset,updated_at')->orderBy('id'),
                 ];
                 if ($hasReadsTable) {
                     $withRelations['reads'] = fn ($q) => $q->where('user_id', $user->id);
@@ -230,8 +232,12 @@ class HandleInertiaRequests extends Middleware
                             'task_date' => $task->task_date->toDateString(),
                             'due_time' => $task->due_time,
                             'creator_name' => $task->creator?->name ?? 'Owner',
+                            'creator_avatar_url' => $task->creator?->avatarUrl(),
+                            'creator_avatar_preset' => $task->creator?->resolvedAvatarPreset() ?? 'owner_female',
                             'assignee_name' => $task->assignee?->name ?? 'Semua Karyawan',
                             'assignee_email' => $task->assignee?->email,
+                            'assignee_avatar_url' => $task->assignee?->avatarUrl(),
+                            'assignee_avatar_preset' => $task->assignee?->resolvedAvatarPreset() ?? 'staff_casual',
                             'is_team' => $task->assigned_to === null,
                             'source_path' => $task->source_path,
                             'source_label' => $sourceLabel,

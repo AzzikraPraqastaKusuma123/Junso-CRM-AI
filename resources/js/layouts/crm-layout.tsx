@@ -28,6 +28,7 @@ import { useEffect, useState } from 'react';
 import {
     OwnerQuickNoteModal,
     PinnedNotesBanner,
+    RolePersonAvatar,
 } from '@/components/owner-note-widgets';
 import type { SharedProps } from '@/types';
 
@@ -169,8 +170,8 @@ export default function CrmLayout({
                     icon: Settings,
                 },
                 {
-                    label: 'Kata Sandi',
-                    shortLabel: 'Sandi',
+                    label: 'Profil & Sandi',
+                    shortLabel: 'Profil',
                     href: '/account/security',
                     icon: KeyRound,
                 },
@@ -198,8 +199,8 @@ export default function CrmLayout({
                     icon: LayoutGrid,
                 },
                 {
-                    label: 'Tugas Tim',
-                    shortLabel: 'Tugas',
+                    label: 'NOT',
+                    shortLabel: 'NOT',
                     href: '/tasks',
                     icon: ClipboardCheck,
                     badge: props.navStats?.pendingTasks,
@@ -245,8 +246,8 @@ export default function CrmLayout({
                     icon: ShieldCheck,
                 },
                 {
-                    label: 'Kata Sandi',
-                    shortLabel: 'Sandi',
+                    label: 'Profil & Sandi',
+                    shortLabel: 'Profil',
                     href: '/account/security',
                     icon: KeyRound,
                 },
@@ -273,8 +274,8 @@ export default function CrmLayout({
                 icon: LayoutGrid,
             },
             {
-                label: 'Tugas Saya',
-                shortLabel: 'Tugas',
+                label: 'NOT',
+                shortLabel: 'NOT',
                 href: '/tasks',
                 icon: ClipboardCheck,
                 badge: props.navStats?.pendingTasks,
@@ -503,7 +504,7 @@ export default function CrmLayout({
                         className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-3 py-2 text-xs font-bold text-white hover:bg-teal-800"
                     >
                         <ClipboardCheck className="h-3.5 w-3.5" />
-                        Daftar Tugas
+                        Buka NOT
                     </Link>
                 )}
 
@@ -745,19 +746,22 @@ export default function CrmLayout({
 
                         <Link
                             href="/account/security"
+                            title="Edit Profil & Kata Sandi"
                             className="flex items-center gap-2.5 rounded-xl border border-transparent p-1 pr-2 transition-colors hover:border-border-subtle hover:bg-surface-muted/60"
                         >
-                            <div
-                                className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold text-white shadow-xs ${
-                                    role === 'administrator'
-                                        ? 'bg-slate-800'
-                                        : role === 'karyawan'
-                                          ? 'bg-teal-700'
-                                          : 'bg-gradient-to-br from-[#5B4CE4] to-[#EC4899]'
-                                }`}
-                            >
-                                {initials || 'JN'}
-                            </div>
+                            <RolePersonAvatar
+                                variant={role === 'owner' ? 'owner' : 'karyawan'}
+                                avatarUrl={user?.avatar_url}
+                                preset={
+                                    user?.avatar_preset ??
+                                    (role === 'owner'
+                                        ? 'owner_female'
+                                        : role === 'administrator'
+                                          ? 'admin_ops'
+                                          : 'staff_casual')
+                                }
+                                size="sm"
+                            />
                             <div className="hidden text-left sm:block">
                                 <p className="text-xs font-bold leading-none text-text-primary">
                                     {user?.name ?? 'User'}
@@ -1115,7 +1119,7 @@ export default function CrmLayout({
                                 className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
                             >
                                 <KeyRound className="h-4 w-4 shrink-0 text-navy" />
-                                Ganti Kata Sandi
+                                Profil &amp; Sandi
                             </Link>
                             <button
                                 type="button"

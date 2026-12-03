@@ -44,6 +44,8 @@ type TaskMessageRow = {
     sender_name: string;
     sender_role: string;
     sender_role_label: string;
+    sender_avatar_url?: string | null;
+    sender_avatar_preset?: string | null;
     is_mine: boolean;
     message: string;
     message_type: string;
@@ -74,8 +76,12 @@ type TaskRow = {
     source_label: string | null;
     creator_name: string;
     creator_role_label: string;
+    creator_avatar_url?: string | null;
+    creator_avatar_preset?: string | null;
     assigned_to: number | null;
     assignee_name: string;
+    assignee_avatar_url?: string | null;
+    assignee_avatar_preset?: string | null;
     submitted_at: string | null;
     completed_at: string | null;
     created_at: string | null;
@@ -673,6 +679,16 @@ export default function TasksIndex() {
                                         >
                                             <RolePersonAvatar
                                                 variant={peerVariant}
+                                                avatarUrl={
+                                                    isOwner
+                                                        ? t.assignee_avatar_url
+                                                        : t.creator_avatar_url
+                                                }
+                                                preset={
+                                                    isOwner
+                                                        ? t.assignee_avatar_preset
+                                                        : t.creator_avatar_preset
+                                                }
                                                 size="md"
                                                 dotClass={statusDotClass(
                                                     t.status,
@@ -815,6 +831,16 @@ export default function TasksIndex() {
                                                         ? 'team'
                                                         : 'karyawan'
                                                     : 'owner'
+                                            }
+                                            avatarUrl={
+                                                isOwner
+                                                    ? activeTask.assignee_avatar_url
+                                                    : activeTask.creator_avatar_url
+                                            }
+                                            preset={
+                                                isOwner
+                                                    ? activeTask.assignee_avatar_preset
+                                                    : activeTask.creator_avatar_preset
                                             }
                                             size="md"
                                         />
@@ -1028,6 +1054,12 @@ export default function TasksIndex() {
                                             <span className="inline-flex items-center gap-2 text-[11px] font-bold text-navy">
                                                 <RolePersonAvatar
                                                     variant="owner"
+                                                    avatarUrl={
+                                                        activeTask.creator_avatar_url
+                                                    }
+                                                    preset={
+                                                        activeTask.creator_avatar_preset
+                                                    }
                                                     size="xs"
                                                 />
                                                 Instruksi{' '}
@@ -1078,6 +1110,12 @@ export default function TasksIndex() {
                                                                 <RolePersonAvatar
                                                                     variant={
                                                                         senderVariant
+                                                                    }
+                                                                    avatarUrl={
+                                                                        msg.sender_avatar_url
+                                                                    }
+                                                                    preset={
+                                                                        msg.sender_avatar_preset
                                                                     }
                                                                     size="xs"
                                                                 />
@@ -1137,6 +1175,12 @@ export default function TasksIndex() {
                                                         <RolePersonAvatar
                                                             variant={
                                                                 senderVariant
+                                                            }
+                                                            avatarUrl={
+                                                                msg.sender_avatar_url
+                                                            }
+                                                            preset={
+                                                                msg.sender_avatar_preset
                                                             }
                                                             size="sm"
                                                             title={`${msg.sender_name} (${msg.sender_role_label})`}
@@ -1245,6 +1289,12 @@ export default function TasksIndex() {
                                                         <RolePersonAvatar
                                                             variant={
                                                                 senderVariant
+                                                            }
+                                                            avatarUrl={
+                                                                msg.sender_avatar_url
+                                                            }
+                                                            preset={
+                                                                msg.sender_avatar_preset
                                                             }
                                                             size="sm"
                                                             title={`Anda (${msg.sender_role_label})`}

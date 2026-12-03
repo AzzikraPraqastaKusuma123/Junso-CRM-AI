@@ -54,14 +54,169 @@ function getTodayWib(): string {
     }
 }
 
+export type AvatarPresetKey =
+    | 'owner_female'
+    | 'owner_hijab'
+    | 'staff_casual'
+    | 'staff_cap'
+    | 'staff_female'
+    | 'admin_ops';
+
+export const AVATAR_PRESETS: Array<{
+    key: AvatarPresetKey;
+    label: string;
+    roleHint: string;
+}> = [
+    { key: 'owner_female', label: 'Owner Perempuan', roleHint: 'Owner' },
+    { key: 'owner_hijab', label: 'Owner Hijab', roleHint: 'Owner' },
+    { key: 'staff_casual', label: 'Karyawan Santai', roleHint: 'Staf' },
+    { key: 'staff_cap', label: 'Karyawan Gudang', roleHint: 'Staf' },
+    { key: 'staff_female', label: 'Karyawan Perempuan', roleHint: 'Staf' },
+    { key: 'admin_ops', label: 'Admin Sistem', roleHint: 'Admin' },
+];
+
+function HumanPortraitSvg({
+    preset,
+    className = 'h-full w-full',
+}: {
+    preset: AvatarPresetKey;
+    className?: string;
+}) {
+    const isOwnerLook = preset === 'owner_female' || preset === 'owner_hijab';
+    const isAdminLook = preset === 'admin_ops';
+    const bgGradient = isOwnerLook
+        ? 'from-[#5B4CE4] to-[#EC4899]'
+        : isAdminLook
+          ? 'from-slate-700 to-slate-900'
+          : 'from-teal-600 to-emerald-700';
+
+    if (preset === 'owner_female' || preset === 'staff_female') {
+        const shirtColor = preset === 'owner_female' ? '#FDE68A' : '#CCFBF1';
+        const hairColor = preset === 'owner_female' ? '#2E1065' : '#1E293B';
+        return (
+            <div
+                className={`flex items-center justify-center rounded-full bg-gradient-to-br ${bgGradient} ${className}`}
+            >
+                <svg viewBox="0 0 40 40" className="h-[88%] w-[88%]" fill="none">
+                    {/* Rambut panjang perempuan */}
+                    <path
+                        d="M11 18c0-6.2 4-10.5 9-10.5s9 4.3 9 10.5v7.5c0 1.4-1.2 2.5-2.5 2.5h-13C12.2 28 11 26.9 11 25.5V18Z"
+                        fill={hairColor}
+                    />
+                    {/* Bahu / blazer */}
+                    <path
+                        d="M8.5 36.5c1-5.6 5.2-8.5 11.5-8.5s10.5 2.9 11.5 8.5"
+                        fill={shirtColor}
+                    />
+                    {/* Wajah */}
+                    <circle cx="20" cy="18.2" r="6.3" fill="#FCD5B5" />
+                    {/* Poni rapi */}
+                    <path
+                        d="M13.8 17c1.6-3.2 4.3-4.6 7.5-4.3 2.5.2 4.1 1.6 4.9 4-.8-3.8-3.3-6.1-6.5-6.1-3.4 0-5.8 2.4-5.9 6.4Z"
+                        fill={hairColor}
+                    />
+                    {/* Mata & senyum */}
+                    <circle cx="17.8" cy="18.4" r="0.8" fill="#1E1B4B" />
+                    <circle cx="22.2" cy="18.4" r="0.8" fill="#1E1B4B" />
+                    <path
+                        d="M18 21.1c1.1.9 2.9.9 4 0"
+                        stroke="#BE185D"
+                        strokeWidth="1.2"
+                        strokeLinecap="round"
+                    />
+                </svg>
+            </div>
+        );
+    }
+
+    if (preset === 'owner_hijab') {
+        return (
+            <div
+                className={`flex items-center justify-center rounded-full bg-gradient-to-br ${bgGradient} ${className}`}
+            >
+                <svg viewBox="0 0 40 40" className="h-[88%] w-[88%]" fill="none">
+                    <path
+                        d="M10.5 19.5c0-6.5 4.2-11.2 9.5-11.2s9.5 4.7 9.5 11.2V31c-2.5 2.4-5.9 3.6-9.5 3.6s-7-1.2-9.5-3.6V19.5Z"
+                        fill="#FDF2F8"
+                    />
+                    <path
+                        d="M8.5 36.5c1.2-5.2 5.4-7.8 11.5-7.8s10.3 2.6 11.5 7.8"
+                        fill="#FBCFE8"
+                    />
+                    <circle cx="20" cy="18.4" r="5.9" fill="#FCD5B5" />
+                    <circle cx="17.9" cy="18.3" r="0.8" fill="#1E1B4B" />
+                    <circle cx="22.1" cy="18.3" r="0.8" fill="#1E1B4B" />
+                    <path
+                        d="M18.1 21c1 .9 2.8.9 3.8 0"
+                        stroke="#BE185D"
+                        strokeWidth="1.2"
+                        strokeLinecap="round"
+                    />
+                </svg>
+            </div>
+        );
+    }
+
+    const shirtColor =
+        preset === 'admin_ops'
+            ? '#CBD5E1'
+            : preset === 'staff_cap'
+              ? '#99F6E4'
+              : '#E2E8F0';
+    return (
+        <div
+            className={`flex items-center justify-center rounded-full bg-gradient-to-br ${bgGradient} ${className}`}
+        >
+            <svg viewBox="0 0 40 40" className="h-[88%] w-[88%]" fill="none">
+                <path
+                    d="M8.5 36.5c1-5.6 5.2-8.5 11.5-8.5s10.5 2.9 11.5 8.5"
+                    fill={shirtColor}
+                />
+                <circle cx="20" cy="18.2" r="6.3" fill="#FCD5B5" />
+                {preset === 'staff_cap' ? (
+                    <>
+                        <path
+                            d="M13.3 15.5c.8-4 3.5-6 6.8-6 3.5 0 6.2 2 6.8 6H13.3Z"
+                            fill="#0F766E"
+                        />
+                        <path
+                            d="M12.5 15.5h17"
+                            stroke="#115E59"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                        />
+                    </>
+                ) : (
+                    <path
+                        d="M13.7 16.4c.5-4.3 3.1-6.5 6.4-6.5 3.4 0 5.9 2.1 6.2 6.5-1.7-1.6-3.9-2.4-6.2-2.4-2.4 0-4.6.8-6.4 2.4Z"
+                        fill="#0F172A"
+                    />
+                )}
+                <circle cx="17.8" cy="18.6" r="0.8" fill="#0F172A" />
+                <circle cx="22.2" cy="18.6" r="0.8" fill="#0F172A" />
+                <path
+                    d="M18 21.3c1.1.8 2.9.8 4 0"
+                    stroke="#0F766E"
+                    strokeWidth="1.2"
+                    strokeLinecap="round"
+                />
+            </svg>
+        </div>
+    );
+}
+
 export function RolePersonAvatar({
     variant,
+    avatarUrl,
+    preset,
     size = 'md',
     dotClass,
     title,
 }: {
     variant: 'owner' | 'karyawan' | 'team';
-    size?: 'xs' | 'sm' | 'md';
+    avatarUrl?: string | null;
+    preset?: string | null;
+    size?: 'xs' | 'sm' | 'md' | 'lg';
     dotClass?: string;
     title?: string;
 }) {
@@ -70,31 +225,50 @@ export function RolePersonAvatar({
             ? 'h-5 w-5'
             : size === 'sm'
               ? 'h-7 w-7'
-              : 'h-9 w-9';
+              : size === 'lg'
+                ? 'h-12 w-12'
+                : 'h-9 w-9';
     const sizeIcon =
         size === 'xs'
             ? 'h-3 w-3'
             : size === 'sm'
               ? 'h-3.5 w-3.5'
-              : 'h-4 w-4';
-    const toneClass =
-        variant === 'owner'
-            ? 'bg-gradient-to-br from-[#5B4CE4] to-[#EC4899] text-white shadow-xs'
-            : variant === 'team'
-              ? 'bg-indigo-600 text-white shadow-xs'
-              : 'bg-teal-700 text-white shadow-xs';
-    const Icon = variant === 'team' ? Users : User;
+              : size === 'lg'
+                ? 'h-6 w-6'
+                : 'h-4 w-4';
+
+    const resolvedPreset: AvatarPresetKey =
+        preset === 'owner_female' ||
+        preset === 'owner_hijab' ||
+        preset === 'staff_casual' ||
+        preset === 'staff_cap' ||
+        preset === 'staff_female' ||
+        preset === 'admin_ops'
+            ? preset
+            : variant === 'owner'
+              ? 'owner_female'
+              : 'staff_casual';
 
     return (
         <div
             title={title}
             className="relative inline-flex shrink-0 items-center justify-center"
         >
-            <div
-                className={`flex items-center justify-center rounded-full ${sizeBox} ${toneClass}`}
-            >
-                <Icon className={sizeIcon} />
-            </div>
+            {variant === 'team' ? (
+                <div
+                    className={`flex items-center justify-center rounded-full bg-indigo-600 text-white shadow-xs ${sizeBox}`}
+                >
+                    <Users className={sizeIcon} />
+                </div>
+            ) : avatarUrl ? (
+                <img
+                    src={avatarUrl}
+                    alt={title ?? 'Avatar'}
+                    className={`rounded-full border border-border-subtle object-cover shadow-xs ${sizeBox}`}
+                />
+            ) : (
+                <HumanPortraitSvg preset={resolvedPreset} className={sizeBox} />
+            )}
             {dotClass && (
                 <span
                     className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-surface ${dotClass}`}
@@ -981,6 +1155,18 @@ function PinnedNoteRow({
                 <div className="flex min-w-0 flex-1 items-start gap-3">
                     <RolePersonAvatar
                         variant={avatarVariant}
+                        avatarUrl={
+                            isOwner
+                                ? note.is_team
+                                    ? null
+                                    : note.assignee_avatar_url
+                                : note.creator_avatar_url
+                        }
+                        preset={
+                            isOwner
+                                ? note.assignee_avatar_preset
+                                : note.creator_avatar_preset
+                        }
                         size="md"
                         dotClass={dotClass}
                         title={
@@ -1059,6 +1245,16 @@ function PinnedNoteRow({
                                     <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-surface-muted px-2 py-0.5 text-[11px] text-text-primary">
                                         <RolePersonAvatar
                                             variant={previewSenderVariant}
+                                            avatarUrl={
+                                                previewSenderVariant === 'owner'
+                                                    ? note.creator_avatar_url
+                                                    : note.assignee_avatar_url
+                                            }
+                                            preset={
+                                                previewSenderVariant === 'owner'
+                                                    ? note.creator_avatar_preset
+                                                    : note.assignee_avatar_preset
+                                            }
                                             size="xs"
                                         />
                                         <span className="truncate">
@@ -1305,6 +1501,17 @@ export function PinnedNotesBanner({
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                     <RolePersonAvatar
                         variant={isOwner ? 'karyawan' : 'owner'}
+                        avatarUrl={
+                            !isOwner
+                                ? pinnedNotes[0]?.creator_avatar_url
+                                : undefined
+                        }
+                        preset={
+                            !isOwner
+                                ? (pinnedNotes[0]?.creator_avatar_preset ??
+                                  'owner_female')
+                                : 'staff_casual'
+                        }
                         size="sm"
                     />
                     <span className="font-bold text-text-primary">

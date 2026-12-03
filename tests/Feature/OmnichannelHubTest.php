@@ -1720,4 +1720,107 @@ class OmnichannelHubTest extends TestCase
                 ->where('kpis.expenses_total', 50000)
                 ->where('kpis.net_profit', 117000));
     }
+
+    public function test_users_can_edit_profile_name_avatar_preset_and_upload_photo_synced_to_notes_and_chat(): void
+    {
+        Storage::fake('local');
+
+        $owner = User::factory()->create([
+            'name' => 'Owner Awal',
+            'role' => UserRole::Owner,
+        ]);
+        $karyawan = User::factory()->create([
+            'name' => 'Staf Awal',
+            'role' => UserRole::Karyawan,
+        ]);
+
+        // Default avatar preset: Owner otomatis perempuan, Karyawan casual
+        $this->assertSame('owner_female', $owner->resolvedAvatarPreset());
+        $this->assertSame('staff_casual', $karyawan->resolvedAvatarPreset());
+
+        // Owner edit nama, preset hijab, dan upload foto profil PNG
+        $photo = UploadedFile::fake()->image('owner-avatar.png', 200, 200);
+        $this->actingAs($owner)
+            ->post('/account/profile', [
+                'name' => 'Ibu Rina Junso',
+                'avatar_preset' => 'owner_hijab',
+                'avatar' => $photo,
+            ])
+            ->assertRedirect();
+
+        $owner->refresh();
+        $this->assertSame('Ibu Rina Junso', $owner->name);
+        $this->assertSame('owner_hijab', $owner->resolvedAvatarPreset());
+        $this->assertNotNull($owner->avatar_path);
+        Storage::disk('local')->assertExists($owner->avatar_path);
+
+        // Karyawan juga memilih karakter avatar bebas
+        $this->actingAs($karyawan)
+            ->post('/account/profile', [
+                'name' => 'Rafi Packing',
+                'avatar_preset' => 'staff_cap',
+            ])
+            ->assertRedirect();
+
+        $karyawan->refresh();
+        $this->assertSame('Rafi Packing', $karyawan->name);
+        $this->assertSame('staff_cap', $karyawan->resolvedAvatarPreset());
+
+        // Endpoint private avatar owner bisa diakses pengguna login dengan header nosniff
+        $avatarResponse = $this->actingAs($karyawan)->get("/users/{$owner->id}/avatar");
+        $avatarResponse->assertOk();
+        $avatarResponse->assertHeader('X-Content-Type-Options', 'nosniff');
+
+        // Buat Note aktif -> harus langsung tersinkron di Banner pinnedNotes & halaman NOT (/tasks) + Dashboard Karyawan
+        $this->actingAs($owner)->post('/tasks', [
+            'title' => 'Cek Paket Shopee Jam 15:00',
+            'description' => 'Pastikan label & bubble wrap aman.',
+            'assigned_to' => $karyawan->id,
+            'priority' => 'urgent',
+            'is_pinned_note' => true,
+        ])->assertRedirect();
+
+        $task = DailyTask::query()->firstOrFail();
+
+        $this->actingAs($karyawan)
+            ->post("/tasks/{$task->id}/messages", [
+                'message' => 'Siap Bu, sedang kami packing.',
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($karyawan)
+            ->get('/tasks')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('auth.user.avatar_preset', 'staff_cap')
+                ->where('pinnedNotes.0.creator_name', 'Ibu Rina Junso')
+                ->where('pinnedNotes.0.creator_avatar_preset', 'owner_hijab')
+                ->where('pinnedNotes.0.creator_avatar_url', $owner->avatarUrl())
+                ->where('tasks.0.creator_avatar_url', $owner->avatarUrl())
+                ->where('tasks.0.assignee_avatar_preset', 'staff_cap')
+                ->where('tasks.0.messages.0.sender_avatar_preset', 'staff_cap'));
+
+        $this->actingAs($karyawan)
+            ->get('/karyawan')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('myTasks.0.creator_avatar_url', $owner->avatarUrl())
+                ->where('myTasks.0.creator_avatar_preset', 'owner_hijab'));
+
+        // Owner menghapus foto custom -> kembali ke karakter avatar yang dipilih
+        $oldPath = $owner->avatar_path;
+        $this->actingAs($owner)
+            ->post('/account/profile', [
+                'name' => 'Ibu Rina Junso',
+                'avatar_preset' => 'owner_female',
+                'remove_avatar' => true,
+            ])
+            ->assertRedirect();
+
+        $owner->refresh();
+        $this->assertNull($owner->avatar_path);
+        $this->assertNull($owner->avatarUrl());
+        $this->assertSame('owner_female', $owner->resolvedAvatarPreset());
+        Storage::disk('local')->assertMissing($oldPath);
+    }
 }

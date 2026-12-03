@@ -269,6 +269,8 @@ export default function KaryawanDashboard() {
                                         <div className="mt-1.5 flex items-start gap-2.5">
                                             <RolePersonAvatar
                                                 variant="owner"
+                                                avatarUrl={t.creator_avatar_url}
+                                                preset={t.creator_avatar_preset}
                                                 size="sm"
                                                 title={`Dari ${t.creator_name}`}
                                             />
