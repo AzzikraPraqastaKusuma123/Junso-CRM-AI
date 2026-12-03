@@ -14,7 +14,7 @@ type SkuRow = {
     sku: string;
     name: string;
     category_name: string | null;
-    price: number;
+    price: number | null;
     stock_on_hand: number;
     effective_stock: number;
     available_stock: number;
@@ -69,8 +69,9 @@ type InventoryProps = SharedProps & {
 };
 
 export default function InventoryIndex() {
-    const { skus, summaryCounts, componentOptions, movements, filters } =
+    const { auth, skus, summaryCounts, componentOptions, movements, filters } =
         usePage<InventoryProps>().props;
+    const canViewReports = Boolean(auth.user?.can_view_reports);
     const [search, setSearch] = useState(filters.search);
     const [showCreate, setShowCreate] = useState(false);
     const [editing, setEditing] = useState<SkuRow | null>(null);
@@ -111,14 +112,16 @@ export default function InventoryIndex() {
                 <PageHeader
                     title="Stok Gudang"
                     actions={
-                        <button
-                            type="button"
-                            onClick={() => setShowCreate(true)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
-                        >
-                            <Plus className="h-3.5 w-3.5" />
-                            Tambah Produk
-                        </button>
+                        canViewReports ? (
+                            <button
+                                type="button"
+                                onClick={() => setShowCreate(true)}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
+                            >
+                                <Plus className="h-3.5 w-3.5" />
+                                Tambah Produk
+                            </button>
+                        ) : undefined
                     }
                 />
 
@@ -206,7 +209,9 @@ export default function InventoryIndex() {
                             <tr>
                                 <th className="px-4 py-3">Kode &amp; Produk</th>
                                 <th className="px-4 py-3 text-right">
-                                    Harga Jual
+                                    {canViewReports
+                                        ? 'Harga Jual'
+                                        : 'Mode Tampilan'}
                                 </th>
                                 <th className="px-4 py-3 text-right">
                                     Stok Gudang
@@ -271,7 +276,14 @@ export default function InventoryIndex() {
                                                 )}
                                         </td>
                                         <td className="tabular-nums px-4 py-3 text-right font-medium">
-                                            {formatRupiah(sku.price)}
+                                            {canViewReports &&
+                                            sku.price !== null ? (
+                                                formatRupiah(sku.price)
+                                            ) : (
+                                                <span className="text-[11px] font-normal text-text-muted">
+                                                    Fokus Gudang
+                                                </span>
+                                            )}
                                         </td>
                                         <td className="tabular-nums px-4 py-3 text-right">
                                             <span
@@ -304,49 +316,71 @@ export default function InventoryIndex() {
                                                         Belum ada
                                                     </span>
                                                 ) : (
-                                                    sku.listings.map((l) => (
-                                                        <button
-                                                            key={l.id}
-                                                            type="button"
-                                                            onClick={() =>
-                                                                router.patch(
-                                                                    `/inventory/listings/${l.id}`,
-                                                                    {
-                                                                        sync_stock:
-                                                                            !l.sync_stock,
-                                                                    },
+                                                    sku.listings.map((l) =>
+                                                        canViewReports ? (
+                                                            <button
+                                                                key={l.id}
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    router.patch(
+                                                                        `/inventory/listings/${l.id}`,
+                                                                        {
+                                                                            sync_stock:
+                                                                                !l.sync_stock,
+                                                                        },
+                                                                    )
+                                                                }
+                                                                title="Klik untuk aktif/matikan kirim stok otomatis ke toko ini"
+                                                                className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${
+                                                                    l.sync_stock
+                                                                        ? channelBadgeClass(
+                                                                              l.channel_code,
+                                                                          )
+                                                                        : 'border-border-subtle bg-surface-muted text-text-muted line-through'
+                                                                }`}
+                                                            >
+                                                                {l.channel_name}{' '}
+                                                                (
+                                                                {l.last_synced_stock ??
+                                                                    '-'}
                                                                 )
-                                                            }
-                                                            title="Klik untuk aktif/matikan kirim stok otomatis ke toko ini"
-                                                            className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${
-                                                                l.sync_stock
-                                                                    ? channelBadgeClass(
-                                                                          l.channel_code,
-                                                                      )
-                                                                    : 'border-border-subtle bg-surface-muted text-text-muted line-through'
-                                                            }`}
-                                                        >
-                                                            {l.channel_name} (
-                                                            {l.last_synced_stock ??
-                                                                '-'}
-                                                            )
-                                                        </button>
-                                                    ))
+                                                            </button>
+                                                        ) : (
+                                                            <span
+                                                                key={l.id}
+                                                                className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${
+                                                                    l.sync_stock
+                                                                        ? channelBadgeClass(
+                                                                              l.channel_code,
+                                                                          )
+                                                                        : 'border-border-subtle bg-surface-muted text-text-muted line-through'
+                                                                }`}
+                                                            >
+                                                                {l.channel_name}{' '}
+                                                                (
+                                                                {l.last_synced_stock ??
+                                                                    '-'}
+                                                                )
+                                                            </span>
+                                                        ),
+                                                    )
                                                 )}
                                             </div>
                                         </td>
                                         <td className="px-4 py-3 text-right">
                                             <div className="inline-flex flex-wrap justify-end gap-1.5">
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setEditing(sku)
-                                                    }
-                                                    className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
-                                                >
-                                                    <Pencil className="h-3 w-3" />
-                                                    Edit
-                                                </button>
+                                                {canViewReports && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setEditing(sku)
+                                                        }
+                                                        className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
+                                                    >
+                                                        <Pencil className="h-3 w-3" />
+                                                        Edit
+                                                    </button>
+                                                )}
                                                 {!sku.is_bundle && (
                                                     <button
                                                         type="button"
@@ -416,9 +450,12 @@ export default function InventoryIndex() {
                                         <p className="mt-0.5 text-xs font-bold text-text-primary">
                                             {sku.name}
                                         </p>
-                                        <p className="tabular-nums mt-0.5 text-[11px] font-semibold text-navy">
-                                            {formatRupiah(sku.price)}
-                                        </p>
+                                        {canViewReports &&
+                                            sku.price !== null && (
+                                                <p className="tabular-nums mt-0.5 text-[11px] font-semibold text-navy">
+                                                    {formatRupiah(sku.price)}
+                                                </p>
+                                            )}
                                         {sku.is_bundle &&
                                             sku.bundle_items.length > 0 && (
                                                 <p className="mt-0.5 text-[11px] text-text-muted">
@@ -446,43 +483,65 @@ export default function InventoryIndex() {
                                 </div>
                                 {sku.listings.length > 0 && (
                                     <div className="mt-2.5 flex flex-wrap gap-1">
-                                        {sku.listings.map((l) => (
-                                            <button
-                                                key={l.id}
-                                                type="button"
-                                                onClick={() =>
-                                                    router.patch(
-                                                        `/inventory/listings/${l.id}`,
-                                                        {
-                                                            sync_stock:
-                                                                !l.sync_stock,
-                                                        },
-                                                        { preserveScroll: true },
+                                        {sku.listings.map((l) =>
+                                            canViewReports ? (
+                                                <button
+                                                    key={l.id}
+                                                    type="button"
+                                                    onClick={() =>
+                                                        router.patch(
+                                                            `/inventory/listings/${l.id}`,
+                                                            {
+                                                                sync_stock:
+                                                                    !l.sync_stock,
+                                                            },
+                                                            {
+                                                                preserveScroll: true,
+                                                            },
+                                                        )
+                                                    }
+                                                    className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${
+                                                        l.sync_stock
+                                                            ? channelBadgeClass(
+                                                                  l.channel_code,
+                                                              )
+                                                            : 'border-border-subtle bg-surface-muted text-text-muted line-through'
+                                                    }`}
+                                                >
+                                                    {l.channel_name} (
+                                                    {l.last_synced_stock ?? '-'}
                                                     )
-                                                }
-                                                className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${
-                                                    l.sync_stock
-                                                        ? channelBadgeClass(
-                                                              l.channel_code,
-                                                          )
-                                                        : 'border-border-subtle bg-surface-muted text-text-muted line-through'
-                                                }`}
-                                            >
-                                                {l.channel_name} (
-                                                {l.last_synced_stock ?? '-'})
-                                            </button>
-                                        ))}
+                                                </button>
+                                            ) : (
+                                                <span
+                                                    key={l.id}
+                                                    className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${
+                                                        l.sync_stock
+                                                            ? channelBadgeClass(
+                                                                  l.channel_code,
+                                                              )
+                                                            : 'border-border-subtle bg-surface-muted text-text-muted line-through'
+                                                    }`}
+                                                >
+                                                    {l.channel_name} (
+                                                    {l.last_synced_stock ?? '-'}
+                                                    )
+                                                </span>
+                                            ),
+                                        )}
                                     </div>
                                 )}
                                 <div className="mt-3 flex flex-wrap gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => setEditing(sku)}
-                                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-primary"
-                                    >
-                                        <Pencil className="h-3 w-3" />
-                                        Edit
-                                    </button>
+                                    {canViewReports && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setEditing(sku)}
+                                            className="inline-flex items-center justify-center gap-1 rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-primary"
+                                        >
+                                            <Pencil className="h-3 w-3" />
+                                            Edit
+                                        </button>
+                                    )}
                                     {!sku.is_bundle && (
                                         <button
                                             type="button"
@@ -638,7 +697,7 @@ export default function InventoryIndex() {
 function EditSkuModal({ sku, onClose }: { sku: SkuRow; onClose: () => void }) {
     const form = useForm({
         name: sku.name,
-        price: sku.price,
+        price: sku.price ?? 0,
         safety_buffer: sku.safety_buffer,
         is_active: sku.is_active,
     });

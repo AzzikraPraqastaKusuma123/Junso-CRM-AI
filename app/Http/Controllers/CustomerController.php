@@ -96,7 +96,11 @@ class CustomerController extends Controller
                 'last_order_at' => $customer->last_order_at?->toIso8601String(),
                 'rfm_segment' => $customer->rfm_segment->value,
                 'rfm_label' => $customer->rfm_segment->label(),
-                'ai_notes' => $customer->ai_notes,
+                'ai_notes' => $canViewFinancials
+                    ? $customer->ai_notes
+                    : ($customer->ai_notes !== null
+                        ? (string) preg_replace('/\s*\(total\s+Rp\s*[\d\.,]+\)/i', '', $customer->ai_notes)
+                        : null),
             ],
             'orders' => $customer->orders->map(fn (OmnichannelOrder $order): array => [
                 'id' => $order->id,
@@ -119,8 +123,10 @@ class CustomerController extends Controller
         return back()->with('success', "Segmentasi RFM berhasil dihitung ulang untuk {$count} pelanggan.");
     }
 
-    public function aiInsight(CrmCustomer $customer, AiInsightService $ai): JsonResponse
+    public function aiInsight(Request $request, CrmCustomer $customer, AiInsightService $ai): JsonResponse
     {
-        return response()->json($ai->generateCustomerInsight($customer));
+        $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
+
+        return response()->json($ai->generateCustomerInsight($customer, $canViewFinancials));
     }
 }

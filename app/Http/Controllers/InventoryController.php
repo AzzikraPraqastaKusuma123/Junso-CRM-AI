@@ -18,6 +18,7 @@ class InventoryController extends Controller
 {
     public function index(Request $request): Response
     {
+        $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
         $search = trim((string) $request->query('search', ''));
         $filter = (string) $request->query('filter', 'all');
 
@@ -33,7 +34,7 @@ class InventoryController extends Controller
             ->when($filter === 'bundle', fn ($q) => $q->where('is_bundle', true))
             ->orderBy('id')
             ->get()
-            ->map(function (MasterSku $sku): array {
+            ->map(function (MasterSku $sku) use ($canViewFinancials): array {
                 $effective = $sku->effectiveStock();
                 $available = max(0, $effective - $sku->safety_buffer);
 
@@ -44,7 +45,7 @@ class InventoryController extends Controller
                     'product_name' => $sku->product_name,
                     'variant_name' => $sku->variant_name,
                     'category_name' => $sku->category_name,
-                    'price' => $sku->price,
+                    'price' => $canViewFinancials ? $sku->price : null,
                     'weight_grams' => $sku->weight_grams,
                     'stock_on_hand' => $sku->stock_on_hand,
                     'effective_stock' => $effective,

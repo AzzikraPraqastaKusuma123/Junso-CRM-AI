@@ -147,7 +147,7 @@ class DailyTaskController extends Controller
         $employees = $canAssign
             ? User::query()
                 ->where('is_active', true)
-                ->orderByRaw("CASE role WHEN 'karyawan' THEN 1 WHEN 'owner' THEN 2 ELSE 3 END")
+                ->where('role', UserRole::Karyawan->value)
                 ->orderBy('name')
                 ->get(['id', 'name', 'email', 'role'])
                 ->map(fn (User $u): array => [

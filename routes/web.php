@@ -79,6 +79,9 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/tasks/{dailyTask}/repeat-today', [DailyTaskController::class, 'duplicateToday'])->name('tasks.repeat-today');
         Route::patch('/tasks/{dailyTask}/pin', [DailyTaskController::class, 'togglePin'])->name('tasks.pin');
         Route::delete('/tasks/{dailyTask}', [DailyTaskController::class, 'destroy'])->name('tasks.destroy');
+        Route::post('/inventory/skus', [InventoryController::class, 'storeSku'])->name('inventory.skus.store');
+        Route::put('/inventory/skus/{masterSku}', [InventoryController::class, 'updateSku'])->name('inventory.skus.update');
+        Route::patch('/inventory/listings/{listing}', [InventoryController::class, 'toggleListing'])->name('inventory.listings.toggle');
     });
 
     // ------------------------------------------------------------------
@@ -102,11 +105,8 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/orders/{order}/ship', [OrderController::class, 'ship'])->name('orders.ship');
 
         Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
-        Route::post('/inventory/skus', [InventoryController::class, 'storeSku'])->name('inventory.skus.store');
-        Route::put('/inventory/skus/{masterSku}', [InventoryController::class, 'updateSku'])->name('inventory.skus.update');
         Route::post('/inventory/skus/{masterSku}/adjust', [InventoryController::class, 'adjustStock'])->name('inventory.skus.adjust');
         Route::post('/inventory/skus/{masterSku}/push', [InventoryController::class, 'pushStock'])->name('inventory.skus.push');
-        Route::patch('/inventory/listings/{listing}', [InventoryController::class, 'toggleListing'])->name('inventory.listings.toggle');
 
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::post('/customers/recalculate-rfm', [CustomerController::class, 'recalculateRfm'])->name('customers.recalculate-rfm');

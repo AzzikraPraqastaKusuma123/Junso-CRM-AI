@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ClipboardCheck,
+    ExternalLink,
     MessageSquare,
     RefreshCw,
     Truck,
@@ -31,6 +32,7 @@ type KaryawanDashboardProps = SharedProps & {
         order_number: string;
         channel_code: string | null;
         channel_name: string | null;
+        web_order_url?: string | null;
         buyer_name: string;
         shipping_city: string | null;
         items_count: number;
@@ -63,6 +65,7 @@ export default function KaryawanDashboard() {
         topUnitMovers,
     } = usePage<KaryawanDashboardProps>().props;
     const [syncingAll, setSyncingAll] = useState(false);
+    const [shippingOrderId, setShippingOrderId] = useState<number | null>(null);
 
     const handleSyncAll = () => {
         router.post(
@@ -72,6 +75,18 @@ export default function KaryawanDashboard() {
                 preserveScroll: true,
                 onStart: () => setSyncingAll(true),
                 onFinish: () => setSyncingAll(false),
+            },
+        );
+    };
+
+    const handleShipOrder = (orderId: number) => {
+        router.post(
+            `/orders/${orderId}/ship`,
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setShippingOrderId(orderId),
+                onFinish: () => setShippingOrderId(null),
             },
         );
     };
@@ -377,20 +392,50 @@ export default function KaryawanDashboard() {
                                         </div>
 
                                         {order.status_unified ===
-                                            'ready_to_ship' && (
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    router.post(
-                                                        `/orders/${order.id}/ship`,
-                                                    )
-                                                }
-                                                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-teal-800"
-                                            >
-                                                <Truck className="h-3.5 w-3.5" />
-                                                Buat Resi
-                                            </button>
-                                        )}
+                                            'ready_to_ship' &&
+                                            (order.channel_code ===
+                                            'web_junso' ? (
+                                                order.web_order_url ? (
+                                                    <a
+                                                        href={
+                                                            order.web_order_url
+                                                        }
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-[11px] font-bold text-teal-800 hover:bg-teal-700 hover:text-white"
+                                                    >
+                                                        <ExternalLink className="h-3.5 w-3.5" />
+                                                        Kirim di Web
+                                                    </a>
+                                                ) : (
+                                                    <Link
+                                                        href={`/orders/${order.id}`}
+                                                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-subtle px-3 py-1.5 text-[11px] font-semibold text-text-primary"
+                                                    >
+                                                        Rincian
+                                                    </Link>
+                                                )
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    disabled={
+                                                        shippingOrderId ===
+                                                        order.id
+                                                    }
+                                                    onClick={() =>
+                                                        handleShipOrder(
+                                                            order.id,
+                                                        )
+                                                    }
+                                                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-teal-800 disabled:opacity-60"
+                                                >
+                                                    <Truck className="h-3.5 w-3.5" />
+                                                    {shippingOrderId ===
+                                                    order.id
+                                                        ? 'Memproses...'
+                                                        : 'Buat Resi'}
+                                                </button>
+                                            ))}
                                     </div>
                                 ))}
                             </div>

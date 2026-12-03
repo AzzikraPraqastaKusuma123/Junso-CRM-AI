@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ChannelCode;
 use App\Enums\TaskStatus;
 use App\Enums\UnifiedOrderStatus;
 use App\Models\CrmCustomer;
@@ -10,6 +11,7 @@ use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\OmnichannelOrderItem;
 use App\Models\User;
+use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -19,10 +21,14 @@ use Inertia\Response;
 
 class KaryawanDashboardController extends Controller
 {
-    public function index(Request $request, InventoryService $inventory): Response
-    {
+    public function index(
+        Request $request,
+        InventoryService $inventory,
+        CrmSettingsService $settings,
+    ): Response {
         /** @var User $user */
         $user = $request->user();
+        $webBaseUrl = rtrim((string) $settings->get('junso_web_base_url'), '/');
 
         $readyQueue = OmnichannelOrder::query()
             ->with(['channel:id,code,name', 'items'])
@@ -38,6 +44,9 @@ class KaryawanDashboardController extends Controller
                 'order_number' => $order->order_number,
                 'channel_code' => $order->channel?->code->value,
                 'channel_name' => $order->channel?->name,
+                'web_order_url' => $order->channel?->code === ChannelCode::WebJunso && $webBaseUrl !== ''
+                    ? $webBaseUrl.'/admin/orders/'.$order->external_order_id
+                    : null,
                 'buyer_name' => $order->buyer_name,
                 'shipping_city' => $order->shipping_city,
                 'items_count' => $order->items->sum('qty'),

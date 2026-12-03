@@ -674,6 +674,65 @@ class OmnichannelHubTest extends TestCase
         $this->actingAs($karyawan)->get('/channels')->assertForbidden();
         $this->actingAs($karyawan)->get('/sync-logs')->assertForbidden();
 
+        // Karyawan tidak melihat harga jual SKU dan tidak boleh mengubah katalog/harga/listing kanal
+        $skuRbac = MasterSku::query()->create([
+            'sku' => 'JUNSO-RBAC',
+            'name' => 'Cleanser RBAC',
+            'product_name' => 'Cleanser RBAC',
+            'price' => 279000,
+            'stock_on_hand' => 15,
+            'safety_buffer' => 2,
+            'is_bundle' => false,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($karyawan)
+            ->get('/inventory')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('skus.0.price', null));
+
+        $this->actingAs($karyawan)->post('/inventory/skus', [
+            'sku' => 'BARU-ILEGAL',
+            'name' => 'Ilegal',
+            'price' => 100000,
+            'stock_on_hand' => 5,
+            'safety_buffer' => 2,
+            'is_bundle' => false,
+        ])->assertForbidden();
+
+        $this->actingAs($karyawan)->put("/inventory/skus/{$skuRbac->id}", [
+            'name' => 'Ubah Ilegal',
+            'price' => 1,
+            'safety_buffer' => 1,
+            'is_active' => true,
+        ])->assertForbidden();
+
+        // Karyawan masih boleh menyesuaikan stok gudang
+        $this->actingAs($karyawan)->post("/inventory/skus/{$skuRbac->id}/adjust", [
+            'delta' => 5,
+            'note' => 'Barang masuk gudang',
+        ])->assertRedirect();
+
+        // AI Insight untuk Karyawan tidak membocorkan total belanja (Rp), sedangkan Owner melihat penuh
+        app(CrmSettingsService::class)->update(['ai_provider' => 'local']);
+        $customerRbac = CrmCustomer::query()->firstOrFail();
+        $aiStaffRes = $this->actingAs($karyawan)
+            ->postJson("/customers/{$customerRbac->id}/ai-insight")
+            ->assertOk();
+        $this->assertStringNotContainsString('total Rp', (string) $aiStaffRes->json('summary'));
+
+        $aiOwnerRes = $this->actingAs($owner)
+            ->postJson("/customers/{$customerRbac->id}/ai-insight")
+            ->assertOk();
+        $this->assertStringContainsString('total Rp', (string) $aiOwnerRes->json('summary'));
+
+        $this->actingAs($karyawan)
+            ->get("/customers/{$customerRbac->id}")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('customer.total_spent', null)
+                ->where('customer.ai_notes', fn ($notes) => ! str_contains((string) $notes, 'total Rp')));
+
         // Karyawan boleh ganti sandi sendiri
         $this->actingAs($karyawan)->get('/account/security')->assertOk();
         $this->actingAs($karyawan)->put('/account/password', [
@@ -725,6 +784,9 @@ class OmnichannelHubTest extends TestCase
         $this->actingAs($admin)->get('/owner/audit')->assertForbidden();
         $this->actingAs($admin)->get('/reports/export')->assertForbidden();
         $this->actingAs($admin)->get('/tasks')->assertForbidden();
+        $this->actingAs($admin)->get('/orders')->assertForbidden();
+        $this->actingAs($admin)->get('/inventory')->assertForbidden();
+        $this->actingAs($admin)->get('/customers')->assertForbidden();
         $this->actingAs($admin)->post('/users', [
             'name' => 'CS Baru',
             'email' => 'cs-baru@junso.id',

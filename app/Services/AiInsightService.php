@@ -27,7 +27,7 @@ class AiInsightService
      *   whatsapp_script: string
      * }
      */
-    public function generateCustomerInsight(CrmCustomer $customer): array
+    public function generateCustomerInsight(CrmCustomer $customer, bool $includeFinancials = true): array
     {
         $customer->loadMissing(['orders.items']);
 
@@ -35,7 +35,7 @@ class AiInsightService
         $apiKey = (string) $this->settings->get('ai_api_key');
         $model = (string) $this->settings->get('ai_model') ?: 'gemini-2.5-flash';
 
-        $context = $this->buildCustomerContext($customer);
+        $context = $this->buildCustomerContext($customer, $includeFinancials);
         $result = null;
 
         if ($provider === 'gemini' && $apiKey !== '') {
@@ -45,7 +45,7 @@ class AiInsightService
         }
 
         if ($result === null) {
-            $result = $this->localCustomerInsight($customer);
+            $result = $this->localCustomerInsight($customer, $includeFinancials);
             $usedProvider = 'local';
             $usedModel = 'junso-crm-heuristic-v1';
         } else {
@@ -127,7 +127,7 @@ class AiInsightService
     /**
      * @return array<string, mixed>
      */
-    private function buildCustomerContext(CrmCustomer $customer): array
+    private function buildCustomerContext(CrmCustomer $customer, bool $includeFinancials = true): array
     {
         $purchasedSkus = [];
         foreach ($customer->orders as $order) {
@@ -136,11 +136,10 @@ class AiInsightService
             }
         }
 
-        return [
+        $context = [
             'name' => $customer->name,
             'rfm_segment' => $customer->rfm_segment->label(),
             'orders_count' => $customer->orders_count,
-            'total_spent_idr' => $customer->total_spent,
             'days_since_last_order' => $customer->last_order_at?->diffInDays(now()),
             'skin_type' => $customer->skin_type,
             'goals' => $customer->goals ?? [],
@@ -150,12 +149,18 @@ class AiInsightService
             'purchased_items' => array_slice(array_values(array_unique($purchasedSkus)), 0, 10),
             'catalog_skus' => MasterSku::query()->where('is_active', true)->pluck('name', 'sku')->all(),
         ];
+
+        if ($includeFinancials) {
+            $context['total_spent_idr'] = $customer->total_spent;
+        }
+
+        return $context;
     }
 
     /**
      * @return array{summary: string, next_best_action: string, product_recommendations: list<string>, whatsapp_script: string}
      */
-    private function localCustomerInsight(CrmCustomer $customer): array
+    private function localCustomerInsight(CrmCustomer $customer, bool $includeFinancials = true): array
     {
         $purchasedSkus = $customer->orders->flatMap(fn ($o) => $o->items->pluck('sku'))->unique()->all();
         $daysSince = $customer->last_order_at?->diffInDays(now());
@@ -179,10 +184,12 @@ class AiInsightService
         $recs = array_values(array_slice(array_unique($recs), 0, 3));
         $primaryRec = $recs[0] ?? 'Daily Face Cleanser (JUNSOFW)';
 
-        $totalSpentFormatted = 'Rp '.number_format($customer->total_spent, 0, ',', '.');
         $skinLabel = $customer->skin_type ? "Tipe kulit: {$customer->skin_type}." : 'Belum memiliki data profil kulit Skin Club.';
+        $spentNote = $includeFinancials
+            ? ' (total Rp '.number_format($customer->total_spent, 0, ',', '.').')'
+            : '';
 
-        $summary = "{$customer->name} berada di segmen {$customer->rfm_segment->label()} dengan {$customer->orders_count} pesanan (total {$totalSpentFormatted}). {$skinLabel}";
+        $summary = "{$customer->name} berada di segmen {$customer->rfm_segment->label()} dengan {$customer->orders_count} pesanan{$spentNote}. {$skinLabel}";
 
         $nextAction = match ($customer->rfm_segment) {
             RfmSegment::Champions, RfmSegment::LoyalVip => 'Berikan akses prioritas restock / bundling VIP dan tawarkan penukaran '.$customer->points_balance.' poin.',
