@@ -89,6 +89,8 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::delete('/tasks/{dailyTask}', [DailyTaskController::class, 'destroy'])->name('tasks.destroy');
         Route::post('/inventory/skus', [InventoryController::class, 'storeSku'])->name('inventory.skus.store');
         Route::put('/inventory/skus/{masterSku}', [InventoryController::class, 'updateSku'])->name('inventory.skus.update');
+        Route::get('/inventory/export-accurate', [InventoryController::class, 'exportAccurateCsv'])->name('inventory.accurate.export');
+        Route::post('/inventory/import-accurate', [InventoryController::class, 'importAccurateCsv'])->name('inventory.accurate.import');
         Route::post('/inventory/skus/{masterSku}/listings', [InventoryController::class, 'linkListing'])->name('inventory.listings.store');
         Route::patch('/inventory/listings/{listing}', [InventoryController::class, 'toggleListing'])->name('inventory.listings.toggle');
 

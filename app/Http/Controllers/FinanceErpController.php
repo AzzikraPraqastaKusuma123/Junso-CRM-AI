@@ -7,6 +7,7 @@ use App\Models\Channel;
 use App\Models\ErpExpense;
 use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
+use App\Models\PurchaseOrder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,13 +30,14 @@ class FinanceErpController extends Controller
 
     /** @var list<array{value: string, label: string}> */
     public const EXPENSE_CATEGORIES = [
-        ['value' => 'ads_meta', 'label' => 'Iklan Meta / Instagram'],
-        ['value' => 'ads_tiktok', 'label' => 'Iklan & Live TikTok'],
+        ['value' => 'ads_meta', 'label' => 'Iklan Meta atau Instagram'],
+        ['value' => 'ads_tiktok', 'label' => 'Iklan TikTok'],
         ['value' => 'ads_shopee', 'label' => 'Iklan Shopee Ads'],
-        ['value' => 'packaging', 'label' => 'Pembelian Kemasan & Bubble Wrap'],
-        ['value' => 'maklon', 'label' => 'Produksi Maklon / Lab'],
+        ['value' => 'marketing', 'label' => 'Beban Iklan dan Promosi'],
+        ['value' => 'packaging', 'label' => 'Pembelian Kemasan'],
+        ['value' => 'maklon', 'label' => 'Produksi Maklon'],
         ['value' => 'shipping_subsidy', 'label' => 'Subsidi Ongkir'],
-        ['value' => 'operational', 'label' => 'Operasional & Gaji Tim'],
+        ['value' => 'operational', 'label' => 'Operasional dan Gaji Tim'],
         ['value' => 'other', 'label' => 'Pengeluaran Lainnya'],
     ];
 
@@ -88,6 +90,7 @@ class FinanceErpController extends Controller
                 'sku' => $skuModel->sku,
                 'name' => $skuModel->name,
                 'is_bundle' => $skuModel->is_bundle,
+                'is_sellable' => $skuModel->is_sellable,
                 'price' => $skuModel->price,
                 'cost_price' => $skuModel->effectiveCostPrice(),
                 'packaging_cost' => $skuModel->effectivePackagingCost(),
@@ -203,6 +206,16 @@ class FinanceErpController extends Controller
             ])
             ->all();
 
+        $unpaidOrdersQuery = OmnichannelOrder::query()
+            ->where('status_unified', UnifiedOrderStatus::Unpaid->value)
+            ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart));
+
+        $unpaidSalesAmount = (int) (clone $unpaidOrdersQuery)->sum('gross_amount');
+        $unpaidSalesCount = (int) (clone $unpaidOrdersQuery)->count();
+
+        $receivedPoTotal = (int) PurchaseOrder::query()->where('status', 'received')->sum('total_cost');
+        $openPoTotal = (int) PurchaseOrder::query()->where('status', 'ordered')->sum('total_cost');
+
         return Inertia::render('finance/index', [
             'period' => $period,
             'kpis' => [
@@ -217,7 +230,11 @@ class FinanceErpController extends Controller
                 'net_profit' => $netProfit,
                 'net_margin_pct' => $netMarginPct,
                 'orders_count' => $orders->count(),
-                'missing_cogs_skus' => collect($skuStats)->where('is_bundle', false)->where('raw_cost_price', 0)->count(),
+                'unpaid_sales_amount' => $unpaidSalesAmount,
+                'unpaid_sales_count' => $unpaidSalesCount,
+                'received_po_total' => $receivedPoTotal,
+                'open_po_total' => $openPoTotal,
+                'missing_cogs_skus' => collect($skuStats)->where('is_sellable', true)->where('is_bundle', false)->where('raw_cost_price', 0)->count(),
             ],
             'channelProfitability' => array_values($channelStats),
             'skuProfitability' => collect($skuStats)->sortByDesc('gross_sales')->values()->all(),

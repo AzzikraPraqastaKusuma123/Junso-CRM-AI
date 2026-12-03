@@ -7,6 +7,7 @@ use App\Models\ChannelListing;
 use App\Models\InventoryMovement;
 use App\Models\MasterSku;
 use App\Models\SkuBundleItem;
+use App\Services\AccurateInventoryService;
 use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
 use Illuminate\Http\RedirectResponse;
@@ -14,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class InventoryController extends Controller
 {
@@ -28,11 +30,15 @@ class InventoryController extends Controller
             ->when($search !== '', function ($q) use ($search): void {
                 $q->where(function ($sub) use ($search): void {
                     $sub->where('sku', 'like', "%{$search}%")
+                        ->orWhere('accurate_code', 'like', "%{$search}%")
                         ->orWhere('name', 'like', "%{$search}%")
                         ->orWhere('product_name', 'like', "%{$search}%");
                 });
             })
             ->when($filter === 'bundle', fn ($q) => $q->where('is_bundle', true))
+            ->when($filter === 'sellable', fn ($q) => $q->where('is_sellable', true))
+            ->when($filter === 'material', fn ($q) => $q->where('is_sellable', false))
+            ->orderByRaw('CASE WHEN is_sellable = 1 THEN 0 ELSE 1 END')
             ->orderBy('id')
             ->get()
             ->map(function (MasterSku $sku) use ($canViewFinancials): array {
@@ -42,10 +48,13 @@ class InventoryController extends Controller
                 return [
                     'id' => $sku->id,
                     'sku' => $sku->sku,
+                    'accurate_code' => $sku->accurate_code,
                     'name' => $sku->name,
                     'product_name' => $sku->product_name,
                     'variant_name' => $sku->variant_name,
                     'category_name' => $sku->category_name,
+                    'item_type' => $sku->item_type ?: 'INV',
+                    'unit' => $sku->unit ?: ($sku->is_bundle ? 'Paket' : 'PCS'),
                     'price' => $canViewFinancials ? $sku->price : null,
                     'cost_price' => $canViewFinancials ? $sku->effectiveCostPrice() : null,
                     'packaging_cost' => $canViewFinancials ? $sku->effectivePackagingCost() : null,
@@ -55,6 +64,7 @@ class InventoryController extends Controller
                     'available_stock' => $available,
                     'safety_buffer' => $sku->safety_buffer,
                     'is_bundle' => $sku->is_bundle,
+                    'is_sellable' => $sku->is_sellable,
                     'is_active' => $sku->is_active,
                     'is_low' => $sku->is_active && $effective <= $sku->safety_buffer,
                     'bundle_items' => $sku->bundleItems->map(fn (SkuBundleItem $item): array => [
@@ -109,10 +119,12 @@ class InventoryController extends Controller
 
         $allActiveSkus = MasterSku::query()
             ->with('bundleItems.component')
-            ->get(['id', 'stock_on_hand', 'safety_buffer', 'is_bundle', 'is_active']);
+            ->get(['id', 'stock_on_hand', 'safety_buffer', 'is_bundle', 'is_sellable', 'is_active']);
 
         $summaryCounts = [
             'all' => $allActiveSkus->count(),
+            'sellable' => $allActiveSkus->where('is_sellable', true)->count(),
+            'material' => $allActiveSkus->where('is_sellable', false)->count(),
             'low_stock' => $allActiveSkus->filter(fn (MasterSku $s): bool => $s->is_active && $s->effectiveStock() <= $s->safety_buffer)->count(),
             'bundle' => $allActiveSkus->where('is_bundle', true)->count(),
         ];
@@ -136,8 +148,10 @@ class InventoryController extends Controller
     {
         $validated = $request->validate([
             'sku' => ['required', 'string', 'max:64', 'unique:master_skus,sku'],
+            'accurate_code' => ['nullable', 'string', 'max:64'],
             'name' => ['required', 'string', 'max:150'],
             'category_name' => ['nullable', 'string', 'max:100'],
+            'unit' => ['nullable', 'string', 'max:24'],
             'price' => ['required', 'integer', 'min:0'],
             'cost_price' => ['nullable', 'integer', 'min:0'],
             'packaging_cost' => ['nullable', 'integer', 'min:0'],
@@ -145,17 +159,26 @@ class InventoryController extends Controller
             'stock_on_hand' => ['required', 'integer', 'min:0'],
             'safety_buffer' => ['required', 'integer', 'min:0'],
             'is_bundle' => ['required', 'boolean'],
+            'is_sellable' => ['nullable', 'boolean'],
             'bundle_items' => ['array'],
             'bundle_items.*.component_sku_id' => ['required_with:bundle_items', 'integer', 'exists:master_skus,id'],
             'bundle_items.*.qty' => ['required_with:bundle_items', 'integer', 'min:1'],
         ]);
 
         DB::transaction(function () use ($validated): void {
+            $skuCode = strtoupper(trim($validated['sku']));
+            $accurateCode = isset($validated['accurate_code']) && trim($validated['accurate_code']) !== ''
+                ? trim($validated['accurate_code'])
+                : $skuCode;
+
             $sku = MasterSku::query()->create([
-                'sku' => strtoupper(trim($validated['sku'])),
+                'sku' => $skuCode,
+                'accurate_code' => $accurateCode,
                 'name' => $validated['name'],
                 'product_name' => $validated['name'],
                 'category_name' => $validated['category_name'] ?? null,
+                'item_type' => 'INV',
+                'unit' => $validated['unit'] ?? ($validated['is_bundle'] ? 'Paket' : 'PCS'),
                 'price' => (int) $validated['price'],
                 'cost_price' => (int) ($validated['cost_price'] ?? 0),
                 'packaging_cost' => (int) ($validated['packaging_cost'] ?? 0),
@@ -163,6 +186,9 @@ class InventoryController extends Controller
                 'stock_on_hand' => $validated['is_bundle'] ? 0 : (int) $validated['stock_on_hand'],
                 'safety_buffer' => (int) $validated['safety_buffer'],
                 'is_bundle' => (bool) $validated['is_bundle'],
+                'is_sellable' => array_key_exists('is_sellable', $validated)
+                    ? (bool) $validated['is_sellable']
+                    : strcasecmp((string) ($validated['category_name'] ?? ''), 'Umum') !== 0,
                 'is_active' => true,
             ]);
 
@@ -198,11 +224,15 @@ class InventoryController extends Controller
     ): RedirectResponse {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:150'],
+            'accurate_code' => ['nullable', 'string', 'max:64'],
+            'category_name' => ['nullable', 'string', 'max:100'],
+            'unit' => ['nullable', 'string', 'max:24'],
             'price' => ['required', 'integer', 'min:0'],
             'cost_price' => ['nullable', 'integer', 'min:0'],
             'packaging_cost' => ['nullable', 'integer', 'min:0'],
             'safety_buffer' => ['required', 'integer', 'min:0'],
             'is_active' => ['required', 'boolean'],
+            'is_sellable' => ['nullable', 'boolean'],
             'is_bundle' => ['nullable', 'boolean'],
             'bundle_items' => ['nullable', 'array'],
             'bundle_items.*.component_sku_id' => ['required_with:bundle_items', 'integer', 'exists:master_skus,id'],
@@ -223,6 +253,23 @@ class InventoryController extends Controller
                 'is_active' => (bool) $validated['is_active'],
                 'is_bundle' => $isBundle,
             ];
+
+            if (array_key_exists('accurate_code', $validated)) {
+                $payload['accurate_code'] = trim((string) $validated['accurate_code']) !== ''
+                    ? trim((string) $validated['accurate_code'])
+                    : null;
+            }
+            if (array_key_exists('category_name', $validated)) {
+                $payload['category_name'] = trim((string) $validated['category_name']) !== ''
+                    ? trim((string) $validated['category_name'])
+                    : null;
+            }
+            if (array_key_exists('unit', $validated) && trim((string) $validated['unit']) !== '') {
+                $payload['unit'] = trim((string) $validated['unit']);
+            }
+            if (array_key_exists('is_sellable', $validated) && $validated['is_sellable'] !== null) {
+                $payload['is_sellable'] = (bool) $validated['is_sellable'];
+            }
 
             if (array_key_exists('cost_price', $validated) && $validated['cost_price'] !== null) {
                 $payload['cost_price'] = (int) $validated['cost_price'];
@@ -332,5 +379,32 @@ class InventoryController extends Controller
         $listing->update(['sync_stock' => (bool) $validated['sync_stock']]);
 
         return back()->with('success', 'Status sinkronisasi listing diperbarui.');
+    }
+
+    public function exportAccurateCsv(AccurateInventoryService $accurate): StreamedResponse
+    {
+        return $accurate->exportCsvResponse();
+    }
+
+    public function importAccurateCsv(
+        Request $request,
+        AccurateInventoryService $accurate,
+        InventoryService $inventory,
+        CrmSettingsService $settings,
+    ): RedirectResponse {
+        $request->validate([
+            'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
+        ], [
+            'csv_file.required' => 'Pilih file CSV format Accurate terlebih dahulu.',
+            'csv_file.mimes' => 'File harus berformat .csv atau .txt.',
+            'csv_file.max' => 'Ukuran file CSV maksimal 5 MB.',
+        ]);
+
+        $res = $accurate->importCsv($request->file('csv_file'), $inventory, $settings);
+
+        return back()->with(
+            'success',
+            "Impor Accurate selesai: {$res['updated']} diperbarui, {$res['created']} item baru, {$res['skipped_duplicates']} baris duplikat dilewati."
+        );
     }
 }

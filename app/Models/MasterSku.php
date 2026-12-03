@@ -9,11 +9,14 @@ class MasterSku extends Model
 {
     protected $fillable = [
         'sku',
+        'accurate_code',
         'barcode',
         'name',
         'product_name',
         'variant_name',
         'category_name',
+        'item_type',
+        'unit',
         'image_url',
         'price',
         'cost_price',
@@ -22,8 +25,10 @@ class MasterSku extends Model
         'stock_on_hand',
         'safety_buffer',
         'is_bundle',
+        'is_sellable',
         'is_active',
         'junso_variant_id',
+        'accounting_codes',
     ];
 
     protected function casts(): array
@@ -36,8 +41,34 @@ class MasterSku extends Model
             'stock_on_hand' => 'integer',
             'safety_buffer' => 'integer',
             'is_bundle' => 'boolean',
+            'is_sellable' => 'boolean',
             'is_active' => 'boolean',
             'junso_variant_id' => 'integer',
+            'accounting_codes' => 'array',
+        ];
+    }
+
+    public function resolvedAccurateCode(): string
+    {
+        return $this->accurate_code !== null && $this->accurate_code !== ''
+            ? $this->accurate_code
+            : $this->sku;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function resolvedAccountingCodes(): array
+    {
+        $saved = is_array($this->accounting_codes) ? $this->accounting_codes : [];
+
+        return [
+            'barang_terkirim' => (string) ($saved['barang_terkirim'] ?? '110402'),
+            'pembelian_belum_tertagih' => (string) ($saved['pembelian_belum_tertagih'] ?? '210203'),
+            'penjualan' => (string) ($saved['penjualan'] ?? '400001'),
+            'diskon_penjualan' => (string) ($saved['diskon_penjualan'] ?? '400004'),
+            'retur_penjualan' => (string) ($saved['retur_penjualan'] ?? '400003'),
+            'retur_pembelian' => (string) ($saved['retur_pembelian'] ?? '110401'),
         ];
     }
 

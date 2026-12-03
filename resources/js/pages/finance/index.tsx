@@ -70,6 +70,10 @@ type FinanceProps = SharedProps & {
         net_profit: number;
         net_margin_pct: number;
         orders_count: number;
+        unpaid_sales_amount?: number;
+        unpaid_sales_count?: number;
+        received_po_total?: number;
+        open_po_total?: number;
         missing_cogs_skus: number;
     };
     channelProfitability: ChannelProfitRow[];
@@ -300,6 +304,108 @@ export default function FinanceErpIndex() {
                         <p className="mt-0.5 text-[11px] font-semibold text-white/90">
                             Net Margin: {kpis.net_margin_pct}%
                         </p>
+                    </div>
+                </div>
+
+                {/* Strip Penjualan Lunas/Belum Lunas & Pembelian PO (selaras Dashboard Accurate) */}
+                <div className="grid gap-4 lg:grid-cols-2">
+                    <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
+                        <div className="flex items-center justify-between text-xs font-bold text-text-primary">
+                            <span>Penjualan</span>
+                            <span className="text-[11px] font-medium text-text-muted">
+                                Lunas vs Belum Lunas
+                            </span>
+                        </div>
+                        <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                            <div>
+                                <p className="text-[11px] text-text-muted">
+                                    Faktur Lunas ({kpis.orders_count} order)
+                                </p>
+                                <p className="tabular-nums mt-0.5 text-sm font-bold text-emerald-700">
+                                    {formatRupiah(kpis.gross_revenue)}
+                                </p>
+                            </div>
+                            <div className="text-right">
+                                <p className="text-[11px] text-text-muted">
+                                    Belum Lunas ({kpis.unpaid_sales_count ?? 0}{' '}
+                                    order)
+                                </p>
+                                <p className="tabular-nums mt-0.5 text-sm font-bold text-rose-700">
+                                    {formatRupiah(kpis.unpaid_sales_amount ?? 0)}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                            {kpis.gross_revenue +
+                                (kpis.unpaid_sales_amount ?? 0) >
+                            0 ? (
+                                <>
+                                    <div
+                                        className="h-full bg-emerald-600"
+                                        style={{
+                                            width: `${Math.round((kpis.gross_revenue / (kpis.gross_revenue + (kpis.unpaid_sales_amount ?? 0))) * 100)}%`,
+                                        }}
+                                    />
+                                    <div
+                                        className="h-full bg-rose-500"
+                                        style={{
+                                            width: `${100 - Math.round((kpis.gross_revenue / (kpis.gross_revenue + (kpis.unpaid_sales_amount ?? 0))) * 100)}%`,
+                                        }}
+                                    />
+                                </>
+                            ) : (
+                                <div className="h-full w-full bg-slate-200" />
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
+                        <div className="flex items-center justify-between text-xs font-bold text-text-primary">
+                            <span>Pembelian Gudang Maklon</span>
+                            <span className="text-[11px] font-medium text-text-muted">
+                                PO Diterima vs Berjalan
+                            </span>
+                        </div>
+                        <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                            <div>
+                                <p className="text-[11px] text-text-muted">
+                                    PO Diterima
+                                </p>
+                                <p className="tabular-nums mt-0.5 text-sm font-bold text-emerald-700">
+                                    {formatRupiah(kpis.received_po_total ?? 0)}
+                                </p>
+                            </div>
+                            <div className="text-right">
+                                <p className="text-[11px] text-text-muted">
+                                    PO Menunggu Kirim
+                                </p>
+                                <p className="tabular-nums mt-0.5 text-sm font-bold text-amber-700">
+                                    {formatRupiah(kpis.open_po_total ?? 0)}
+                                </p>
+                            </div>
+                        </div>
+                        <div className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                            {(kpis.received_po_total ?? 0) +
+                                (kpis.open_po_total ?? 0) >
+                            0 ? (
+                                <>
+                                    <div
+                                        className="h-full bg-emerald-600"
+                                        style={{
+                                            width: `${Math.round(((kpis.received_po_total ?? 0) / ((kpis.received_po_total ?? 0) + (kpis.open_po_total ?? 0))) * 100)}%`,
+                                        }}
+                                    />
+                                    <div
+                                        className="h-full bg-amber-500"
+                                        style={{
+                                            width: `${100 - Math.round(((kpis.received_po_total ?? 0) / ((kpis.received_po_total ?? 0) + (kpis.open_po_total ?? 0))) * 100)}%`,
+                                        }}
+                                    />
+                                </>
+                            ) : (
+                                <div className="h-full w-full bg-slate-200" />
+                            )}
+                        </div>
                     </div>
                 </div>
 

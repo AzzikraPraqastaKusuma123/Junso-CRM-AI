@@ -1,5 +1,5 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Link2, Pencil, Plus, RefreshCw, Search } from 'lucide-react';
+import { Download, Link2, Pencil, Plus, RefreshCw, Search, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, SectionCard, WorkflowStepsBar } from '@/components/ui';
 import {
@@ -12,8 +12,11 @@ import type { SharedProps } from '@/types';
 type SkuRow = {
     id: number;
     sku: string;
+    accurate_code?: string | null;
     name: string;
     category_name: string | null;
+    item_type?: string;
+    unit?: string;
     price: number | null;
     cost_price?: number | null;
     packaging_cost?: number | null;
@@ -22,6 +25,7 @@ type SkuRow = {
     available_stock: number;
     safety_buffer: number;
     is_bundle: boolean;
+    is_sellable?: boolean;
     is_active: boolean;
     is_low: boolean;
     bundle_items: Array<{
@@ -57,6 +61,8 @@ type InventoryProps = SharedProps & {
     skus: SkuRow[];
     summaryCounts?: {
         all: number;
+        sellable?: number;
+        material?: number;
         low_stock: number;
         bundle: number;
     };
@@ -88,6 +94,7 @@ export default function InventoryIndex() {
     const canViewReports = Boolean(auth.user?.can_view_reports);
     const [search, setSearch] = useState(filters.search);
     const [showCreate, setShowCreate] = useState(false);
+    const [showImportCsv, setShowImportCsv] = useState(false);
     const [editing, setEditing] = useState<SkuRow | null>(null);
     const [linking, setLinking] = useState<SkuRow | null>(null);
     const [adjusting, setAdjusting] = useState<SkuRow | null>(null);
@@ -114,6 +121,10 @@ export default function InventoryIndex() {
     };
 
     const allCount = summaryCounts?.all ?? skus.length;
+    const sellableCount =
+        summaryCounts?.sellable ?? skus.filter((s) => s.is_sellable !== false).length;
+    const materialCount =
+        summaryCounts?.material ?? skus.filter((s) => s.is_sellable === false).length;
     const lowStockCount =
         summaryCounts?.low_stock ?? skus.filter((s) => s.is_low).length;
     const bundleCount =
@@ -128,14 +139,31 @@ export default function InventoryIndex() {
                     title="Stok Gudang"
                     actions={
                         canViewReports ? (
-                            <button
-                                type="button"
-                                onClick={() => setShowCreate(true)}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
-                            >
-                                <Plus className="h-3.5 w-3.5" />
-                                Tambah Produk
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <a
+                                    href="/inventory/export-accurate"
+                                    className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-text-primary hover:border-navy hover:text-navy"
+                                >
+                                    <Download className="h-3.5 w-3.5" />
+                                    Ekspor CSV Accurate
+                                </a>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowImportCsv(true)}
+                                    className="inline-flex items-center gap-1.5 rounded-xl border border-navy bg-surface px-3.5 py-2 text-xs font-bold text-navy hover:bg-navy hover:text-white"
+                                >
+                                    <Upload className="h-3.5 w-3.5" />
+                                    Impor CSV Accurate
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowCreate(true)}
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
+                                >
+                                    <Plus className="h-3.5 w-3.5" />
+                                    Tambah Produk
+                                </button>
+                            </div>
                         ) : undefined
                     }
                 />
@@ -144,27 +172,35 @@ export default function InventoryIndex() {
                     steps={[
                         {
                             step: 1,
-                            title: 'Semua Produk',
+                            title: 'Semua Item',
                             count: allCount,
-                            countLabel: 'SKU',
+                            countLabel: 'item',
                             onClick: () => applyFilter('all'),
                             tone: 'indigo',
                         },
                         {
                             step: 2,
-                            title: 'Stok Menipis',
-                            count: lowStockCount,
+                            title: 'Produk Jual',
+                            count: sellableCount,
                             countLabel: 'SKU',
-                            onClick: () => applyFilter('low_stock'),
-                            tone: 'amber',
+                            onClick: () => applyFilter('sellable'),
+                            tone: 'teal',
                         },
                         {
                             step: 3,
-                            title: 'Paket Bundle',
-                            count: bundleCount,
-                            countLabel: 'paket',
-                            onClick: () => applyFilter('bundle'),
-                            tone: 'teal',
+                            title: 'Bahan Kemas',
+                            count: materialCount,
+                            countLabel: 'item',
+                            onClick: () => applyFilter('material'),
+                            tone: 'slate',
+                        },
+                        {
+                            step: 4,
+                            title: 'Stok Minimum',
+                            count: lowStockCount,
+                            countLabel: 'perlu cek',
+                            onClick: () => applyFilter('low_stock'),
+                            tone: 'amber',
                         },
                     ]}
                 />
@@ -173,9 +209,11 @@ export default function InventoryIndex() {
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
                     <div className="flex flex-wrap gap-1.5">
                         {[
-                            { key: 'all', label: 'Semua Produk' },
-                            { key: 'low_stock', label: 'Stok Menipis' },
-                            { key: 'bundle', label: 'Paket Bundle' },
+                            { key: 'all', label: `Semua Item (${allCount})` },
+                            { key: 'sellable', label: `Produk Jual (${sellableCount})` },
+                            { key: 'material', label: `Bahan Kemas (${materialCount})` },
+                            { key: 'low_stock', label: `Stok Minimum (${lowStockCount})` },
+                            { key: 'bundle', label: `Paket Bundle (${bundleCount})` },
                         ].map((tab) => (
                             <button
                                 key={tab.key}
@@ -259,13 +297,26 @@ export default function InventoryIndex() {
                                         className="hover:bg-surface-muted/40"
                                     >
                                         <td className="px-4 py-3">
-                                            <div className="flex items-center gap-2">
+                                            <div className="flex flex-wrap items-center gap-1.5">
                                                 <span className="font-mono font-bold text-navy">
                                                     {sku.sku}
                                                 </span>
+                                                {sku.accurate_code &&
+                                                    sku.accurate_code.toUpperCase() !==
+                                                        sku.sku.toUpperCase() && (
+                                                        <span className="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                                                            Kode Acc:{' '}
+                                                            {sku.accurate_code}
+                                                        </span>
+                                                    )}
                                                 {sku.is_bundle && (
                                                     <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-bold text-navy uppercase">
                                                         Paket
+                                                    </span>
+                                                )}
+                                                {sku.is_sellable === false && (
+                                                    <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-800 uppercase">
+                                                        Gudang Internal
                                                     </span>
                                                 )}
                                                 {!sku.is_active && (
@@ -277,6 +328,11 @@ export default function InventoryIndex() {
                                             <p className="mt-0.5 font-semibold text-text-primary">
                                                 {sku.name}
                                             </p>
+                                            {(sku.category_name || sku.unit) && (
+                                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                                    {sku.category_name || 'Umum'} · Satuan {sku.unit || 'PCS'}
+                                                </p>
+                                            )}
                                             {sku.is_bundle &&
                                                 sku.bundle_items.length > 0 && (
                                                     <p className="mt-0.5 text-[11px] text-text-muted">
@@ -736,8 +792,89 @@ export default function InventoryIndex() {
                         onClose={() => setAdjusting(null)}
                     />
                 )}
+
+                {showImportCsv && (
+                    <ImportAccurateCsvModal
+                        onClose={() => setShowImportCsv(false)}
+                    />
+                )}
             </div>
         </>
+    );
+}
+
+function ImportAccurateCsvModal({ onClose }: { onClose: () => void }) {
+    const form = useForm<{ csv_file: File | null }>({
+        csv_file: null,
+    });
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        form.post('/inventory/import-accurate', {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => onClose(),
+        });
+    };
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+            <form
+                onSubmit={submit}
+                className="w-full max-w-md space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+            >
+                <div className="border-b border-border-subtle pb-3">
+                    <h2 className="text-base font-bold text-text-primary">
+                        Impor CSV Barang Accurate Online
+                    </h2>
+                    <p className="mt-1 text-xs text-text-muted">
+                        Unggah file CSV hasil ekspor menu Barang Jasa atau
+                        daftar-barang.xlsx. Baris ganda dari ekspor Accurate
+                        otomatis disaring berdasarkan Kode Barang.
+                    </p>
+                </div>
+
+                <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-text-primary">
+                        Pilih File CSV (.csv)
+                    </label>
+                    <input
+                        type="file"
+                        accept=".csv,.txt"
+                        required
+                        onChange={(e) =>
+                            form.setData(
+                                'csv_file',
+                                e.target.files?.[0] ?? null,
+                            )
+                        }
+                        className="w-full rounded-xl border border-border-subtle bg-surface-muted/40 px-3 py-2 text-xs"
+                    />
+                    {form.errors.csv_file && (
+                        <p className="mt-1 text-xs font-medium text-danger">
+                            {form.errors.csv_file}
+                        </p>
+                    )}
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="rounded-xl border border-border-subtle px-4 py-2 text-xs font-semibold text-text-muted hover:text-text-primary"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={form.processing}
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                    >
+                        {form.processing ? 'Mengimpor...' : 'Mulai Impor CSV'}
+                    </button>
+                </div>
+            </form>
+        </div>
     );
 }
 
@@ -757,20 +894,28 @@ function EditSkuModal({
 }) {
     const form = useForm<{
         name: string;
+        accurate_code: string;
+        category_name: string;
+        unit: string;
         price: number;
         cost_price: number;
         packaging_cost: number;
         safety_buffer: number;
         is_active: boolean;
+        is_sellable: boolean;
         is_bundle: boolean;
         bundle_items: Array<{ component_sku_id: number; qty: number }>;
     }>({
         name: sku.name,
+        accurate_code: sku.accurate_code ?? sku.sku,
+        category_name: sku.category_name ?? 'Skincare',
+        unit: sku.unit ?? (sku.is_bundle ? 'Paket' : 'PCS'),
         price: sku.price ?? 0,
         cost_price: sku.cost_price ?? 0,
         packaging_cost: sku.packaging_cost ?? 0,
         safety_buffer: sku.safety_buffer,
         is_active: sku.is_active,
+        is_sellable: sku.is_sellable !== false,
         is_bundle: sku.is_bundle,
         bundle_items: sku.bundle_items.map((b) => ({
             component_sku_id: b.component_sku_id,
@@ -826,6 +971,48 @@ function EditSkuModal({
                             {form.errors.name}
                         </p>
                     )}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5">
+                    <div>
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            Kode Accurate
+                        </label>
+                        <input
+                            value={form.data.accurate_code}
+                            onChange={(e) =>
+                                form.setData('accurate_code', e.target.value)
+                            }
+                            className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                        />
+                    </div>
+                    <div>
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            Kategori
+                        </label>
+                        <input
+                            value={form.data.category_name}
+                            onChange={(e) =>
+                                form.setData('category_name', e.target.value)
+                            }
+                            className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                        />
+                    </div>
+                    <div>
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            Satuan
+                        </label>
+                        <select
+                            value={form.data.unit}
+                            onChange={(e) =>
+                                form.setData('unit', e.target.value)
+                            }
+                            className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                        >
+                            <option value="PCS">PCS</option>
+                            <option value="Paket">Paket</option>
+                        </select>
+                    </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -898,6 +1085,18 @@ function EditSkuModal({
                         />
                     </div>
                 </div>
+
+                <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3 py-2 text-xs">
+                    <input
+                        type="checkbox"
+                        checked={form.data.is_sellable}
+                        onChange={(e) =>
+                            form.setData('is_sellable', e.target.checked)
+                        }
+                        className="accent-navy"
+                    />
+                    Produk dijual di toko online (hapus centang jika bahan kemas atau stok internal)
+                </label>
 
                 <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3 py-2 text-xs">
                     <input

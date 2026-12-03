@@ -1839,4 +1839,81 @@ class OmnichannelHubTest extends TestCase
         $this->assertSame('owner_female', $owner->resolvedAvatarPreset());
         Storage::disk('local')->assertMissing($oldPath);
     }
+
+    public function test_accurate_csv_import_deduplicates_rows_syncs_catalog_and_exports_template(): void
+    {
+        $owner = User::factory()->create(['role' => UserRole::Owner]);
+        $karyawan = User::factory()->create(['role' => UserRole::Karyawan]);
+
+        MasterSku::query()->create([
+            'sku' => 'JUNSOFW',
+            'name' => 'Junso Daily Face Cleanser',
+            'product_name' => 'Junso Daily Face Cleanser',
+            'price' => 279000,
+            'stock_on_hand' => 80,
+            'safety_buffer' => 2,
+            'is_sellable' => true,
+            'is_active' => true,
+        ]);
+
+        MasterSku::query()->create([
+            'sku' => 'JUNSOAC',
+            'name' => 'Junso Acne Care Package',
+            'product_name' => 'Junso Acne Care Package',
+            'price' => 799000,
+            'stock_on_hand' => 49,
+            'safety_buffer' => 2,
+            'is_sellable' => true,
+            'is_active' => true,
+        ]);
+
+        // Karyawan tidak boleh ekspor/impor master CSV Accurate
+        $this->actingAs($karyawan)->get('/inventory/export-accurate')->assertForbidden();
+
+        // Impor CSV ekspor Accurate yang berisi baris ganda (seperti daftar-barang.xlsx) + paket kode 100037 + bahan kemas 100022
+        $csvContent = implode("\n", [
+            'No.,Kategori Barang,Kode Barang,Nama Barang,Jenis Barang,Satuan,Def. Hrg. Jual Satuan #1,Kts (Semua Gdng),Stok dapat dijual,Barang Terkirim,Pembelian Belum Tertagih,Penjualan,Diskon Penjualan,Retur Penjualan,Retur Pembelian,Non Aktif,Bundling,SKU_CRM_Junso',
+            '1,Skincare,JUNSOFW,JUNSO FACEWASH,INV,PCS,279.000,945,945,110402,210203,400001,400004,400003,110401,TIDAK,TIDAK,JUNSOFW',
+            '2,Skincare,JUNSOFW,JUNSO FACEWASH,INV,PCS,279.000,945,945,110402,210203,400001,400004,400003,110401,TIDAK,TIDAK,JUNSOFW',
+            '3,Bundling Package,100037,ACNE CARE,INV,Paket,799.000,49,49,110402,210203,400001,400004,400003,110401,TIDAK,TIDAK,JUNSOAC',
+            '4,Umum,100022,Box Acne Calming Toner Serum,INV,PCS,0,7,7,110402,210203,400001,400004,400003,110401,TIDAK,TIDAK,',
+        ]);
+
+        $csvFile = UploadedFile::fake()->createWithContent('daftar-barang.csv', $csvContent);
+
+        $this->actingAs($owner)
+            ->post('/inventory/import-accurate', ['csv_file' => $csvFile])
+            ->assertRedirect();
+
+        $fw = MasterSku::query()->where('sku', 'JUNSOFW')->firstOrFail();
+        $this->assertSame(945, $fw->stock_on_hand);
+        $this->assertSame('Skincare', $fw->category_name);
+        $this->assertSame('110402', $fw->resolvedAccountingCodes()['barang_terkirim']);
+
+        $acneCare = MasterSku::query()->where('sku', 'JUNSOAC')->firstOrFail();
+        $this->assertSame('100037', $acneCare->accurate_code);
+        $this->assertSame('Paket', $acneCare->unit);
+
+        $box = MasterSku::query()->where('sku', '100022')->firstOrFail();
+        $this->assertSame(7, $box->stock_on_hand);
+        $this->assertFalse($box->is_sellable);
+        $this->assertSame('Umum', $box->category_name);
+
+        // Pastikan baris ganda JUNSOFW hanya diproses 1x (hanya 1 movement accurate_import untuk JUNSOFW)
+        $this->assertSame(
+            1,
+            InventoryMovement::query()
+                ->where('master_sku_id', $fw->id)
+                ->where('source', 'accurate_import')
+                ->count()
+        );
+
+        // Ekspor CSV kembali menghasilkan header standar Accurate Online
+        $exportResponse = $this->actingAs($owner)->get('/inventory/export-accurate');
+        $exportResponse->assertOk();
+        $exported = $exportResponse->streamedContent();
+        $this->assertStringContainsString('Kode Barang', $exported);
+        $this->assertStringContainsString('100037', $exported);
+        $this->assertStringContainsString('100022', $exported);
+    }
 }
