@@ -732,6 +732,33 @@ class OmnichannelSyncService
         $webActiveMembers = CrmCustomer::query()->where('membership_status', 'active')->count();
         $webPointsTotal = (int) CrmCustomer::query()->whereNotNull('junso_user_id')->sum('points_balance');
 
+        $productsBreakdown = $webChannel !== null
+            ? ChannelListing::query()
+                ->with('masterSku.bundleItems.component')
+                ->where('channel_id', $webChannel->id)
+                ->orderBy('id')
+                ->get()
+                ->map(function (ChannelListing $listing): array {
+                    $sku = $listing->masterSku;
+
+                    return [
+                        'id' => $listing->id,
+                        'master_sku_id' => $listing->master_sku_id,
+                        'sku' => $listing->external_sku ?: ($sku?->sku ?? '-'),
+                        'accurate_code' => $sku?->resolvedAccurateCode(),
+                        'name' => $sku?->product_name ?: $listing->external_name,
+                        'variant_name' => $sku?->variant_name,
+                        'price' => (int) ($listing->channel_price > 0 ? $listing->channel_price : ($sku?->price ?? 0)),
+                        'web_stock' => (int) ($listing->last_synced_stock ?? 0),
+                        'warehouse_stock' => $sku !== null ? $sku->effectiveStock() : 0,
+                        'is_bundle' => (bool) ($sku?->is_bundle ?? false),
+                        'sync_stock' => (bool) $listing->sync_stock,
+                    ];
+                })
+                ->values()
+                ->all()
+            : [];
+
         return [
             'source_url' => $baseUrl !== '' ? $baseUrl : 'https://junso.id',
             'is_production_domain' => str_contains($baseUrl, 'junso.id'),
@@ -752,6 +779,7 @@ class OmnichannelSyncService
             'synced_customers_count' => $webCustomersCount,
             'active_members' => (int) ($snapshot['active_memberships'] ?? $webActiveMembers),
             'points_total' => (int) ($snapshot['points_total'] ?? $webPointsTotal),
+            'products_breakdown' => $productsBreakdown,
         ];
     }
 }

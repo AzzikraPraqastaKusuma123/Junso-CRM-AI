@@ -2178,7 +2178,10 @@ class OmnichannelHubTest extends TestCase
         $this->assertSame('cs.junso@gmail.com', CrmCustomer::query()->where('junso_user_id', 5)->value('email'));
         $this->assertSame('rikjensihotang@gmail.com', CrmCustomer::query()->where('junso_user_id', 6)->value('email'));
 
-        // Owner dashboard, channels, dan inventory menerima webOverview terhubung
+        // Owner dashboard, admin dashboard, karyawan dashboard, dan inventory menerima data web terhubung sesuai RBAC
+        $admin = User::factory()->create(['role' => UserRole::Administrator]);
+        $karyawan = User::factory()->create(['role' => UserRole::Karyawan]);
+
         $this->actingAs($owner)
             ->get('/owner')
             ->assertOk()
@@ -2188,7 +2191,26 @@ class OmnichannelHubTest extends TestCase
                 ->where('webOverview.warehouse_sellable_stock', 945)
                 ->where('webOverview.customers_count', 25)
                 ->where('webOverview.active_members', 6)
-                ->where('webOverview.points_total', 327));
+                ->where('webOverview.points_total', 327)
+                ->where('webOverview.products_breakdown.0.sku', 'JUNSOFW')
+                ->where('webOverview.products_breakdown.0.web_stock', 80));
+
+        $this->actingAs($admin)
+            ->get('/admin')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('webOverview.web_stock_total', 623)
+                ->where('webOverview.customers_count', 25));
+
+        $this->actingAs($karyawan)
+            ->get('/karyawan')
+            ->assertOk()
+            ->assertInertia(function ($page) {
+                $ops = $page->toArray()['props']['webOpsOverview'];
+                $this->assertSame(623, $ops['web_stock_total']);
+                $this->assertSame('JUNSOFW', $ops['products_breakdown'][0]['sku']);
+                $this->assertArrayNotHasKey('price', $ops['products_breakdown'][0]);
+            });
 
         $this->actingAs($owner)
             ->get('/inventory')

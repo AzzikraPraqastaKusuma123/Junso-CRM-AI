@@ -90,6 +90,7 @@ class AdminDashboardController extends Controller
 
         return Inertia::render('admin/dashboard', [
             'channels' => $channels,
+            'webOverview' => $sync->getWebBridgeOverview(),
             'securityStats' => $securityStats,
             'recentAuditLogs' => $recentAuditLogs,
             'recentSyncLogs' => $recentSyncLogs,

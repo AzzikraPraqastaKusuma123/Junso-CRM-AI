@@ -23,6 +23,22 @@ type AdminDashboardProps = SharedProps & {
         listings_count: number;
         last_synced_at: string | null;
     }>;
+    webOverview?: {
+        source_url: string;
+        last_synced_at: string | null;
+        products: number;
+        variants: number;
+        web_stock_total: number;
+        warehouse_sellable_stock: number;
+        orders_total: number;
+        orders_paid: number;
+        orders_cancelled: number;
+        units_sold: number;
+        units_total: number;
+        customers_count: number;
+        active_members: number;
+        points_total: number;
+    };
     securityStats: {
         total_users: number;
         active_users: number;
@@ -87,6 +103,7 @@ export default function AdminDashboard() {
     const {
         auth,
         channels,
+        webOverview,
         securityStats,
         recentAuditLogs,
         recentSyncLogs,
@@ -222,6 +239,78 @@ export default function AdminDashboard() {
                         </p>
                     </Link>
                 </div>
+
+                {webOverview && (
+                    <SectionCard
+                        title="Data Tersinkron Website junso.id"
+                        subtitle={`Sumber Bridge: ${webOverview.source_url}${webOverview.last_synced_at ? ` · Terakhir ${formatDateTime(webOverview.last_synced_at)}` : ''}`}
+                        action={
+                            <Link
+                                href="/channels"
+                                className="text-xs font-semibold text-navy hover:underline"
+                            >
+                                Uji dan Sinkron →
+                            </Link>
+                        }
+                    >
+                        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                            <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+                                <p className="text-[11px] font-semibold text-text-muted">
+                                    Produk dan Stok Web
+                                </p>
+                                <p className="tabular-nums mt-1 text-base font-bold text-text-primary">
+                                    {webOverview.products} produk ·{' '}
+                                    {webOverview.web_stock_total.toLocaleString(
+                                        'id-ID',
+                                    )}{' '}
+                                    pcs
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                    Gudang CRM:{' '}
+                                    {webOverview.warehouse_sellable_stock.toLocaleString(
+                                        'id-ID',
+                                    )}{' '}
+                                    pcs
+                                </p>
+                            </div>
+                            <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+                                <p className="text-[11px] font-semibold text-text-muted">
+                                    Pesanan Web
+                                </p>
+                                <p className="tabular-nums mt-1 text-base font-bold text-text-primary">
+                                    {webOverview.orders_total} order
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                    {webOverview.orders_paid} selesai ·{' '}
+                                    {webOverview.orders_cancelled} batal
+                                </p>
+                            </div>
+                            <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+                                <p className="text-[11px] font-semibold text-text-muted">
+                                    Unit Pesanan Web
+                                </p>
+                                <p className="tabular-nums mt-1 text-base font-bold text-emerald-700">
+                                    {webOverview.units_sold} pcs terjual
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                    Total {webOverview.units_total} pcs dipesan
+                                </p>
+                            </div>
+                            <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+                                <p className="text-[11px] font-semibold text-text-muted">
+                                    Pelanggan Web dan Member
+                                </p>
+                                <p className="tabular-nums mt-1 text-base font-bold text-text-primary">
+                                    {webOverview.customers_count} akun
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                    {webOverview.active_members} member ·{' '}
+                                    {webOverview.points_total} poin
+                                </p>
+                            </div>
+                        </div>
+                    </SectionCard>
+                )}
 
                 {/* Status Koneksi Toko */}
                 <SectionCard

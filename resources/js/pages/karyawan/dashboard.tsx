@@ -63,6 +63,24 @@ type KaryawanDashboardProps = SharedProps & {
         ready_count: number;
         units_count: number;
     }>;
+    webOpsOverview?: {
+        source_url: string;
+        products: number;
+        variants: number;
+        web_stock_total: number;
+        orders_total: number;
+        units_sold: number;
+        customers_count: number;
+        active_members: number;
+        products_breakdown: Array<{
+            id: number;
+            sku: string;
+            accurate_code: string | null;
+            name: string;
+            web_stock: number;
+            warehouse_stock: number;
+        }>;
+    };
 };
 
 export default function KaryawanDashboard() {
@@ -70,6 +88,7 @@ export default function KaryawanDashboard() {
         auth,
         opsKpis,
         channelOpsSummary = [],
+        webOpsOverview,
         myTasks,
         readyQueue,
         lowStockItems,
@@ -258,6 +277,54 @@ export default function KaryawanDashboard() {
                         </p>
                     </Link>
                 </div>
+
+                {webOpsOverview && (
+                    <SectionCard
+                        title="Katalog dan Stok Live Website junso.id"
+                        subtitle={`${webOpsOverview.products} produk · ${webOpsOverview.web_stock_total.toLocaleString('id-ID')} pcs stok di web · ${webOpsOverview.customers_count} akun pelanggan (${webOpsOverview.active_members} member aktif)`}
+                        action={
+                            <Link
+                                href="/inventory"
+                                className="text-xs font-semibold text-teal-700 hover:underline"
+                            >
+                                Kelola Stok →
+                            </Link>
+                        }
+                    >
+                        {webOpsOverview.products_breakdown.length > 0 && (
+                            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+                                {webOpsOverview.products_breakdown.map(
+                                    (item) => (
+                                        <Link
+                                            key={item.id}
+                                            href={`/inventory?search=${encodeURIComponent(item.sku)}`}
+                                            className="rounded-xl border border-border-subtle bg-surface-muted/40 p-2.5 transition-colors hover:border-teal-600/40"
+                                        >
+                                            <div className="flex items-center justify-between gap-1">
+                                                <span className="font-mono text-[11px] font-bold text-teal-800">
+                                                    {item.sku}
+                                                </span>
+                                                <span className="tabular-nums text-[11px] font-semibold text-text-muted">
+                                                    Web: {item.web_stock}
+                                                </span>
+                                            </div>
+                                            <p className="mt-1 truncate text-xs font-semibold text-text-primary">
+                                                {item.name}
+                                            </p>
+                                            <p className="tabular-nums mt-0.5 text-[11px] text-text-muted">
+                                                Stok Gudang:{' '}
+                                                <strong className="text-text-primary">
+                                                    {item.warehouse_stock}
+                                                </strong>{' '}
+                                                pcs
+                                            </p>
+                                        </Link>
+                                    ),
+                                )}
+                            </div>
+                        )}
+                    </SectionCard>
+                )}
 
                 <div className="grid gap-3.5 lg:grid-cols-12">
                     <SectionCard

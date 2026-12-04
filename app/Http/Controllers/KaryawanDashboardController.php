@@ -14,6 +14,7 @@ use App\Models\OmnichannelOrderItem;
 use App\Models\User;
 use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
+use App\Services\OmnichannelSyncService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,7 @@ class KaryawanDashboardController extends Controller
         Request $request,
         InventoryService $inventory,
         CrmSettingsService $settings,
+        OmnichannelSyncService $sync,
     ): Response {
         /** @var User $user */
         $user = $request->user();
@@ -160,6 +162,8 @@ class KaryawanDashboardController extends Controller
             ->values()
             ->all();
 
+        $webOverview = $sync->getWebBridgeOverview();
+
         return Inertia::render('karyawan/dashboard', [
             'opsKpis' => [
                 'ready_to_ship' => OmnichannelOrder::query()->where('status_unified', UnifiedOrderStatus::ReadyToShip->value)->count(),
@@ -171,6 +175,24 @@ class KaryawanDashboardController extends Controller
                 'total_customers' => CrmCustomer::query()->count(),
             ],
             'channelOpsSummary' => $channelOpsSummary,
+            'webOpsOverview' => [
+                'source_url' => $webOverview['source_url'],
+                'products' => $webOverview['products'],
+                'variants' => $webOverview['variants'],
+                'web_stock_total' => $webOverview['web_stock_total'],
+                'orders_total' => $webOverview['orders_total'],
+                'units_sold' => $webOverview['units_sold'],
+                'customers_count' => $webOverview['customers_count'],
+                'active_members' => $webOverview['active_members'],
+                'products_breakdown' => array_map(fn (array $item): array => [
+                    'id' => $item['id'],
+                    'sku' => $item['sku'],
+                    'accurate_code' => $item['accurate_code'],
+                    'name' => $item['name'],
+                    'web_stock' => $item['web_stock'],
+                    'warehouse_stock' => $item['warehouse_stock'],
+                ], $webOverview['products_breakdown']),
+            ],
             'myTasks' => $myTasks,
             'readyQueue' => $readyQueue,
             'lowStockItems' => $lowStockItems,
