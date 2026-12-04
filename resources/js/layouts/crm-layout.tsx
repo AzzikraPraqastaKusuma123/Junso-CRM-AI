@@ -19,7 +19,6 @@ import {
     Settings,
     ShieldCheck,
     ShoppingBag,
-    Smartphone,
     StickyNote,
     Users,
     X,
@@ -40,11 +39,6 @@ type NavItem = {
     badge?: number;
 };
 
-type InstallPromptEvent = Event & {
-    prompt: () => Promise<void>;
-    userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-};
-
 export default function CrmLayout({
     children,
 }: {
@@ -60,17 +54,11 @@ export default function CrmLayout({
         null,
     );
     const [searchTerm, setSearchTerm] = useState('');
-    const [installPrompt, setInstallPrompt] =
-        useState<InstallPromptEvent | null>(null);
-    const [showInstallHelp, setShowInstallHelp] = useState(false);
-    const [isStandalone, setIsStandalone] = useState(false);
     const [isOnline, setIsOnline] = useState(
         typeof window === 'undefined' ? true : window.navigator.onLine,
     );
     const [swWaitingReg, setSwWaitingReg] =
         useState<ServiceWorkerRegistration | null>(null);
-    const [isLoopbackIp, setIsLoopbackIp] = useState(false);
-    const [localhostUrl, setLocalhostUrl] = useState<string | null>(null);
 
     const user = props.auth.user;
     const role = user?.role ?? 'karyawan';
@@ -87,33 +75,8 @@ export default function CrmLayout({
             return;
         }
 
-        const standalone =
-            window.matchMedia('(display-mode: standalone)').matches ||
-            Boolean(
-                (window.navigator as Navigator & { standalone?: boolean })
-                    .standalone,
-            );
-        setIsStandalone(standalone);
         setIsOnline(window.navigator.onLine);
-        if (window.location.hostname === '127.0.0.1') {
-            setIsLoopbackIp(true);
-            const portPart = window.location.port
-                ? `:${window.location.port}`
-                : '';
-            setLocalhostUrl(
-                `${window.location.protocol}//localhost${portPart}${window.location.pathname}`,
-            );
-        }
 
-        const onBeforeInstall = (e: Event) => {
-            e.preventDefault();
-            setInstallPrompt(e as InstallPromptEvent);
-        };
-        const onAppInstalled = () => {
-            setIsStandalone(true);
-            setInstallPrompt(null);
-            setShowInstallHelp(false);
-        };
         const onOnline = () => setIsOnline(true);
         const onOffline = () => setIsOnline(false);
         const onSwWaiting = (e: Event) => {
@@ -123,14 +86,10 @@ export default function CrmLayout({
             }
         };
 
-        window.addEventListener('beforeinstallprompt', onBeforeInstall);
-        window.addEventListener('appinstalled', onAppInstalled);
         window.addEventListener('online', onOnline);
         window.addEventListener('offline', onOffline);
         window.addEventListener('junso:sw-waiting', onSwWaiting);
         return () => {
-            window.removeEventListener('beforeinstallprompt', onBeforeInstall);
-            window.removeEventListener('appinstalled', onAppInstalled);
             window.removeEventListener('online', onOnline);
             window.removeEventListener('offline', onOffline);
             window.removeEventListener('junso:sw-waiting', onSwWaiting);
@@ -140,18 +99,6 @@ export default function CrmLayout({
     const handleApplySwUpdate = () => {
         swWaitingReg?.waiting?.postMessage({ type: 'SKIP_WAITING' });
         window.location.reload();
-    };
-
-    const handleInstallClick = async () => {
-        if (installPrompt) {
-            await installPrompt.prompt();
-            const choice = await installPrompt.userChoice;
-            if (choice.outcome === 'accepted') {
-                setInstallPrompt(null);
-            }
-            return;
-        }
-        setShowInstallHelp(true);
     };
 
     const handleSearchSubmit = (e: React.FormEvent) => {
@@ -510,24 +457,6 @@ export default function CrmLayout({
                         <ClipboardCheck className="h-4 w-4" />
                         Buka NOT
                     </Link>
-                )}
-
-                {!isStandalone && (
-                    <button
-                        type="button"
-                        onClick={handleInstallClick}
-                        className="flex h-9 w-full items-center justify-between gap-2 rounded-lg px-3 text-[13px] font-medium text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary"
-                    >
-                        <span className="flex items-center gap-2">
-                            <Smartphone className="h-4 w-4" />
-                            Pasang sebagai Aplikasi
-                        </span>
-                        {installPrompt && (
-                            <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-navy">
-                                Siap
-                            </span>
-                        )}
-                    </button>
                 )}
 
                 <div className="flex items-center gap-2.5 rounded-lg border border-border-subtle p-2">
@@ -1167,142 +1096,6 @@ export default function CrmLayout({
                                 <KeyRound className="h-4 w-4 shrink-0 text-navy" />
                                 Profil Akun
                             </Link>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setQuickSheetOpen(false);
-                                    handleInstallClick();
-                                }}
-                                className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-navy hover:bg-surface-muted"
-                            >
-                                <Smartphone className="h-4 w-4 shrink-0" />
-                                Pasang App HP
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {showInstallHelp && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-                    <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6">
-                        <div className="flex items-start justify-between gap-3">
-                            <div>
-                                <h3 className="text-base font-bold text-text-primary">
-                                    Pasang Junso CRM sebagai Aplikasi
-                                </h3>
-                                <p className="mt-1 text-xs text-text-muted">
-                                    Buka langsung dari layar utama HP Android,
-                                    iPhone, maupun Desktop.
-                                </p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setShowInstallHelp(false)}
-                                className="rounded-lg p-1 text-text-muted hover:bg-surface-muted"
-                            >
-                                <X className="h-4 w-4" />
-                            </button>
-                        </div>
-
-                        <div className="mt-4 space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 text-xs text-text-primary">
-                            <p className="font-bold text-navy">
-                                Fungsi dan Manfaat Aplikasi:
-                            </p>
-                            <ul className="list-disc space-y-1 pl-4 text-text-muted">
-                                <li>
-                                    Buka Junso CRM langsung dari layar utama
-                                    layar penuh tanpa address bar browser.
-                                </li>
-                                <li>
-                                    Pintasan cepat (klik kanan / tekan lama
-                                    ikon) langsung ke Dashboard, Order, Stok, dan
-                                    Tugas Tim.
-                                </li>
-                                <li>
-                                    Aset antarmuka tersimpan di cache lokal
-                                    sehingga lebih ringan dan punya halaman
-                                    siaga saat koneksi melemah.
-                                </li>
-                            </ul>
-                        </div>
-
-                        {isLoopbackIp && localhostUrl && !installPrompt && (
-                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
-                                <span>
-                                    Anda membuka via{' '}
-                                    <code className="font-mono font-bold">
-                                        127.0.0.1
-                                    </code>
-                                    . Agar tombol pasang 1-klik aktif penuh di
-                                    browser lokal, buka lewat{' '}
-                                    <code className="font-mono font-bold">
-                                        localhost
-                                    </code>
-                                    .
-                                </span>
-                                <a
-                                    href={localhostUrl}
-                                    className="rounded-lg bg-navy px-3 py-1.5 text-[11px] font-bold text-white hover:bg-navy-hover"
-                                >
-                                    Buka lewat localhost
-                                </a>
-                            </div>
-                        )}
-
-                        <div className="mt-3 space-y-3 rounded-xl bg-surface-muted p-4 text-xs text-text-primary">
-                            <div>
-                                <p className="font-bold">
-                                    Android (Chrome / Edge):
-                                </p>
-                                <p className="text-text-muted">
-                                    Ketuk menu <strong>⋮</strong> di kanan atas
-                                    → pilih{' '}
-                                    <strong>Tambahkan ke layar utama</strong> /{' '}
-                                    <strong>Install app</strong>.
-                                </p>
-                            </div>
-                            <div>
-                                <p className="font-bold">
-                                    iPhone / iPad (Safari):
-                                </p>
-                                <p className="text-text-muted">
-                                    Ketuk tombol{' '}
-                                    <strong>Share (Bagikan)</strong> →{' '}
-                                    <strong>Add to Home Screen</strong>.
-                                </p>
-                            </div>
-                            <div>
-                                <p className="font-bold">Desktop Browser:</p>
-                                <p className="text-text-muted">
-                                    Klik ikon install di sebelah kanan address
-                                    bar. (Aktif penuh di{' '}
-                                    <code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px] font-semibold text-navy">
-                                        localhost
-                                    </code>{' '}
-                                    atau domain ber-HTTPS).
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-                            {installPrompt && (
-                                <button
-                                    type="button"
-                                    onClick={handleInstallClick}
-                                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
-                                >
-                                    <Download className="h-3.5 w-3.5" />
-                                    Pasang Sekarang (1 Klik)
-                                </button>
-                            )}
-                            <button
-                                type="button"
-                                onClick={() => setShowInstallHelp(false)}
-                                className="flex-1 rounded-xl bg-navy py-2.5 text-xs font-bold text-white hover:bg-navy-hover"
-                            >
-                                Mengerti
-                            </button>
                         </div>
                     </div>
                 </div>
