@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\ChannelCode;
 use App\Enums\TaskStatus;
 use App\Enums\UnifiedOrderStatus;
+use App\Models\Channel;
 use App\Models\CrmCustomer;
 use App\Models\DailyTask;
 use App\Models\MasterSku;
@@ -60,6 +61,7 @@ class KaryawanDashboardController extends Controller
             ->with('bundleItems.component')
             ->where('is_active', true)
             ->get()
+            ->filter(fn (MasterSku $sku): bool => $sku->isLowStock())
             ->map(fn (MasterSku $sku): array => [
                 'id' => $sku->id,
                 'sku' => $sku->sku,
@@ -68,7 +70,6 @@ class KaryawanDashboardController extends Controller
                 'effective_stock' => $sku->effectiveStock(),
                 'safety_buffer' => $sku->safety_buffer,
             ])
-            ->filter(fn (array $row): bool => $row['effective_stock'] <= ($row['safety_buffer'] + 5))
             ->sortBy('effective_stock')
             ->values()
             ->take(6)
@@ -138,6 +139,27 @@ class KaryawanDashboardController extends Controller
 
         $todayWibStart = now('Asia/Jakarta')->startOfDay()->utc();
 
+        $channelOpsSummary = Channel::query()
+            ->orderBy('id')
+            ->get()
+            ->map(function (Channel $ch): array {
+                $orders = OmnichannelOrder::query()
+                    ->with('items:id,omnichannel_order_id,qty')
+                    ->where('channel_id', $ch->id)
+                    ->where('status_unified', '!=', UnifiedOrderStatus::Cancelled->value)
+                    ->get();
+
+                return [
+                    'code' => $ch->code->value,
+                    'label' => $ch->code->label(),
+                    'orders_count' => $orders->count(),
+                    'ready_count' => $orders->where('status_unified', UnifiedOrderStatus::ReadyToShip)->count(),
+                    'units_count' => (int) $orders->sum(fn (OmnichannelOrder $o): int => (int) $o->items->sum('qty')),
+                ];
+            })
+            ->values()
+            ->all();
+
         return Inertia::render('karyawan/dashboard', [
             'opsKpis' => [
                 'ready_to_ship' => OmnichannelOrder::query()->where('status_unified', UnifiedOrderStatus::ReadyToShip->value)->count(),
@@ -148,6 +170,7 @@ class KaryawanDashboardController extends Controller
                 'low_stock_count' => $inventory->countLowStockSkus(),
                 'total_customers' => CrmCustomer::query()->count(),
             ],
+            'channelOpsSummary' => $channelOpsSummary,
             'myTasks' => $myTasks,
             'readyQueue' => $readyQueue,
             'lowStockItems' => $lowStockItems,

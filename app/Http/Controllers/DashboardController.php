@@ -453,6 +453,11 @@ class DashboardController extends Controller
                 ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart))
                 ->count();
 
+            $readyCount = $ch->orders()
+                ->where('status_unified', UnifiedOrderStatus::ReadyToShip->value)
+                ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart))
+                ->count();
+
             $unitsSold = (int) $chOrders->sum(fn (OmnichannelOrder $o): int => (int) $o->items->sum('qty'));
 
             $isLiveConnected = match ($ch->code) {
@@ -471,6 +476,7 @@ class DashboardController extends Controller
                 'listings_count' => $ch->listings_count,
                 'orders_count' => $chOrders->count(),
                 'all_orders_count' => $allChannelOrders,
+                'ready_count' => $readyCount,
                 'units_sold' => $unitsSold,
                 'gross_amount' => (int) $chOrders->sum('gross_amount'),
                 'platform_fee' => (int) $chOrders->sum('platform_fee'),

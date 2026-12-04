@@ -1,4 +1,4 @@
-﻿import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ClipboardCheck,
     ExternalLink,
@@ -56,12 +56,20 @@ type KaryawanDashboardProps = SharedProps & {
         product_name: string;
         qty: number;
     }>;
+    channelOpsSummary?: Array<{
+        code: string;
+        label: string;
+        orders_count: number;
+        ready_count: number;
+        units_count: number;
+    }>;
 };
 
 export default function KaryawanDashboard() {
     const {
         auth,
         opsKpis,
+        channelOpsSummary = [],
         myTasks,
         readyQueue,
         lowStockItems,
@@ -153,6 +161,39 @@ export default function KaryawanDashboard() {
                         },
                     ]}
                 />
+
+                {/* Ringkasan Jumlah Order dan Kemas Per Toko */}
+                {channelOpsSummary.length > 0 && (
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                        {channelOpsSummary.map((ch) => (
+                            <Link
+                                key={ch.code}
+                                href={`/orders?channel=${ch.code}`}
+                                className="flex items-center justify-between gap-2 rounded-2xl border border-border-subtle bg-surface p-3.5 transition-colors hover:border-teal-600/40"
+                            >
+                                <div className="min-w-0">
+                                    <span
+                                        className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${channelBadgeClass(ch.code)}`}
+                                    >
+                                        {ch.label}
+                                    </span>
+                                    <p className="tabular-nums mt-1.5 text-base font-extrabold text-text-primary">
+                                        {ch.orders_count} order · {ch.units_count}{' '}
+                                        pcs
+                                    </p>
+                                </div>
+                                <div className="shrink-0 text-right">
+                                    <span className="tabular-nums block text-lg font-extrabold text-teal-700">
+                                        {ch.ready_count}
+                                    </span>
+                                    <span className="text-[11px] font-semibold text-text-muted">
+                                        siap kemas
+                                    </span>
+                                </div>
+                            </Link>
+                        ))}
+                    </div>
+                )}
 
                 {/* 4 Ringkasan Angka Operasional */}
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

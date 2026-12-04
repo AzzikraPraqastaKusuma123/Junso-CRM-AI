@@ -5,21 +5,26 @@ namespace App\Http\Controllers;
 use App\Enums\ChannelCode;
 use App\Enums\UnifiedOrderStatus;
 use App\Models\Channel;
+use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\OmnichannelOrderItem;
 use App\Models\SyncLog;
 use App\Services\CrmSettingsService;
+use App\Services\MarketplaceOrderImportService;
 use App\Services\OmnichannelSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class OrderController extends Controller
 {
-    public function index(Request $request, CrmSettingsService $settings): Response
+    public function index(Request $request, CrmSettingsService $settings, OmnichannelSyncService $sync): Response
     {
+        $sync->ensureDefaultChannels();
         $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
         $channelCode = (string) $request->query('channel', 'all');
         $status = (string) $request->query('status', 'all');
@@ -71,6 +76,62 @@ class OrderController extends Controller
             ->pluck('total', 'status_unified')
             ->all();
 
+        $paidStatuses = [
+            UnifiedOrderStatus::ReadyToShip->value,
+            UnifiedOrderStatus::Processing->value,
+            UnifiedOrderStatus::Shipped->value,
+            UnifiedOrderStatus::Completed->value,
+        ];
+
+        $channelSummary = Channel::query()
+            ->withCount('listings')
+            ->orderBy('id')
+            ->get()
+            ->map(function (Channel $ch) use ($canViewFinancials, $paidStatuses): array {
+                $orders = OmnichannelOrder::query()
+                    ->with('items:id,omnichannel_order_id,qty')
+                    ->where('channel_id', $ch->id)
+                    ->get();
+
+                $paidOrders = $orders->filter(
+                    fn (OmnichannelOrder $o): bool => in_array($o->status_unified->value, $paidStatuses, true)
+                );
+                $unitsCount = (int) $orders
+                    ->filter(fn (OmnichannelOrder $o): bool => $o->status_unified !== UnifiedOrderStatus::Cancelled)
+                    ->sum(fn (OmnichannelOrder $o): int => (int) $o->items->sum('qty'));
+
+                return [
+                    'id' => $ch->id,
+                    'code' => $ch->code->value,
+                    'label' => $ch->code->label(),
+                    'name' => $ch->name,
+                    'mode' => $ch->mode,
+                    'listings_count' => $ch->listings_count,
+                    'orders_count' => $orders->count(),
+                    'paid_orders_count' => $paidOrders->count(),
+                    'ready_count' => $orders->where('status_unified', UnifiedOrderStatus::ReadyToShip)->count(),
+                    'units_count' => $unitsCount,
+                    'gross_amount' => $canViewFinancials ? (int) $paidOrders->sum('gross_amount') : null,
+                ];
+            })
+            ->values()
+            ->all();
+
+        $sellableSkus = $canViewFinancials
+            ? MasterSku::query()
+                ->where('is_active', true)
+                ->where('is_sellable', true)
+                ->orderBy('sku')
+                ->get(['id', 'sku', 'name', 'price', 'stock_on_hand'])
+                ->map(fn (MasterSku $s): array => [
+                    'id' => $s->id,
+                    'sku' => $s->sku,
+                    'name' => $s->name,
+                    'price' => $s->price,
+                    'stock_on_hand' => $s->stock_on_hand,
+                ])->all()
+            : [];
+
         return Inertia::render('orders/index', [
             'orders' => $orders,
             'filters' => [
@@ -82,6 +143,8 @@ class OrderController extends Controller
                 'value' => $c->value,
                 'label' => $c->label(),
             ], ChannelCode::cases()),
+            'channelSummary' => $channelSummary,
+            'sellableSkus' => $sellableSkus,
             'statuses' => array_map(fn (UnifiedOrderStatus $s): array => [
                 'value' => $s->value,
                 'label' => $s->label(),
@@ -186,5 +249,70 @@ class OrderController extends Controller
         }
 
         return back()->with('success', "Berhasil sinkron {$totalOrders} pesanan dari seluruh kanal aktif.");
+    }
+
+    public function storeManual(
+        Request $request,
+        MarketplaceOrderImportService $importer,
+        OmnichannelSyncService $sync,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'channel_id' => ['required', 'integer', 'exists:channels,id'],
+            'master_sku_id' => ['required', 'integer', 'exists:master_skus,id'],
+            'qty' => ['required', 'integer', 'min:1', 'max:999'],
+            'unit_price' => ['nullable', 'integer', 'min:0'],
+            'platform_fee' => ['nullable', 'integer', 'min:0'],
+            'order_number' => ['nullable', 'string', 'max:80'],
+            'status' => ['required', Rule::enum(UnifiedOrderStatus::class)],
+            'buyer_name' => ['required', 'string', 'max:120'],
+            'buyer_phone' => ['nullable', 'string', 'max:40'],
+            'shipping_city' => ['nullable', 'string', 'max:100'],
+            'airwaybill_number' => ['nullable', 'string', 'max:80'],
+        ]);
+
+        /** @var Channel $channel */
+        $channel = Channel::query()->findOrFail((int) $validated['channel_id']);
+        $order = $importer->createManualOrder($channel, $validated, $sync);
+
+        return back()->with('success', "Pesanan {$channel->code->label()} ({$order->order_number}) berhasil dicatat dan stok gudang otomatis disesuaikan.");
+    }
+
+    public function importCsv(
+        Request $request,
+        MarketplaceOrderImportService $importer,
+        OmnichannelSyncService $sync,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'channel_id' => ['required', 'integer', 'exists:channels,id'],
+            'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
+        ], [
+            'csv_file.required' => 'Pilih file CSV ekspor pesanan terlebih dahulu.',
+            'csv_file.mimes' => 'File harus berformat .csv atau .txt.',
+        ]);
+
+        /** @var Channel $channel */
+        $channel = Channel::query()->findOrFail((int) $validated['channel_id']);
+        $res = $importer->importCsv($channel, $request->file('csv_file'), $sync);
+
+        return back()->with('success', "Impor CSV {$channel->code->label()} selesai: {$res['imported']} pesanan ({$res['items']} item produk) masuk.");
+    }
+
+    public function exportOrderTemplate(MarketplaceOrderImportService $importer): StreamedResponse
+    {
+        return $importer->exportOrderTemplate();
+    }
+
+    public function simulateMarketplaceOrder(Channel $channel, OmnichannelSyncService $sync): RedirectResponse
+    {
+        $order = $sync->simulateSandboxOrder($channel);
+
+        return back()->with('success', "Order uji coba {$channel->code->label()} ({$order->order_number}) berhasil dibuat.");
+    }
+
+    public function linkChannelSkus(Channel $channel, MarketplaceOrderImportService $importer): RedirectResponse
+    {
+        $count = $importer->linkAllSellableSkus($channel);
+
+        return back()->with('success', "{$count} produk jual berhasil ditautkan ke {$channel->code->label()}.");
     }
 }

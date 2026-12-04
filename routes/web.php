@@ -65,6 +65,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/channels/sync-all', [ChannelController::class, 'syncAll'])->name('channels.sync-all');
         Route::patch('/channels/{channel}', [ChannelController::class, 'update'])->name('channels.update');
         Route::post('/channels/{channel}/test', [ChannelController::class, 'test'])->name('channels.test');
+        Route::post('/channels/{channel}/refresh-token', [ChannelController::class, 'refreshToken'])->name('channels.refresh-token');
         Route::post('/channels/{channel}/sync-products', [ChannelController::class, 'syncProducts'])->name('channels.sync-products');
         Route::post('/channels/{channel}/sync-orders', [ChannelController::class, 'syncOrders'])->name('channels.sync-orders');
         Route::post('/channels/{channel}/sync-customers', [ChannelController::class, 'syncCustomers'])->name('channels.sync-customers');
@@ -103,6 +104,12 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::patch('/warehouse/purchase-orders/{purchaseOrder}/cancel', [WarehouseErpController::class, 'cancelPo'])->name('warehouse.po.cancel');
         Route::post('/warehouse/opnames', [WarehouseErpController::class, 'storeOpname'])->name('warehouse.opname.store');
         Route::post('/warehouse/opnames/{stockOpname}/approve', [WarehouseErpController::class, 'approveOpname'])->name('warehouse.opname.approve');
+
+        Route::post('/orders/manual', [OrderController::class, 'storeManual'])->name('orders.manual.store');
+        Route::post('/orders/import-csv', [OrderController::class, 'importCsv'])->name('orders.import-csv');
+        Route::get('/orders/template-csv', [OrderController::class, 'exportOrderTemplate'])->name('orders.template-csv');
+        Route::post('/orders/channels/{channel}/simulate', [OrderController::class, 'simulateMarketplaceOrder'])->name('orders.channels.simulate');
+        Route::post('/orders/channels/{channel}/link-skus', [OrderController::class, 'linkChannelSkus'])->name('orders.channels.link-skus');
     });
 
     // ------------------------------------------------------------------

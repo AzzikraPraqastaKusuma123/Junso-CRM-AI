@@ -1,4 +1,4 @@
-﻿import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ArrowDownRight,
     ArrowUpRight,
@@ -70,6 +70,7 @@ type OwnerDashboardProps = SharedProps & {
         listings_count: number;
         orders_count: number;
         all_orders_count: number;
+        ready_count?: number;
         units_sold: number;
         gross_amount: number;
         platform_fee: number;
@@ -488,6 +489,83 @@ export default function OwnerDashboard() {
                         <Download className="h-3.5 w-3.5" />
                         Unduh CSV
                     </a>
+                </div>
+
+                {/* Ringkasan Jumlah Per Toko (Website, Shopee, TikTok Shop + Total) */}
+                <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                    <Link
+                        href="/orders"
+                        className="rounded-2xl border border-navy/25 bg-surface p-3.5 shadow-[0_1px_3px_rgba(17,24,39,0.03)] transition-colors hover:border-navy"
+                    >
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-navy uppercase">
+                                Total 3 Toko
+                            </span>
+                            <span className="tabular-nums rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-bold text-navy">
+                                {kpis.ready_to_ship} siap kirim
+                            </span>
+                        </div>
+                        <p className="tabular-nums mt-1.5 text-lg font-extrabold text-text-primary sm:text-xl">
+                            {kpis.total_orders}{' '}
+                            <span className="text-xs font-semibold text-text-muted">
+                                order
+                            </span>{' '}
+                            · {kpis.total_units}{' '}
+                            <span className="text-xs font-semibold text-text-muted">
+                                pcs
+                            </span>
+                        </p>
+                        <p className="tabular-nums mt-0.5 text-xs font-bold text-navy">
+                            {formatRupiah(kpis.gross_revenue)}
+                        </p>
+                    </Link>
+
+                    {channelBreakdown.map((ch) => (
+                        <Link
+                            key={ch.id}
+                            href={`/orders?channel=${ch.code}`}
+                            className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-[0_1px_3px_rgba(17,24,39,0.03)] transition-colors hover:border-navy/40"
+                        >
+                            <div className="flex items-center justify-between gap-1.5">
+                                <span
+                                    className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${channelBadgeClass(ch.code)}`}
+                                >
+                                    {ch.name}
+                                </span>
+                                <span
+                                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                        ch.is_api_configured
+                                            ? 'bg-emerald-50 text-emerald-700'
+                                            : 'bg-amber-50 text-amber-800'
+                                    }`}
+                                >
+                                    {ch.is_api_configured
+                                        ? 'Live'
+                                        : ch.listings_count > 0
+                                          ? `${ch.listings_count} SKU`
+                                          : 'Sandbox'}
+                                </span>
+                            </div>
+                            <p className="tabular-nums mt-1.5 text-lg font-extrabold text-text-primary sm:text-xl">
+                                {ch.orders_count}{' '}
+                                <span className="text-xs font-semibold text-text-muted">
+                                    order
+                                </span>{' '}
+                                · {ch.units_sold}{' '}
+                                <span className="text-xs font-semibold text-text-muted">
+                                    pcs
+                                </span>
+                            </p>
+                            <div className="mt-0.5 flex items-center justify-between gap-2 text-xs">
+                                <span className="tabular-nums font-bold text-text-primary">
+                                    {formatRupiahCompact(ch.gross_amount)}
+                                </span>
+                                <span className="text-[11px] text-text-muted">
+                                    {ch.ready_count ?? 0} siap kemas
+                                </span>
+                            </div>
+                        </Link>
+                    ))}
                 </div>
 
                 {/* Row 1 Desktop: 4 Kartu Angka Utama + Porsi Per Toko */}

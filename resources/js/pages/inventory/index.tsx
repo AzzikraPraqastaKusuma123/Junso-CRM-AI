@@ -1,4 +1,4 @@
-﻿import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { Download, Link2, Pencil, Plus, RefreshCw, Search, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, SectionCard, WorkflowStepsBar } from '@/components/ui';

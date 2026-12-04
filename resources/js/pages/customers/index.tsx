@@ -1,4 +1,4 @@
-﻿import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { RefreshCw, Search } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, Pagination } from '@/components/ui';

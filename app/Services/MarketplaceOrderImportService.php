@@ -1,0 +1,363 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\ChannelCode;
+use App\Enums\UnifiedOrderStatus;
+use App\Models\Channel;
+use App\Models\ChannelListing;
+use App\Models\MasterSku;
+use App\Models\OmnichannelOrder;
+use App\Models\SyncLog;
+use Illuminate\Http\UploadedFile;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * Impor CSV pesanan Shopee Seller Centre / TikTok Shop Seller Center, pencatatan order manual,
+ * serta penautan produk jual ke kanal Shopee & TikTok Shop untuk Owner.
+ */
+class MarketplaceOrderImportService
+{
+    /**
+     * @return array{imported: int, items: int, skipped: int}
+     */
+    public function importCsv(
+        Channel $channel,
+        UploadedFile $file,
+        OmnichannelSyncService $sync,
+    ): array {
+        $raw = (string) file_get_contents($file->getRealPath());
+        $raw = preg_replace('/^\xEF\xBB\xBF/', '', $raw) ?? $raw;
+        $lines = preg_split("/\r\n|\n|\r/", $raw) ?: [];
+        $lines = array_values(array_filter($lines, fn (string $line): bool => trim($line) !== ''));
+
+        if (count($lines) < 2) {
+            return ['imported' => 0, 'items' => 0, 'skipped' => 0];
+        }
+
+        $delimiter = substr_count($lines[0], ';') > substr_count($lines[0], ',') ? ';' : ',';
+        $headers = str_getcsv($lines[0], $delimiter, '"', '');
+        $colIndex = [];
+        foreach ($headers as $idx => $h) {
+            $norm = $this->normalizeHeader((string) $h);
+            if ($norm !== '') {
+                $colIndex[$norm] = $idx;
+            }
+        }
+
+        $skusByCode = MasterSku::query()->get()->keyBy(fn (MasterSku $s): string => strtoupper($s->sku));
+        $skusByAcc = MasterSku::query()->whereNotNull('accurate_code')->get()->keyBy(fn (MasterSku $s): string => strtoupper((string) $s->accurate_code));
+
+        /** @var array<string, array<string, mixed>> $grouped */
+        $grouped = [];
+        $skipped = 0;
+
+        for ($i = 1, $n = count($lines); $i < $n; $i++) {
+            $row = str_getcsv($lines[$i], $delimiter, '"', '');
+            $orderNo = trim($this->pick($row, $colIndex, ['no_pesanan', 'order_id', 'order_number', 'nomor_pesanan']));
+            if ($orderNo === '') {
+                $skipped++;
+
+                continue;
+            }
+
+            $skuRaw = strtoupper(trim($this->pick($row, $colIndex, [
+                'nomor_referensi_sku', 'sku_induk', 'seller_sku', 'sku', 'kode_sku', 'kode_barang',
+            ])));
+            $productName = trim($this->pick($row, $colIndex, ['nama_produk', 'product_name', 'nama_barang'])) ?: ($skuRaw ?: 'Produk Junso');
+            $qty = max(1, $this->parseInt($this->pick($row, $colIndex, ['jumlah', 'quantity', 'qty', 'sku_quantity'])) ?? 1);
+
+            $matchedSku = $skuRaw !== '' ? ($skusByCode->get($skuRaw) ?? $skusByAcc->get($skuRaw)) : null;
+            $unitPrice = $this->parseInt($this->pick($row, $colIndex, ['harga_satuan', 'harga_awal', 'sku_unit_original_price', 'unit_price']));
+            if ($unitPrice === null || $unitPrice <= 0) {
+                $unitPrice = $matchedSku?->price ?? 0;
+            }
+
+            $lineTotal = $this->parseInt($this->pick($row, $colIndex, ['total_harga_produk', 'sku_subtotal_after_discount', 'line_total'])) ?? ($unitPrice * $qty);
+            $orderGross = $this->parseInt($this->pick($row, $colIndex, ['total_pembayaran', 'order_amount', 'gross_amount', 'total_pesanan']));
+            $platformFee = $this->parseInt($this->pick($row, $colIndex, ['biaya_admin', 'platform_fee', 'commission_fee'])) ?? 0;
+            $buyerName = trim($this->pick($row, $colIndex, ['username_pembeli', 'nama_penerima', 'buyer_username', 'buyer_name'])) ?: 'Pembeli '.$channel->code->label();
+            $buyerPhone = trim($this->pick($row, $colIndex, ['no_telepon', 'nomor_telepon', 'buyer_phone', 'phone']));
+            $city = trim($this->pick($row, $colIndex, ['kota_kabupaten', 'city', 'province', 'kota']));
+            $awb = trim($this->pick($row, $colIndex, ['no_resi', 'tracking_id', 'airwaybill_number', 'resi']));
+            $statusRaw = trim($this->pick($row, $colIndex, ['status_pesanan', 'order_status', 'status'])) ?: 'READY_TO_SHIP';
+            $orderedAt = trim($this->pick($row, $colIndex, ['waktu_pesanan_dibuat', 'created_time', 'ordered_at', 'tanggal']));
+
+            if (! isset($grouped[$orderNo])) {
+                $grouped[$orderNo] = [
+                    'external_order_id' => $orderNo,
+                    'order_number' => $orderNo,
+                    'status_unified' => $this->mapStatus($statusRaw),
+                    'status_raw' => strtoupper($statusRaw),
+                    'subtotal' => 0,
+                    'discount_amount' => 0,
+                    'platform_fee' => $platformFee,
+                    'shipping_cost' => 0,
+                    'gross_amount' => $orderGross ?? 0,
+                    'net_payout' => null,
+                    'shipping_provider' => $channel->code->value,
+                    'airwaybill_number' => $awb !== '' ? $awb : null,
+                    'buyer_name' => $buyerName,
+                    'buyer_phone' => $buyerPhone !== '' ? $buyerPhone : null,
+                    'shipping_city' => $city !== '' ? $city : null,
+                    'ordered_at' => $orderedAt !== '' ? $orderedAt : now()->toIso8601String(),
+                    'items' => [],
+                    'raw_payload' => ['source' => 'csv_import', 'channel' => $channel->code->value],
+                ];
+            }
+
+            $grouped[$orderNo]['items'][] = [
+                'sku' => $matchedSku?->sku ?? ($skuRaw !== '' ? $skuRaw : 'UNKNOWN'),
+                'product_name' => $matchedSku?->product_name ?? $productName,
+                'variant_name' => $matchedSku?->variant_name,
+                'qty' => $qty,
+                'unit_price' => $unitPrice,
+                'line_total' => $lineTotal,
+            ];
+            $grouped[$orderNo]['subtotal'] += $lineTotal;
+        }
+
+        $imported = 0;
+        $totalItems = 0;
+        foreach ($grouped as $payload) {
+            if ($payload['gross_amount'] <= 0) {
+                $payload['gross_amount'] = $payload['subtotal'];
+            }
+            if ($payload['platform_fee'] <= 0) {
+                $rate = $channel->code === ChannelCode::TikTok ? 0.08 : ($channel->code === ChannelCode::Shopee ? 0.065 : 0.0);
+                $payload['platform_fee'] = (int) round($payload['gross_amount'] * $rate);
+            }
+            $payload['net_payout'] = max(0, $payload['gross_amount'] - $payload['platform_fee']);
+
+            $sync->upsertNormalizedOrder($channel, $payload);
+            $imported++;
+            $totalItems += count($payload['items']);
+        }
+
+        SyncLog::query()->create([
+            'channel_id' => $channel->id,
+            'direction' => 'inbound',
+            'topic' => 'orders.csv_import',
+            'external_id' => $channel->code->value,
+            'status' => 'success',
+            'message' => "Impor CSV {$channel->name}: {$imported} pesanan ({$totalItems} baris produk) diproses.",
+            'payload' => ['imported' => $imported, 'items' => $totalItems, 'skipped' => $skipped],
+            'created_at' => now(),
+        ]);
+
+        return ['imported' => $imported, 'items' => $totalItems, 'skipped' => $skipped];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    public function createManualOrder(Channel $channel, array $data, OmnichannelSyncService $sync): OmnichannelOrder
+    {
+        /** @var MasterSku $sku */
+        $sku = MasterSku::query()->findOrFail((int) $data['master_sku_id']);
+        $qty = max(1, (int) $data['qty']);
+        $unitPrice = isset($data['unit_price']) && (int) $data['unit_price'] > 0
+            ? (int) $data['unit_price']
+            : max(0, $sku->price);
+        $gross = $unitPrice * $qty;
+
+        $fee = isset($data['platform_fee']) && $data['platform_fee'] !== null
+            ? max(0, (int) $data['platform_fee'])
+            : (int) round($gross * ($channel->code === ChannelCode::TikTok ? 0.08 : ($channel->code === ChannelCode::Shopee ? 0.065 : 0.0)));
+
+        $prefix = $channel->code === ChannelCode::Shopee ? 'SHP' : ($channel->code === ChannelCode::TikTok ? 'TTS' : 'WEB');
+        $orderNo = trim((string) ($data['order_number'] ?? ''));
+        if ($orderNo === '') {
+            $orderNo = $prefix.'-'.now('Asia/Jakarta')->format('YmdHis').'-'.random_int(10, 99);
+        }
+
+        $status = UnifiedOrderStatus::tryFrom((string) ($data['status'] ?? UnifiedOrderStatus::ReadyToShip->value))
+            ?? UnifiedOrderStatus::ReadyToShip;
+
+        return $sync->upsertNormalizedOrder($channel, [
+            'external_order_id' => $orderNo,
+            'order_number' => $orderNo,
+            'status_unified' => $status,
+            'status_raw' => strtoupper($status->value),
+            'subtotal' => $gross,
+            'discount_amount' => 0,
+            'platform_fee' => $fee,
+            'shipping_cost' => 0,
+            'gross_amount' => $gross,
+            'net_payout' => max(0, $gross - $fee),
+            'shipping_provider' => $channel->code->value,
+            'airwaybill_number' => isset($data['airwaybill_number']) && trim((string) $data['airwaybill_number']) !== ''
+                ? trim((string) $data['airwaybill_number'])
+                : null,
+            'buyer_name' => trim((string) $data['buyer_name']),
+            'buyer_phone' => isset($data['buyer_phone']) && trim((string) $data['buyer_phone']) !== ''
+                ? trim((string) $data['buyer_phone'])
+                : null,
+            'shipping_city' => isset($data['shipping_city']) && trim((string) $data['shipping_city']) !== ''
+                ? trim((string) $data['shipping_city'])
+                : null,
+            'ordered_at' => now()->toIso8601String(),
+            'items' => [[
+                'sku' => $sku->sku,
+                'product_name' => $sku->product_name,
+                'variant_name' => $sku->variant_name,
+                'qty' => $qty,
+                'unit_price' => $unitPrice,
+                'line_total' => $gross,
+            ]],
+            'raw_payload' => ['source' => 'manual_entry', 'channel' => $channel->code->value],
+        ]);
+    }
+
+    public function linkAllSellableSkus(Channel $channel): int
+    {
+        $sellable = MasterSku::query()
+            ->where('is_active', true)
+            ->where('is_sellable', true)
+            ->get();
+
+        $linked = 0;
+        foreach ($sellable as $sku) {
+            ChannelListing::query()->updateOrCreate(
+                [
+                    'channel_id' => $channel->id,
+                    'external_product_id' => strtoupper($channel->code->value).'-'.$sku->id,
+                    'external_variant_id' => '',
+                ],
+                [
+                    'master_sku_id' => $sku->id,
+                    'external_sku' => $sku->sku,
+                    'external_name' => $sku->name,
+                    'channel_price' => $sku->price,
+                    'sync_stock' => true,
+                    'last_synced_stock' => max(0, $sku->effectiveStock() - $sku->safety_buffer),
+                    'last_synced_at' => now(),
+                ]
+            );
+            $linked++;
+        }
+
+        return $linked;
+    }
+
+    public function exportOrderTemplate(): StreamedResponse
+    {
+        return response()->streamDownload(function (): void {
+            $out = fopen('php://output', 'wb');
+            if ($out === false) {
+                return;
+            }
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, [
+                'order_number',
+                'sku',
+                'nama_produk',
+                'qty',
+                'harga_satuan',
+                'total_pembayaran',
+                'biaya_admin',
+                'status_pesanan',
+                'buyer_name',
+                'buyer_phone',
+                'kota',
+                'no_resi',
+            ], ',', '"', '');
+            fputcsv($out, [
+                'SHP-20261204-001',
+                'JUNSOFW',
+                'Junso Daily Face Cleanser',
+                2,
+                279000,
+                558000,
+                36270,
+                'READY_TO_SHIP',
+                'Sinta Dewi',
+                '081234567890',
+                'Jakarta Selatan',
+                'SPXID0123456',
+            ], ',', '"', '');
+            fputcsv($out, [
+                'TTS-20261204-001',
+                'JUNSOSS',
+                'Junso Sun Shield Spray',
+                1,
+                389000,
+                389000,
+                31120,
+                'COMPLETED',
+                'Budi Hartono',
+                '081298765432',
+                'Bandung',
+                'JX99887766',
+            ], ',', '"', '');
+            fclose($out);
+        }, 'template-impor-order-shopee-tiktok.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    private function mapStatus(string $raw): UnifiedOrderStatus
+    {
+        $u = strtoupper(trim($raw));
+        if (str_contains($u, 'BATAL') || str_contains($u, 'CANCEL')) {
+            return UnifiedOrderStatus::Cancelled;
+        }
+        if (str_contains($u, 'SELESAI') || str_contains($u, 'COMPLET') || str_contains($u, 'DELIVERED')) {
+            return UnifiedOrderStatus::Completed;
+        }
+        if (str_contains($u, 'KIRIM') || str_contains($u, 'SHIPPED') || str_contains($u, 'TRANSIT')) {
+            return UnifiedOrderStatus::Shipped;
+        }
+        if (str_contains($u, 'BELUM BAYAR') || str_contains($u, 'UNPAID') || str_contains($u, 'AWAITING_PAYMENT')) {
+            return UnifiedOrderStatus::Unpaid;
+        }
+        if (str_contains($u, 'PROSES') || str_contains($u, 'PROCESS')) {
+            return UnifiedOrderStatus::Processing;
+        }
+
+        return UnifiedOrderStatus::ReadyToShip;
+    }
+
+    private function normalizeHeader(string $header): string
+    {
+        $clean = strtolower(trim($header));
+        $clean = preg_replace('/[^a-z0-9]+/', '_', $clean) ?? $clean;
+
+        return trim($clean, '_');
+    }
+
+    /**
+     * @param  array<int, string|null>  $row
+     * @param  array<string, int>  $colIndex
+     * @param  list<string>  $candidates
+     */
+    private function pick(array $row, array $colIndex, array $candidates): string
+    {
+        foreach ($candidates as $key) {
+            if (isset($colIndex[$key])) {
+                return (string) ($row[$colIndex[$key]] ?? '');
+            }
+        }
+
+        return '';
+    }
+
+    private function parseInt(string $raw): ?int
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $clean = str_ireplace(['rp', 'idr', ' '], '', $trimmed);
+        if (preg_match('/^\d{1,3}(\.\d{3})+$/', $clean) === 1) {
+            $clean = str_replace('.', '', $clean);
+        } elseif (preg_match('/^\d+(\.\d+)?$/', $clean) === 1) {
+            return (int) round((float) $clean);
+        } else {
+            $clean = preg_replace('/[^\d\-]/', '', $clean) ?? '';
+        }
+
+        return $clean !== '' && is_numeric($clean) ? (int) $clean : null;
+    }
+}

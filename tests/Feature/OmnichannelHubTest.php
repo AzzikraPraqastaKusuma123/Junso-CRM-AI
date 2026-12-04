@@ -1566,7 +1566,8 @@ class OmnichannelHubTest extends TestCase
             ->assertRedirect('/channels');
 
         $this->actingAs($admin)
-            ->get('/channels/tiktok/callback?code=auth-code-tt')
+            ->withSession(['tiktok_oauth_state' => 'state-erp-test'])
+            ->get('/channels/tiktok/callback?code=auth-code-tt&state=state-erp-test')
             ->assertRedirect('/channels');
 
         $shopee = Channel::query()->where('code', ChannelCode::Shopee->value)->firstOrFail();
@@ -1927,5 +1928,146 @@ class OmnichannelHubTest extends TestCase
                 ->where('lowStockItems.0.accurate_code', '100022')
                 ->has('erpOverview.kpis.net_profit')
                 ->has('erpOverview.kpis.unpaid_sales_amount'));
+    }
+
+    public function test_owner_can_record_manual_and_csv_shopee_tiktok_orders_with_channel_totals(): void
+    {
+        $owner = User::factory()->create(['role' => UserRole::Owner]);
+        $karyawan = User::factory()->create(['role' => UserRole::Karyawan]);
+
+        app(OmnichannelSyncService::class)->ensureDefaultChannels();
+        $shopee = Channel::query()->where('code', ChannelCode::Shopee->value)->firstOrFail();
+        $tiktok = Channel::query()->where('code', ChannelCode::TikTok->value)->firstOrFail();
+
+        $fw = MasterSku::query()->create([
+            'sku' => 'JUNSOFW',
+            'accurate_code' => 'JUNSOFW',
+            'name' => 'JUNSO FACEWASH',
+            'product_name' => 'JUNSO FACEWASH',
+            'variant_name' => '100ml',
+            'category_name' => 'Skincare',
+            'unit' => 'PCS',
+            'is_sellable' => true,
+            'price' => 279000,
+            'hpp_cost' => 95000,
+            'stock_on_hand' => 50,
+            'safety_buffer' => 10,
+            'is_active' => true,
+        ]);
+
+        // Karyawan dilarang mencatat order manual, impor CSV, atau menautkan SKU toko
+        $this->actingAs($karyawan)
+            ->post('/orders/manual', [
+                'channel_id' => $shopee->id,
+                'master_sku_id' => $fw->id,
+                'qty' => 1,
+                'status' => UnifiedOrderStatus::ReadyToShip->value,
+                'buyer_name' => 'Unauthorized',
+            ])
+            ->assertForbidden();
+
+        // Owner menautkan semua SKU jual ke kanal Shopee & TikTok Shop
+        $this->actingAs($owner)
+            ->post("/orders/channels/{$shopee->id}/link-skus")
+            ->assertRedirect();
+        $this->actingAs($owner)
+            ->post("/orders/channels/{$tiktok->id}/link-skus")
+            ->assertRedirect();
+
+        $this->assertSame(1, ChannelListing::query()->where('channel_id', $shopee->id)->count());
+        $this->assertSame(1, ChannelListing::query()->where('channel_id', $tiktok->id)->count());
+
+        // Owner mencatat 1 order Shopee secara manual (2 pcs) -> fee default 6.5% & stok berkurang
+        $this->actingAs($owner)
+            ->post('/orders/manual', [
+                'channel_id' => $shopee->id,
+                'master_sku_id' => $fw->id,
+                'qty' => 2,
+                'status' => UnifiedOrderStatus::ReadyToShip->value,
+                'buyer_name' => 'Alya Shopee',
+                'shipping_city' => 'Bandung',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $shopeeOrder = OmnichannelOrder::query()->where('channel_id', $shopee->id)->firstOrFail();
+        $this->assertSame(558000, $shopeeOrder->gross_amount);
+        $this->assertSame((int) round(558000 * 0.065), $shopeeOrder->platform_fee);
+        $this->assertSame(UnifiedOrderStatus::ReadyToShip, $shopeeOrder->status_unified);
+
+        // Owner mengimpor CSV TikTok Shop Seller Center (3 pcs dalam 1 pesanan)
+        $tiktokCsv = implode("\n", [
+            'Order ID,Order Status,Seller SKU,Product Name,Quantity,SKU Unit Original Price,Order Amount,Buyer Username,City,Tracking ID,Created Time',
+            'TTS-CSV-8801,Awaiting Shipment,JUNSOFW,JUNSO FACEWASH,3,279000,837000,Rina TikTok,Surabaya,JT998877,2026-12-04 10:15:00',
+        ]);
+        $file = UploadedFile::fake()->createWithContent('tiktok_orders.csv', $tiktokCsv);
+
+        $this->actingAs($owner)
+            ->post('/orders/import-csv', [
+                'channel_id' => $tiktok->id,
+                'csv_file' => $file,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $tiktokOrder = OmnichannelOrder::query()->where('order_number', 'TTS-CSV-8801')->firstOrFail();
+        $this->assertSame(837000, $tiktokOrder->gross_amount);
+        $this->assertSame(UnifiedOrderStatus::ReadyToShip, $tiktokOrder->status_unified);
+
+        // Unduh contoh template CSV marketplace berhasil
+        $tplRes = $this->actingAs($owner)->get('/orders/template-csv');
+        $tplRes->assertOk();
+        $tplCsv = $tplRes->streamedContent();
+        $this->assertStringContainsString('order_number,sku,nama_produk', $tplCsv);
+        $this->assertStringContainsString('SHP-20261204-001', $tplCsv);
+
+        // Halaman /orders Owner menampilkan ringkasan jumlah per toko + omzet
+        $this->actingAs($owner)
+            ->get('/orders')
+            ->assertOk()
+            ->assertInertia(function ($page) {
+                $summary = collect($page->toArray()['props']['channelSummary'])->keyBy('code');
+                $this->assertSame(1, $summary['shopee']['orders_count']);
+                $this->assertSame(2, $summary['shopee']['units_count']);
+                $this->assertSame(1, $summary['shopee']['ready_count']);
+                $this->assertSame(558000, $summary['shopee']['gross_amount']);
+                $this->assertSame(1, $summary['tiktok']['orders_count']);
+                $this->assertSame(3, $summary['tiktok']['units_count']);
+                $this->assertSame(1, $summary['tiktok']['ready_count']);
+                $this->assertSame(837000, $summary['tiktok']['gross_amount']);
+            });
+
+        // Karyawan melihat jumlah order/pcs/siap kemas di /orders & /karyawan TANPA data omzet rupiah
+        $this->actingAs($karyawan)
+            ->get('/orders')
+            ->assertOk()
+            ->assertInertia(function ($page) {
+                $summary = collect($page->toArray()['props']['channelSummary'])->keyBy('code');
+                $this->assertSame(2, $summary['shopee']['units_count']);
+                $this->assertNull($summary['shopee']['gross_amount']);
+                $this->assertSame(3, $summary['tiktok']['units_count']);
+                $this->assertNull($summary['tiktok']['gross_amount']);
+            });
+
+        $this->actingAs($karyawan)
+            ->get('/karyawan')
+            ->assertOk()
+            ->assertInertia(function ($page) {
+                $ops = collect($page->toArray()['props']['channelOpsSummary'])->keyBy('code');
+                $this->assertSame(1, $ops['shopee']['ready_count']);
+                $this->assertSame(2, $ops['shopee']['units_count']);
+                $this->assertSame(1, $ops['tiktok']['ready_count']);
+                $this->assertSame(3, $ops['tiktok']['units_count']);
+            });
+
+        // Owner dashboard menyertakan ready_count per toko pada channelBreakdown
+        $this->actingAs($owner)
+            ->get('/owner')
+            ->assertOk()
+            ->assertInertia(function ($page) {
+                $breakdown = collect($page->toArray()['props']['channelBreakdown'])->keyBy('code');
+                $this->assertSame(1, $breakdown['shopee']['ready_count']);
+                $this->assertSame(1, $breakdown['tiktok']['ready_count']);
+            });
     }
 }
