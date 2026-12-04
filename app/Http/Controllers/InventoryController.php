@@ -10,6 +10,7 @@ use App\Models\SkuBundleItem;
 use App\Services\AccurateInventoryService;
 use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
+use App\Services\OmnichannelSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class InventoryController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, OmnichannelSyncService $sync): Response
     {
         $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
         $search = trim((string) $request->query('search', ''));
@@ -121,17 +122,22 @@ class InventoryController extends Controller
             ->with('bundleItems.component')
             ->get(['id', 'stock_on_hand', 'safety_buffer', 'is_bundle', 'is_sellable', 'is_active']);
 
+        $webOverview = $sync->getWebBridgeOverview();
         $summaryCounts = [
             'all' => $allActiveSkus->count(),
             'sellable' => $allActiveSkus->where('is_sellable', true)->count(),
             'material' => $allActiveSkus->where('is_sellable', false)->count(),
             'low_stock' => $allActiveSkus->filter(fn (MasterSku $s): bool => $s->isLowStock())->count(),
             'bundle' => $allActiveSkus->where('is_bundle', true)->count(),
+            'warehouse_sellable_stock' => $webOverview['warehouse_sellable_stock'],
+            'web_stock_total' => $webOverview['web_stock_total'],
+            'web_listings_count' => $webOverview['listings_count'],
         ];
 
         return Inertia::render('inventory/index', [
             'skus' => $skus,
             'summaryCounts' => $summaryCounts,
+            'webOverview' => $webOverview,
             'componentOptions' => $componentOptions,
             'channelOptions' => Channel::query()->orderBy('id')->get(['id', 'code', 'name'])
                 ->map(fn (Channel $c): array => [

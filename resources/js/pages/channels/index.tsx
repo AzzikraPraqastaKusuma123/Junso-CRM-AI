@@ -1,7 +1,10 @@
-﻿import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
+    CheckCircle2,
+    Circle,
     ExternalLink,
     FlaskConical,
+    KeyRound,
     Link2,
     PackageCheck,
     RefreshCw,
@@ -24,16 +27,137 @@ type ChannelItem = {
     is_active: boolean;
     is_configured?: boolean;
     has_token: boolean;
+    has_refresh_token?: boolean;
+    has_app_keys?: boolean;
+    api_env?: string;
+    token_expires_at?: string | null;
     listings_count: number;
     orders_count: number;
     last_synced_at: string | null;
     oauth_url: string | null;
 };
 
+type WebOverview = {
+    source_url: string;
+    is_production_domain: boolean;
+    mode: string;
+    last_synced_at: string | null;
+    products: number;
+    variants: number;
+    listings_count: number;
+    web_stock_total: number;
+    synced_listing_stock_total: number;
+    warehouse_sellable_stock: number;
+    orders_total: number;
+    orders_paid: number;
+    orders_cancelled: number;
+    units_total: number;
+    units_sold: number;
+    customers_count: number;
+    synced_customers_count: number;
+    active_members: number;
+    points_total: number;
+};
+
+type ConnectionState = {
+    label: string;
+    tone: string;
+    detail: string;
+};
+
+function connectionState(ch: ChannelItem): ConnectionState {
+    if (!ch.is_active) {
+        return {
+            label: 'Nonaktif',
+            tone: 'border-border-subtle bg-surface-muted text-text-muted',
+            detail: 'Sinkronisasi kanal ini dimatikan.',
+        };
+    }
+
+    if (ch.code === 'web_junso') {
+        return ch.is_configured
+            ? {
+                  label: 'Terhubung',
+                  tone: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+                  detail: 'Bridge API website aktif.',
+              }
+            : {
+                  label: 'Belum Diatur',
+                  tone: 'border-amber-200 bg-amber-50 text-amber-800',
+                  detail: 'Isi Bridge Secret di Pengaturan API.',
+              };
+    }
+
+    const expired =
+        ch.token_expires_at != null &&
+        new Date(ch.token_expires_at).getTime() < Date.now();
+
+    if (ch.is_configured && expired && !ch.has_refresh_token) {
+        return {
+            label: 'Token Kedaluwarsa',
+            tone: 'border-red-200 bg-red-50 text-red-700',
+            detail: 'Sambungkan ulang akun toko.',
+        };
+    }
+
+    if (ch.is_configured) {
+        return ch.api_env === 'production'
+            ? {
+                  label: 'Terhubung (Toko Asli)',
+                  tone: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+                  detail: 'Data ditarik langsung dari API marketplace.',
+              }
+            : {
+                  label: 'Terhubung (Sandbox)',
+                  tone: 'border-sky-200 bg-sky-50 text-sky-800',
+                  detail: 'Terhubung ke API uji coba marketplace, bukan toko asli.',
+              };
+    }
+
+    return {
+        label: 'Belum Terhubung',
+        tone: 'border-amber-200 bg-amber-50 text-amber-800',
+        detail: 'Masih mode simulasi: data tidak berasal dari toko asli.',
+    };
+}
+
+function SetupChecklist({ ch }: { ch: ChannelItem }) {
+    const steps = [
+        {
+            done: !!ch.has_app_keys,
+            text:
+                ch.code === 'shopee'
+                    ? 'Partner ID dan Partner Key diisi'
+                    : 'App Key dan App Secret diisi',
+        },
+        { done: ch.has_token, text: 'Akun toko disambungkan (OAuth)' },
+        { done: !!ch.is_configured, text: 'Shop ID dan token aktif' },
+    ];
+
+    return (
+        <ul className="mt-3 space-y-1 text-[11px]">
+            {steps.map((s) => (
+                <li
+                    key={s.text}
+                    className={`flex items-center gap-1.5 ${s.done ? 'text-emerald-700' : 'text-text-muted'}`}
+                >
+                    {s.done ? (
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                    ) : (
+                        <Circle className="h-3.5 w-3.5" />
+                    )}
+                    {s.text}
+                </li>
+            ))}
+        </ul>
+    );
+}
+
 export default function ChannelsIndex() {
-    const { channels, callbackUrls } = usePage<
+    const { channels, webOverview, callbackUrls } = usePage<
         SharedProps & {
             channels: ChannelItem[];
+            webOverview?: WebOverview;
             callbackUrls?: { shopee: string; tiktok: string };
         }
     >().props;
@@ -133,15 +257,20 @@ export default function ChannelsIndex() {
                                         </p>
                                     </div>
                                     <span
-                                        className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${
-                                            ch.is_active
-                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                                : 'border-border-subtle bg-surface-muted text-text-muted'
-                                        }`}
+                                        title={connectionState(ch).detail}
+                                        className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${connectionState(ch).tone}`}
                                     >
-                                        {ch.is_active ? 'Aktif' : 'Nonaktif'}
+                                        {connectionState(ch).label}
                                     </span>
                                 </div>
+
+                                <p className="mt-2 text-[11px] text-text-muted">
+                                    {connectionState(ch).detail}
+                                </p>
+
+                                {ch.code !== 'web_junso' && (
+                                    <SetupChecklist ch={ch} />
+                                )}
 
                                 <div className="mt-4 grid grid-cols-2 gap-2 border-y border-border-subtle py-3 text-xs">
                                     <div>
@@ -160,7 +289,44 @@ export default function ChannelsIndex() {
                                             {ch.orders_count} pesanan
                                         </p>
                                     </div>
-                                    <div className="col-span-2">
+                                    {ch.code === 'web_junso' && webOverview && (
+                                        <div className="col-span-2 grid grid-cols-2 gap-2 rounded-xl border border-indigo-100 bg-indigo-50/40 p-2.5 text-[11px]">
+                                            <div>
+                                                <p className="text-text-muted">
+                                                    Stok Web vs Gudang
+                                                </p>
+                                                <p className="tabular-nums font-bold text-text-primary">
+                                                    {webOverview.web_stock_total.toLocaleString('id-ID')}{' '}
+                                                    web /{' '}
+                                                    {webOverview.warehouse_sellable_stock.toLocaleString('id-ID')}{' '}
+                                                    gudang
+                                                </p>
+                                            </div>
+                                            <div>
+                                                <p className="text-text-muted">
+                                                    Pelanggan dan Member
+                                                </p>
+                                                <p className="tabular-nums font-bold text-text-primary">
+                                                    {webOverview.customers_count}{' '}
+                                                    akun ·{' '}
+                                                    {webOverview.active_members}{' '}
+                                                    member ·{' '}
+                                                    {webOverview.points_total}{' '}
+                                                    poin
+                                                </p>
+                                            </div>
+                                            <div className="col-span-2 text-[10px] text-text-muted">
+                                                Sumber:{' '}
+                                                <span className="font-mono font-semibold text-navy">
+                                                    {webOverview.source_url}
+                                                </span>{' '}
+                                                · {webOverview.units_sold} pcs
+                                                terjual ({webOverview.units_total}{' '}
+                                                pcs dipesan)
+                                            </div>
+                                        </div>
+                                    )}
+                                    <div className="col-span-2 space-y-0.5">
                                         <p className="text-text-muted">
                                             Sinkron terakhir:{' '}
                                             <span className="text-text-primary">
@@ -169,6 +335,19 @@ export default function ChannelsIndex() {
                                                 )}
                                             </span>
                                         </p>
+                                        {ch.code !== 'web_junso' &&
+                                            ch.has_token && (
+                                                <p className="text-text-muted">
+                                                    Token berlaku s/d:{' '}
+                                                    <span className="text-text-primary">
+                                                        {formatDateTime(
+                                                            ch.token_expires_at ??
+                                                                null,
+                                                        )}
+                                                    </span>{' '}
+                                                    (diperbarui otomatis)
+                                                </p>
+                                            )}
                                     </div>
                                 </div>
                             </div>
@@ -294,31 +473,61 @@ export default function ChannelsIndex() {
                                                 ? 'Mengirim Stok...'
                                                 : `Push Stok ke ${ch.label}`}
                                         </button>
-                                        <button
-                                            type="button"
-                                            disabled={busyAction !== null}
-                                            onClick={() =>
-                                                runAction(
-                                                    `${ch.id}-simulate`,
-                                                    `/channels/${ch.id}/simulate-order`,
-                                                )
-                                            }
-                                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-navy/40 px-3 py-2 text-[11px] font-semibold text-navy hover:bg-surface-muted disabled:opacity-60"
-                                        >
-                                            <FlaskConical className="h-3.5 w-3.5" />
-                                            {busyAction === `${ch.id}-simulate`
-                                                ? 'Membuat...'
-                                                : 'Order Simulasi'}
-                                        </button>
-                                        {ch.oauth_url && (
+                                        {!ch.is_configured && (
+                                            <button
+                                                type="button"
+                                                disabled={busyAction !== null}
+                                                onClick={() =>
+                                                    runAction(
+                                                        `${ch.id}-simulate`,
+                                                        `/channels/${ch.id}/simulate-order`,
+                                                    )
+                                                }
+                                                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-navy/40 px-3 py-2 text-[11px] font-semibold text-navy hover:bg-surface-muted disabled:opacity-60"
+                                            >
+                                                <FlaskConical className="h-3.5 w-3.5" />
+                                                {busyAction ===
+                                                `${ch.id}-simulate`
+                                                    ? 'Membuat...'
+                                                    : 'Buat Order Simulasi (Uji Alur)'}
+                                            </button>
+                                        )}
+                                        {ch.has_refresh_token && (
+                                            <button
+                                                type="button"
+                                                disabled={busyAction !== null}
+                                                onClick={() =>
+                                                    runAction(
+                                                        `${ch.id}-refresh`,
+                                                        `/channels/${ch.id}/refresh-token`,
+                                                    )
+                                                }
+                                                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-border-subtle px-3 py-2 text-[11px] font-semibold text-text-primary hover:border-navy disabled:opacity-60"
+                                            >
+                                                <KeyRound className="h-3.5 w-3.5" />
+                                                {busyAction ===
+                                                `${ch.id}-refresh`
+                                                    ? 'Memperbarui...'
+                                                    : 'Perbarui Token Sekarang'}
+                                            </button>
+                                        )}
+                                        {ch.oauth_url ? (
                                             <a
                                                 href={ch.oauth_url}
-                                                target="_blank"
-                                                rel="noreferrer"
                                                 className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-[11px] font-bold text-white hover:bg-navy-hover"
                                             >
-                                                Sambungkan Akun {ch.label}
+                                                {ch.has_token
+                                                    ? `Sambungkan Ulang Akun ${ch.label}`
+                                                    : `Sambungkan Akun ${ch.label}`}
                                                 <ExternalLink className="h-3 w-3" />
+                                            </a>
+                                        ) : (
+                                            <a
+                                                href="/settings"
+                                                className="block w-full rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-center text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                                            >
+                                                Isi kredensial {ch.label} di
+                                                Pengaturan API dulu
                                             </a>
                                         )}
                                     </div>
@@ -348,6 +557,17 @@ export default function ChannelsIndex() {
                                 </span>
                             </p>
                         </div>
+                        {/^https?:\/\/(127\.0\.0\.1|localhost)/.test(
+                            callbackUrls.shopee,
+                        ) && (
+                            <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
+                                Alamat ini masih lokal (127.0.0.1). Shopee dan
+                                TikTok hanya menerima redirect dan webhook ke
+                                domain publik HTTPS. Jalankan CRM di domain
+                                publik (misalnya crm.junso.id) sebelum
+                                menyambungkan toko asli.
+                            </p>
+                        )}
                     </div>
                 )}
 

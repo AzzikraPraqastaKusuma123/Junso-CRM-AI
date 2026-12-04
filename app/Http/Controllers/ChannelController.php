@@ -7,37 +7,62 @@ use App\Models\Channel;
 use App\Models\SyncLog;
 use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
+use App\Services\CrmSettingsService;
 use App\Services\OmnichannelSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
 
 class ChannelController extends Controller
 {
+    private const TIKTOK_STATE_KEY = 'tiktok_oauth_state';
+
     public function index(
+        Request $request,
         OmnichannelSyncService $sync,
         ShopeeAdapter $shopee,
         TikTokShopAdapter $tiktok,
+        CrmSettingsService $settings,
     ): Response {
         $sync->ensureDefaultChannels();
+
+        // State acak sekali pakai untuk melindungi callback OAuth TikTok dari CSRF.
+        $tiktokState = (string) $request->session()->get(self::TIKTOK_STATE_KEY, '');
+        if ($tiktokState === '') {
+            $tiktokState = Str::random(40);
+            $request->session()->put(self::TIKTOK_STATE_KEY, $tiktokState);
+        }
 
         $channels = Channel::query()
             ->withCount(['listings', 'orders'])
             ->orderBy('id')
             ->get()
-            ->map(function (Channel $ch) use ($shopee, $tiktok): array {
+            ->map(function (Channel $ch) use ($shopee, $tiktok, $settings, $tiktokState): array {
                 $isConfigured = match ($ch->code) {
-                    ChannelCode::WebJunso => $ch->is_active,
+                    ChannelCode::WebJunso => $ch->is_active && (string) $settings->get('junso_bridge_secret') !== '',
                     ChannelCode::Shopee => $shopee->isConfigured($ch),
                     ChannelCode::TikTok => $tiktok->isConfigured($ch),
                 };
 
                 $oauthUrl = match ($ch->code) {
                     ChannelCode::Shopee => $shopee->authorizationUrl(url('/channels/shopee/callback')),
-                    ChannelCode::TikTok => $tiktok->authorizationUrl('junso_crm'),
+                    ChannelCode::TikTok => $tiktok->authorizationUrl($tiktokState),
                     default => null,
+                };
+
+                $hasAppKeys = match ($ch->code) {
+                    ChannelCode::WebJunso => (string) $settings->get('junso_bridge_secret') !== '',
+                    ChannelCode::Shopee => (string) $settings->get('shopee_partner_id') !== '' && (string) $settings->get('shopee_partner_key') !== '',
+                    ChannelCode::TikTok => (string) $settings->get('tiktok_app_key') !== '' && (string) $settings->get('tiktok_app_secret') !== '',
+                };
+
+                $env = match ($ch->code) {
+                    ChannelCode::Shopee => (string) $settings->get('shopee_env'),
+                    ChannelCode::TikTok => (string) $settings->get('tiktok_env'),
+                    default => 'production',
                 };
 
                 return [
@@ -51,6 +76,10 @@ class ChannelController extends Controller
                     'is_active' => $ch->is_active,
                     'is_configured' => $isConfigured,
                     'has_token' => (string) $ch->access_token !== '',
+                    'has_refresh_token' => (string) $ch->refresh_token !== '',
+                    'has_app_keys' => $hasAppKeys,
+                    'api_env' => $env,
+                    'token_expires_at' => $ch->token_expires_at?->toIso8601String(),
                     'listings_count' => $ch->listings_count,
                     'orders_count' => $ch->orders_count,
                     'last_synced_at' => $ch->last_synced_at?->toIso8601String(),
@@ -60,6 +89,7 @@ class ChannelController extends Controller
 
         return Inertia::render('channels/index', [
             'channels' => $channels,
+            'webOverview' => $sync->getWebBridgeOverview(),
             'callbackUrls' => [
                 'shopee' => url('/channels/shopee/callback'),
                 'tiktok' => url('/channels/tiktok/callback'),
@@ -195,10 +225,32 @@ class ChannelController extends Controller
         }
 
         if ($errors !== []) {
-            return back()->with('error', "Sinkron 3 kanal selesai dengan kendala: ".implode(' | ', $errors));
+            return back()->with('error', 'Sinkron 3 kanal selesai dengan kendala: '.implode(' | ', $errors));
         }
 
         return back()->with('success', "Sinkron 3 kanal selesai: {$totalProducts} produk & {$totalOrders} pesanan diperbarui.");
+    }
+
+    public function refreshToken(Channel $channel, ShopeeAdapter $shopee, TikTokShopAdapter $tiktok): RedirectResponse
+    {
+        $res = match ($channel->code) {
+            ChannelCode::Shopee => $shopee->refreshAccessToken($channel),
+            ChannelCode::TikTok => $tiktok->refreshAccessToken($channel),
+            default => ['ok' => false, 'message' => 'Kanal ini tidak memakai token OAuth.'],
+        };
+
+        SyncLog::query()->create([
+            'channel_id' => $channel->id,
+            'direction' => 'outbound',
+            'topic' => 'channel.token_refresh',
+            'external_id' => $channel->code->value,
+            'status' => $res['ok'] ? 'success' : 'failed',
+            'message' => $res['message'],
+            'payload' => null,
+            'created_at' => now(),
+        ]);
+
+        return back()->with($res['ok'] ? 'success' : 'error', $res['message']);
     }
 
     public function shopeeCallback(Request $request, OmnichannelSyncService $sync, ShopeeAdapter $shopee): RedirectResponse
@@ -221,6 +273,12 @@ class ChannelController extends Controller
     {
         $sync->ensureDefaultChannels();
         $code = trim((string) $request->query('code', ''));
+        $expectedState = (string) $request->session()->pull(self::TIKTOK_STATE_KEY, '');
+        $state = (string) $request->query('state', '');
+
+        if ($expectedState === '' || ! hash_equals($expectedState, $state)) {
+            return redirect()->route('channels.index')->with('error', 'Sesi otorisasi TikTok Shop tidak valid atau kedaluwarsa. Klik "Sambungkan Akun" lagi dari halaman ini.');
+        }
 
         if ($code === '') {
             return redirect()->route('channels.index')->with('error', 'Callback TikTok Shop tidak menyertakan parameter code.');

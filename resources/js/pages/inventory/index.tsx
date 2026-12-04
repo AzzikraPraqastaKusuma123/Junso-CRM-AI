@@ -65,6 +65,15 @@ type InventoryProps = SharedProps & {
         material?: number;
         low_stock: number;
         bundle: number;
+        warehouse_sellable_stock?: number;
+        web_stock_total?: number;
+        web_listings_count?: number;
+    };
+    webOverview?: {
+        source_url: string;
+        warehouse_sellable_stock: number;
+        web_stock_total: number;
+        listings_count: number;
     };
     componentOptions: Array<{
         id: number;
@@ -86,6 +95,7 @@ export default function InventoryIndex() {
         auth,
         skus,
         summaryCounts,
+        webOverview,
         componentOptions,
         channelOptions = [],
         movements,
@@ -204,6 +214,35 @@ export default function InventoryIndex() {
                         },
                     ]}
                 />
+
+                {webOverview && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/50 px-4 py-2.5 text-xs">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                            <span className="font-bold text-navy">
+                                Rekonsiliasi Stok ({webOverview.source_url})
+                            </span>
+                            <span className="tabular-nums text-text-primary">
+                                Stok Web Terdaftar:{' '}
+                                <strong>
+                                    {webOverview.web_stock_total.toLocaleString(
+                                        'id-ID',
+                                    )}{' '}
+                                    pcs
+                                </strong>{' '}
+                                ({webOverview.listings_count} SKU)
+                            </span>
+                            <span className="tabular-nums text-text-primary">
+                                Stok Gudang Jual CRM / Accurate:{' '}
+                                <strong className="text-navy">
+                                    {webOverview.warehouse_sellable_stock.toLocaleString(
+                                        'id-ID',
+                                    )}{' '}
+                                    pcs
+                                </strong>
+                            </span>
+                        </div>
+                    </div>
+                )}
 
                 <div className="flex flex-col gap-2.5 rounded-2xl border border-border-subtle bg-surface p-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)] sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">

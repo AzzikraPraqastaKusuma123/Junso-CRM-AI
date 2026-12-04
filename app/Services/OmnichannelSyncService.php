@@ -10,6 +10,7 @@ use App\Models\CrmCustomer;
 use App\Models\InventoryMovement;
 use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
+use App\Models\OmnichannelOrderItem;
 use App\Models\SyncLog;
 use App\Services\Channels\ChannelRegistry;
 use App\Services\Channels\WebsiteJunsoAdapter;
@@ -145,9 +146,14 @@ class OmnichannelSyncService
                         'junso_variant_id' => $item['junso_variant_id'] ?? $sku->junso_variant_id,
                     ];
 
-                    // Jika sumber adalah Website junso.id dan stok berbeda (belum pernah disesuaikan manual),
+                    // Jika sumber adalah Website junso.id dan stok gudang belum pernah diimpor Accurate/opname/manual,
                     // sejajarkan stok fisik Hub agar akurat dengan database produk website.
-                    if ($channel->code === ChannelCode::WebJunso && ! $sku->is_bundle && $sku->stock_on_hand !== $item['stock']) {
+                    $hasWarehouseBaseline = InventoryMovement::query()
+                        ->where('master_sku_id', $sku->id)
+                        ->whereIn('source', ['accurate_import', 'accurate_sync', 'manual', 'opname'])
+                        ->exists();
+
+                    if ($channel->code === ChannelCode::WebJunso && ! $sku->is_bundle && ! $hasWarehouseBaseline && $sku->stock_on_hand !== $item['stock']) {
                         $delta = $item['stock'] - $sku->stock_on_hand;
                         $updatePayload['stock_on_hand'] = $item['stock'];
 
@@ -186,6 +192,9 @@ class OmnichannelSyncService
         }
 
         $channel->update(['last_synced_at' => now()]);
+        if ($channel->code === ChannelCode::WebJunso) {
+            $this->webAdapter->fetchAndCacheHealth($channel);
+        }
 
         SyncLog::query()->create([
             'channel_id' => $channel->id,
@@ -246,6 +255,9 @@ class OmnichannelSyncService
         }
 
         $channel->update(['last_synced_at' => now()]);
+        if ($channel->code === ChannelCode::WebJunso) {
+            $this->webAdapter->fetchAndCacheHealth($channel);
+        }
 
         SyncLog::query()->create([
             'channel_id' => $channel->id,
@@ -279,12 +291,13 @@ class OmnichannelSyncService
             $email = isset($row['email']) && is_string($row['email']) ? strtolower(trim($row['email'])) : null;
 
             $customer = $this->findCustomer($junsoUserId, $phone, $email);
+            $safePhone = $this->resolveUniquePhone($phone ?? $customer?->phone_normalized, $customer?->id);
             $membership = is_array($row['membership'] ?? null) ? $row['membership'] : null;
 
             $attributes = [
                 'junso_user_id' => $junsoUserId,
                 'name' => (string) ($row['name'] ?? 'Pelanggan'),
-                'phone_normalized' => $phone ?? $customer?->phone_normalized,
+                'phone_normalized' => $safePhone,
                 'email' => $email ?? $customer?->email,
                 'city' => $row['city'] ?? $customer?->city,
                 'province' => $row['province'] ?? $customer?->province,
@@ -339,11 +352,12 @@ class OmnichannelSyncService
             $junsoUserId = isset($row['junso_user_id']) ? (int) $row['junso_user_id'] : null;
 
             $customer = $this->findCustomer($junsoUserId, $phone, $email);
+            $safePhone = $this->resolveUniquePhone($phone ?? $customer?->phone_normalized, $customer?->id);
 
             $customerPayload = [
                 'name' => (string) ($row['buyer_name'] ?? $customer?->name ?? 'Pelanggan'),
                 'junso_user_id' => $junsoUserId ?? $customer?->junso_user_id,
-                'phone_normalized' => $phone ?? $customer?->phone_normalized,
+                'phone_normalized' => $safePhone,
                 'email' => $email ?? $customer?->email,
                 'city' => $row['shipping_city'] ?? $customer?->city,
             ];
@@ -635,17 +649,109 @@ class OmnichannelSyncService
             }
         }
 
+        if ($email !== null && $email !== '') {
+            $byEmail = CrmCustomer::query()->where('email', $email)->first();
+            if ($byEmail !== null && ($junsoUserId === null || $byEmail->junso_user_id === null || $byEmail->junso_user_id === $junsoUserId)) {
+                return $byEmail;
+            }
+        }
+
         if ($phoneNormalized !== null && $phoneNormalized !== '') {
             $byPhone = CrmCustomer::query()->where('phone_normalized', $phoneNormalized)->first();
-            if ($byPhone !== null) {
+            if ($byPhone !== null && ($junsoUserId === null || $byPhone->junso_user_id === null || $byPhone->junso_user_id === $junsoUserId)) {
                 return $byPhone;
             }
         }
 
-        if ($email !== null && $email !== '') {
-            return CrmCustomer::query()->where('email', $email)->first();
+        return null;
+    }
+
+    private function resolveUniquePhone(?string $phone, ?int $ignoreCustomerId): ?string
+    {
+        if ($phone === null || $phone === '') {
+            return null;
         }
 
-        return null;
+        $conflict = CrmCustomer::query()
+            ->where('phone_normalized', $phone)
+            ->when($ignoreCustomerId !== null, fn ($q) => $q->where('id', '!=', $ignoreCustomerId))
+            ->exists();
+
+        return $conflict ? null : $phone;
+    }
+
+    /**
+     * Ringkasan seluruh jumlah Website junso.id (produk, stok web, stok gudang, order, pelanggan, Skin Club)
+     * yang terhubung ke CRM, menggabungkan snapshot /api/bridge/health dan data sinkron DB.
+     *
+     * @return array<string, mixed>
+     */
+    public function getWebBridgeOverview(): array
+    {
+        $webChannel = Channel::query()->where('code', ChannelCode::WebJunso->value)->first();
+        $baseUrl = rtrim((string) app(CrmSettingsService::class)->get('junso_web_base_url'), '/');
+        $snapshot = is_array($webChannel?->credentials['web_counts'] ?? null)
+            ? $webChannel->credentials['web_counts']
+            : [];
+
+        $webListingsCount = $webChannel !== null
+            ? ChannelListing::query()->where('channel_id', $webChannel->id)->count()
+            : 0;
+        $webListingStockSum = $webChannel !== null
+            ? (int) ChannelListing::query()->where('channel_id', $webChannel->id)->sum('last_synced_stock')
+            : 0;
+        $warehouseSellableStock = (int) MasterSku::query()
+            ->where('is_active', true)
+            ->where('is_sellable', true)
+            ->sum('stock_on_hand');
+
+        $paidStatuses = [
+            UnifiedOrderStatus::ReadyToShip->value,
+            UnifiedOrderStatus::Processing->value,
+            UnifiedOrderStatus::Shipped->value,
+            UnifiedOrderStatus::Completed->value,
+        ];
+
+        $webOrdersTotal = $webChannel !== null
+            ? OmnichannelOrder::query()->where('channel_id', $webChannel->id)->count()
+            : 0;
+        $webOrdersPaid = $webChannel !== null
+            ? OmnichannelOrder::query()->where('channel_id', $webChannel->id)->whereIn('status_unified', $paidStatuses)->count()
+            : 0;
+        $webOrdersCancelled = $webChannel !== null
+            ? OmnichannelOrder::query()->where('channel_id', $webChannel->id)->where('status_unified', UnifiedOrderStatus::Cancelled->value)->count()
+            : 0;
+        $webUnitsTotal = $webChannel !== null
+            ? (int) OmnichannelOrderItem::query()->whereHas('order', fn ($q) => $q->where('channel_id', $webChannel->id))->sum('qty')
+            : 0;
+        $webUnitsSold = $webChannel !== null
+            ? (int) OmnichannelOrderItem::query()->whereHas('order', fn ($q) => $q->where('channel_id', $webChannel->id)->whereIn('status_unified', $paidStatuses))->sum('qty')
+            : 0;
+
+        $webCustomersCount = CrmCustomer::query()->whereNotNull('junso_user_id')->count();
+        $webActiveMembers = CrmCustomer::query()->where('membership_status', 'active')->count();
+        $webPointsTotal = (int) CrmCustomer::query()->whereNotNull('junso_user_id')->sum('points_balance');
+
+        return [
+            'source_url' => $baseUrl !== '' ? $baseUrl : 'https://junso.id',
+            'is_production_domain' => str_contains($baseUrl, 'junso.id'),
+            'mode' => $webChannel?->mode ?? 'live',
+            'last_synced_at' => $snapshot['fetched_at'] ?? $webChannel?->last_synced_at?->toIso8601String(),
+            'products' => (int) ($snapshot['products'] ?? $webListingsCount),
+            'variants' => (int) ($snapshot['active_variants'] ?? $snapshot['variants'] ?? $webListingsCount),
+            'listings_count' => $webListingsCount,
+            'web_stock_total' => (int) ($snapshot['total_stock'] ?? $webListingStockSum),
+            'synced_listing_stock_total' => $webListingStockSum,
+            'warehouse_sellable_stock' => $warehouseSellableStock,
+            'orders_total' => (int) ($snapshot['orders'] ?? $webOrdersTotal),
+            'orders_paid' => (int) ($snapshot['paid_orders'] ?? $webOrdersPaid),
+            'orders_cancelled' => (int) ($snapshot['cancelled_orders'] ?? $webOrdersCancelled),
+            'units_total' => (int) ($snapshot['units_total'] ?? $webUnitsTotal),
+            'units_sold' => (int) ($snapshot['units_sold'] ?? $webUnitsSold),
+            'customers_count' => (int) ($snapshot['customers'] ?? $webCustomersCount),
+            'synced_customers_count' => $webCustomersCount,
+            'active_members' => (int) ($snapshot['active_memberships'] ?? $webActiveMembers),
+            'points_total' => (int) ($snapshot['points_total'] ?? $webPointsTotal),
+        ];
     }
 }

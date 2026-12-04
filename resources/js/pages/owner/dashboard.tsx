@@ -123,6 +123,27 @@ type OwnerDashboardProps = SharedProps & {
         material_items: number;
         low_stock_items: number;
     };
+    webOverview?: {
+        source_url: string;
+        is_production_domain: boolean;
+        mode: string;
+        last_synced_at: string | null;
+        products: number;
+        variants: number;
+        listings_count: number;
+        web_stock_total: number;
+        synced_listing_stock_total: number;
+        warehouse_sellable_stock: number;
+        orders_total: number;
+        orders_paid: number;
+        orders_cancelled: number;
+        units_total: number;
+        units_sold: number;
+        customers_count: number;
+        synced_customers_count: number;
+        active_members: number;
+        points_total: number;
+    };
     erpOverview?: {
         kpis: {
             gross_revenue: number;
@@ -171,6 +192,7 @@ export default function OwnerDashboard() {
         recentOrders,
         lowStockItems,
         catalogSummary,
+        webOverview,
         erpOverview,
         dailyTasks = [],
         taskSummary = {
@@ -1439,6 +1461,92 @@ export default function OwnerDashboard() {
                             </div>
                         </SectionCard>
                     </div>
+                )}
+
+                {/* Rekonsiliasi Bridge Website junso.id */}
+                {webOverview && (
+                    <SectionCard
+                        title="Rekonsiliasi Data Website junso.id"
+                        subtitle={`Sumber Bridge: ${webOverview.source_url}${webOverview.last_synced_at ? ` · Sinkron ${formatDateTime(webOverview.last_synced_at)}` : ''}`}
+                        action={
+                            <div className="flex items-center gap-2">
+                                <Link
+                                    href="/inventory"
+                                    className="text-xs font-semibold text-navy hover:underline"
+                                >
+                                    Bandingkan Stok →
+                                </Link>
+                            </div>
+                        }
+                    >
+                        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
+                            <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+                                <p className="text-[11px] font-semibold text-text-muted">
+                                    Produk Web junso.id
+                                </p>
+                                <p className="tabular-nums mt-1 text-base font-extrabold text-text-primary">
+                                    {webOverview.products} produk ·{' '}
+                                    {webOverview.variants} varian
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                    {webOverview.listings_count} SKU tertaut
+                                </p>
+                            </div>
+                            <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+                                <p className="text-[11px] font-semibold text-text-muted">
+                                    Stok Web vs Gudang CRM
+                                </p>
+                                <p className="tabular-nums mt-1 text-base font-extrabold text-navy">
+                                    {webOverview.web_stock_total.toLocaleString('id-ID')}{' '}
+                                    <span className="text-xs font-semibold text-text-muted">
+                                        web
+                                    </span>{' '}
+                                    / {webOverview.warehouse_sellable_stock.toLocaleString('id-ID')}{' '}
+                                    <span className="text-xs font-semibold text-text-muted">
+                                        gudang
+                                    </span>
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                    Varian aktif vs stok jual Accurate
+                                </p>
+                            </div>
+                            <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+                                <p className="text-[11px] font-semibold text-text-muted">
+                                    Pesanan Web junso.id
+                                </p>
+                                <p className="tabular-nums mt-1 text-base font-extrabold text-text-primary">
+                                    {webOverview.orders_total} order
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                    {webOverview.orders_paid} lunas ·{' '}
+                                    {webOverview.orders_cancelled} batal
+                                </p>
+                            </div>
+                            <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+                                <p className="text-[11px] font-semibold text-text-muted">
+                                    Unit Pesanan Web
+                                </p>
+                                <p className="tabular-nums mt-1 text-base font-extrabold text-emerald-700">
+                                    {webOverview.units_sold} pcs terjual
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                    Total dipesan {webOverview.units_total} pcs
+                                </p>
+                            </div>
+                            <div className="col-span-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-3 lg:col-span-1">
+                                <p className="text-[11px] font-semibold text-text-muted">
+                                    Pelanggan dan Skin Club
+                                </p>
+                                <p className="tabular-nums mt-1 text-base font-extrabold text-text-primary">
+                                    {webOverview.customers_count} akun
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                    {webOverview.active_members} member aktif ·{' '}
+                                    {webOverview.points_total} poin
+                                </p>
+                            </div>
+                        </div>
+                    </SectionCard>
                 )}
 
                 {/* Row 5: Tugas Tim + Produk Terlaris */}

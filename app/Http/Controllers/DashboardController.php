@@ -167,6 +167,7 @@ class DashboardController extends Controller
             'recentOrders' => $recentOrders,
             'lowStockItems' => $lowStockItems,
             'catalogSummary' => $catalogSummary,
+            'webOverview' => $sync->getWebBridgeOverview(),
             'erpOverview' => [
                 'kpis' => $erpSummary['kpis'],
                 'expenseBreakdown' => array_slice($erpSummary['expenseBreakdown'], 0, 5),

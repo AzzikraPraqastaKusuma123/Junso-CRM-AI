@@ -2070,4 +2070,131 @@ class OmnichannelHubTest extends TestCase
                 $this->assertSame(1, $breakdown['tiktok']['ready_count']);
             });
     }
+
+    public function test_web_bridge_overview_syncs_duplicate_phone_customers_and_preserves_accurate_baseline(): void
+    {
+        $owner = User::factory()->create(['role' => UserRole::Owner]);
+
+        app(CrmSettingsService::class)->update([
+            'junso_web_base_url' => 'https://junso.id',
+            'junso_bridge_secret' => 'prod-secret',
+        ]);
+
+        $sync = app(OmnichannelSyncService::class);
+        $sync->ensureDefaultChannels();
+        $web = Channel::query()->where('code', ChannelCode::WebJunso->value)->firstOrFail();
+
+        // SKU sudah memiliki baseline gudang Accurate (945 pcs), sedangkan web stok 80 pcs
+        $fw = MasterSku::query()->create([
+            'sku' => 'JUNSOFW',
+            'accurate_code' => 'JUNSOFW',
+            'name' => 'Junso Daily Face Cleanser',
+            'product_name' => 'Junso Daily Face Cleanser',
+            'price' => 279000,
+            'stock_on_hand' => 945,
+            'safety_buffer' => 2,
+            'is_sellable' => true,
+            'is_active' => true,
+        ]);
+        InventoryMovement::query()->create([
+            'master_sku_id' => $fw->id,
+            'delta' => 945,
+            'stock_after' => 945,
+            'source' => 'accurate_import',
+            'reference_id' => 'ACC-TEST',
+            'note' => 'Baseline Accurate',
+            'created_at' => now(),
+        ]);
+
+        Http::fake([
+            'https://junso.id/api/bridge/products' => Http::response([
+                'data' => [[
+                    'id' => 1,
+                    'name' => 'Junso Daily Face Cleanser',
+                    'slug' => 'face-cleanser',
+                    'is_active' => true,
+                    'category' => 'Cleanser',
+                    'variants' => [[
+                        'id' => 1,
+                        'name' => '100 ml',
+                        'sku' => 'JUNSOFW',
+                        'price' => 279000,
+                        'weight_grams' => 100,
+                        'stock' => 80,
+                        'is_active' => true,
+                    ]],
+                ]],
+            ], 200),
+            'https://junso.id/api/bridge/health' => Http::response([
+                'status' => 'ok',
+                'store' => 'Junso',
+                'counts' => [
+                    'products' => 8,
+                    'active_variants' => 8,
+                    'variants' => 8,
+                    'total_stock' => 623,
+                    'orders' => 8,
+                    'paid_orders' => 2,
+                    'cancelled_orders' => 6,
+                    'units_total' => 12,
+                    'units_sold' => 6,
+                    'customers' => 25,
+                    'active_memberships' => 6,
+                    'points_total' => 327,
+                ],
+            ], 200),
+            'https://junso.id/api/bridge/customers*' => Http::response([
+                'data' => [
+                    [
+                        'id' => 5,
+                        'name' => 'Erik',
+                        'email' => 'cs.junso@gmail.com',
+                        'phone' => '082276731453',
+                        'points_balance' => 10,
+                        'membership' => ['member_no' => '454795938626', 'status' => 'active'],
+                    ],
+                    [
+                        'id' => 6,
+                        'name' => 'rikjen',
+                        'email' => 'rikjensihotang@gmail.com',
+                        'phone' => '082276731453',
+                        'points_balance' => 20,
+                        'membership' => ['member_no' => '953643761498', 'status' => 'rejected'],
+                    ],
+                ],
+                'meta' => ['current_page' => 1, 'last_page' => 1, 'total' => 2],
+            ], 200),
+        ]);
+
+        $sync->syncProducts($web);
+        $sync->syncCustomersFromWeb($web);
+
+        // Baseline Accurate (945) TIDAK tertimpa oleh stok web (80), tetapi listing web mencatat 80
+        $this->assertSame(945, $fw->fresh()->stock_on_hand);
+        $this->assertSame(80, ChannelListing::query()->where('master_sku_id', $fw->id)->value('last_synced_stock'));
+
+        // Kedua pelanggan berbeda akun (id 5 & 6) tetap tersimpan terpisah walau no HP sama
+        $this->assertSame(2, CrmCustomer::query()->whereIn('junso_user_id', [5, 6])->count());
+        $this->assertSame('cs.junso@gmail.com', CrmCustomer::query()->where('junso_user_id', 5)->value('email'));
+        $this->assertSame('rikjensihotang@gmail.com', CrmCustomer::query()->where('junso_user_id', 6)->value('email'));
+
+        // Owner dashboard, channels, dan inventory menerima webOverview terhubung
+        $this->actingAs($owner)
+            ->get('/owner')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('webOverview.source_url', 'https://junso.id')
+                ->where('webOverview.web_stock_total', 623)
+                ->where('webOverview.warehouse_sellable_stock', 945)
+                ->where('webOverview.customers_count', 25)
+                ->where('webOverview.active_members', 6)
+                ->where('webOverview.points_total', 327));
+
+        $this->actingAs($owner)
+            ->get('/inventory')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('summaryCounts.web_stock_total', 623)
+                ->where('summaryCounts.warehouse_sellable_stock', 945));
+    }
 }

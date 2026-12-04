@@ -41,6 +41,15 @@ class WebsiteJunsoAdapter implements MarketplaceChannelInterface
                 ];
             }
 
+            if (is_array($json['counts'] ?? null)) {
+                $creds = is_array($channel->credentials) ? $channel->credentials : [];
+                $creds['web_counts'] = array_merge($json['counts'], [
+                    'fetched_at' => now()->toIso8601String(),
+                    'source_url' => rtrim((string) $this->settings->get('junso_web_base_url'), '/'),
+                ]);
+                $channel->update(['credentials' => $creds]);
+            }
+
             return [
                 'ok' => true,
                 'mode' => 'live',
@@ -53,6 +62,37 @@ class WebsiteJunsoAdapter implements MarketplaceChannelInterface
                 'mode' => 'live',
                 'message' => 'Tidak dapat menjangkau Bridge API: '.$e->getMessage(),
             ];
+        }
+    }
+
+    /**
+     * Ambil ringkasan jumlah langsung dari /api/bridge/health & simpan snapshotnya ke kanal Web.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function fetchAndCacheHealth(Channel $channel): ?array
+    {
+        try {
+            $res = $this->signedRequest('GET', '/api/bridge/health');
+            $json = $res->json();
+
+            if ($res->failed() || ! is_array($json) || ($json['status'] ?? null) !== 'ok') {
+                return null;
+            }
+
+            $counts = is_array($json['counts'] ?? null) ? $json['counts'] : [];
+            $snapshot = array_merge($counts, [
+                'fetched_at' => now()->toIso8601String(),
+                'source_url' => rtrim((string) $this->settings->get('junso_web_base_url'), '/'),
+            ]);
+
+            $creds = is_array($channel->credentials) ? $channel->credentials : [];
+            $creds['web_counts'] = $snapshot;
+            $channel->update(['credentials' => $creds]);
+
+            return $snapshot;
+        } catch (Throwable) {
+            return null;
         }
     }
 
