@@ -1,5 +1,12 @@
-const CACHE_NAME = 'junso-crm-static-v1';
-const STATIC_ASSETS = ['/manifest.webmanifest', '/icons/junso-app-icon.svg', '/icons/icon-192.png'];
+const CACHE_NAME = 'junso-crm-static-v2';
+const OFFLINE_URL = '/offline.html';
+const STATIC_ASSETS = [
+    OFFLINE_URL,
+    '/manifest.webmanifest',
+    '/icons/junso-app-icon.svg',
+    '/icons/icon-192.png',
+    '/icons/icon-512.png',
+];
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
@@ -22,6 +29,12 @@ self.addEventListener('activate', (event) => {
     );
 });
 
+self.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'SKIP_WAITING') {
+        self.skipWaiting();
+    }
+});
+
 self.addEventListener('fetch', (event) => {
     const req = event.request;
     if (req.method !== 'GET') {
@@ -37,17 +50,32 @@ self.addEventListener('fetch', (event) => {
     if (
         req.headers.has('X-Inertia') ||
         url.pathname.startsWith('/reports/') ||
+        url.pathname.startsWith('/inventory/export') ||
+        url.pathname.startsWith('/orders/template') ||
         url.pathname.startsWith('/webhooks/') ||
+        url.pathname.startsWith('/auth/') ||
         url.pathname === '/login' ||
         url.pathname === '/logout'
     ) {
         return;
     }
 
+    // Network-first navigation with clean branded offline fallback page.
+    if (req.mode === 'navigate') {
+        event.respondWith(
+            fetch(req).catch(async () => {
+                const cached = await caches.match(OFFLINE_URL);
+                return cached || Response.error();
+            }),
+        );
+        return;
+    }
+
     if (
         url.pathname.startsWith('/build/') ||
         url.pathname.startsWith('/icons/') ||
-        url.pathname === '/manifest.webmanifest'
+        url.pathname === '/manifest.webmanifest' ||
+        url.pathname === OFFLINE_URL
     ) {
         event.respondWith(
             caches.match(req).then(

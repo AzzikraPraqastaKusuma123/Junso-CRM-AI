@@ -64,6 +64,13 @@ export default function CrmLayout({
         useState<InstallPromptEvent | null>(null);
     const [showInstallHelp, setShowInstallHelp] = useState(false);
     const [isStandalone, setIsStandalone] = useState(false);
+    const [isOnline, setIsOnline] = useState(
+        typeof window === 'undefined' ? true : window.navigator.onLine,
+    );
+    const [swWaitingReg, setSwWaitingReg] =
+        useState<ServiceWorkerRegistration | null>(null);
+    const [isLoopbackIp, setIsLoopbackIp] = useState(false);
+    const [localhostUrl, setLocalhostUrl] = useState<string | null>(null);
 
     const user = props.auth.user;
     const role = user?.role ?? 'karyawan';
@@ -87,16 +94,53 @@ export default function CrmLayout({
                     .standalone,
             );
         setIsStandalone(standalone);
+        setIsOnline(window.navigator.onLine);
+        if (window.location.hostname === '127.0.0.1') {
+            setIsLoopbackIp(true);
+            const portPart = window.location.port
+                ? `:${window.location.port}`
+                : '';
+            setLocalhostUrl(
+                `${window.location.protocol}//localhost${portPart}${window.location.pathname}`,
+            );
+        }
 
         const onBeforeInstall = (e: Event) => {
             e.preventDefault();
             setInstallPrompt(e as InstallPromptEvent);
         };
+        const onAppInstalled = () => {
+            setIsStandalone(true);
+            setInstallPrompt(null);
+            setShowInstallHelp(false);
+        };
+        const onOnline = () => setIsOnline(true);
+        const onOffline = () => setIsOnline(false);
+        const onSwWaiting = (e: Event) => {
+            const detail = (e as CustomEvent<ServiceWorkerRegistration>).detail;
+            if (detail) {
+                setSwWaitingReg(detail);
+            }
+        };
 
         window.addEventListener('beforeinstallprompt', onBeforeInstall);
-        return () =>
+        window.addEventListener('appinstalled', onAppInstalled);
+        window.addEventListener('online', onOnline);
+        window.addEventListener('offline', onOffline);
+        window.addEventListener('junso:sw-waiting', onSwWaiting);
+        return () => {
             window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+            window.removeEventListener('appinstalled', onAppInstalled);
+            window.removeEventListener('online', onOnline);
+            window.removeEventListener('offline', onOffline);
+            window.removeEventListener('junso:sw-waiting', onSwWaiting);
+        };
     }, []);
+
+    const handleApplySwUpdate = () => {
+        swWaitingReg?.waiting?.postMessage({ type: 'SKIP_WAITING' });
+        window.location.reload();
+    };
 
     const handleInstallClick = async () => {
         if (installPrompt) {
@@ -355,174 +399,176 @@ export default function CrmLayout({
         .map((part) => part[0]?.toUpperCase() ?? '')
         .join('');
 
-    const activePillColor =
-        role === 'karyawan'
-            ? 'bg-teal-700 text-white'
+    const avatarPreset =
+        user?.avatar_preset ??
+        (role === 'owner'
+            ? 'owner_female'
             : role === 'administrator'
-              ? 'bg-slate-800 text-white'
-              : 'bg-navy text-white';
+              ? 'admin_ops'
+              : 'staff_casual');
 
-    const sidebarLinkClass = (active: boolean): string =>
-        `flex items-center justify-between rounded-xl px-3 py-1.5 text-[13px] font-semibold transition-all ${
-            active
-                ? activePillColor
-                : 'text-text-muted hover:bg-surface-muted hover:text-text-primary'
-        }`;
+    const renderNavItem = (item: NavItem, alertBadge: boolean) => {
+        const Icon = item.icon;
+        const active = isActive(item.href);
 
-    const rolePillClass =
-        role === 'administrator'
-            ? 'text-slate-700'
-            : role === 'karyawan'
-              ? 'text-teal-700'
-              : 'text-navy';
+        return (
+            <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileOpen(false)}
+                aria-current={active ? 'page' : undefined}
+                className={`group relative flex h-9 items-center justify-between rounded-lg px-3 text-[13px] transition-colors ${
+                    active
+                        ? 'bg-navy/[0.06] font-semibold text-navy'
+                        : 'font-medium text-text-muted hover:bg-surface-muted hover:text-text-primary'
+                }`}
+            >
+                {active && (
+                    <span className="absolute top-2 bottom-2 -left-3 w-[3px] rounded-r-full bg-navy" />
+                )}
+                <span className="flex items-center gap-2.5">
+                    <Icon
+                        className={`h-[17px] w-[17px] shrink-0 ${
+                            active
+                                ? 'text-navy'
+                                : 'text-text-muted/80 group-hover:text-text-primary'
+                        }`}
+                    />
+                    {item.label}
+                </span>
+                {typeof item.badge === 'number' && item.badge > 0 && (
+                    <span
+                        className={`inline-flex h-5 min-w-5 items-center justify-center rounded-md px-1.5 text-[11px] font-semibold tabular-nums ${
+                            alertBadge
+                                ? 'bg-red-50 text-red-700 ring-1 ring-red-100'
+                                : 'bg-surface-muted text-text-muted ring-1 ring-border-subtle'
+                        }`}
+                    >
+                        {item.badge}
+                    </span>
+                )}
+            </Link>
+        );
+    };
 
     const sidebarContent = (
-        <div className="flex h-full flex-col justify-between bg-surface p-3">
-            <div className="space-y-3 overflow-y-auto pr-0.5">
-                <div className="flex items-center justify-between px-1.5 pt-0.5">
-                    <Link
-                        href={homePath}
-                        onClick={() => setMobileOpen(false)}
-                        className="flex items-center gap-2"
-                    >
-                        <img
-                            src="/icons/junso-app-icon.svg"
-                            alt="Junso CRM"
-                            className="h-7 w-7 rounded-xl shadow-xs"
-                        />
-                        <div>
-                            <span className="block text-[15px] font-extrabold tracking-tight text-text-primary">
-                                JUNSO<span className="text-navy">CRM</span>
-                            </span>
-                            <span
-                                className={`block text-[10px] font-bold uppercase ${rolePillClass}`}
-                            >
-                                Ruang {user?.role_label}
-                            </span>
-                        </div>
-                    </Link>
-                </div>
+        <div className="flex h-full flex-col bg-surface">
+            <div className="flex h-14 shrink-0 items-center border-b border-border-subtle px-4">
+                <Link
+                    href={homePath}
+                    onClick={() => setMobileOpen(false)}
+                    className="flex items-center gap-2.5"
+                >
+                    <img
+                        src="/icons/junso-app-icon.svg"
+                        alt=""
+                        className="h-8 w-8 rounded-lg"
+                    />
+                    <div className="leading-tight">
+                        <span className="block text-[13px] font-bold tracking-[0.16em] text-navy">
+                            JUNSO
+                        </span>
+                        <span className="block text-[11px] font-medium text-text-muted">
+                            Omnichannel CRM
+                        </span>
+                    </div>
+                </Link>
+            </div>
 
-                <nav className="space-y-0.5">
-                    {primaryItems.map((item) => {
-                        const Icon = item.icon;
-                        const active = isActive(item.href);
-
-                        return (
-                            <Link
-                                key={item.href}
-                                href={item.href}
-                                onClick={() => setMobileOpen(false)}
-                                className={sidebarLinkClass(active)}
-                            >
-                                <span className="flex items-center gap-2.5">
-                                    <Icon className="h-4 w-4 shrink-0" />
-                                    {item.label}
-                                </span>
-                                {typeof item.badge === 'number' &&
-                                    item.badge > 0 && (
-                                        <span
-                                            className={`tabular-nums rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                                active
-                                                    ? 'bg-white/20 text-white'
-                                                    : 'bg-surface-muted text-text-muted'
-                                            }`}
-                                        >
-                                            {item.badge}
-                                        </span>
-                                    )}
-                            </Link>
-                        );
-                    })}
+            <div className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+                <nav aria-label="Menu utama" className="space-y-0.5">
+                    {primaryItems.map((item) => renderNavItem(item, false))}
                 </nav>
 
                 <div>
-                    <p className="px-3 pb-1 text-[10px] font-bold tracking-[0.12em] text-text-muted uppercase">
+                    <p className="px-3 pb-1.5 text-[11px] font-semibold tracking-[0.08em] text-text-muted/80 uppercase">
                         {groupTitle}
                     </p>
-                    <nav className="space-y-0.5">
-                        {groupItems.map((item) => {
-                            const Icon = item.icon;
-                            const active = isActive(item.href);
-
-                            return (
-                                <Link
-                                    key={item.href}
-                                    href={item.href}
-                                    onClick={() => setMobileOpen(false)}
-                                    className={sidebarLinkClass(active)}
-                                >
-                                    <span className="flex items-center gap-2.5">
-                                        <Icon className="h-4 w-4 shrink-0" />
-                                        {item.label}
-                                    </span>
-                                    {typeof item.badge === 'number' &&
-                                        item.badge > 0 && (
-                                            <span
-                                                className={`tabular-nums rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                                    active
-                                                        ? 'bg-white/20 text-white'
-                                                        : 'bg-rose-50 text-rose-600'
-                                                }`}
-                                            >
-                                                {item.badge}
-                                            </span>
-                                        )}
-                                </Link>
-                            );
-                        })}
+                    <nav aria-label={groupTitle} className="space-y-0.5">
+                        {groupItems.map((item) => renderNavItem(item, true))}
                     </nav>
                 </div>
             </div>
 
-            <div className="space-y-2 border-t border-border-subtle pt-2.5">
+            <div className="shrink-0 space-y-2 border-t border-border-subtle p-3">
                 {role === 'owner' && (
                     <a
                         href="/reports/export?mode=monthly"
-                        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/60 px-3 py-1.5 text-xs font-bold text-navy hover:bg-indigo-100/60"
+                        className="flex h-9 w-full items-center gap-2 rounded-lg px-3 text-[13px] font-medium text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary"
                     >
-                        <Download className="h-3.5 w-3.5" />
-                        Unduh CSV Bulanan
+                        <Download className="h-4 w-4" />
+                        Unduh Laporan Bulanan
                     </a>
-                )}
-
-                {role === 'administrator' && (
-                    <Link
-                        href="/settings"
-                        onClick={() => setMobileOpen(false)}
-                        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface-muted/70 px-3 py-1.5 text-xs font-bold text-text-primary hover:border-slate-400"
-                    >
-                        <Settings className="h-3.5 w-3.5" />
-                        Setelan API
-                    </Link>
                 )}
 
                 {role === 'karyawan' && (
                     <Link
                         href="/tasks"
                         onClick={() => setMobileOpen(false)}
-                        className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-teal-800"
+                        className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-navy px-3 text-[13px] font-semibold text-white transition-colors hover:bg-navy-hover"
                     >
-                        <ClipboardCheck className="h-3.5 w-3.5" />
+                        <ClipboardCheck className="h-4 w-4" />
                         Buka NOT
                     </Link>
                 )}
 
-                <button
-                    type="button"
-                    onClick={() => router.post('/logout')}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-muted transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
-                >
-                    <LogOut className="h-3.5 w-3.5" />
-                    Keluar
-                </button>
+                {!isStandalone && (
+                    <button
+                        type="button"
+                        onClick={handleInstallClick}
+                        className="flex h-9 w-full items-center justify-between gap-2 rounded-lg px-3 text-[13px] font-medium text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary"
+                    >
+                        <span className="flex items-center gap-2">
+                            <Smartphone className="h-4 w-4" />
+                            Pasang sebagai Aplikasi
+                        </span>
+                        {installPrompt && (
+                            <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-navy">
+                                Siap
+                            </span>
+                        )}
+                    </button>
+                )}
+
+                <div className="flex items-center gap-2.5 rounded-lg border border-border-subtle p-2">
+                    <Link
+                        href="/account/security"
+                        onClick={() => setMobileOpen(false)}
+                        className="flex min-w-0 flex-1 items-center gap-2.5"
+                        title="Profil saya"
+                    >
+                        <RolePersonAvatar
+                            variant={role === 'owner' ? 'owner' : 'karyawan'}
+                            avatarUrl={user?.avatar_url}
+                            preset={avatarPreset}
+                            size="sm"
+                        />
+                        <div className="min-w-0">
+                            <p className="truncate text-[13px] font-semibold text-text-primary">
+                                {user?.name ?? 'User'}
+                            </p>
+                            <p className="truncate text-[11px] text-text-muted">
+                                {user?.role_label}
+                            </p>
+                        </div>
+                    </Link>
+                    <button
+                        type="button"
+                        onClick={() => router.post('/logout')}
+                        title="Keluar"
+                        aria-label="Keluar"
+                        className="shrink-0 rounded-md p-1.5 text-text-muted transition-colors hover:bg-red-50 hover:text-red-700"
+                    >
+                        <LogOut className="h-4 w-4" />
+                    </button>
+                </div>
             </div>
         </div>
     );
 
     return (
         <div className="flex min-h-screen overflow-x-clip bg-surface-muted text-text-primary">
-            <aside className="hidden w-60 shrink-0 border-r border-border-subtle bg-surface lg:block">
+            <aside className="hidden w-64 shrink-0 border-r border-border-subtle bg-surface lg:block">
                 <div className="sticky top-0 h-screen">{sidebarContent}</div>
             </aside>
 
@@ -547,8 +593,8 @@ export default function CrmLayout({
             )}
 
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface/95 backdrop-blur-md">
-                    <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4 lg:px-5">
+                <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface/90 backdrop-blur-md">
+                    <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5 lg:px-6">
                     <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
                         <button
                             type="button"
@@ -568,95 +614,78 @@ export default function CrmLayout({
                                 alt="Junso"
                                 className="h-7 w-7 shrink-0 rounded-lg"
                             />
-                            <span className="text-sm font-extrabold text-text-primary">
+                            <span className="text-[13px] font-bold tracking-[0.16em] text-navy">
                                 JUNSO
-                                <span className="hidden text-navy sm:inline">
-                                    CRM
-                                </span>
                             </span>
                         </Link>
 
                         <form
                             onSubmit={handleSearchSubmit}
+                            role="search"
                             className="relative hidden max-w-md flex-1 lg:block"
                         >
+                            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-text-muted" />
                             <input
                                 type="search"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
+                                aria-label="Cari"
                                 placeholder={
                                     role === 'administrator'
-                                        ? 'Cari catatan sinkronisasi toko...'
-                                        : 'Cari no. pesanan, nama pembeli, atau kode produk...'
+                                        ? 'Cari catatan sinkronisasi toko'
+                                        : 'Cari no. pesanan, pembeli, atau kode produk'
                                 }
-                                className="w-full rounded-xl border border-border-subtle bg-surface-muted/80 py-2 pr-10 pl-4 text-xs font-medium text-text-primary placeholder:text-text-muted focus:border-navy focus:bg-surface focus:outline-none"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface-muted/60 pr-3 pl-9 text-[13px] text-text-primary transition-colors placeholder:text-text-muted/80 focus:border-navy/40 focus:bg-surface"
                             />
-                            <button
-                                type="submit"
-                                aria-label="Cari"
-                                className="absolute top-1/2 right-3 -translate-y-1/2 text-text-muted hover:text-navy"
-                            >
-                                <Search className="h-4 w-4" />
-                            </button>
                         </form>
                     </div>
 
-                    <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-3">
+                    <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2">
                         <button
                             type="button"
                             onClick={() => setMobileSearchOpen((prev) => !prev)}
-                            className="rounded-xl border border-border-subtle bg-surface p-2 text-text-primary transition-colors hover:bg-surface-muted lg:hidden"
+                            className="rounded-lg p-2 text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary lg:hidden"
                             aria-label="Cari cepat"
                         >
-                            <Search className="h-4 w-4" />
+                            <Search className="h-[18px] w-[18px]" />
                         </button>
 
                         {role === 'owner' && (
                             <button
                                 type="button"
                                 onClick={() => setQuickNoteModalOpen(true)}
-                                className="inline-flex items-center gap-1 rounded-xl bg-navy px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-navy-hover sm:gap-1.5 sm:px-3 sm:text-xs"
+                                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3 text-[13px] font-semibold text-white shadow-xs transition-colors hover:bg-navy-hover"
                             >
-                                <StickyNote className="h-3.5 w-3.5" />
+                                <StickyNote className="h-4 w-4" />
                                 <span>Buat Note</span>
-                            </button>
-                        )}
-
-                        {!isStandalone && (
-                            <button
-                                type="button"
-                                onClick={handleInstallClick}
-                                className="hidden items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-navy transition-colors hover:bg-navy/5 sm:inline-flex"
-                            >
-                                <Smartphone className="h-3.5 w-3.5" />
-                                Pasang App
                             </button>
                         )}
 
                         <button
                             type="button"
                             onClick={() => setNotifOpen((prev) => !prev)}
-                            className="relative rounded-xl border border-border-subtle bg-surface p-2 text-text-primary transition-colors hover:bg-surface-muted"
-                            aria-label="Notifikasi"
+                            className="relative rounded-lg p-2 text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary"
+                            aria-label={`Notifikasi${alertCount > 0 ? ` (${alertCount})` : ''}`}
+                            aria-expanded={notifOpen}
                         >
-                            <Bell className="h-4 w-4" />
+                            <Bell className="h-[18px] w-[18px]" />
                             {alertCount > 0 && (
-                                <span className="tabular-nums absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-navy px-1 text-[10px] font-bold text-white">
-                                    {alertCount}
+                                <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold text-white ring-2 ring-surface tabular-nums">
+                                    {alertCount > 99 ? '99+' : alertCount}
                                 </span>
                             )}
                         </button>
 
                         {notifOpen && (
-                            <div className="fixed inset-x-3 top-[4.25rem] z-50 rounded-2xl border border-border-subtle bg-surface p-3 shadow-xl sm:absolute sm:inset-x-auto sm:top-12 sm:right-0 sm:w-80">
-                                <div className="mb-2 flex items-center justify-between px-1">
-                                    <p className="text-xs font-bold text-text-primary">
-                                        Notifikasi ({user?.role_label})
+                            <div className="fixed inset-x-3 top-[4.25rem] z-50 rounded-xl border border-border-subtle bg-surface p-2 shadow-xl sm:absolute sm:inset-x-auto sm:top-12 sm:right-0 sm:w-80">
+                                <div className="mb-1 flex items-center justify-between px-2 py-1.5">
+                                    <p className="text-[13px] font-semibold text-text-primary">
+                                        Notifikasi
                                     </p>
                                     <button
                                         type="button"
                                         onClick={() => setNotifOpen(false)}
-                                        className="text-[11px] text-text-muted hover:text-text-primary"
+                                        className="rounded-md px-1.5 py-0.5 text-xs text-text-muted hover:bg-surface-muted hover:text-text-primary"
                                     >
                                         Tutup
                                     </button>
@@ -669,7 +698,7 @@ export default function CrmLayout({
                                                 onClick={() =>
                                                     setNotifOpen(false)
                                                 }
-                                                className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
+                                                className="flex items-center justify-between rounded-lg px-2.5 py-2 text-[13px] text-text-primary transition-colors hover:bg-surface-muted"
                                             >
                                                 <span>
                                                     Sync gagal (24 jam)
@@ -684,7 +713,7 @@ export default function CrmLayout({
                                                 onClick={() =>
                                                     setNotifOpen(false)
                                                 }
-                                                className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
+                                                className="flex items-center justify-between rounded-lg px-2.5 py-2 text-[13px] text-text-primary transition-colors hover:bg-surface-muted"
                                             >
                                                 <span>
                                                     Login gagal / terblokir
@@ -702,7 +731,7 @@ export default function CrmLayout({
                                                 onClick={() =>
                                                     setNotifOpen(false)
                                                 }
-                                                className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
+                                                className="flex items-center justify-between rounded-lg px-2.5 py-2 text-[13px] text-text-primary transition-colors hover:bg-surface-muted"
                                             >
                                                 <span>
                                                     Pesan masuk
@@ -717,7 +746,7 @@ export default function CrmLayout({
                                                 onClick={() =>
                                                     setNotifOpen(false)
                                                 }
-                                                className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
+                                                className="flex items-center justify-between rounded-lg px-2.5 py-2 text-[13px] text-text-primary transition-colors hover:bg-surface-muted"
                                             >
                                                 <span>Pesanan siap kirim</span>
                                                 <span className="tabular-nums font-bold text-navy">
@@ -730,7 +759,7 @@ export default function CrmLayout({
                                                 onClick={() =>
                                                     setNotifOpen(false)
                                                 }
-                                                className="flex items-center justify-between rounded-xl bg-surface-muted/70 px-3 py-2 hover:bg-navy/10"
+                                                className="flex items-center justify-between rounded-lg px-2.5 py-2 text-[13px] text-text-primary transition-colors hover:bg-surface-muted"
                                             >
                                                 <span>SKU di batas buffer</span>
                                                 <span className="tabular-nums font-bold text-rose-600">
@@ -746,33 +775,19 @@ export default function CrmLayout({
 
                         <Link
                             href="/account/security"
-                            title="Profil Saya"
-                            className="flex items-center gap-2.5 rounded-xl border border-transparent p-1 pr-2 transition-colors hover:border-border-subtle hover:bg-surface-muted/60"
+                            title="Profil saya"
+                            className="flex items-center gap-2 rounded-lg p-1 transition-colors hover:bg-surface-muted lg:hidden"
                         >
                             <RolePersonAvatar
                                 variant={role === 'owner' ? 'owner' : 'karyawan'}
                                 avatarUrl={user?.avatar_url}
-                                preset={
-                                    user?.avatar_preset ??
-                                    (role === 'owner'
-                                        ? 'owner_female'
-                                        : role === 'administrator'
-                                          ? 'admin_ops'
-                                          : 'staff_casual')
-                                }
+                                preset={avatarPreset}
                                 size="sm"
                             />
-                            <div className="hidden text-left sm:block">
-                                <p className="text-xs font-bold leading-none text-text-primary">
-                                    {user?.name ?? 'User'}
-                                </p>
-                                <p
-                                    className={`mt-0.5 text-[10px] font-bold uppercase ${rolePillClass}`}
-                                >
-                                    {user?.role_label}
-                                </p>
-                            </div>
                         </Link>
+                        <span className="hidden items-center rounded-md border border-border-subtle bg-surface-muted/60 px-2 py-1 text-[11px] font-medium text-text-muted lg:inline-flex">
+                            {user?.role_label}
+                        </span>
                     </div>
                     </div>
 
@@ -835,7 +850,7 @@ export default function CrmLayout({
                         <div className="fixed inset-x-3 bottom-20 z-50 sm:inset-x-auto sm:top-20 sm:right-6 sm:bottom-auto sm:w-full sm:max-w-md">
                             <div
                                 role="status"
-                                className={`flex items-start justify-between gap-3 rounded-2xl border px-4 py-3 text-xs font-medium shadow-xl backdrop-blur-md ${
+                                className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-[13px] font-medium shadow-xl backdrop-blur-md ${
                                     flashKind === 'error'
                                         ? 'border-rose-200 bg-rose-50/95 text-rose-900'
                                         : 'border-emerald-200 bg-emerald-50/95 text-emerald-900'
@@ -859,7 +874,44 @@ export default function CrmLayout({
                     );
                 })()}
 
-                <main className="mx-auto w-full max-w-[1440px] flex-1 p-3 pb-22 sm:p-4 sm:pb-24 lg:px-5 lg:py-4 lg:pb-8">
+                <main className="mx-auto w-full max-w-[1440px] flex-1 p-3 pb-22 sm:p-5 sm:pb-24 lg:px-8 lg:py-6 lg:pb-10">
+                    {!isOnline && (
+                        <div
+                            role="alert"
+                            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-950"
+                        >
+                            <span>
+                                Perangkat sedang offline. Data terbaru akan
+                                otomatis dimuat ulang setelah koneksi kembali.
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => window.location.reload()}
+                                className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
+                            >
+                                Muat Ulang
+                            </button>
+                        </div>
+                    )}
+                    {swWaitingReg && (
+                        <div
+                            role="status"
+                            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-navy"
+                        >
+                            <span>
+                                Pembaruan aplikasi Junso CRM tersedia. Muat
+                                ulang agar tampilan terbaru aktif.
+                            </span>
+                            <button
+                                type="button"
+                                onClick={handleApplySwUpdate}
+                                className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1 text-[11px] font-bold text-white hover:bg-navy-hover"
+                            >
+                                <RefreshCw className="h-3 w-3" />
+                                Perbarui Sekarang
+                            </button>
+                        </div>
+                    )}
                     <PinnedNotesBanner
                         role={role}
                         pinnedNotes={props.pinnedNotes ?? []}
@@ -912,13 +964,7 @@ export default function CrmLayout({
                         type="button"
                         onClick={() => setQuickSheetOpen(true)}
                         aria-label="Aksi Cepat"
-                        className={`-mt-6 mb-1.5 flex h-12 w-12 items-center justify-center rounded-full text-white ring-4 ring-surface shadow-lg transition-transform active:scale-95 ${
-                            role === 'karyawan'
-                                ? 'bg-teal-700'
-                                : role === 'administrator'
-                                  ? 'bg-slate-800'
-                                  : 'bg-navy hover:bg-navy-hover'
-                        }`}
+                        className={`-mt-6 mb-1.5 flex h-12 w-12 items-center justify-center rounded-full text-white ring-4 ring-surface shadow-lg transition-transform active:scale-95 bg-navy hover:bg-navy-hover`}
                     >
                         <Plus className="h-6 w-6" />
                     </button>
@@ -980,7 +1026,7 @@ export default function CrmLayout({
                                     <Link
                                         href="/users"
                                         onClick={() => setQuickSheetOpen(false)}
-                                        className="flex items-center gap-2 rounded-xl bg-slate-800 px-3.5 py-3 text-white"
+                                        className="flex items-center gap-2 rounded-lg bg-navy px-3.5 py-3 text-white"
                                     >
                                         <Users className="h-4 w-4 shrink-0" />
                                         Kelola Akun User
@@ -988,7 +1034,7 @@ export default function CrmLayout({
                                     <Link
                                         href="/settings"
                                         onClick={() => setQuickSheetOpen(false)}
-                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                        className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                                     >
                                         <Settings className="h-4 w-4 shrink-0 text-navy" />
                                         Pengaturan API
@@ -996,7 +1042,7 @@ export default function CrmLayout({
                                     <Link
                                         href="/channels"
                                         onClick={() => setQuickSheetOpen(false)}
-                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                        className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                                     >
                                         <Radio className="h-4 w-4 shrink-0 text-navy" />
                                         Kanal Jualan
@@ -1004,7 +1050,7 @@ export default function CrmLayout({
                                     <Link
                                         href="/sync-logs"
                                         onClick={() => setQuickSheetOpen(false)}
-                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                        className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                                     >
                                         <Activity className="h-4 w-4 shrink-0 text-navy" />
                                         Log Sinkronisasi
@@ -1018,7 +1064,7 @@ export default function CrmLayout({
                                             setQuickSheetOpen(false);
                                             setQuickNoteModalOpen(true);
                                         }}
-                                        className="flex items-center gap-2 rounded-xl bg-navy px-3.5 py-3 text-white"
+                                        className="flex items-center gap-2 rounded-lg bg-navy px-3.5 py-3 text-white"
                                     >
                                         <StickyNote className="h-4 w-4 shrink-0" />
                                         Buat Note
@@ -1029,7 +1075,7 @@ export default function CrmLayout({
                                             setQuickSheetOpen(false);
                                             router.post('/orders/sync-all');
                                         }}
-                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                        className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                                     >
                                         <RefreshCw className="h-4 w-4 shrink-0 text-navy" />
                                         Sync Order
@@ -1039,7 +1085,7 @@ export default function CrmLayout({
                                         onClick={() =>
                                             setQuickSheetOpen(false)
                                         }
-                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                        className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                                     >
                                         <FileSpreadsheet className="h-4 w-4 shrink-0 text-emerald-600" />
                                         CSV Harian
@@ -1049,7 +1095,7 @@ export default function CrmLayout({
                                         onClick={() =>
                                             setQuickSheetOpen(false)
                                         }
-                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                        className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                                     >
                                         <FileSpreadsheet className="h-4 w-4 shrink-0 text-accent" />
                                         CSV Bulanan
@@ -1059,7 +1105,7 @@ export default function CrmLayout({
                                         onClick={() =>
                                             setQuickSheetOpen(false)
                                         }
-                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                        className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                                     >
                                         <Download className="h-4 w-4 shrink-0 text-navy" />
                                         CSV Tahunan
@@ -1067,7 +1113,7 @@ export default function CrmLayout({
                                     <Link
                                         href="/owner/audit"
                                         onClick={() => setQuickSheetOpen(false)}
-                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                        className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                                     >
                                         <ShieldCheck className="h-4 w-4 shrink-0 text-navy" />
                                         Audit Login
@@ -1078,7 +1124,7 @@ export default function CrmLayout({
                                     <Link
                                         href="/tasks"
                                         onClick={() => setQuickSheetOpen(false)}
-                                        className="flex items-center gap-2 rounded-xl bg-teal-700 px-3.5 py-3 text-white"
+                                        className="flex items-center gap-2 rounded-lg bg-navy px-3.5 py-3 text-white"
                                     >
                                         <ClipboardCheck className="h-4 w-4 shrink-0" />
                                         Catatan Tim
@@ -1089,25 +1135,25 @@ export default function CrmLayout({
                                             setQuickSheetOpen(false);
                                             router.post('/orders/sync-all');
                                         }}
-                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                        className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                                     >
-                                        <RefreshCw className="h-4 w-4 shrink-0 text-teal-700" />
+                                        <RefreshCw className="h-4 w-4 shrink-0 text-navy" />
                                         Sinkron Order
                                     </button>
                                     <Link
                                         href="/orders?status=ready_to_ship"
                                         onClick={() => setQuickSheetOpen(false)}
-                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                        className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                                     >
-                                        <ShoppingBag className="h-4 w-4 shrink-0 text-teal-700" />
+                                        <ShoppingBag className="h-4 w-4 shrink-0 text-navy" />
                                         Packing Siap Kirim
                                     </Link>
                                     <Link
                                         href="/inventory"
                                         onClick={() => setQuickSheetOpen(false)}
-                                        className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                        className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                                     >
-                                        <Boxes className="h-4 w-4 shrink-0 text-teal-700" />
+                                        <Boxes className="h-4 w-4 shrink-0 text-navy" />
                                         Cek Stok Gudang
                                     </Link>
                                 </>
@@ -1116,7 +1162,7 @@ export default function CrmLayout({
                             <Link
                                 href="/account/security"
                                 onClick={() => setQuickSheetOpen(false)}
-                                className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/70 px-3.5 py-3 text-text-primary"
+                                className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                             >
                                 <KeyRound className="h-4 w-4 shrink-0 text-navy" />
                                 Profil Akun
@@ -1127,7 +1173,7 @@ export default function CrmLayout({
                                     setQuickSheetOpen(false);
                                     handleInstallClick();
                                 }}
-                                className="flex items-center gap-2 rounded-xl border border-navy/25 bg-navy/5 px-3.5 py-3 text-navy"
+                                className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-navy hover:bg-surface-muted"
                             >
                                 <Smartphone className="h-4 w-4 shrink-0" />
                                 Pasang App HP
@@ -1159,7 +1205,52 @@ export default function CrmLayout({
                             </button>
                         </div>
 
-                        <div className="mt-4 space-y-3 rounded-xl bg-surface-muted p-4 text-xs text-text-primary">
+                        <div className="mt-4 space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5 text-xs text-text-primary">
+                            <p className="font-bold text-navy">
+                                Fungsi dan Manfaat Aplikasi:
+                            </p>
+                            <ul className="list-disc space-y-1 pl-4 text-text-muted">
+                                <li>
+                                    Buka Junso CRM langsung dari layar utama
+                                    layar penuh tanpa address bar browser.
+                                </li>
+                                <li>
+                                    Pintasan cepat (klik kanan / tekan lama
+                                    ikon) langsung ke Dashboard, Order, Stok, dan
+                                    Tugas Tim.
+                                </li>
+                                <li>
+                                    Aset antarmuka tersimpan di cache lokal
+                                    sehingga lebih ringan dan punya halaman
+                                    siaga saat koneksi melemah.
+                                </li>
+                            </ul>
+                        </div>
+
+                        {isLoopbackIp && localhostUrl && !installPrompt && (
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+                                <span>
+                                    Anda membuka via{' '}
+                                    <code className="font-mono font-bold">
+                                        127.0.0.1
+                                    </code>
+                                    . Agar tombol pasang 1-klik aktif penuh di
+                                    browser lokal, buka lewat{' '}
+                                    <code className="font-mono font-bold">
+                                        localhost
+                                    </code>
+                                    .
+                                </span>
+                                <a
+                                    href={localhostUrl}
+                                    className="rounded-lg bg-navy px-3 py-1.5 text-[11px] font-bold text-white hover:bg-navy-hover"
+                                >
+                                    Buka lewat localhost
+                                </a>
+                            </div>
+                        )}
+
+                        <div className="mt-3 space-y-3 rounded-xl bg-surface-muted p-4 text-xs text-text-primary">
                             <div>
                                 <p className="font-bold">
                                     Android (Chrome / Edge):
@@ -1185,19 +1276,34 @@ export default function CrmLayout({
                                 <p className="font-bold">Desktop Browser:</p>
                                 <p className="text-text-muted">
                                     Klik ikon install di sebelah kanan address
-                                    bar. (Aktif penuh di `localhost` atau
-                                    domain ber-HTTPS).
+                                    bar. (Aktif penuh di{' '}
+                                    <code className="rounded bg-surface px-1 py-0.5 font-mono text-[11px] font-semibold text-navy">
+                                        localhost
+                                    </code>{' '}
+                                    atau domain ber-HTTPS).
                                 </p>
                             </div>
                         </div>
 
-                        <button
-                            type="button"
-                            onClick={() => setShowInstallHelp(false)}
-                            className="mt-4 w-full rounded-xl bg-navy py-2.5 text-xs font-bold text-white hover:bg-navy-hover"
-                        >
-                            Mengerti
-                        </button>
+                        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                            {installPrompt && (
+                                <button
+                                    type="button"
+                                    onClick={handleInstallClick}
+                                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
+                                >
+                                    <Download className="h-3.5 w-3.5" />
+                                    Pasang Sekarang (1 Klik)
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => setShowInstallHelp(false)}
+                                className="flex-1 rounded-xl bg-navy py-2.5 text-xs font-bold text-white hover:bg-navy-hover"
+                            >
+                                Mengerti
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}
