@@ -94,6 +94,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/inventory/import-accurate', [InventoryController::class, 'importAccurateCsv'])->name('inventory.accurate.import');
         Route::post('/inventory/skus/{masterSku}/listings', [InventoryController::class, 'linkListing'])->name('inventory.listings.store');
         Route::patch('/inventory/listings/{listing}', [InventoryController::class, 'toggleListing'])->name('inventory.listings.toggle');
+        Route::post('/inventory/push-all-web', [InventoryController::class, 'pushAllWeb'])->name('inventory.push-all-web');
 
         Route::get('/finance', [FinanceErpController::class, 'index'])->name('finance.index');
         Route::post('/finance/expenses', [FinanceErpController::class, 'storeExpense'])->name('finance.expenses.store');

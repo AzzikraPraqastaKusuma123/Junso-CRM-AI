@@ -1,31 +1,21 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
+    AlertTriangle,
     ArrowDownRight,
     ArrowUpRight,
-    BarChart3,
-    Boxes,
-    ClipboardCheck,
+    ChevronRight,
     Download,
     MessageSquare,
     RefreshCw,
-    ShieldCheck,
-    ShoppingBag,
-    Users,
 } from 'lucide-react';
 import { useState } from 'react';
+import { DualTrendAreaChart } from '@/components/charts';
 import {
-    ChannelShareDonut,
-    DualTrendAreaChart,
-    MiniSparkline,
-} from '@/components/charts';
-import { PageHeader, SectionCard, WorkflowStepsBar } from '@/components/ui';
-import {
-    channelBadgeClass,
+    channelColorHex,
     formatDateTime,
     formatGrowth,
     formatRupiah,
     formatRupiahCompact,
-    rfmBadgeClass,
     statusBadgeClass,
 } from '@/lib/format';
 import type {
@@ -126,6 +116,9 @@ type OwnerDashboardProps = SharedProps & {
     webOverview?: {
         source_url: string;
         is_production_domain: boolean;
+        connection_label?: string;
+        connection_ok?: boolean;
+        failed_logs_24h?: number;
         mode: string;
         last_synced_at: string | null;
         products: number;
@@ -143,19 +136,6 @@ type OwnerDashboardProps = SharedProps & {
         synced_customers_count: number;
         active_members: number;
         points_total: number;
-        products_breakdown?: Array<{
-            id: number;
-            master_sku_id: number;
-            sku: string;
-            accurate_code: string | null;
-            name: string;
-            variant_name: string | null;
-            price: number;
-            web_stock: number;
-            warehouse_stock: number;
-            is_bundle: boolean;
-            sync_stock: boolean;
-        }>;
     };
     erpOverview?: {
         kpis: {
@@ -192,6 +172,35 @@ type OwnerDashboardProps = SharedProps & {
     executiveSummary: ExecutiveSummary;
 };
 
+const PERIOD_PHRASE: Record<DashboardPeriod, string> = {
+    today: 'hari ini',
+    '30d': '30 hari terakhir',
+    this_month: 'bulan ini',
+    this_year: 'tahun ini',
+    all: 'sepanjang waktu',
+};
+
+const PERIOD_OPTIONS: Array<{ key: DashboardPeriod; label: string }> = [
+    { key: 'today', label: 'Hari ini' },
+    { key: '30d', label: '30 hari' },
+    { key: 'this_month', label: 'Bulan ini' },
+    { key: 'this_year', label: 'Tahun ini' },
+    { key: 'all', label: 'Semua' },
+];
+
+const GRANULARITY_OPTIONS: Array<{ key: ReportGranularity; label: string }> = [
+    { key: 'daily', label: 'Harian' },
+    { key: 'monthly', label: 'Bulanan' },
+    { key: 'yearly', label: 'Tahunan' },
+];
+
+/** Periode filter mana yang punya pembanding resmi dari server. */
+const COMPARISON_FOR_PERIOD: Partial<Record<DashboardPeriod, ReportGranularity>> = {
+    today: 'daily',
+    this_month: 'monthly',
+    this_year: 'yearly',
+};
+
 export default function OwnerDashboard() {
     const {
         auth,
@@ -204,7 +213,6 @@ export default function OwnerDashboard() {
         rfmBreakdown,
         recentOrders,
         lowStockItems,
-        catalogSummary,
         webOverview,
         erpOverview,
         dailyTasks = [],
@@ -224,55 +232,55 @@ export default function OwnerDashboard() {
     const [chartType, setChartType] = useState<'line' | 'bar'>('line');
     const [summary, setSummary] = useState<ExecutiveSummary>(initialSummary);
     const [loadingSummary, setLoadingSummary] = useState(false);
-    const [syncingWeb, setSyncingWeb] = useState(false);
+    const [syncing, setSyncing] = useState(false);
 
-    const handleSyncWeb = () => {
+    const comparisonKey = COMPARISON_FOR_PERIOD[period];
+    const comparison = comparisonKey ? periodComparison?.[comparisonKey] : null;
+
+    const activeRows = reports[granularity] ?? [];
+    const recapRows = [...activeRows].reverse().slice(0, 12);
+    const recapTotals = activeRows.reduce(
+        (acc, row) => ({
+            orders: acc.orders + row.orders_count,
+            units: acc.units + row.units_sold,
+            fee: acc.fee + row.platform_fee,
+            gross: acc.gross + row.gross_amount,
+            net: acc.net + row.net_payout,
+        }),
+        { orders: 0, units: 0, fee: 0, gross: 0, net: 0 },
+    );
+
+    const channelTotal = Math.max(
+        1,
+        channelBreakdown.reduce((sum, ch) => sum + ch.gross_amount, 0),
+    );
+    const maxBestSellerQty = Math.max(1, ...bestSellers.map((b) => b.qty));
+    const rfmTotal = Math.max(
+        1,
+        rfmBreakdown.reduce((sum, r) => sum + r.count, 0),
+    );
+
+    const setPeriod = (next: DashboardPeriod) => {
+        router.get(
+            '/owner',
+            { period: next },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    };
+
+    const syncOrders = () => {
         router.post(
             '/orders/sync-all',
             {},
             {
                 preserveScroll: true,
-                onStart: () => setSyncingWeb(true),
-                onFinish: () => setSyncingWeb(false),
+                onStart: () => setSyncing(true),
+                onFinish: () => setSyncing(false),
             },
         );
     };
 
-    const activeRows = reports[granularity] ?? [];
-    const maxRowGross = Math.max(1, ...activeRows.map((r) => r.gross_amount));
-    const maxBestSellerQty = Math.max(1, ...bestSellers.map((b) => b.qty));
-
-    const totals = activeRows.reduce(
-        (acc, row) => ({
-            orders: acc.orders + row.orders_count,
-            units: acc.units + row.units_sold,
-            web: acc.web + row.channels.web_junso.gross,
-            shopee: acc.shopee + row.channels.shopee.gross,
-            tiktok: acc.tiktok + row.channels.tiktok.gross,
-            gross: acc.gross + row.gross_amount,
-            net: acc.net + row.net_payout,
-        }),
-        { orders: 0, units: 0, web: 0, shopee: 0, tiktok: 0, gross: 0, net: 0 },
-    );
-
-    const grossSeries =
-        activeRows.length > 0
-            ? activeRows.map((r) => r.gross_amount)
-            : [0, kpis.gross_revenue];
-    const orderSeries =
-        activeRows.length > 0
-            ? activeRows.map((r) => r.orders_count)
-            : [0, kpis.total_orders];
-    const unitSeries =
-        activeRows.length > 0
-            ? activeRows.map((r) => r.units_sold)
-            : [0, kpis.total_units];
-    const netSeries =
-        activeRows.length > 0
-            ? activeRows.map((r) => r.net_payout)
-            : [0, kpis.net_payout];
-
-    const refreshAiSummary = async () => {
+    const refreshSummary = async () => {
         setLoadingSummary(true);
         try {
             const token =
@@ -297,629 +305,146 @@ export default function OwnerDashboard() {
         }
     };
 
-    const setPeriodFilter = (next: DashboardPeriod) => {
-        router.get(
-            '/owner',
-            { period: next },
-            { preserveState: true, replace: true },
-        );
-    };
-
-    const granularityLabel =
-        granularity === 'daily'
-            ? 'Harian'
-            : granularity === 'yearly'
-              ? 'Tahunan'
-              : 'Bulanan';
-
-    const mobileHeroGrowth =
-        periodComparison?.[granularity]?.growth_pct ?? null;
+    const firstName = (auth.user?.name ?? '').split(' ')[0];
 
     return (
         <>
-            <Head title="Beranda Owner" />
+            <Head title="Ringkasan" />
 
-            <div className="space-y-3.5">
-                {/* Desktop Header */}
-                <div className="hidden lg:block">
-                    <PageHeader
-                        title="Beranda Penjualan"
-                        actions={
-                            <>
-                                <a
-                                    href={`/reports/export?mode=${granularity}&period=${period}`}
-                                    className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-text-primary hover:border-navy hover:text-navy"
-                                >
-                                    <Download className="h-3.5 w-3.5" />
-                                    CSV {granularityLabel}
-                                </a>
-                                <Link
-                                    href="/tasks"
-                                    className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2 text-xs font-bold text-navy hover:bg-indigo-100/70"
-                                >
-                                    <ClipboardCheck className="h-3.5 w-3.5" />
-                                    Tugas ({taskSummary.submitted})
-                                </Link>
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        router.post('/orders/sync-all')
-                                    }
-                                    className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover"
-                                >
-                                    <RefreshCw className="h-3.5 w-3.5" />
-                                    Sync Order
-                                </button>
-                            </>
-                        }
-                    />
-                </div>
-
-                {/* Mobile Ringkas (< lg) */}
-                <div className="min-w-0 space-y-4 lg:hidden">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="min-w-0">
-                            <p className="text-xs font-medium text-text-muted">
-                                Pemilik Toko · {auth.user?.name}
-                            </p>
-                            <h1 className="text-xl font-bold tracking-tight text-text-primary">
-                                Ringkasan Toko
-                            </h1>
-                        </div>
+            <div className="space-y-5">
+                {/* Header */}
+                <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+                    <div>
+                        <h1 className="text-[22px] font-semibold tracking-tight text-text-primary">
+                            Ringkasan
+                        </h1>
+                        <p className="mt-1 text-[13px] text-text-muted">
+                            {firstName ? `Halo ${firstName}. ` : ''}
+                            Performa penjualan semua toko,{' '}
+                            {PERIOD_PHRASE[period]}.
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Segmented
+                            options={PERIOD_OPTIONS}
+                            value={period}
+                            onChange={setPeriod}
+                            label="Periode"
+                        />
+                        <a
+                            href={`/reports/export?mode=${granularity}&period=${period}`}
+                            className={btnSecondary}
+                        >
+                            <Download className="h-4 w-4" />
+                            Ekspor
+                        </a>
                         <button
                             type="button"
-                            onClick={() => router.post('/orders/sync-all')}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs font-semibold text-navy"
+                            onClick={syncOrders}
+                            disabled={syncing}
+                            className={btnPrimary}
                         >
-                            <RefreshCw className="h-3.5 w-3.5" />
-                            Perbarui
+                            <RefreshCw
+                                className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`}
+                            />
+                            {syncing ? 'Menyinkronkan' : 'Sinkron pesanan'}
                         </button>
                     </div>
-
-                    <div className="rounded-2xl border border-indigo-900/15 bg-navy p-5 text-white">
-                        <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-medium text-white/85">
-                                Penjualan Kotor ({granularityLabel})
-                            </span>
-                            <div className="inline-flex rounded-full bg-white/15 p-0.5 text-[10px] font-semibold">
-                                {(
-                                    [
-                                        { key: 'daily', label: 'Hari' },
-                                        { key: 'monthly', label: 'Bulan' },
-                                        { key: 'yearly', label: 'Tahun' },
-                                    ] as const
-                                ).map((opt) => (
-                                    <button
-                                        key={opt.key}
-                                        type="button"
-                                        onClick={() => setGranularity(opt.key)}
-                                        className={`rounded-full px-2.5 py-0.5 transition-colors ${
-                                            granularity === opt.key
-                                                ? 'bg-white text-navy'
-                                                : 'text-white/85'
-                                        }`}
-                                    >
-                                        {opt.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        <div className="mt-2 flex flex-wrap items-center gap-2.5">
-                            <p className="tabular-nums text-2xl font-extrabold tracking-tight">
-                                {formatRupiah(kpis.gross_revenue)}
-                            </p>
-                            {mobileHeroGrowth !== null && (
-                                <span className="tabular-nums inline-flex items-center gap-0.5 rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-bold">
-                                    {mobileHeroGrowth >= 0 ? '↑' : '↓'}{' '}
-                                    {formatGrowth(mobileHeroGrowth)}
-                                </span>
-                            )}
-                        </div>
-
-                        <div className="mt-3">
-                            <MiniSparkline
-                                values={grossSeries}
-                                color="#FFFFFF"
-                                variant="area"
-                            />
-                        </div>
-
-                        <div className="tabular-nums mt-2 flex items-center justify-between text-[11px] text-white/85">
-                            <span>
-                                Uang bersih {formatRupiahCompact(kpis.net_payout)}
-                            </span>
-                            <span>
-                                {kpis.total_orders} pesanan · {kpis.total_units}{' '}
-                                barang
-                            </span>
-                        </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2.5">
-                        <Link
-                            href="/orders?status=ready_to_ship"
-                            className="rounded-xl border border-border-subtle bg-surface p-3.5"
-                        >
-                            <p className="text-[11px] text-text-muted">
-                                Siap Dikemas
-                            </p>
-                            <p className="tabular-nums mt-0.5 text-base font-bold text-text-primary">
-                                {kpis.ready_to_ship} paket
-                            </p>
-                        </Link>
-                        <Link
-                            href="/tasks"
-                            className="rounded-xl border border-border-subtle bg-surface p-3.5"
-                        >
-                            <p className="text-[11px] text-text-muted">
-                                Laporan Staf Baru
-                            </p>
-                            <p className="tabular-nums mt-0.5 text-base font-bold text-text-primary">
-                                {taskSummary.submitted} tugas
-                            </p>
-                        </Link>
-                    </div>
                 </div>
 
-                {/* Langkah Cepat */}
-                <WorkflowStepsBar
-                    steps={[
-                        {
-                            step: 1,
-                            title: 'Pesanan Siap Kirim',
-                            count: kpis.ready_to_ship,
-                            countLabel: 'paket',
-                            href: '/orders?status=ready_to_ship',
-                            tone: 'indigo',
-                        },
-                        {
-                            step: 2,
-                            title: 'Laporan Tugas',
-                            count: taskSummary.submitted,
-                            countLabel: 'menunggu cek',
-                            href: '/tasks',
-                            tone: 'teal',
-                        },
-                        {
-                            step: 3,
-                            title: 'Stok Menipis',
-                            count: kpis.low_stock_count,
-                            countLabel: 'produk',
-                            href: '/inventory?filter=low_stock',
-                            tone: 'amber',
-                        },
-                        {
-                            step: 4,
-                            title: 'Member VIP',
-                            count: kpis.active_vips,
-                            countLabel: 'orang',
-                            href: '/customers',
-                            tone: 'slate',
-                        },
-                    ]}
-                />
-
-                {/* Filter Periode */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface px-4 py-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="mr-1 text-xs font-semibold text-text-muted">
-                            Periode:
-                        </span>
-                        {(
-                            [
-                                { key: 'all', label: 'Semua Waktu' },
-                                { key: 'this_year', label: 'Tahun Ini' },
-                                { key: 'this_month', label: 'Bulan Ini' },
-                                { key: '30d', label: '30 Hari' },
-                                { key: 'today', label: 'Hari Ini' },
-                            ] as const
-                        ).map((opt) => (
-                            <button
-                                key={opt.key}
-                                type="button"
-                                onClick={() => setPeriodFilter(opt.key)}
-                                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
-                                    period === opt.key
-                                        ? 'bg-navy text-white'
-                                        : 'bg-surface-muted text-text-muted hover:text-text-primary'
-                                }`}
-                            >
-                                {opt.label}
-                            </button>
-                        ))}
-                    </div>
-
-                    <a
-                        href={`/reports/export?mode=${granularity}&period=${period}`}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-navy hover:underline lg:hidden"
-                    >
-                        <Download className="h-3.5 w-3.5" />
-                        Unduh CSV
-                    </a>
-                </div>
-
-                {/* Ringkasan Jumlah Per Toko (Website, Shopee, TikTok Shop + Total) */}
-                <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-                    <Link
-                        href="/orders"
-                        className="rounded-2xl border border-navy/25 bg-surface p-3.5 shadow-[0_1px_3px_rgba(17,24,39,0.03)] transition-colors hover:border-navy"
-                    >
-                        <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-bold text-navy uppercase">
-                                Total 3 Toko
-                            </span>
-                            <span className="tabular-nums rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-bold text-navy">
-                                {kpis.ready_to_ship} siap kirim
-                            </span>
-                        </div>
-                        <p className="tabular-nums mt-1.5 text-lg font-extrabold text-text-primary sm:text-xl">
-                            {kpis.total_orders}{' '}
-                            <span className="text-xs font-semibold text-text-muted">
-                                order
-                            </span>{' '}
-                            · {kpis.total_units}{' '}
-                            <span className="text-xs font-semibold text-text-muted">
-                                pcs
-                            </span>
-                        </p>
-                        <p className="tabular-nums mt-0.5 text-xs font-bold text-navy">
-                            {formatRupiah(kpis.gross_revenue)}
-                        </p>
-                    </Link>
-
-                    {channelBreakdown.map((ch) => (
-                        <Link
-                            key={ch.id}
-                            href={`/orders?channel=${ch.code}`}
-                            className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-[0_1px_3px_rgba(17,24,39,0.03)] transition-colors hover:border-navy/40"
-                        >
-                            <div className="flex items-center justify-between gap-1.5">
-                                <span
-                                    className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${channelBadgeClass(ch.code)}`}
-                                >
-                                    {ch.name}
-                                </span>
-                                <span
-                                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                                        ch.is_api_configured
-                                            ? 'bg-emerald-50 text-emerald-700'
-                                            : 'bg-amber-50 text-amber-800'
-                                    }`}
-                                >
-                                    {ch.is_api_configured
-                                        ? 'Live'
-                                        : ch.listings_count > 0
-                                          ? `${ch.listings_count} SKU`
-                                          : 'Sandbox'}
-                                </span>
-                            </div>
-                            <p className="tabular-nums mt-1.5 text-lg font-extrabold text-text-primary sm:text-xl">
-                                {ch.orders_count}{' '}
-                                <span className="text-xs font-semibold text-text-muted">
-                                    order
-                                </span>{' '}
-                                · {ch.units_sold}{' '}
-                                <span className="text-xs font-semibold text-text-muted">
-                                    pcs
-                                </span>
-                            </p>
-                            <div className="mt-0.5 flex items-center justify-between gap-2 text-xs">
-                                <span className="tabular-nums font-bold text-text-primary">
-                                    {formatRupiahCompact(ch.gross_amount)}
-                                </span>
-                                <span className="text-[11px] text-text-muted">
-                                    {ch.ready_count ?? 0} siap kemas
-                                </span>
-                            </div>
-                        </Link>
-                    ))}
-                </div>
-
-                {/* Row 1 Desktop: 4 Kartu Angka Utama + Porsi Per Toko */}
-                <div className="hidden gap-4 lg:grid lg:grid-cols-12">
-                    <div className="grid grid-cols-4 gap-4 lg:col-span-8">
-                        <SparkKpiCard
-                            title="Pelanggan"
-                            helper={`${kpis.active_vips} member VIP`}
-                            value={kpis.total_customers.toLocaleString('id-ID')}
-                            badge={`${kpis.total_customers}`}
-                            badgePositive
-                            iconBg="bg-indigo-50 text-navy"
-                            icon={<Users className="h-4 w-4" />}
-                            sparkColor="#4338CA"
-                            sparkVariant="line"
-                            series={orderSeries}
-                            href="/customers"
-                        />
-                        <SparkKpiCard
-                            title="Omzet Kotor"
-                            helper="Sebelum potongan admin"
-                            value={formatRupiahCompact(kpis.gross_revenue)}
-                            titleAttr={formatRupiah(kpis.gross_revenue)}
-                            badge={
-                                periodComparison?.monthly.growth_pct !== null &&
-                                periodComparison?.monthly.growth_pct !==
-                                    undefined
-                                    ? formatGrowth(
-                                          periodComparison.monthly.growth_pct,
-                                      )
-                                    : `${kpis.total_orders} lunas`
-                            }
-                            badgePositive={
-                                (periodComparison?.monthly.growth_pct ?? 1) >= 0
-                            }
-                            iconBg="bg-rose-50 text-rose-700"
-                            icon={<BarChart3 className="h-4 w-4" />}
-                            sparkColor="#E11D48"
-                            sparkVariant="bars"
-                            series={grossSeries}
-                        />
-                        <SparkKpiCard
-                            title="Uang Bersih"
-                            helper="Setelah biaya platform"
-                            value={formatRupiahCompact(kpis.net_payout)}
-                            titleAttr={formatRupiah(kpis.net_payout)}
-                            badge={`${kpis.total_orders} order`}
-                            badgePositive
-                            iconBg="bg-emerald-50 text-emerald-700"
-                            icon={<ShoppingBag className="h-4 w-4" />}
-                            sparkColor="#15803D"
-                            sparkVariant="line"
-                            series={netSeries}
-                            href="/orders"
-                        />
-                        <SparkKpiCard
-                            title="Unit Terjual"
-                            helper={
-                                kpis.low_stock_count > 0
-                                    ? `${kpis.low_stock_count} stok tipis`
-                                    : 'Stok aman'
-                            }
-                            value={`${kpis.total_units} pcs`}
-                            badge={
-                                kpis.low_stock_count > 0
-                                    ? `${kpis.low_stock_count} tipis`
-                                    : 'Aman'
-                            }
-                            badgePositive={kpis.low_stock_count === 0}
-                            iconBg="bg-slate-100 text-slate-700"
-                            icon={<Boxes className="h-4 w-4" />}
-                            sparkColor="#334155"
-                            sparkVariant="area"
-                            series={unitSeries}
-                            href="/inventory"
-                        />
-                    </div>
-
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-[0_1px_3px_rgba(17,24,39,0.03)] lg:col-span-4">
-                        <div className="mb-3 flex items-center justify-between">
-                            <h2 className="text-sm font-bold text-text-primary">
-                                Porsi Toko
-                            </h2>
-                            <Link
-                                href="/orders"
-                                className="text-[11px] font-semibold text-navy hover:underline"
-                            >
-                                Rincian →
-                            </Link>
-                        </div>
-                        <ChannelShareDonut channels={channelBreakdown} />
-                    </div>
-                </div>
-
-                {/* Data Terhubung Website junso.id (tampil langsung di Dashboard) */}
-                {webOverview && (
-                    <SectionCard
-                        title="Data Terhubung Website junso.id"
-                        subtitle={`Sumber Bridge: ${webOverview.source_url}${webOverview.last_synced_at ? ` · Sinkron ${formatDateTime(webOverview.last_synced_at)}` : ''}`}
-                        action={
-                            <div className="flex flex-wrap items-center gap-2">
-                                <button
-                                    type="button"
-                                    disabled={syncingWeb}
-                                    onClick={handleSyncWeb}
-                                    className="inline-flex items-center gap-1.5 rounded-xl border border-navy bg-surface px-3 py-1.5 text-xs font-bold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
-                                >
-                                    <RefreshCw
-                                        className={`h-3.5 w-3.5 ${syncingWeb ? 'animate-spin' : ''}`}
-                                    />
-                                    {syncingWeb
-                                        ? 'Menyinkronkan...'
-                                        : 'Sinkron Data Web'}
-                                </button>
-                                <Link
-                                    href="/inventory"
-                                    className="text-xs font-semibold text-navy hover:underline"
-                                >
-                                    Kelola Stok →
-                                </Link>
-                            </div>
+                {/* KPI utama */}
+                <section
+                    aria-label="Indikator utama"
+                    className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border-subtle bg-border-subtle shadow-xs lg:grid-cols-4"
+                >
+                    <Kpi
+                        label="Penjualan kotor"
+                        value={formatRupiah(kpis.gross_revenue)}
+                        growth={comparison?.growth_pct ?? null}
+                        hint={
+                            comparison
+                                ? `vs ${formatRupiahCompact(comparison.prev_gross)} periode lalu`
+                                : `${kpis.total_orders} pesanan dibayar`
                         }
-                    >
-                        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
-                            <Link
-                                href="/inventory"
-                                className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 transition-colors hover:border-navy/40"
-                            >
-                                <p className="text-[11px] font-semibold text-text-muted">
-                                    Produk Web junso.id
-                                </p>
-                                <p className="tabular-nums mt-1 text-base font-extrabold text-text-primary">
-                                    {webOverview.products} produk ·{' '}
-                                    {webOverview.variants} varian
-                                </p>
-                                <p className="mt-0.5 text-[11px] text-text-muted">
-                                    {webOverview.listings_count} SKU tertaut
-                                </p>
-                            </Link>
-                            <Link
-                                href="/inventory"
-                                className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 transition-colors hover:border-navy/40"
-                            >
-                                <p className="text-[11px] font-semibold text-text-muted">
-                                    Stok Web vs Gudang CRM
-                                </p>
-                                <p className="tabular-nums mt-1 text-base font-extrabold text-navy">
-                                    {webOverview.web_stock_total.toLocaleString(
-                                        'id-ID',
-                                    )}{' '}
-                                    <span className="text-xs font-semibold text-text-muted">
-                                        web
-                                    </span>{' '}
-                                    /{' '}
-                                    {webOverview.warehouse_sellable_stock.toLocaleString(
-                                        'id-ID',
-                                    )}{' '}
-                                    <span className="text-xs font-semibold text-text-muted">
-                                        gudang
-                                    </span>
-                                </p>
-                                <p className="mt-0.5 text-[11px] text-text-muted">
-                                    Stok web vs stok jual Accurate
-                                </p>
-                            </Link>
-                            <Link
-                                href="/orders?channel=web_junso"
-                                className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 transition-colors hover:border-navy/40"
-                            >
-                                <p className="text-[11px] font-semibold text-text-muted">
-                                    Pesanan Web junso.id
-                                </p>
-                                <p className="tabular-nums mt-1 text-base font-extrabold text-text-primary">
-                                    {webOverview.orders_total} order
-                                </p>
-                                <p className="mt-0.5 text-[11px] text-text-muted">
-                                    {webOverview.orders_paid} selesai ·{' '}
-                                    {webOverview.orders_cancelled} batal
-                                </p>
-                            </Link>
-                            <Link
-                                href="/orders?channel=web_junso"
-                                className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 transition-colors hover:border-navy/40"
-                            >
-                                <p className="text-[11px] font-semibold text-text-muted">
-                                    Unit Pesanan Web
-                                </p>
-                                <p className="tabular-nums mt-1 text-base font-extrabold text-emerald-700">
-                                    {webOverview.units_sold} pcs terjual
-                                </p>
-                                <p className="mt-0.5 text-[11px] text-text-muted">
-                                    Total dipesan {webOverview.units_total} pcs
-                                </p>
-                            </Link>
-                            <Link
-                                href="/customers"
-                                className="col-span-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-3 transition-colors hover:border-navy/40 lg:col-span-1"
-                            >
-                                <p className="text-[11px] font-semibold text-text-muted">
-                                    Pelanggan dan Skin Club
-                                </p>
-                                <p className="tabular-nums mt-1 text-base font-extrabold text-text-primary">
-                                    {webOverview.customers_count} akun
-                                </p>
-                                <p className="mt-0.5 text-[11px] text-text-muted">
-                                    {webOverview.active_members} member aktif ·{' '}
-                                    {webOverview.points_total} poin
-                                </p>
-                            </Link>
-                        </div>
+                    />
+                    <Kpi
+                        label="Uang bersih"
+                        value={formatRupiah(kpis.net_payout)}
+                        hint={`Biaya platform ${formatRupiahCompact(kpis.platform_fees)}`}
+                    />
+                    <Kpi
+                        label="Pesanan"
+                        value={kpis.total_orders.toLocaleString('id-ID')}
+                        hint={`${kpis.total_units.toLocaleString('id-ID')} unit · ${kpis.cancelled_count} batal`}
+                    />
+                    <Kpi
+                        label="Rata-rata per pesanan"
+                        value={formatRupiah(kpis.avg_order_value)}
+                        hint={`${kpis.total_customers.toLocaleString('id-ID')} pelanggan · ${kpis.active_vips} VIP`}
+                    />
+                </section>
 
-                        {webOverview.products_breakdown &&
-                            webOverview.products_breakdown.length > 0 && (
-                                <div className="mt-3.5 border-t border-border-subtle pt-3">
-                                    <div className="mb-2 flex items-center justify-between gap-2 text-xs">
-                                        <span className="font-bold text-text-primary">
-                                            Rincian{' '}
-                                            {
-                                                webOverview.products_breakdown
-                                                    .length
-                                            }{' '}
-                                            Produk dan Stok Website junso.id
-                                        </span>
-                                        <span className="text-[11px] text-text-muted">
-                                            Stok Website vs Stok Gudang CRM
-                                        </span>
-                                    </div>
-                                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-                                        {webOverview.products_breakdown.map(
-                                            (item) => (
-                                                <Link
-                                                    key={item.id}
-                                                    href={`/inventory?search=${encodeURIComponent(item.sku)}`}
-                                                    className="flex flex-col justify-between rounded-xl border border-border-subtle bg-surface p-2.5 transition-colors hover:border-navy/40"
-                                                >
-                                                    <div className="flex items-center justify-between gap-1.5">
-                                                        <span className="font-mono text-[11px] font-bold text-navy">
-                                                            {item.sku}
-                                                        </span>
-                                                        {item.accurate_code &&
-                                                            item.accurate_code.toUpperCase() !==
-                                                                item.sku.toUpperCase() && (
-                                                                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
-                                                                    Acc:{' '}
-                                                                    {
-                                                                        item.accurate_code
-                                                                    }
-                                                                </span>
-                                                            )}
-                                                    </div>
-                                                    <p className="mt-1 truncate text-xs font-semibold text-text-primary">
-                                                        {item.name}
-                                                    </p>
-                                                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
-                                                        <span className="tabular-nums font-bold text-text-primary">
-                                                            {formatRupiah(
-                                                                item.price,
-                                                            )}
-                                                        </span>
-                                                        <span className="tabular-nums rounded bg-indigo-50 px-1.5 py-0.5 font-semibold text-navy">
-                                                            Web:{' '}
-                                                            {item.web_stock} ·
-                                                            Gudang:{' '}
-                                                            {
-                                                                item.warehouse_stock
-                                                            }
-                                                        </span>
-                                                    </div>
-                                                </Link>
-                                            ),
-                                        )}
-                                    </div>
-                                </div>
-                            )}
-                    </SectionCard>
-                )}
+                {/* Perlu tindakan */}
+                <section
+                    aria-label="Perlu tindakan"
+                    className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border-subtle bg-border-subtle shadow-xs lg:grid-cols-4"
+                >
+                    <ActionCell
+                        href="/orders?status=ready_to_ship"
+                        label="Siap dikirim"
+                        value={kpis.ready_to_ship}
+                        unit="paket"
+                    />
+                    <ActionCell
+                        href="/orders?status=unpaid"
+                        label="Belum dibayar"
+                        value={kpis.unpaid_count}
+                        unit="pesanan"
+                    />
+                    <ActionCell
+                        href="/inventory?filter=low_stock"
+                        label="Stok minimum"
+                        value={kpis.low_stock_count}
+                        unit="item"
+                        tone="danger"
+                    />
+                    <ActionCell
+                        href="/tasks"
+                        label="Laporan staf"
+                        value={taskSummary.submitted}
+                        unit="tugas"
+                    />
+                </section>
 
-                {/* Row 2: Grafik + Perbandingan + Ringkasan */}
-                <div className="grid gap-3.5 xl:grid-cols-12">
-                    <SectionCard
-                        title={`Grafik Penjualan ${granularityLabel}`}
-                        className="xl:col-span-6"
+                {/* Tren + kanal */}
+                <div className="grid items-start gap-5 xl:grid-cols-3">
+                    <Panel
+                        className="xl:col-span-2"
+                        title="Tren penjualan"
+                        description={
+                            chartType === 'line'
+                                ? 'Penjualan kotor dan uang bersih per periode'
+                                : 'Penjualan kotor per toko per periode'
+                        }
                         action={
-                            <div className="inline-flex rounded-xl border border-border-subtle bg-surface-muted p-0.5">
-                                <button
-                                    type="button"
-                                    onClick={() => setChartType('line')}
-                                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                                        chartType === 'line'
-                                            ? 'bg-surface text-navy shadow-xs'
-                                            : 'text-text-muted'
-                                    }`}
-                                >
-                                    Garis
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setChartType('bar')}
-                                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                                        chartType === 'bar'
-                                            ? 'bg-surface text-navy shadow-xs'
-                                            : 'text-text-muted'
-                                    }`}
-                                >
-                                    Batang
-                                </button>
+                            <div className="flex flex-wrap gap-2">
+                                <Segmented
+                                    options={GRANULARITY_OPTIONS}
+                                    value={granularity}
+                                    onChange={setGranularity}
+                                    label="Rentang grafik"
+                                    size="sm"
+                                />
+                                <Segmented
+                                    options={[
+                                        { key: 'line', label: 'Garis' },
+                                        { key: 'bar', label: 'Per toko' },
+                                    ]}
+                                    value={chartType}
+                                    onChange={setChartType}
+                                    label="Jenis grafik"
+                                    size="sm"
+                                />
                             </div>
                         }
                     >
@@ -927,971 +452,900 @@ export default function OwnerDashboard() {
                             rows={activeRows}
                             chartType={chartType}
                         />
-                    </SectionCard>
+                    </Panel>
 
-                    <SectionCard
-                        title="Perbandingan Periode"
-                        className="xl:col-span-3"
-                    >
-                        <div className="space-y-2.5">
-                            {(
-                                [
-                                    {
-                                        key: 'daily',
-                                        data: periodComparison.daily,
-                                    },
-                                    {
-                                        key: 'monthly',
-                                        data: periodComparison.monthly,
-                                    },
-                                    {
-                                        key: 'yearly',
-                                        data: periodComparison.yearly,
-                                    },
-                                ] as const
-                            ).map((box) => (
-                                <button
-                                    key={box.key}
-                                    type="button"
-                                    onClick={() => setGranularity(box.key)}
-                                    className={`w-full rounded-xl border p-3 text-left transition-all ${
-                                        granularity === box.key
-                                            ? 'border-navy bg-indigo-50/60'
-                                            : 'border-border-subtle bg-surface-muted/40 hover:border-navy/40'
-                                    }`}
-                                >
-                                    <div className="flex items-center justify-between gap-2 text-[11px]">
-                                        <span className="font-semibold text-text-muted">
-                                            {box.data.label}
-                                        </span>
-                                        {box.data.growth_pct !== null && (
-                                            <span
-                                                className={`tabular-nums inline-flex items-center font-bold ${
-                                                    box.data.growth_pct >= 0
-                                                        ? 'text-success'
-                                                        : 'text-danger'
-                                                }`}
-                                            >
-                                                {box.data.growth_pct >= 0 ? (
-                                                    <ArrowUpRight className="h-3 w-3" />
-                                                ) : (
-                                                    <ArrowDownRight className="h-3 w-3" />
-                                                )}
-                                                {formatGrowth(
-                                                    box.data.growth_pct,
-                                                )}
-                                            </span>
-                                        )}
-                                    </div>
-                                    <p className="tabular-nums mt-1 text-sm font-bold text-text-primary">
-                                        {formatRupiah(box.data.gross)}
-                                    </p>
-                                </button>
-                            ))}
-
-                            <div className="border-t border-border-subtle pt-3">
-                                <p className="mb-1.5 text-[11px] font-bold text-text-primary">
-                                    Kelompok Pembeli
-                                </p>
-                                <div className="flex flex-wrap gap-1.5">
-                                    {rfmBreakdown
-                                        .filter((r) => r.count > 0)
-                                        .slice(0, 4)
-                                        .map((seg) => (
-                                            <Link
-                                                key={seg.value}
-                                                href={`/customers?segment=${seg.value}`}
-                                                className={`rounded-lg border px-2 py-1 text-[10px] font-semibold ${rfmBadgeClass(seg.value)}`}
-                                            >
-                                                {seg.label} ({seg.count})
-                                            </Link>
-                                        ))}
-                                </div>
-                            </div>
-                        </div>
-                    </SectionCard>
-
-                    {/* Catatan Ringkas Kondisi Toko — tenang & mudah dibaca, tanpa gradien AI slop */}
-                    <section className="flex min-w-0 flex-col justify-between rounded-2xl border border-border-subtle border-l-4 border-l-navy bg-surface p-5 shadow-[0_1px_3px_rgba(17,24,39,0.03)] xl:col-span-3">
-                        <div>
-                            <div className="flex items-center justify-between gap-2">
-                                <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-navy">
-                                    Ringkasan {summary?.provider ?? 'Toko'}
-                                </span>
-                                <Link
-                                    href="/owner/audit"
-                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted hover:text-navy"
-                                >
-                                    <ShieldCheck className="h-3.5 w-3.5" />
-                                    Audit
-                                </Link>
-                            </div>
-                            <h2 className="mt-3 text-sm font-bold leading-snug text-text-primary">
-                                {summary?.headline ??
-                                    'Ringkasan siap diperbarui.'}
-                            </h2>
-                            <ul className="mt-3 space-y-2 text-xs leading-relaxed text-text-muted">
-                                {(summary?.highlights ?? [])
-                                    .slice(0, 2)
-                                    .map((h, i) => (
-                                        <li key={i}>• {h}</li>
-                                    ))}
-                                {(summary?.action_items ?? [])
-                                    .slice(0, 1)
-                                    .map((a, i) => (
-                                        <li
-                                            key={`a-${i}`}
-                                            className="rounded-lg bg-surface-muted px-2.5 py-1.5 font-semibold text-text-primary"
-                                        >
-                                            Saran: {a}
-                                        </li>
-                                    ))}
-                            </ul>
-                        </div>
-
-                        <button
-                            type="button"
-                            onClick={refreshAiSummary}
-                            disabled={loadingSummary}
-                            className="mt-5 w-full rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-2 text-xs font-bold text-navy hover:bg-indigo-100/70 disabled:opacity-60"
-                        >
-                            {loadingSummary
-                                ? 'Memproses...'
-                                : 'Update Ringkasan'}
-                        </button>
-                    </section>
-                </div>
-
-                {/* Row 3: Laporan Tabel Penjualan + Pesanan Masuk Terbaru */}
-                <div className="grid gap-3.5 xl:grid-cols-12">
-                    <SectionCard
-                        title={`Rekap Penjualan (${granularityLabel})`}
-                        className="xl:col-span-8"
+                    <Panel
+                        title="Penjualan per toko"
+                        description={`Porsi penjualan kotor, ${PERIOD_PHRASE[period]}`}
                         action={
-                            <div className="flex flex-wrap items-center gap-2">
-                                <div className="inline-flex rounded-xl border border-border-subtle bg-surface-muted p-0.5">
-                                    {(
-                                        [
-                                            { key: 'daily', label: 'Harian' },
-                                            {
-                                                key: 'monthly',
-                                                label: 'Bulanan',
-                                            },
-                                            { key: 'yearly', label: 'Tahunan' },
-                                        ] as const
-                                    ).map((tab) => (
-                                        <button
-                                            key={tab.key}
-                                            type="button"
-                                            onClick={() =>
-                                                setGranularity(tab.key)
-                                            }
-                                            className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
-                                                granularity === tab.key
-                                                    ? 'bg-navy text-white'
-                                                    : 'text-text-muted hover:text-text-primary'
-                                            }`}
-                                        >
-                                            {tab.label}
-                                        </button>
-                                    ))}
-                                </div>
-                                <a
-                                    href={`/reports/export?mode=${granularity}&period=${period}`}
-                                    className="rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-text-muted hover:border-navy hover:text-navy"
-                                >
-                                    Unduh CSV
-                                </a>
-                            </div>
+                            <PanelLink href="/channels">Kelola</PanelLink>
                         }
                     >
-                        {activeRows.length === 0 ? (
-                            <p className="py-10 text-center text-xs text-text-muted">
-                                Belum ada transaksi terbayar pada rentang waktu
-                                ini.
-                            </p>
-                        ) : (
-                            <>
-                                <div className="hidden overflow-x-auto md:block">
-                                    <table className="w-full text-left text-xs">
-                                        <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
-                                            <tr>
-                                                <th className="py-2.5 pr-3">
-                                                    Periode
-                                                </th>
-                                                <th className="px-2 py-2.5 text-right">
-                                                    Penjualan Kotor
-                                                </th>
-                                                <th className="px-2 py-2.5 text-right">
-                                                    Pesanan
-                                                </th>
-                                                <th className="px-2 py-2.5 text-right">
-                                                    Barang
-                                                </th>
-                                                <th className="px-3 py-2.5">
-                                                    Porsi
-                                                </th>
-                                                <th className="py-2.5 pl-2 text-right">
-                                                    Uang Bersih
-                                                </th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-border-subtle tabular-nums">
-                                            {[...activeRows]
-                                                .reverse()
-                                                .map((row, idx) => {
-                                                    const barPct = Math.max(
-                                                        8,
-                                                        Math.round(
-                                                            (row.gross_amount /
-                                                                maxRowGross) *
-                                                                100,
+                        <ul className="space-y-4">
+                            {channelBreakdown.map((ch) => {
+                                const share = Math.round(
+                                    (ch.gross_amount / channelTotal) * 100,
+                                );
+                                const connected =
+                                    ch.code === 'web_junso' ||
+                                    ch.is_api_configured;
+
+                                return (
+                                    <li key={ch.id}>
+                                        <div className="flex items-baseline justify-between gap-3">
+                                            <div className="flex min-w-0 items-center gap-2">
+                                                <span
+                                                    className="h-2 w-2 shrink-0 rounded-full"
+                                                    style={{
+                                                        backgroundColor:
+                                                            channelColorHex(
+                                                                ch.code,
+                                                            ),
+                                                    }}
+                                                />
+                                                <span className="truncate text-[13px] font-medium text-text-primary">
+                                                    {ch.name}
+                                                </span>
+                                                {!connected && (
+                                                    <span className="shrink-0 text-[11px] text-text-muted">
+                                                        · belum terhubung
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <span className="shrink-0 text-[13px] font-semibold text-text-primary tabular-nums">
+                                                {formatRupiahCompact(
+                                                    ch.gross_amount,
+                                                )}
+                                            </span>
+                                        </div>
+                                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-muted">
+                                            <div
+                                                className="h-full rounded-full"
+                                                style={{
+                                                    width: `${share}%`,
+                                                    backgroundColor:
+                                                        channelColorHex(
+                                                            ch.code,
                                                         ),
-                                                    );
-                                                    const barColor =
-                                                        idx % 2 === 0
-                                                            ? '#4338CA'
-                                                            : '#0F766E';
-
-                                                    return (
-                                                        <tr
-                                                            key={row.key}
-                                                            className="hover:bg-surface-muted/40"
-                                                        >
-                                                            <td className="py-3 pr-3">
-                                                                <p className="font-bold text-text-primary">
-                                                                    {row.label}
-                                                                </p>
-                                                                <p className="text-[10px] text-text-muted">
-                                                                    Web{' '}
-                                                                    {formatRupiahCompact(
-                                                                        row
-                                                                            .channels
-                                                                            .web_junso
-                                                                            .gross,
-                                                                    )}{' '}
-                                                                    · Shopee{' '}
-                                                                    {formatRupiahCompact(
-                                                                        row
-                                                                            .channels
-                                                                            .shopee
-                                                                            .gross,
-                                                                    )}{' '}
-                                                                    · TikTok{' '}
-                                                                    {formatRupiahCompact(
-                                                                        row
-                                                                            .channels
-                                                                            .tiktok
-                                                                            .gross,
-                                                                    )}
-                                                                </p>
-                                                            </td>
-                                                            <td className="px-2 py-3 text-right font-bold text-text-primary">
-                                                                {formatRupiah(
-                                                                    row.gross_amount,
-                                                                )}
-                                                            </td>
-                                                            <td className="px-2 py-3 text-right">
-                                                                {
-                                                                    row.orders_count
-                                                                }
-                                                            </td>
-                                                            <td className="px-2 py-3 text-right text-text-muted">
-                                                                {row.units_sold}
-                                                            </td>
-                                                            <td className="px-3 py-3">
-                                                                <div className="flex items-center gap-2">
-                                                                    <span className="w-10 text-right text-[11px] font-semibold">
-                                                                        {Math.round(
-                                                                            (row.gross_amount /
-                                                                                Math.max(
-                                                                                    1,
-                                                                                    totals.gross,
-                                                                                )) *
-                                                                                100,
-                                                                        )}
-                                                                        %
-                                                                    </span>
-                                                                    <div className="h-1.5 w-20 overflow-hidden rounded-full bg-surface-muted">
-                                                                        <div
-                                                                            className="h-full rounded-full"
-                                                                            style={{
-                                                                                width: `${barPct}%`,
-                                                                                backgroundColor:
-                                                                                    barColor,
-                                                                            }}
-                                                                        />
-                                                                    </div>
-                                                                </div>
-                                                            </td>
-                                                            <td className="py-3 pl-2 text-right font-semibold text-navy">
-                                                                {formatRupiah(
-                                                                    row.net_payout,
-                                                                )}
-                                                            </td>
-                                                        </tr>
-                                                    );
-                                                })}
-                                        </tbody>
-                                        <tfoot className="border-t-2 border-border-subtle bg-surface-muted/50 font-bold text-text-primary tabular-nums">
-                                            <tr>
-                                                <td className="py-2.5 pr-3">
-                                                    Total ({activeRows.length}{' '}
-                                                    periode)
-                                                </td>
-                                                <td className="px-2 py-2.5 text-right text-navy">
-                                                    {formatRupiah(totals.gross)}
-                                                </td>
-                                                <td className="px-2 py-2.5 text-right">
-                                                    {totals.orders}
-                                                </td>
-                                                <td className="px-2 py-2.5 text-right">
-                                                    {totals.units}
-                                                </td>
-                                                <td className="px-3 py-2.5 text-[11px] text-text-muted">
-                                                    Rata-rata{' '}
-                                                    {formatRupiahCompact(
-                                                        totals.orders > 0
-                                                            ? Math.round(
-                                                                  totals.gross /
-                                                                      totals.orders,
-                                                              )
-                                                            : 0,
-                                                    )}
-                                                </td>
-                                                <td className="py-2.5 pl-2 text-right">
-                                                    {formatRupiah(totals.net)}
-                                                </td>
-                                            </tr>
-                                        </tfoot>
-                                    </table>
-                                </div>
-
-                                <div className="space-y-2.5 md:hidden">
-                                    {[...activeRows].reverse().map((row) => (
-                                        <div
-                                            key={row.key}
-                                            className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3.5"
-                                        >
-                                            <div className="flex items-center justify-between">
-                                                <span className="text-xs font-bold text-text-primary">
-                                                    {row.label}
-                                                </span>
-                                                <span className="tabular-nums text-xs font-bold text-navy">
-                                                    {formatRupiah(
-                                                        row.gross_amount,
-                                                    )}
-                                                </span>
-                                            </div>
-                                            <div className="tabular-nums mt-1 flex items-center justify-between text-[11px] text-text-muted">
-                                                <span>
-                                                    {row.orders_count} order ·{' '}
-                                                    {row.units_sold} pcs
-                                                </span>
-                                                <span>
-                                                    Bersih{' '}
-                                                    {formatRupiahCompact(
-                                                        row.net_payout,
-                                                    )}
-                                                </span>
-                                            </div>
+                                                }}
+                                            />
                                         </div>
-                                    ))}
-                                </div>
-                            </>
-                        )}
-                    </SectionCard>
-
-                    <SectionCard
-                        title="Pesanan Terbaru"
-                        className="xl:col-span-4"
-                        action={
-                            <Link
-                                href="/orders"
-                                className="text-xs font-semibold text-navy hover:underline"
-                            >
-                                Lihat Semua →
-                            </Link>
-                        }
-                    >
-                        <div className="divide-y divide-border-subtle">
-                            {recentOrders.length === 0 ? (
-                                <p className="py-8 text-center text-xs text-text-muted">
-                                    Belum ada pesanan masuk pada rentang ini.
-                                </p>
-                            ) : (
-                                recentOrders.map((order) => (
-                                    <div
-                                        key={order.id}
-                                        className="flex items-center justify-between gap-2.5 py-3"
-                                    >
-                                        <div className="flex min-w-0 items-center gap-2.5">
-                                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-muted text-xs font-bold text-text-primary">
-                                                {order.buyer_name
-                                                    .slice(0, 2)
-                                                    .toUpperCase()}
+                                        <p className="mt-1.5 flex justify-between text-xs text-text-muted tabular-nums">
+                                            <span>
+                                                {ch.orders_count} pesanan ·{' '}
+                                                {ch.units_sold} unit
                                             </span>
-                                            <div className="min-w-0">
-                                                <p className="truncate text-xs font-bold text-text-primary">
-                                                    {order.buyer_name}
-                                                </p>
-                                                <p className="truncate text-[11px] text-text-muted">
-                                                    {order.order_number} ·{' '}
-                                                    {formatRupiahCompact(
-                                                        order.gross_amount,
-                                                    )}
-                                                </p>
-                                                <div className="mt-1 flex items-center gap-1">
-                                                    <span
-                                                        className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${channelBadgeClass(order.channel_code)}`}
-                                                    >
-                                                        {order.channel_name}
-                                                    </span>
-                                                    <span
-                                                        className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${statusBadgeClass(order.status_unified)}`}
-                                                    >
-                                                        {order.status_label}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </div>
+                                            <span>{share}%</span>
+                                        </p>
+                                    </li>
+                                );
+                            })}
+                        </ul>
 
-                                        <Link
-                                            href={`/orders/${order.id}`}
-                                            className="shrink-0 rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
-                                        >
-                                            Buka
-                                        </Link>
-                                    </div>
-                                ))
-                            )}
-                        </div>
-                    </SectionCard>
+                        {webOverview && (
+                            <div className="mt-5 border-t border-border-subtle pt-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p
+                                        title={webOverview.source_url}
+                                        className="text-xs font-medium text-text-muted"
+                                    >
+                                        {webOverview.connection_label ||
+                                            'Website junso.id'}
+                                    </p>
+                                    <span
+                                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                            webOverview.connection_ok !==
+                                                false &&
+                                            (webOverview.failed_logs_24h ??
+                                                0) === 0
+                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                : 'border-amber-200 bg-amber-50 text-amber-800'
+                                        }`}
+                                    >
+                                        {webOverview.connection_ok !== false
+                                            ? 'Terhubung'
+                                            : 'Perlu Sinkron'}{' '}
+                                        · {webOverview.failed_logs_24h ?? 0}{' '}
+                                        Error
+                                    </span>
+                                </div>
+                                <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
+                                    <Stat
+                                        label="Produk"
+                                        value={`${webOverview.products} · ${webOverview.variants} varian`}
+                                    />
+                                    <Stat
+                                        label="Pelanggan dan VIP"
+                                        value={`${webOverview.customers_count} · ${webOverview.active_members} VIP`}
+                                    />
+                                    <Stat
+                                        label="Stok web"
+                                        value={`${webOverview.web_stock_total.toLocaleString('id-ID')} pcs`}
+                                    />
+                                    <Stat
+                                        label="Stok gudang"
+                                        value={`${webOverview.warehouse_sellable_stock.toLocaleString('id-ID')} pcs`}
+                                    />
+                                </dl>
+                                <div className="mt-3 flex items-center justify-between gap-2 text-xs text-text-muted">
+                                    <span>
+                                        Sinkron terakhir{' '}
+                                        {formatDateTime(
+                                            webOverview.last_synced_at,
+                                        )}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        disabled={syncing}
+                                        onClick={syncOrders}
+                                        className="font-semibold text-navy hover:underline disabled:opacity-60"
+                                    >
+                                        {syncing
+                                            ? 'Menyinkronkan...'
+                                            : 'Perbarui'}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </Panel>
                 </div>
 
-                {/* Row 4: Ringkasan Keuangan & Gudang (selaras Dashboard Accurate) */}
-                {erpOverview && (
-                    <div className="grid gap-3.5 xl:grid-cols-12">
-                        <SectionCard
-                            title="Laba Rugi Usaha"
-                            subtitle="Pendapatan bersih dikurangi modal HPP, kemasan, dan beban operasional"
-                            className="xl:col-span-4"
+                {/* Pesanan terbaru + stok */}
+                <div className="grid items-start gap-5 xl:grid-cols-3">
+                    <Panel
+                        className="xl:col-span-2"
+                        title="Pesanan terbaru"
+                        action={
+                            <PanelLink href="/orders">Semua pesanan</PanelLink>
+                        }
+                        flush
+                    >
+                        {recentOrders.length === 0 ? (
+                            <Empty>Belum ada pesanan.</Empty>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-[13px]">
+                                    <thead>
+                                        <tr className="border-y border-border-subtle bg-surface-muted/60 text-left text-xs text-text-muted">
+                                            <Th>Pesanan</Th>
+                                            <Th className="hidden md:table-cell">
+                                                Pembeli
+                                            </Th>
+                                            <Th>Status</Th>
+                                            <Th className="text-right">
+                                                Total
+                                            </Th>
+                                            <Th className="hidden text-right sm:table-cell">
+                                                Waktu
+                                            </Th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {recentOrders.slice(0, 7).map((o) => (
+                                            <tr
+                                                key={o.id}
+                                                onClick={() =>
+                                                    router.visit(
+                                                        `/orders/${o.id}`,
+                                                    )
+                                                }
+                                                className="cursor-pointer border-b border-border-subtle last:border-b-0 hover:bg-surface-muted/50"
+                                            >
+                                                <td className="px-5 py-3">
+                                                    <Link
+                                                        href={`/orders/${o.id}`}
+                                                        className="font-medium text-text-primary hover:text-navy"
+                                                        onClick={(e) =>
+                                                            e.stopPropagation()
+                                                        }
+                                                    >
+                                                        {o.order_number}
+                                                    </Link>
+                                                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-text-muted">
+                                                        <span
+                                                            className="h-1.5 w-1.5 rounded-full"
+                                                            style={{
+                                                                backgroundColor:
+                                                                    channelColorHex(
+                                                                        o.channel_code,
+                                                                    ),
+                                                            }}
+                                                        />
+                                                        {o.channel_name}
+                                                    </p>
+                                                </td>
+                                                <td className="hidden px-5 py-3 text-text-primary md:table-cell">
+                                                    {o.buyer_name}
+                                                </td>
+                                                <td className="px-5 py-3">
+                                                    <StatusPill
+                                                        status={
+                                                            o.status_unified
+                                                        }
+                                                        label={o.status_label}
+                                                    />
+                                                </td>
+                                                <td className="px-5 py-3 text-right font-medium text-text-primary tabular-nums">
+                                                    {formatRupiah(
+                                                        o.gross_amount,
+                                                    )}
+                                                </td>
+                                                <td className="hidden px-5 py-3 text-right text-xs text-text-muted tabular-nums sm:table-cell">
+                                                    {formatDateTime(
+                                                        o.ordered_at,
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </Panel>
+
+                    <div className="space-y-5">
+                        <Panel
+                            title="Stok di bawah minimum"
                             action={
-                                <Link
-                                    href="/finance"
-                                    className="text-xs font-semibold text-navy hover:underline"
-                                >
-                                    Detail Keuangan →
-                                </Link>
+                                <PanelLink href="/inventory?filter=low_stock">
+                                    Stok
+                                </PanelLink>
                             }
                         >
-                            <div className="space-y-2.5 text-xs">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-text-muted">
-                                        Pendapatan Net Kanal
-                                    </span>
-                                    <span className="tabular-nums font-bold text-text-primary">
-                                        {formatRupiah(
-                                            erpOverview.kpis.net_payout,
-                                        )}
-                                    </span>
-                                </div>
-                                <div className="flex items-center justify-between">
-                                    <span className="text-text-muted">
-                                        Nilai HPP dan Kemasan
-                                    </span>
-                                    <span className="tabular-nums font-semibold text-rose-700">
-                                        {formatRupiah(
-                                            erpOverview.kpis.cogs_total +
-                                                erpOverview.kpis
-                                                    .packaging_total,
-                                        )}
-                                    </span>
-                                </div>
-                                <div className="flex items-center justify-between">
-                                    <span className="text-text-muted">
-                                        Beban Operasional
-                                    </span>
-                                    <span className="tabular-nums font-semibold text-amber-700">
-                                        {formatRupiah(
-                                            erpOverview.kpis.expenses_total,
-                                        )}
-                                    </span>
-                                </div>
-                                <div className="flex items-center justify-between border-t border-border-subtle pt-2.5">
-                                    <span className="font-bold text-text-primary">
-                                        {erpOverview.kpis.net_profit >= 0
-                                            ? 'Laba Bersih'
-                                            : 'Rugi Bersih'}{' '}
-                                        ({erpOverview.kpis.net_margin_pct}%)
-                                    </span>
+                            {lowStockItems.length === 0 ? (
+                                <Empty>Semua stok di atas batas minimum.</Empty>
+                            ) : (
+                                <ul className="divide-y divide-border-subtle">
+                                    {lowStockItems.slice(0, 5).map((item) => (
+                                        <li
+                                            key={item.id}
+                                            className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                                        >
+                                            <div className="min-w-0">
+                                                <p className="truncate text-[13px] font-medium text-text-primary">
+                                                    {item.name}
+                                                </p>
+                                                <p className="text-xs text-text-muted">
+                                                    {item.accurate_code ||
+                                                        item.sku}
+                                                    {item.is_sellable === false
+                                                        ? ' · bahan kemas'
+                                                        : ''}
+                                                </p>
+                                            </div>
+                                            <div className="shrink-0 text-right tabular-nums">
+                                                <p
+                                                    className={`text-[13px] font-semibold ${
+                                                        item.effective_stock <=
+                                                        0
+                                                            ? 'text-danger'
+                                                            : 'text-text-primary'
+                                                    }`}
+                                                >
+                                                    {item.effective_stock}{' '}
+                                                    {(
+                                                        item.unit ?? 'pcs'
+                                                    ).toLowerCase()}
+                                                </p>
+                                                <p className="text-xs text-text-muted">
+                                                    min {item.safety_buffer}
+                                                </p>
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </Panel>
+
+                        <Panel title="Produk terlaris">
+                            {bestSellers.length === 0 ? (
+                                <Empty>Belum ada produk terjual.</Empty>
+                            ) : (
+                                <ul className="space-y-3">
+                                    {bestSellers.slice(0, 5).map((b) => (
+                                        <li key={b.sku}>
+                                            <div className="flex items-baseline justify-between gap-3 text-[13px]">
+                                                <span className="truncate font-medium text-text-primary">
+                                                    {b.product_name}
+                                                </span>
+                                                <span className="shrink-0 text-text-muted tabular-nums">
+                                                    {b.qty} unit
+                                                </span>
+                                            </div>
+                                            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-muted">
+                                                <div
+                                                    className="h-full rounded-full bg-navy"
+                                                    style={{
+                                                        width: `${Math.round((b.qty / maxBestSellerQty) * 100)}%`,
+                                                    }}
+                                                />
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </Panel>
+                    </div>
+                </div>
+
+                {/* Keuangan, pelanggan, tim */}
+                <div className="grid items-start gap-5 lg:grid-cols-3">
+                    {erpOverview && (
+                        <Panel
+                            title="Laba rugi"
+                            description={PERIOD_PHRASE[period]}
+                            action={
+                                <PanelLink href="/finance">Keuangan</PanelLink>
+                            }
+                        >
+                            <dl className="space-y-2.5 text-[13px]">
+                                <Line
+                                    label="Pendapatan bersih"
+                                    value={formatRupiah(
+                                        erpOverview.kpis.net_payout,
+                                    )}
+                                />
+                                <Line
+                                    label="HPP dan kemasan"
+                                    value={`− ${formatRupiah(
+                                        erpOverview.kpis.cogs_total +
+                                            erpOverview.kpis.packaging_total,
+                                    )}`}
+                                    muted
+                                />
+                                <Line
+                                    label="Beban operasional"
+                                    value={`− ${formatRupiah(
+                                        erpOverview.kpis.expenses_total,
+                                    )}`}
+                                    muted
+                                />
+                            </dl>
+                            <div className="mt-3 flex items-baseline justify-between border-t border-border-subtle pt-3">
+                                <span className="text-[13px] font-medium text-text-primary">
+                                    Laba bersih
+                                </span>
+                                <span className="text-right">
                                     <span
-                                        className={`tabular-nums text-base font-extrabold ${
-                                            erpOverview.kpis.net_profit >= 0
-                                                ? 'text-emerald-700'
-                                                : 'text-rose-700'
+                                        className={`block text-lg font-semibold tabular-nums ${
+                                            erpOverview.kpis.net_profit < 0
+                                                ? 'text-danger'
+                                                : 'text-text-primary'
                                         }`}
                                     >
                                         {formatRupiah(
                                             erpOverview.kpis.net_profit,
                                         )}
                                     </span>
-                                </div>
+                                    <span className="text-xs text-text-muted tabular-nums">
+                                        Margin{' '}
+                                        {formatGrowth(
+                                            erpOverview.kpis.net_margin_pct,
+                                        ).replace('+', '')}
+                                    </span>
+                                </span>
                             </div>
-
-                            <div className="mt-4 space-y-2 border-t border-border-subtle pt-3">
-                                <p className="text-xs font-bold text-text-primary">
-                                    Beban Perusahaan
+                            <dl className="mt-4 space-y-2 border-t border-border-subtle pt-3 text-xs">
+                                <Line
+                                    label={`Penjualan belum lunas (${erpOverview.kpis.unpaid_sales_count})`}
+                                    value={formatRupiah(
+                                        erpOverview.kpis.unpaid_sales_amount,
+                                    )}
+                                    muted
+                                />
+                                <Line
+                                    label={`PO maklon terbuka (${erpOverview.kpis.open_po_count})`}
+                                    value={formatRupiah(
+                                        erpOverview.kpis.open_po_total,
+                                    )}
+                                    muted
+                                />
+                            </dl>
+                            {erpOverview.kpis.missing_cogs_skus > 0 && (
+                                <p className="mt-3 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-xs text-amber-800">
+                                    <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
+                                    HPP belum diisi untuk{' '}
+                                    {erpOverview.kpis.missing_cogs_skus} produk,
+                                    laba bisa terlihat lebih tinggi.
                                 </p>
-                                {erpOverview.expenseBreakdown.length === 0 ? (
-                                    <p className="text-[11px] text-text-muted">
-                                        Belum ada catatan beban iklan atau operasional di rentang ini.
-                                    </p>
-                                ) : (
-                                    erpOverview.expenseBreakdown.map((exp) => (
-                                        <div
-                                            key={exp.category}
-                                            className="flex items-center justify-between text-xs"
-                                        >
-                                            <span className="truncate pr-2 text-text-muted">
-                                                {exp.label}
-                                            </span>
-                                            <span className="tabular-nums shrink-0 font-semibold text-text-primary">
-                                                {formatRupiah(exp.total)}
-                                            </span>
-                                        </div>
-                                    ))
-                                )}
-                            </div>
-                        </SectionCard>
-
-                        <SectionCard
-                            title="Penjualan dan Pembelian PO"
-                            subtitle="Perbandingan faktur lunas dengan tagihan menunggu dan PO maklon"
-                            className="xl:col-span-4"
-                            action={
-                                <Link
-                                    href="/warehouse"
-                                    className="text-xs font-semibold text-navy hover:underline"
-                                >
-                                    Gudang Maklon →
-                                </Link>
-                            }
-                        >
-                            <div className="space-y-4">
-                                <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
-                                    <div className="flex items-center justify-between text-xs font-bold text-text-primary">
-                                        <span>Penjualan</span>
-                                        <span className="text-[11px] font-medium text-text-muted">
-                                            {erpOverview.kpis.orders_count} lunas · {erpOverview.kpis.unpaid_sales_count} belum lunas
-                                        </span>
-                                    </div>
-                                    <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-                                        <div>
-                                            <p className="text-[11px] text-text-muted">
-                                                Lunas
-                                            </p>
-                                            <p className="tabular-nums font-bold text-emerald-700">
-                                                {formatRupiah(
-                                                    erpOverview.kpis
-                                                        .gross_revenue,
-                                                )}
-                                            </p>
-                                        </div>
-                                        <div className="text-right">
-                                            <p className="text-[11px] text-text-muted">
-                                                Belum Lunas
-                                            </p>
-                                            <p className="tabular-nums font-bold text-rose-700">
-                                                {formatRupiah(
-                                                    erpOverview.kpis
-                                                        .unpaid_sales_amount,
-                                                )}
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-surface-muted">
-                                        {erpOverview.kpis.gross_revenue +
-                                            erpOverview.kpis
-                                                .unpaid_sales_amount >
-                                        0 ? (
-                                            <>
-                                                <div
-                                                    className="h-full bg-emerald-600"
-                                                    style={{
-                                                        width: `${Math.round((erpOverview.kpis.gross_revenue / (erpOverview.kpis.gross_revenue + erpOverview.kpis.unpaid_sales_amount)) * 100)}%`,
-                                                    }}
-                                                />
-                                                <div
-                                                    className="h-full bg-rose-500"
-                                                    style={{
-                                                        width: `${100 - Math.round((erpOverview.kpis.gross_revenue / (erpOverview.kpis.gross_revenue + erpOverview.kpis.unpaid_sales_amount)) * 100)}%`,
-                                                    }}
-                                                />
-                                            </>
-                                        ) : (
-                                            <div className="h-full w-full bg-slate-200" />
-                                        )}
-                                    </div>
-                                </div>
-
-                                <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
-                                    <div className="flex items-center justify-between text-xs font-bold text-text-primary">
-                                        <span>Pembelian PO Maklon</span>
-                                        <span className="text-[11px] font-medium text-text-muted">
-                                            {erpOverview.kpis.open_po_count} menunggu kirim
-                                        </span>
-                                    </div>
-                                    <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-                                        <div>
-                                            <p className="text-[11px] text-text-muted">
-                                                Diterima
-                                            </p>
-                                            <p className="tabular-nums font-bold text-emerald-700">
-                                                {formatRupiah(
-                                                    erpOverview.kpis
-                                                        .received_po_total,
-                                                )}
-                                            </p>
-                                        </div>
-                                        <div className="text-right">
-                                            <p className="text-[11px] text-text-muted">
-                                                Belum Diterima
-                                            </p>
-                                            <p className="tabular-nums font-bold text-amber-700">
-                                                {formatRupiah(
-                                                    erpOverview.kpis
-                                                        .open_po_total,
-                                                )}
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-surface-muted">
-                                        {erpOverview.kpis.received_po_total +
-                                            erpOverview.kpis.open_po_total >
-                                        0 ? (
-                                            <>
-                                                <div
-                                                    className="h-full bg-emerald-600"
-                                                    style={{
-                                                        width: `${Math.round((erpOverview.kpis.received_po_total / (erpOverview.kpis.received_po_total + erpOverview.kpis.open_po_total)) * 100)}%`,
-                                                    }}
-                                                />
-                                                <div
-                                                    className="h-full bg-amber-500"
-                                                    style={{
-                                                        width: `${100 - Math.round((erpOverview.kpis.received_po_total / (erpOverview.kpis.received_po_total + erpOverview.kpis.open_po_total)) * 100)}%`,
-                                                    }}
-                                                />
-                                            </>
-                                        ) : (
-                                            <div className="h-full w-full bg-slate-200" />
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        </SectionCard>
-
-                        <SectionCard
-                            title="Barang Stok Minimum"
-                            subtitle={
-                                catalogSummary
-                                    ? `${catalogSummary.total_items} item gudang (${catalogSummary.sellable_items} jual, ${catalogSummary.material_items} bahan kemas)`
-                                    : 'Produk atau kemasan di bawah batas aman'
-                            }
-                            className="xl:col-span-4"
-                            action={
-                                <Link
-                                    href="/inventory?filter=low_stock"
-                                    className="text-xs font-semibold text-navy hover:underline"
-                                >
-                                    Stok Gudang →
-                                </Link>
-                            }
-                        >
-                            {lowStockItems.length === 0 ? (
-                                <p className="py-6 text-center text-xs text-text-muted">
-                                    Semua produk dan bahan kemas berada di atas batas aman.
-                                </p>
-                            ) : (
-                                <div className="space-y-2">
-                                    {lowStockItems.slice(0, 5).map((item) => (
-                                        <Link
-                                            key={item.id}
-                                            href={`/inventory?search=${encodeURIComponent(item.sku)}`}
-                                            className="flex items-center justify-between gap-2 rounded-xl border border-rose-200/70 bg-rose-50/40 px-3 py-2 text-xs transition-colors hover:border-navy/40"
-                                        >
-                                            <div className="min-w-0">
-                                                <div className="flex items-center gap-1.5">
-                                                    <span className="font-mono font-bold text-navy">
-                                                        {item.accurate_code ||
-                                                            item.sku}
-                                                    </span>
-                                                    {item.is_sellable ===
-                                                        false && (
-                                                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 uppercase">
-                                                            Kemasan
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <p className="truncate font-semibold text-text-primary">
-                                                    {item.name}
-                                                </p>
-                                            </div>
-                                            <div className="shrink-0 text-right">
-                                                <span className="tabular-nums font-extrabold text-rose-700">
-                                                    {item.effective_stock}{' '}
-                                                    {item.unit || 'PCS'}
-                                                </span>
-                                                <p className="text-[10px] text-text-muted">
-                                                    Min {item.safety_buffer}
-                                                </p>
-                                            </div>
-                                        </Link>
-                                    ))}
-                                </div>
                             )}
+                        </Panel>
+                    )}
 
-                            <div className="mt-3 flex flex-wrap gap-2 border-t border-border-subtle pt-3">
-                                <a
-                                    href="/inventory/export-accurate"
-                                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs font-semibold text-text-primary hover:border-navy hover:text-navy"
-                                >
-                                    <Download className="h-3.5 w-3.5" />
-                                    CSV Accurate
-                                </a>
-                                <Link
-                                    href="/inventory"
-                                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-xs font-bold text-white hover:bg-navy-hover"
-                                >
-                                    <Boxes className="h-3.5 w-3.5" />
-                                    Kelola Stok
-                                </Link>
-                            </div>
-                        </SectionCard>
-                    </div>
-                )}
-
-                {/* Row 5: Tugas Tim + Produk Terlaris */}
-                <div className="grid gap-3.5 xl:grid-cols-12">
-                    <SectionCard
-                        title="Catatan Tim (NOT)"
-                        subtitle={`${taskSummary.submitted} menunggu cek · ${taskSummary.in_progress + taskSummary.pending} aktif`}
-                        className="xl:col-span-6"
+                    <Panel
+                        title="Pelanggan"
+                        description={`${kpis.total_customers.toLocaleString('id-ID')} total · ${kpis.active_vips} member VIP`}
                         action={
-                            <Link
-                                href="/tasks"
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white hover:bg-navy-hover"
-                            >
-                                <ClipboardCheck className="h-3.5 w-3.5" />
-                                Buka Chat
-                            </Link>
+                            <PanelLink href="/customers">Pelanggan</PanelLink>
                         }
+                    >
+                        {rfmBreakdown.length === 0 ? (
+                            <Empty>Belum ada data pelanggan.</Empty>
+                        ) : (
+                            <ul className="space-y-3">
+                                {rfmBreakdown.map((seg) => (
+                                    <li key={seg.value}>
+                                        <div className="flex items-baseline justify-between text-[13px]">
+                                            <span className="text-text-primary">
+                                                {seg.label}
+                                            </span>
+                                            <span className="text-text-muted tabular-nums">
+                                                {seg.count}
+                                            </span>
+                                        </div>
+                                        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-muted">
+                                            <div
+                                                className="h-full rounded-full bg-indigo-400"
+                                                style={{
+                                                    width: `${Math.round((seg.count / rfmTotal) * 100)}%`,
+                                                }}
+                                            />
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        {kpis.pending_vips > 0 && (
+                            <p className="mt-4 text-xs text-text-muted">
+                                {kpis.pending_vips} pendaftaran member menunggu
+                                verifikasi.
+                            </p>
+                        )}
+                    </Panel>
+
+                    <Panel
+                        title="Tugas tim"
+                        description={`${taskSummary.submitted} menunggu cek · ${taskSummary.in_progress} dikerjakan · ${taskSummary.revision} revisi`}
+                        action={<PanelLink href="/tasks">Buka NOT</PanelLink>}
                     >
                         {dailyTasks.length === 0 ? (
-                            <p className="py-6 text-center text-xs text-text-muted">
-                                Belum ada chat atau tugas.
-                            </p>
+                            <Empty>Belum ada tugas hari ini.</Empty>
                         ) : (
-                            <div className="space-y-2.5">
-                                {dailyTasks.slice(0, 4).map((t) => (
-                                    <Link
-                                        key={t.id}
-                                        href={`/tasks?task=${t.id}`}
-                                        className="flex items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-muted/40 p-3 transition-colors hover:border-navy/40"
-                                    >
-                                        <div className="min-w-0">
-                                            <div className="flex flex-wrap items-center gap-1.5">
-                                                <span className="rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-navy uppercase">
-                                                    {t.status_label}
-                                                </span>
-                                                <span className="text-[11px] text-text-muted">
+                            <ul className="divide-y divide-border-subtle">
+                                {dailyTasks.slice(0, 5).map((t) => (
+                                    <li key={t.id}>
+                                        <Link
+                                            href="/tasks"
+                                            className="flex items-start justify-between gap-3 py-2.5 hover:text-navy"
+                                        >
+                                            <div className="min-w-0">
+                                                <p className="truncate text-[13px] font-medium text-text-primary">
+                                                    {t.title}
+                                                </p>
+                                                <p className="mt-0.5 text-xs text-text-muted">
                                                     {t.assignee_name} ·{' '}
-                                                    {t.task_date}
-                                                </span>
+                                                    {t.status_label}
+                                                </p>
                                             </div>
-                                            <p className="mt-1 truncate text-xs font-bold text-text-primary">
-                                                {t.title}
-                                            </p>
-                                        </div>
-                                        <div className="flex shrink-0 items-center gap-2">
-                                            {typeof t.proof_count === 'number' &&
-                                                t.proof_count > 0 && (
-                                                    <span className="tabular-nums rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                                                        {t.proof_count} bukti
-                                                    </span>
-                                                )}
-                                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-navy">
-                                                <MessageSquare className="h-3.5 w-3.5" />
-                                                {t.messages_count}
-                                            </span>
-                                        </div>
-                                    </Link>
+                                            {t.messages_count > 0 && (
+                                                <span className="inline-flex shrink-0 items-center gap-1 text-xs text-text-muted tabular-nums">
+                                                    <MessageSquare className="h-3.5 w-3.5" />
+                                                    {t.messages_count}
+                                                </span>
+                                            )}
+                                        </Link>
+                                    </li>
                                 ))}
+                            </ul>
+                        )}
+                    </Panel>
+                </div>
+
+                {/* Rekap + catatan analisis */}
+                <div className="grid items-start gap-5 xl:grid-cols-3">
+                    <Panel
+                        className="xl:col-span-2"
+                        title="Rekap penjualan"
+                        description={`Per periode ${GRANULARITY_OPTIONS.find((g) => g.key === granularity)?.label.toLowerCase()}, terbaru di atas`}
+                        action={
+                            <Segmented
+                                options={GRANULARITY_OPTIONS}
+                                value={granularity}
+                                onChange={setGranularity}
+                                label="Rentang rekap"
+                                size="sm"
+                            />
+                        }
+                        flush
+                    >
+                        {recapRows.length === 0 ? (
+                            <Empty>Belum ada penjualan pada periode ini.</Empty>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full min-w-[560px] text-[13px] tabular-nums">
+                                    <thead>
+                                        <tr className="border-y border-border-subtle bg-surface-muted/60 text-xs text-text-muted">
+                                            <Th className="text-left">
+                                                Periode
+                                            </Th>
+                                            <Th className="text-right">
+                                                Pesanan
+                                            </Th>
+                                            <Th className="text-right">Unit</Th>
+                                            <Th className="text-right">
+                                                Penjualan kotor
+                                            </Th>
+                                            <Th className="text-right">
+                                                Uang bersih
+                                            </Th>
+                                            <Th className="text-right">
+                                                Pertumbuhan
+                                            </Th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {recapRows.map((row) => (
+                                            <tr
+                                                key={row.key}
+                                                className="border-b border-border-subtle"
+                                            >
+                                                <td className="px-5 py-2.5 font-medium text-text-primary">
+                                                    {row.label}
+                                                </td>
+                                                <td className="px-5 py-2.5 text-right">
+                                                    {row.orders_count}
+                                                </td>
+                                                <td className="px-5 py-2.5 text-right">
+                                                    {row.units_sold}
+                                                </td>
+                                                <td className="px-5 py-2.5 text-right text-text-primary">
+                                                    {formatRupiah(
+                                                        row.gross_amount,
+                                                    )}
+                                                </td>
+                                                <td className="px-5 py-2.5 text-right text-text-primary">
+                                                    {formatRupiah(
+                                                        row.net_payout,
+                                                    )}
+                                                </td>
+                                                <td className="px-5 py-2.5 text-right">
+                                                    <Growth
+                                                        value={row.growth_pct}
+                                                    />
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                    <tfoot>
+                                        <tr className="font-semibold text-text-primary">
+                                            <td className="px-5 py-3">
+                                                Total
+                                            </td>
+                                            <td className="px-5 py-3 text-right">
+                                                {recapTotals.orders}
+                                            </td>
+                                            <td className="px-5 py-3 text-right">
+                                                {recapTotals.units}
+                                            </td>
+                                            <td className="px-5 py-3 text-right">
+                                                {formatRupiah(
+                                                    recapTotals.gross,
+                                                )}
+                                            </td>
+                                            <td className="px-5 py-3 text-right">
+                                                {formatRupiah(recapTotals.net)}
+                                            </td>
+                                            <td />
+                                        </tr>
+                                    </tfoot>
+                                </table>
                             </div>
                         )}
-                    </SectionCard>
+                    </Panel>
 
-                    <SectionCard
-                        title="Produk Terlaris"
-                        className="xl:col-span-6"
+                    <Panel
+                        title="Catatan analisis"
+                        description={
+                            summary.provider === 'local'
+                                ? 'Dihitung otomatis dari data penjualan'
+                                : `Dibuat dengan ${summary.provider}`
+                        }
                         action={
-                            <Link
-                                href="/inventory"
-                                className="text-xs font-semibold text-navy hover:underline"
+                            <button
+                                type="button"
+                                onClick={refreshSummary}
+                                disabled={loadingSummary}
+                                className="inline-flex items-center gap-1 text-[13px] font-medium text-navy hover:underline disabled:opacity-50"
                             >
-                                Semua Stok →
-                            </Link>
+                                <RefreshCw
+                                    className={`h-3.5 w-3.5 ${loadingSummary ? 'animate-spin' : ''}`}
+                                />
+                                Perbarui
+                            </button>
                         }
                     >
-                        <div className="grid gap-3.5 md:grid-cols-2">
-                            <div>
-                                <p className="mb-2.5 text-xs font-bold text-text-muted">
-                                    Produk Terlaris
-                                </p>
-                                {bestSellers.length === 0 ? (
-                                    <p className="text-xs text-text-muted">
-                                        Belum ada penjualan lunas.
-                                    </p>
-                                ) : (
-                                    <div className="space-y-2.5">
-                                        {bestSellers.slice(0, 4).map((item) => (
-                                            <div
-                                                key={item.sku}
-                                                className="space-y-1"
-                                            >
-                                                <div className="flex items-center justify-between text-xs">
-                                                    <span className="truncate pr-2 font-semibold text-text-primary">
-                                                        {item.product_name}
-                                                    </span>
-                                                    <span className="tabular-nums shrink-0 font-bold text-navy">
-                                                        {item.qty} pcs
-                                                    </span>
-                                                </div>
-                                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
-                                                    <div
-                                                        className="h-full rounded-full bg-navy"
-                                                        style={{
-                                                            width: `${Math.max(8, Math.round((item.qty / maxBestSellerQty) * 100))}%`,
-                                                        }}
-                                                    />
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-
-                            <div className="space-y-2">
-                                <p className="mb-2 text-xs font-bold text-text-muted">
-                                    Omzet Per Toko
-                                </p>
-                                {channelBreakdown.map((ch) => (
-                                    <div
-                                        key={ch.id}
-                                        className="flex items-center justify-between rounded-xl border border-border-subtle bg-surface-muted/40 px-3 py-2 text-xs"
-                                    >
-                                        <div>
-                                            <p className="font-bold text-text-primary">
-                                                {ch.name}
-                                            </p>
-                                            <p className="text-[10px] text-text-muted">
-                                                {ch.orders_count} order ·{' '}
-                                                {formatDateTime(
-                                                    ch.last_synced_at,
-                                                )}
-                                            </p>
-                                        </div>
-                                        <span className="tabular-nums font-bold text-navy">
-                                            {formatRupiahCompact(
-                                                ch.gross_amount,
-                                            )}
-                                        </span>
-                                    </div>
+                        <p className="text-[13px] leading-relaxed font-medium text-text-primary">
+                            {summary.headline}
+                        </p>
+                        {summary.highlights.length > 0 && (
+                            <ul className="mt-3 space-y-2 text-[13px] leading-relaxed text-text-muted">
+                                {summary.highlights.map((h, i) => (
+                                    <li key={i} className="flex gap-2">
+                                        <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-text-muted" />
+                                        {h}
+                                    </li>
                                 ))}
-                                {lowStockItems.length > 0 && (
-                                    <p className="text-[11px] font-semibold text-rose-700">
-                                        Perhatian: {lowStockItems.length} produk
-                                        hampir menyentuh batas stok aman.
-                                    </p>
-                                )}
+                            </ul>
+                        )}
+                        {summary.action_items.length > 0 && (
+                            <div className="mt-4 border-t border-border-subtle pt-3">
+                                <p className="text-xs font-medium text-text-muted">
+                                    Langkah yang disarankan
+                                </p>
+                                <ol className="mt-2 space-y-1.5 text-[13px] text-text-primary">
+                                    {summary.action_items.map((a, i) => (
+                                        <li key={i} className="flex gap-2">
+                                            <span className="text-text-muted tabular-nums">
+                                                {i + 1}.
+                                            </span>
+                                            {a}
+                                        </li>
+                                    ))}
+                                </ol>
                             </div>
-                        </div>
-                    </SectionCard>
+                        )}
+                    </Panel>
                 </div>
             </div>
         </>
     );
 }
 
-function SparkKpiCard({
-    title,
-    helper,
+/* ------------------------------------------------------------------ */
+/* Komponen kecil halaman ini                                          */
+/* ------------------------------------------------------------------ */
+
+const btnPrimary =
+    'inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white shadow-xs transition-colors hover:bg-navy-hover disabled:opacity-60';
+const btnSecondary =
+    'inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary shadow-xs transition-colors hover:bg-surface-muted';
+
+function Segmented<T extends string>({
+    options,
     value,
-    titleAttr,
-    badge,
-    badgePositive,
-    iconBg,
-    icon,
-    sparkColor,
-    sparkVariant,
-    series,
-    href,
+    onChange,
+    label,
+    size = 'md',
 }: {
-    title: string;
-    helper: string;
-    value: string;
-    titleAttr?: string;
-    badge: string;
-    badgePositive: boolean;
-    iconBg: string;
-    icon: React.ReactNode;
-    sparkColor: string;
-    sparkVariant: 'line' | 'bars' | 'area';
-    series: number[];
-    href?: string;
+    options: Array<{ key: T; label: string }>;
+    value: T;
+    onChange: (next: T) => void;
+    label: string;
+    size?: 'sm' | 'md';
 }) {
-    const content = (
-        <div className="flex h-full flex-col justify-between rounded-2xl border border-border-subtle bg-surface p-4 shadow-[0_1px_3px_rgba(17,24,39,0.03)] transition-colors hover:border-navy/40">
-            <div>
-                <div className="flex items-center justify-between gap-2">
-                    <span
-                        className={`flex h-9 w-9 items-center justify-center rounded-xl ${iconBg}`}
-                    >
-                        {icon}
-                    </span>
-                    <span
-                        className={`tabular-nums rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            badgePositive
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : 'bg-rose-50 text-rose-700'
+    return (
+        <div
+            role="radiogroup"
+            aria-label={label}
+            className={`inline-flex rounded-lg border border-border-subtle bg-surface-muted/70 p-0.5 ${
+                size === 'sm' ? 'h-8' : 'h-9'
+            }`}
+        >
+            {options.map((opt) => {
+                const active = opt.key === value;
+                return (
+                    <button
+                        key={opt.key}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => onChange(opt.key)}
+                        className={`rounded-md px-2.5 font-medium whitespace-nowrap transition-colors ${
+                            size === 'sm' ? 'text-xs' : 'text-[13px]'
+                        } ${
+                            active
+                                ? 'bg-surface text-text-primary shadow-xs ring-1 ring-border-subtle'
+                                : 'text-text-muted hover:text-text-primary'
                         }`}
                     >
-                        {badge}
-                    </span>
-                </div>
-
-                <p className="mt-3 text-xs font-semibold text-text-primary">
-                    {title}
-                </p>
-                <p
-                    title={titleAttr}
-                    className="tabular-nums mt-0.5 text-lg font-extrabold tracking-tight text-text-primary"
-                >
-                    {value}
-                </p>
-                <p className="mt-0.5 text-[10px] text-text-muted">{helper}</p>
-            </div>
-
-            <div className="mt-3">
-                <MiniSparkline
-                    values={series}
-                    color={sparkColor}
-                    variant={sparkVariant}
-                />
-            </div>
+                        {opt.label}
+                    </button>
+                );
+            })}
         </div>
     );
+}
 
-    return href ? <Link href={href}>{content}</Link> : content;
+function Kpi({
+    label,
+    value,
+    hint,
+    growth = null,
+}: {
+    label: string;
+    value: string;
+    hint?: string;
+    growth?: number | null;
+}) {
+    return (
+        <div className="bg-surface p-4 sm:p-5">
+            <p className="text-[13px] text-text-muted">{label}</p>
+            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <p className="text-xl font-semibold tracking-tight text-text-primary tabular-nums sm:text-2xl">
+                    {value}
+                </p>
+                {growth !== null && <Growth value={growth} />}
+            </div>
+            {hint && (
+                <p className="mt-1 truncate text-xs text-text-muted">{hint}</p>
+            )}
+        </div>
+    );
+}
+
+function Growth({ value }: { value: number | null }) {
+    if (value === null || value === undefined) {
+        return <span className="text-xs text-text-muted">—</span>;
+    }
+    const up = value >= 0;
+    const Icon = up ? ArrowUpRight : ArrowDownRight;
+    return (
+        <span
+            className={`inline-flex items-center gap-0.5 text-xs font-medium tabular-nums ${
+                up ? 'text-emerald-700' : 'text-danger'
+            }`}
+        >
+            <Icon className="h-3.5 w-3.5" />
+            {formatGrowth(value).replace('+', '')}
+        </span>
+    );
+}
+
+function ActionCell({
+    href,
+    label,
+    value,
+    unit,
+    tone = 'default',
+}: {
+    href: string;
+    label: string;
+    value: number;
+    unit: string;
+    tone?: 'default' | 'danger';
+}) {
+    const attention = value > 0;
+    return (
+        <Link
+            href={href}
+            className="group flex items-center justify-between gap-3 bg-surface px-4 py-3.5 transition-colors hover:bg-surface-muted/60 sm:px-5"
+        >
+            <div className="min-w-0">
+                <p className="truncate text-xs text-text-muted">{label}</p>
+                <p className="mt-0.5 flex items-center gap-2 text-[15px] font-semibold text-text-primary tabular-nums">
+                    {attention && (
+                        <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                                tone === 'danger' ? 'bg-danger' : 'bg-amber-500'
+                            }`}
+                        />
+                    )}
+                    {value}{' '}
+                    <span className="text-xs font-normal text-text-muted">
+                        {unit}
+                    </span>
+                </p>
+            </div>
+            <ChevronRight className="h-4 w-4 shrink-0 text-text-muted transition-transform group-hover:translate-x-0.5" />
+        </Link>
+    );
+}
+
+function Panel({
+    title,
+    description,
+    action,
+    children,
+    className = '',
+    flush = false,
+}: {
+    title: string;
+    description?: string;
+    action?: React.ReactNode;
+    children: React.ReactNode;
+    className?: string;
+    flush?: boolean;
+}) {
+    return (
+        <section
+            className={`min-w-0 rounded-2xl border border-border-subtle bg-surface shadow-xs ${className}`}
+        >
+            <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-4 pb-3">
+                <div className="min-w-0">
+                    <h2 className="text-[15px] font-semibold text-text-primary">
+                        {title}
+                    </h2>
+                    {description && (
+                        <p className="mt-0.5 text-xs text-text-muted">
+                            {description}
+                        </p>
+                    )}
+                </div>
+                {action && <div className="shrink-0">{action}</div>}
+            </header>
+            <div className={flush ? 'pb-1' : 'px-5 pb-5'}>{children}</div>
+        </section>
+    );
+}
+
+function PanelLink({
+    href,
+    children,
+}: {
+    href: string;
+    children: React.ReactNode;
+}) {
+    return (
+        <Link
+            href={href}
+            className="inline-flex items-center gap-0.5 text-[13px] font-medium text-navy hover:underline"
+        >
+            {children}
+            <ChevronRight className="h-3.5 w-3.5" />
+        </Link>
+    );
+}
+
+function Th({
+    children,
+    className = '',
+}: {
+    children?: React.ReactNode;
+    className?: string;
+}) {
+    return (
+        <th className={`px-5 py-2.5 font-medium whitespace-nowrap ${className}`}>
+            {children}
+        </th>
+    );
+}
+
+function StatusPill({ status, label }: { status: string; label: string }) {
+    return (
+        <span
+            className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${statusBadgeClass(status)}`}
+        >
+            {label}
+        </span>
+    );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+    return (
+        <div>
+            <dt className="text-xs text-text-muted">{label}</dt>
+            <dd className="font-medium text-text-primary tabular-nums">
+                {value}
+            </dd>
+        </div>
+    );
+}
+
+function Line({
+    label,
+    value,
+    muted = false,
+}: {
+    label: string;
+    value: string;
+    muted?: boolean;
+}) {
+    return (
+        <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-text-muted">{label}</dt>
+            <dd
+                className={`tabular-nums ${muted ? 'text-text-muted' : 'font-medium text-text-primary'}`}
+            >
+                {value}
+            </dd>
+        </div>
+    );
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+    return (
+        <p className="px-5 py-6 text-center text-[13px] text-text-muted">
+            {children}
+        </p>
+    );
 }

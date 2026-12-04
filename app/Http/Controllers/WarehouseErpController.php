@@ -135,6 +135,10 @@ class WarehouseErpController extends Controller
             'canManageErp' => $canViewFinancials,
             'webOverview' => [
                 'source_url' => $webOverview['source_url'],
+                'connection_label' => $webOverview['connection_label'],
+                'connection_ok' => $webOverview['connection_ok'],
+                'failed_logs_24h' => $webOverview['failed_logs_24h'],
+                'last_synced_at' => $webOverview['last_synced_at'],
                 'web_stock_total' => $webOverview['web_stock_total'],
                 'warehouse_sellable_stock' => $webOverview['warehouse_sellable_stock'],
                 'listings_count' => $webOverview['listings_count'],

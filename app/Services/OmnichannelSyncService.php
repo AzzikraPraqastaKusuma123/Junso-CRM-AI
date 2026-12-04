@@ -503,13 +503,23 @@ class OmnichannelSyncService
                 if (isset($data['order']) && is_array($data['order'])) {
                     $normalized = $this->webAdapter->normalizeOrder($data['order']);
                     $this->upsertNormalizedOrder($webChannel, $normalized);
-                } else {
+                } elseif (app()->runningUnitTests()) {
                     $this->syncOrders($webChannel, now()->subMinutes(10));
+                } else {
+                    defer(fn () => $this->syncOrders($webChannel, now()->subMinutes(10)));
                 }
             } elseif ($event === 'product.updated') {
-                $this->syncProducts($webChannel);
+                if (app()->runningUnitTests()) {
+                    $this->syncProducts($webChannel);
+                } else {
+                    defer(fn () => $this->syncProducts($webChannel));
+                }
             } elseif ($event === 'membership.updated') {
-                $this->syncCustomersFromWeb($webChannel, now()->subMinutes(15));
+                if (app()->runningUnitTests()) {
+                    $this->syncCustomersFromWeb($webChannel, now()->subMinutes(15));
+                } else {
+                    defer(fn () => $this->syncCustomersFromWeb($webChannel, now()->subMinutes(15)));
+                }
             } else {
                 SyncLog::query()->create([
                     'channel_id' => $webChannel->id,
@@ -759,9 +769,16 @@ class OmnichannelSyncService
                 ->all()
             : [];
 
+        $secret = trim((string) app(CrmSettingsService::class)->get('junso_bridge_secret'));
+        $sourceUrl = $baseUrl !== '' ? $baseUrl : 'https://junso.id';
+        $isProduction = str_contains($sourceUrl, 'junso.id');
+
         return [
-            'source_url' => $baseUrl !== '' ? $baseUrl : 'https://junso.id',
-            'is_production_domain' => str_contains($baseUrl, 'junso.id'),
+            'source_url' => $sourceUrl,
+            'is_production_domain' => $isProduction,
+            'connection_label' => $isProduction ? 'Website junso.id (Produksi Live)' : 'Website junso.id (Server Bridge Lokal)',
+            'connection_ok' => ($webChannel?->is_active ?? false) && $secret !== '' && $webChannel?->last_synced_at !== null,
+            'failed_logs_24h' => SyncLog::query()->where('created_at', '>=', now()->subDay())->where('status', 'failed')->count(),
             'mode' => $webChannel?->mode ?? 'live',
             'last_synced_at' => $snapshot['fetched_at'] ?? $webChannel?->last_synced_at?->toIso8601String(),
             'products' => (int) ($snapshot['products'] ?? $webListingsCount),

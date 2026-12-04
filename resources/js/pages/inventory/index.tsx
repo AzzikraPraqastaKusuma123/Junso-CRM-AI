@@ -71,6 +71,10 @@ type InventoryProps = SharedProps & {
     };
     webOverview?: {
         source_url: string;
+        connection_label?: string;
+        connection_ok?: boolean;
+        failed_logs_24h?: number;
+        last_synced_at?: string | null;
         warehouse_sellable_stock: number;
         web_stock_total: number;
         listings_count: number;
@@ -109,6 +113,21 @@ export default function InventoryIndex() {
     const [linking, setLinking] = useState<SkuRow | null>(null);
     const [adjusting, setAdjusting] = useState<SkuRow | null>(null);
     const [pushingSkuId, setPushingSkuId] = useState<number | null>(null);
+    const [webSyncBusy, setWebSyncBusy] = useState<'pull' | 'push' | null>(null);
+
+    const runWebSync = (mode: 'pull' | 'push') => {
+        const endpoint =
+            mode === 'pull' ? '/orders/sync-all' : '/inventory/push-all-web';
+        router.post(
+            endpoint,
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setWebSyncBusy(mode),
+                onFinish: () => setWebSyncBusy(null),
+            },
+        );
+    };
 
     const handlePushStock = (skuId: number) => {
         router.post(
@@ -216,30 +235,91 @@ export default function InventoryIndex() {
                 />
 
                 {webOverview && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/50 px-4 py-2.5 text-xs">
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                            <span className="font-bold text-navy">
-                                Rekonsiliasi Stok ({webOverview.source_url})
-                            </span>
-                            <span className="tabular-nums text-text-primary">
-                                Stok Web Terdaftar:{' '}
-                                <strong>
-                                    {webOverview.web_stock_total.toLocaleString(
-                                        'id-ID',
-                                    )}{' '}
-                                    pcs
-                                </strong>{' '}
-                                ({webOverview.listings_count} SKU)
-                            </span>
-                            <span className="tabular-nums text-text-primary">
-                                Stok Gudang Jual CRM / Accurate:{' '}
-                                <strong className="text-navy">
-                                    {webOverview.warehouse_sellable_stock.toLocaleString(
-                                        'id-ID',
-                                    )}{' '}
-                                    pcs
-                                </strong>
-                            </span>
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/50 px-4 py-3 text-xs">
+                        <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                        webOverview.connection_ok !== false &&
+                                        (webOverview.failed_logs_24h ?? 0) === 0
+                                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                            : 'border-amber-200 bg-amber-50 text-amber-800'
+                                    }`}
+                                >
+                                    {webOverview.connection_ok !== false
+                                        ? 'Terhubung'
+                                        : 'Perlu Sinkron'}{' '}
+                                    · {webOverview.failed_logs_24h ?? 0} Error
+                                </span>
+                                <span
+                                    title={webOverview.source_url}
+                                    className="font-bold text-navy"
+                                >
+                                    Koneksi Stok Gudang ke{' '}
+                                    {webOverview.connection_label ||
+                                        'Website junso.id'}
+                                </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-text-muted">
+                                <span className="tabular-nums text-text-primary">
+                                    Stok Web Terdaftar:{' '}
+                                    <strong>
+                                        {webOverview.web_stock_total.toLocaleString(
+                                            'id-ID',
+                                        )}{' '}
+                                        pcs
+                                    </strong>{' '}
+                                    ({webOverview.listings_count} SKU)
+                                </span>
+                                <span className="tabular-nums text-text-primary">
+                                    Stok Gudang Jual CRM / Accurate:{' '}
+                                    <strong className="text-navy">
+                                        {webOverview.warehouse_sellable_stock.toLocaleString(
+                                            'id-ID',
+                                        )}{' '}
+                                        pcs
+                                    </strong>
+                                </span>
+                                {webOverview.last_synced_at && (
+                                    <span>
+                                        Sinkron:{' '}
+                                        {formatDateTime(
+                                            webOverview.last_synced_at,
+                                        )}
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                disabled={webSyncBusy !== null}
+                                onClick={() => runWebSync('pull')}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-navy bg-surface px-3 py-1.5 text-[11px] font-bold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
+                            >
+                                <RefreshCw
+                                    className={`h-3.5 w-3.5 ${webSyncBusy === 'pull' ? 'animate-spin' : ''}`}
+                                />
+                                {webSyncBusy === 'pull'
+                                    ? 'Menarik...'
+                                    : 'Tarik Data Web'}
+                            </button>
+                            {canViewReports && (
+                                <button
+                                    type="button"
+                                    disabled={webSyncBusy !== null}
+                                    onClick={() => runWebSync('push')}
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3 py-1.5 text-[11px] font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                >
+                                    <RefreshCw
+                                        className={`h-3.5 w-3.5 ${webSyncBusy === 'push' ? 'animate-spin' : ''}`}
+                                    />
+                                    {webSyncBusy === 'push'
+                                        ? 'Mengirim...'
+                                        : 'Kirim Stok Gudang ke Web'}
+                                </button>
+                            )}
                         </div>
                     </div>
                 )}

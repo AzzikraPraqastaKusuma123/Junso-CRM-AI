@@ -2125,23 +2125,46 @@ class OmnichannelHubTest extends TestCase
                     ]],
                 ]],
             ], 200),
-            'https://junso.id/api/bridge/health' => Http::response([
-                'status' => 'ok',
-                'store' => 'Junso',
-                'counts' => [
-                    'products' => 8,
-                    'active_variants' => 8,
-                    'variants' => 8,
-                    'total_stock' => 623,
-                    'orders' => 8,
-                    'paid_orders' => 2,
-                    'cancelled_orders' => 6,
-                    'units_total' => 12,
-                    'units_sold' => 6,
-                    'customers' => 25,
-                    'active_memberships' => 6,
-                    'points_total' => 327,
-                ],
+            'https://junso.id/api/bridge/health' => Http::sequence()
+                ->push([
+                    'status' => 'ok',
+                    'store' => 'Junso',
+                    'counts' => [
+                        'products' => 8,
+                        'active_variants' => 8,
+                        'variants' => 8,
+                        'total_stock' => 623,
+                        'orders' => 8,
+                        'paid_orders' => 2,
+                        'cancelled_orders' => 6,
+                        'units_total' => 12,
+                        'units_sold' => 6,
+                        'customers' => 25,
+                        'active_memberships' => 6,
+                        'points_total' => 327,
+                    ],
+                ], 200)
+                ->push([
+                    'status' => 'ok',
+                    'store' => 'Junso',
+                    'counts' => [
+                        'products' => 8,
+                        'active_variants' => 8,
+                        'variants' => 8,
+                        'total_stock' => 943,
+                        'orders' => 8,
+                        'paid_orders' => 2,
+                        'cancelled_orders' => 6,
+                        'units_total' => 12,
+                        'units_sold' => 6,
+                        'customers' => 25,
+                        'active_memberships' => 6,
+                        'points_total' => 327,
+                    ],
+                ], 200),
+            'https://junso.id/api/bridge/variants/JUNSOFW/stock' => Http::response([
+                'sku' => 'JUNSOFW',
+                'stock' => 943,
             ], 200),
             'https://junso.id/api/bridge/customers*' => Http::response([
                 'data' => [
@@ -2246,5 +2269,25 @@ class OmnichannelHubTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('syncSummary.web_source_url', 'https://junso.id'));
+
+        // Owner bisa dorong seluruh stok jual gudang ke Website via POST /inventory/push-all-web
+        // Karyawan ditolak 403 Forbidden
+        $this->actingAs($karyawan)
+            ->post('/inventory/push-all-web')
+            ->assertForbidden();
+
+        $this->actingAs($owner)
+            ->post('/inventory/push-all-web')
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame(943, ChannelListing::query()->where('master_sku_id', $fw->id)->value('last_synced_stock'));
+        $this->actingAs($owner)
+            ->get('/warehouse')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('webOverview.connection_ok', true)
+                ->where('webOverview.failed_logs_24h', 0)
+                ->where('webOverview.web_stock_total', 943));
     }
 }

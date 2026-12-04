@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ChannelCode;
 use App\Models\Channel;
 use App\Models\ChannelListing;
 use App\Models\InventoryMovement;
 use App\Models\MasterSku;
 use App\Models\SkuBundleItem;
 use App\Services\AccurateInventoryService;
+use App\Services\Channels\WebsiteJunsoAdapter;
 use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
 use App\Services\OmnichannelSyncService;
@@ -374,6 +376,18 @@ class InventoryController extends Controller
             $res['failed'] === 0 ? 'success' : 'error',
             "Push stok {$masterSku->sku}: {$res['pushed']} berhasil, {$res['failed']} gagal."
         );
+    }
+
+    public function pushAllWeb(OmnichannelSyncService $sync, WebsiteJunsoAdapter $webAdapter): RedirectResponse
+    {
+        $sync->ensureDefaultChannels();
+        $webChannel = Channel::query()->where('code', ChannelCode::WebJunso->value)->firstOrFail();
+        $res = $sync->pushAllStockToChannel($webChannel);
+        $webAdapter->fetchAndCacheHealth($webChannel);
+
+        $msg = "Sinkron stok Gudang ke Website junso.id: {$res['pushed']} SKU diperbarui, {$res['failed']} gagal.";
+
+        return back()->with($res['failed'] === 0 ? 'success' : 'error', $msg);
     }
 
     public function toggleListing(Request $request, ChannelListing $listing): RedirectResponse
