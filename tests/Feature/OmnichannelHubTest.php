@@ -2218,5 +2218,33 @@ class OmnichannelHubTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('summaryCounts.web_stock_total', 623)
                 ->where('summaryCounts.warehouse_sellable_stock', 945));
+
+        $this->actingAs($owner)
+            ->get('/customers')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('customerSummary.web_customers', 2)
+                ->where('customerSummary.active_members', 6)
+                ->where('customerSummary.points_total', 327));
+
+        $this->actingAs($owner)
+            ->get('/warehouse')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('webOverview.web_stock_total', 623)
+                ->where('webOverview.warehouse_sellable_stock', 945));
+
+        $this->actingAs($admin)
+            ->get('/settings')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('webOverview.source_url', 'https://junso.id')
+                ->where('webOverview.web_stock_total', 623));
+
+        $this->actingAs($admin)
+            ->get('/sync-logs')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('syncSummary.web_source_url', 'https://junso.id'));
     }
 }

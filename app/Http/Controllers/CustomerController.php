@@ -6,6 +6,7 @@ use App\Enums\RfmSegment;
 use App\Models\CrmCustomer;
 use App\Models\OmnichannelOrder;
 use App\Services\AiInsightService;
+use App\Services\OmnichannelSyncService;
 use App\Services\RfmAnalyzerService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -15,7 +16,7 @@ use Inertia\Response;
 
 class CustomerController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, OmnichannelSyncService $sync): Response
     {
         $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
         $segment = (string) $request->query('segment', 'all');
@@ -57,8 +58,18 @@ class CustomerController extends Controller
             ->pluck('total', 'rfm_segment')
             ->all();
 
+        $webOverview = $sync->getWebBridgeOverview();
+
         return Inertia::render('customers/index', [
             'customers' => $customers,
+            'customerSummary' => [
+                'total_customers' => CrmCustomer::query()->count(),
+                'web_customers' => $webOverview['synced_customers_count'],
+                'active_members' => $webOverview['active_members'],
+                'points_total' => $webOverview['points_total'],
+                'source_url' => $webOverview['source_url'],
+                'last_synced_at' => $webOverview['last_synced_at'],
+            ],
             'filters' => [
                 'segment' => $segment,
                 'search' => $search,

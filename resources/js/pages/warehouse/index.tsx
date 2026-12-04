@@ -1,4 +1,4 @@
-﻿import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
     CheckCircle2,
@@ -88,6 +88,12 @@ type SkuOpt = {
 
 type WarehouseProps = SharedProps & {
     canManageErp: boolean;
+    webOverview?: {
+        source_url: string;
+        web_stock_total: number;
+        warehouse_sellable_stock: number;
+        listings_count: number;
+    };
     purchaseOrders: PoRow[];
     stockBatches: BatchRow[];
     stockOpnames: OpnameRow[];
@@ -97,6 +103,7 @@ type WarehouseProps = SharedProps & {
 export default function WarehouseErpIndex() {
     const {
         canManageErp,
+        webOverview,
         purchaseOrders,
         stockBatches,
         stockOpnames,
@@ -179,6 +186,35 @@ export default function WarehouseErpIndex() {
                         ) : undefined
                     }
                 />
+
+                {webOverview && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/50 px-4 py-2.5 text-xs">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                            <span className="font-bold text-navy">
+                                Koneksi Stok Gudang ke {webOverview.source_url}
+                            </span>
+                            <span className="tabular-nums text-text-primary">
+                                Stok Web Aktif:{' '}
+                                <strong>
+                                    {webOverview.web_stock_total.toLocaleString(
+                                        'id-ID',
+                                    )}{' '}
+                                    pcs
+                                </strong>{' '}
+                                ({webOverview.listings_count} SKU)
+                            </span>
+                            <span className="tabular-nums text-text-primary">
+                                Stok Gudang Jual CRM / Accurate:{' '}
+                                <strong className="text-navy">
+                                    {webOverview.warehouse_sellable_stock.toLocaleString(
+                                        'id-ID',
+                                    )}{' '}
+                                    pcs
+                                </strong>
+                            </span>
+                        </div>
+                    </div>
+                )}
 
                 {expiringCount > 0 && (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">

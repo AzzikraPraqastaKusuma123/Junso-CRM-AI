@@ -28,12 +28,20 @@ type CustomerRow = {
 
 type CustomersProps = SharedProps & {
     customers: Paginated<CustomerRow>;
+    customerSummary?: {
+        total_customers: number;
+        web_customers: number;
+        active_members: number;
+        points_total: number;
+        source_url: string;
+        last_synced_at: string | null;
+    };
     filters: { segment: string; search: string };
     segments: Array<{ value: string; label: string; count: number }>;
 };
 
 export default function CustomersIndex() {
-    const { auth, customers, filters, segments } =
+    const { auth, customers, customerSummary, filters, segments } =
         usePage<CustomersProps>().props;
     const canViewReports = Boolean(auth.user?.can_view_reports);
     const [search, setSearch] = useState(filters.search);
@@ -82,6 +90,46 @@ export default function CustomersIndex() {
                         </button>
                     }
                 />
+
+                {customerSummary && (
+                    <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
+                            <p className="text-[11px] font-semibold text-text-muted">
+                                Total Pelanggan CRM
+                            </p>
+                            <p className="tabular-nums mt-1 text-xl font-extrabold text-text-primary">
+                                {customerSummary.total_customers} akun
+                            </p>
+                        </div>
+                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
+                            <p className="text-[11px] font-semibold text-text-muted">
+                                Akun Website junso.id
+                            </p>
+                            <p className="tabular-nums mt-1 text-xl font-extrabold text-navy">
+                                {customerSummary.web_customers} tersinkron
+                            </p>
+                        </div>
+                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
+                            <p className="text-[11px] font-semibold text-text-muted">
+                                Member Skin Club Aktif
+                            </p>
+                            <p className="tabular-nums mt-1 text-xl font-extrabold text-emerald-700">
+                                {customerSummary.active_members} member
+                            </p>
+                        </div>
+                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
+                            <p className="text-[11px] font-semibold text-text-muted">
+                                Total Poin Pelanggan
+                            </p>
+                            <p className="tabular-nums mt-1 text-xl font-extrabold text-text-primary">
+                                {customerSummary.points_total.toLocaleString(
+                                    'id-ID',
+                                )}{' '}
+                                poin
+                            </p>
+                        </div>
+                    </div>
+                )}
 
                 <div className="flex flex-col gap-2.5 rounded-2xl border border-border-subtle bg-surface p-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)] sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">

@@ -1,7 +1,8 @@
-﻿import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, SectionCard } from '@/components/ui';
+import { formatDateTime } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
 type SettingsProps = SharedProps & {
@@ -14,10 +15,21 @@ type SettingsProps = SharedProps & {
         tiktok_app_key: string;
         tiktok_app_secret: string;
         tiktok_env: 'sandbox' | 'production';
+        tiktok_service_id: string;
         ai_provider: 'local' | 'gemini' | 'openai';
         ai_api_key: string;
         ai_model: string;
         auto_sync_stock: boolean;
+    };
+    secretsSet?: Partial<Record<SecretKey, boolean>>;
+    webOverview?: {
+        source_url: string;
+        is_production_domain: boolean;
+        last_synced_at: string | null;
+        products: number;
+        web_stock_total: number;
+        orders_total: number;
+        customers_count: number;
     };
     webhookUrls: {
         junso: string;
@@ -26,9 +38,35 @@ type SettingsProps = SharedProps & {
     };
 };
 
+type SecretKey =
+    | 'junso_bridge_secret'
+    | 'shopee_partner_key'
+    | 'tiktok_app_secret'
+    | 'ai_api_key';
+
 export default function SettingsIndex() {
-    const { settings, webhookUrls } = usePage<SettingsProps>().props;
-    const form = useForm({ ...settings });
+    const { settings, webhookUrls, webOverview, secretsSet = {} } =
+        usePage<SettingsProps>().props;
+    const form = useForm({
+        ...settings,
+        tiktok_service_id: settings.tiktok_service_id ?? '',
+        clear_secrets: [] as SecretKey[],
+    });
+
+    const secretProps = (key: SecretKey) => ({
+        value: form.data[key],
+        onChange: (v: string) => form.setData(key, v),
+        error: form.errors[key],
+        isSet: !!secretsSet[key],
+        cleared: form.data.clear_secrets.includes(key),
+        onToggleClear: () =>
+            form.setData(
+                'clear_secrets',
+                form.data.clear_secrets.includes(key)
+                    ? form.data.clear_secrets.filter((k) => k !== key)
+                    : [...form.data.clear_secrets, key],
+            ),
+    });
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -56,11 +94,7 @@ export default function SettingsIndex() {
                             />
                             <SecretInput
                                 label="Kunci Rahasia Website (Bridge Secret)"
-                                value={form.data.junso_bridge_secret}
-                                onChange={(v) =>
-                                    form.setData('junso_bridge_secret', v)
-                                }
-                                error={form.errors.junso_bridge_secret}
+                                {...secretProps('junso_bridge_secret')}
                             />
                         </div>
                         <p className="mt-3 rounded-xl border border-border-subtle bg-surface-muted px-3.5 py-2.5 text-xs text-text-muted">
@@ -69,6 +103,24 @@ export default function SettingsIndex() {
                                 {webhookUrls.junso}
                             </span>
                         </p>
+                        {webOverview && (
+                            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/50 px-3.5 py-2.5 text-xs">
+                                <span className="font-semibold text-text-primary">
+                                    Bridge aktif di{' '}
+                                    <span className="font-mono text-navy">
+                                        {webOverview.source_url}
+                                    </span>{' '}
+                                    ({webOverview.products} produk ·{' '}
+                                    {webOverview.web_stock_total} stok web ·{' '}
+                                    {webOverview.orders_total} order ·{' '}
+                                    {webOverview.customers_count} pelanggan)
+                                </span>
+                                <span className="text-[11px] text-text-muted">
+                                    Sinkron:{' '}
+                                    {formatDateTime(webOverview.last_synced_at)}
+                                </span>
+                            </div>
+                        )}
                     </SectionCard>
 
                     <div className="grid gap-3.5 lg:grid-cols-2">
@@ -107,10 +159,7 @@ export default function SettingsIndex() {
                                 />
                                 <SecretInput
                                     label="Partner Key Shopee"
-                                    value={form.data.shopee_partner_key}
-                                    onChange={(v) =>
-                                        form.setData('shopee_partner_key', v)
-                                    }
+                                    {...secretProps('shopee_partner_key')}
                                 />
                                 <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
                                     Alamat Webhook Shopee:{' '}
@@ -156,10 +205,16 @@ export default function SettingsIndex() {
                                 />
                                 <SecretInput
                                     label="App Secret TikTok"
-                                    value={form.data.tiktok_app_secret}
+                                    {...secretProps('tiktok_app_secret')}
+                                />
+                                <Field
+                                    label="Service ID TikTok (Partner Center)"
+                                    value={form.data.tiktok_service_id}
                                     onChange={(v) =>
-                                        form.setData('tiktok_app_secret', v)
+                                        form.setData('tiktok_service_id', v)
                                     }
+                                    placeholder="Dipakai untuk tombol Sambungkan Akun"
+                                    error={form.errors.tiktok_service_id}
                                 />
                                 <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
                                     Alamat Webhook TikTok:{' '}
@@ -207,8 +262,7 @@ export default function SettingsIndex() {
                             />
                             <SecretInput
                                 label="Kunci API (jika pakai Gemini/OpenAI)"
-                                value={form.data.ai_api_key}
-                                onChange={(v) => form.setData('ai_api_key', v)}
+                                {...secretProps('ai_api_key')}
                             />
                         </div>
 
@@ -278,13 +332,24 @@ function SecretInput({
     value,
     onChange,
     error,
+    isSet = false,
+    cleared = false,
+    onToggleClear,
 }: {
     label: string;
     value: string;
     onChange: (value: string) => void;
     error?: string;
+    isSet?: boolean;
+    cleared?: boolean;
+    onToggleClear?: () => void;
 }) {
     const [visible, setVisible] = useState(false);
+    const placeholder = cleared
+        ? 'Akan dihapus saat disimpan'
+        : isSet
+          ? 'Tersimpan. Kosongkan bila tidak diubah'
+          : 'Belum diisi';
 
     return (
         <div>
@@ -295,8 +360,11 @@ function SecretInput({
                 <input
                     type={visible ? 'text' : 'password'}
                     value={value}
+                    disabled={cleared}
+                    autoComplete="new-password"
+                    placeholder={placeholder}
                     onChange={(e) => onChange(e.target.value)}
-                    className="w-full rounded-xl border border-border-subtle py-2 pr-9 pl-3.5 text-xs outline-none focus:border-navy"
+                    className="w-full rounded-xl border border-border-subtle py-2 pr-9 pl-3.5 text-xs outline-none focus:border-navy disabled:bg-surface-muted"
                 />
                 <button
                     type="button"
@@ -311,6 +379,17 @@ function SecretInput({
                     )}
                 </button>
             </div>
+            {isSet && onToggleClear && (
+                <label className="mt-1 flex items-center gap-1.5 text-[11px] text-text-muted">
+                    <input
+                        type="checkbox"
+                        checked={cleared}
+                        onChange={onToggleClear}
+                        className="accent-navy"
+                    />
+                    Hapus kunci yang tersimpan
+                </label>
+            )}
             {error && <p className="mt-1 text-xs text-danger">{error}</p>}
         </div>
     );

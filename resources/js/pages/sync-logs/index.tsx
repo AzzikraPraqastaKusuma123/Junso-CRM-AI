@@ -1,4 +1,4 @@
-﻿import { Head, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { Search } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader, Pagination } from '@/components/ui';
@@ -19,6 +19,12 @@ type LogRow = {
 type SyncLogsProps = SharedProps & {
     logs: Paginated<LogRow>;
     channels: Array<{ id: number; name: string }>;
+    syncSummary?: {
+        success_24h: number;
+        failed_24h: number;
+        web_source_url: string;
+        web_last_synced_at: string | null;
+    };
     filters: {
         channel_id: string;
         status: string;
@@ -28,7 +34,8 @@ type SyncLogsProps = SharedProps & {
 };
 
 export default function SyncLogsIndex() {
-    const { logs, channels, filters } = usePage<SyncLogsProps>().props;
+    const { logs, channels, syncSummary, filters } =
+        usePage<SyncLogsProps>().props;
     const [search, setSearch] = useState(filters.search ?? '');
 
     const navigate = (patch: Partial<SyncLogsProps['filters']>) => {
@@ -61,6 +68,35 @@ export default function SyncLogsIndex() {
 
             <div className="space-y-3.5">
                 <PageHeader title="Log Sinkronisasi" />
+
+                {syncSummary && (
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5">
+                            <p className="text-[11px] font-semibold text-text-muted">
+                                Sinkron Berhasil (24 Jam)
+                            </p>
+                            <p className="tabular-nums mt-1 text-lg font-extrabold text-emerald-700">
+                                {syncSummary.success_24h} log
+                            </p>
+                        </div>
+                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5">
+                            <p className="text-[11px] font-semibold text-text-muted">
+                                Kendala Sinkron (24 Jam)
+                            </p>
+                            <p className="tabular-nums mt-1 text-lg font-extrabold text-rose-700">
+                                {syncSummary.failed_24h} log
+                            </p>
+                        </div>
+                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5">
+                            <p className="text-[11px] font-semibold text-text-muted">
+                                Bridge Web ({syncSummary.web_source_url})
+                            </p>
+                            <p className="mt-1 text-sm font-bold text-text-primary">
+                                {formatDateTime(syncSummary.web_last_synced_at)}
+                            </p>
+                        </div>
+                    </div>
+                )}
 
                 <div className="flex flex-wrap gap-3 rounded-2xl border border-border-subtle bg-surface p-3 text-xs shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
                     <select

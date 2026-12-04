@@ -4,13 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Channel;
 use App\Models\SyncLog;
+use App\Services\OmnichannelSyncService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class SyncLogController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, OmnichannelSyncService $sync): Response
     {
         $channelId = $request->query('channel_id', 'all');
         $status = (string) $request->query('status', 'all');
@@ -45,9 +46,18 @@ class SyncLogController extends Controller
                 'created_at' => $log->created_at?->toIso8601String(),
             ]);
 
+        $since24h = now()->subDay();
+        $webOverview = $sync->getWebBridgeOverview();
+
         return Inertia::render('sync-logs/index', [
             'logs' => $logs,
             'channels' => Channel::query()->get(['id', 'name']),
+            'syncSummary' => [
+                'success_24h' => SyncLog::query()->where('created_at', '>=', $since24h)->where('status', 'success')->count(),
+                'failed_24h' => SyncLog::query()->where('created_at', '>=', $since24h)->where('status', 'failed')->count(),
+                'web_source_url' => $webOverview['source_url'],
+                'web_last_synced_at' => $webOverview['last_synced_at'],
+            ],
             'filters' => [
                 'channel_id' => $channelId,
                 'status' => $status,
