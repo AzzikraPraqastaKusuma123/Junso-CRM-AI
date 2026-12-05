@@ -8,9 +8,9 @@ import {
 import type { PeriodReportRow } from '@/types';
 
 const CHANNEL_SERIES = [
-    { key: 'web_junso' as const, label: 'Website junso.id', color: '#5B4CE4' },
-    { key: 'shopee' as const, label: 'Shopee', color: '#EC4899' },
-    { key: 'tiktok' as const, label: 'TikTok Shop', color: '#A3B82B' },
+    { key: 'web_junso' as const, label: 'Website junso.id', color: '#2C3B7E' },
+    { key: 'shopee' as const, label: 'Shopee', color: '#EE4D2D' },
+    { key: 'tiktok' as const, label: 'TikTok Shop', color: '#0E9F9A' },
 ];
 
 export function MiniSparkline({
@@ -171,12 +171,12 @@ export function DualTrendAreaChart({
                 {chartType === 'line' ? (
                     <div className="flex items-center gap-4">
                         <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
-                            <span className="h-2.5 w-2.5 rounded-full bg-[#5B4CE4]" />
-                            Omzet Bruto
+                            <span className="h-2.5 w-2.5 rounded-full bg-[#2C3B7E]" />
+                            Penjualan Kotor
                         </span>
                         <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
-                            <span className="h-2.5 w-2.5 rounded-full bg-[#EC4899]" />
-                            Net Payout
+                            <span className="h-2.5 w-2.5 rounded-full bg-[#8C9AD0]" />
+                            Uang Bersih
                         </span>
                     </div>
                 ) : (
@@ -216,8 +216,8 @@ export function DualTrendAreaChart({
                 >
                     <defs>
                         <linearGradient id={`area-${gradId}`} x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#5B4CE4" stopOpacity="0.22" />
-                            <stop offset="100%" stopColor="#5B4CE4" stopOpacity="0.01" />
+                            <stop offset="0%" stopColor="#2C3B7E" stopOpacity="0.22" />
+                            <stop offset="100%" stopColor="#2C3B7E" stopOpacity="0.01" />
                         </linearGradient>
                     </defs>
 
@@ -258,7 +258,7 @@ export function DualTrendAreaChart({
                                     <path
                                         d={grossPath}
                                         fill="none"
-                                        stroke="#5B4CE4"
+                                        stroke="#2C3B7E"
                                         strokeWidth="2.5"
                                         strokeLinecap="round"
                                         strokeLinejoin="round"
@@ -266,7 +266,7 @@ export function DualTrendAreaChart({
                                     <path
                                         d={netPath}
                                         fill="none"
-                                        stroke="#EC4899"
+                                        stroke="#8C9AD0"
                                         strokeWidth="2"
                                         strokeLinecap="round"
                                         strokeLinejoin="round"
@@ -310,7 +310,7 @@ export function DualTrendAreaChart({
                                             cy={cyNet}
                                             r={isSelected ? 5 : 3.5}
                                             fill="#FFFFFF"
-                                            stroke="#EC4899"
+                                            stroke="#8C9AD0"
                                             strokeWidth="2"
                                         />
                                         <circle
@@ -318,7 +318,7 @@ export function DualTrendAreaChart({
                                             cy={cyGross}
                                             r={isSelected ? 5.5 : 4}
                                             fill="#FFFFFF"
-                                            stroke="#5B4CE4"
+                                            stroke="#2C3B7E"
                                             strokeWidth="2.5"
                                         />
                                         <text
@@ -327,7 +327,7 @@ export function DualTrendAreaChart({
                                             textAnchor="middle"
                                             fontSize="10.5"
                                             fontWeight={isSelected ? '700' : '500'}
-                                            fill={isSelected ? '#5B4CE4' : '#7B8199'}
+                                            fill={isSelected ? '#2C3B7E' : '#7B8199'}
                                         >
                                             {row.short_label}
                                         </text>
@@ -394,7 +394,7 @@ export function DualTrendAreaChart({
                                         textAnchor="middle"
                                         fontSize="10.5"
                                         fontWeight={isSelected ? '700' : '500'}
-                                        fill={isSelected ? '#5B4CE4' : '#7B8199'}
+                                        fill={isSelected ? '#2C3B7E' : '#7B8199'}
                                     >
                                         {row.short_label}
                                     </text>
@@ -406,48 +406,48 @@ export function DualTrendAreaChart({
             </div>
 
             {activeRow && (
-                <div className="grid gap-3 rounded-xl border border-border-subtle bg-surface-muted/75 p-3.5 sm:grid-cols-3">
+                <div className="grid gap-4 border-t border-border-subtle pt-4 sm:grid-cols-3">
                     <div>
-                        <p className="text-[11px] font-medium text-text-muted">
-                            Periode Terpilih
+                        <p className="text-xs text-text-muted">
+                            Periode dipilih
                         </p>
-                        <p className="mt-0.5 text-sm font-bold text-text-primary">
+                        <p className="mt-0.5 text-[13px] font-semibold text-text-primary">
                             {activeRow.label}
                         </p>
-                        <p className="tabular-nums text-[11px] text-text-muted">
-                            {activeRow.orders_count} order · {activeRow.units_sold} pcs
+                        <p className="tabular-nums text-xs text-text-muted">
+                            {activeRow.orders_count} pesanan · {activeRow.units_sold} unit
                             {activeRow.growth_pct !== null && (
                                 <span
-                                    className={`ml-1.5 font-semibold ${
+                                    className={`ml-1.5 font-medium ${
                                         activeRow.growth_pct >= 0
                                             ? 'text-success'
                                             : 'text-danger'
                                     }`}
                                 >
-                                    ({formatGrowth(activeRow.growth_pct)})
+                                    {formatGrowth(activeRow.growth_pct)}
                                 </span>
                             )}
                         </p>
                     </div>
 
                     <div>
-                        <p className="text-[11px] font-medium text-text-muted">
-                            Total Omzet
+                        <p className="text-xs text-text-muted">
+                            Penjualan kotor
                         </p>
-                        <p className="tabular-nums mt-0.5 text-sm font-bold text-navy">
+                        <p className="tabular-nums mt-0.5 text-[13px] font-semibold text-text-primary">
                             {formatRupiah(activeRow.gross_amount)}
                         </p>
-                        <p className="tabular-nums text-[11px] text-text-muted">
-                            Net {formatRupiah(activeRow.net_payout)} · AOV{' '}
+                        <p className="tabular-nums text-xs text-text-muted">
+                            Bersih {formatRupiahCompact(activeRow.net_payout)} · rata-rata{' '}
                             {formatRupiahCompact(activeRow.avg_order_value)}
                         </p>
                     </div>
 
                     <div>
-                        <p className="text-[11px] font-medium text-text-muted">
-                            Kontribusi Kanal
+                        <p className="text-xs text-text-muted">
+                            Per toko
                         </p>
-                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] tabular-nums">
+                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums">
                             {CHANNEL_SERIES.map((ch) => (
                                 <span
                                     key={ch.key}

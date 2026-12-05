@@ -10,6 +10,7 @@ use App\Http\Controllers\FinanceErpController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\KaryawanDashboardController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\SalesAnalyticsController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SyncLogController;
 use App\Http\Controllers\UserManagementController;
@@ -110,6 +111,8 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/orders/import-csv', [OrderController::class, 'importCsv'])->name('orders.import-csv');
         Route::get('/orders/template-csv', [OrderController::class, 'exportOrderTemplate'])->name('orders.template-csv');
         Route::post('/orders/channels/{channel}/simulate', [OrderController::class, 'simulateMarketplaceOrder'])->name('orders.channels.simulate');
+        Route::post('/sales-analytics/tasks', [SalesAnalyticsController::class, 'createTask'])->name('sales-analytics.tasks.store');
+
         Route::post('/orders/channels/{channel}/link-skus', [OrderController::class, 'linkChannelSkus'])->name('orders.channels.link-skus');
     });
 
@@ -140,6 +143,17 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/warehouse', [WarehouseErpController::class, 'index'])->name('warehouse.index');
         Route::post('/warehouse/purchase-orders/{purchaseOrder}/receive', [WarehouseErpController::class, 'receivePo'])->name('warehouse.po.receive');
         Route::post('/warehouse/opnames/{stockOpname}/submit', [WarehouseErpController::class, 'submitOpname'])->name('warehouse.opname.submit');
+
+        // Analisis Penjualan, Live & Konten (rupiah hanya untuk Owner, diatur di controller).
+        Route::get('/sales-analytics', [SalesAnalyticsController::class, 'index'])->name('sales-analytics.index');
+        Route::get('/sales-analytics/template/{type}', [SalesAnalyticsController::class, 'template'])->name('sales-analytics.template');
+        Route::post('/sales-analytics/import', [SalesAnalyticsController::class, 'import'])->name('sales-analytics.import');
+        Route::post('/sales-analytics/live', [SalesAnalyticsController::class, 'storeLive'])->name('sales-analytics.live.store');
+        Route::put('/sales-analytics/live/{liveSession}', [SalesAnalyticsController::class, 'updateLive'])->name('sales-analytics.live.update');
+        Route::delete('/sales-analytics/live/{liveSession}', [SalesAnalyticsController::class, 'destroyLive'])->name('sales-analytics.live.destroy');
+        Route::post('/sales-analytics/content', [SalesAnalyticsController::class, 'storeContent'])->name('sales-analytics.content.store');
+        Route::put('/sales-analytics/content/{contentPost}', [SalesAnalyticsController::class, 'updateContent'])->name('sales-analytics.content.update');
+        Route::delete('/sales-analytics/content/{contentPost}', [SalesAnalyticsController::class, 'destroyContent'])->name('sales-analytics.content.destroy');
 
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::post('/customers/recalculate-rfm', [CustomerController::class, 'recalculateRfm'])->name('customers.recalculate-rfm');

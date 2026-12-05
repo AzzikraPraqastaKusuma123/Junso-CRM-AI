@@ -19,6 +19,7 @@ use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\ErpReportService;
 use App\Services\OmnichannelSyncService;
+use App\Services\SalesAnalyticsService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -155,6 +156,7 @@ class DashboardController extends Controller
         $summary = $ai->generateExecutiveSummary($metrics['summary_input']);
 
         return Inertia::render('owner/dashboard', [
+            'salesSnapshot' => app(SalesAnalyticsService::class)->snapshot(7),
             'period' => $period,
             'financialsRestricted' => false,
             'kpis' => $metrics['kpis'],

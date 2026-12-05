@@ -53,6 +53,7 @@ return [
         'app_key' => env('TIKTOK_APP_KEY'),
         'app_secret' => env('TIKTOK_APP_SECRET'),
         'env' => env('TIKTOK_ENV', 'sandbox'),
+        'service_id' => env('TIKTOK_SERVICE_ID'),
         'sandbox_url' => 'https://open-api-sandbox.tiktokglobalshop.com',
         'production_url' => 'https://open-api.tiktokglobalshop.com',
     ],

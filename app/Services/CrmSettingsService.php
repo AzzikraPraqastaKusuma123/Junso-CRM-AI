@@ -16,6 +16,7 @@ class CrmSettingsService
         'tiktok_app_key' => ['services.tiktok.app_key', 'string'],
         'tiktok_app_secret' => ['services.tiktok.app_secret', 'string'],
         'tiktok_env' => ['services.tiktok.env', 'string'],
+        'tiktok_service_id' => ['services.tiktok.service_id', 'string'],
         'ai_provider' => ['services.ai.provider', 'string'], // local | gemini | openai
         'ai_api_key' => ['services.ai.api_key', 'string'],
         'ai_model' => ['services.ai.model', 'string'],
@@ -36,6 +37,32 @@ class CrmSettingsService
         }
 
         return $val === null ? '' : (string) $val;
+    }
+
+    /** Kunci rahasia yang tidak boleh dikirim balik ke browser. */
+    public const SECRET_KEYS = [
+        'junso_bridge_secret',
+        'shopee_partner_key',
+        'tiktok_app_secret',
+        'ai_api_key',
+    ];
+
+    /**
+     * Pengaturan untuk ditampilkan di UI: nilai rahasia dikosongkan.
+     *
+     * @return array{settings: array<string, mixed>, secrets_set: array<string, bool>}
+     */
+    public function forDisplay(): array
+    {
+        $settings = $this->all();
+        $secretsSet = [];
+
+        foreach (self::SECRET_KEYS as $key) {
+            $secretsSet[$key] = (string) $settings[$key] !== '';
+            $settings[$key] = '';
+        }
+
+        return ['settings' => $settings, 'secrets_set' => $secretsSet];
     }
 
     /**

@@ -85,7 +85,7 @@ function HumanPortraitSvg({
     const isOwnerLook = preset === 'owner_female' || preset === 'owner_hijab';
     const isAdminLook = preset === 'admin_ops';
     const bgSolid = isOwnerLook
-        ? 'bg-[#4338CA]'
+        ? 'bg-[#2C3B7E]'
         : isAdminLook
           ? 'bg-slate-700'
           : 'bg-teal-700';
@@ -1421,8 +1421,12 @@ export function PinnedNotesBanner({
     const { errors } = usePage<SharedProps & { errors?: Record<string, string> }>().props;
     const attachmentError = errors?.attachment;
 
+    // Halaman NOT sudah menampilkan semua catatan; banner di sana hanya mengulang.
+    const onTasksPage = currentUrl.split('?')[0].startsWith('/tasks');
+
     if (
         pinnedNotes.length === 0 ||
+        onTasksPage ||
         (role !== 'owner' && role !== 'karyawan')
     ) {
         return null;
@@ -1511,11 +1515,11 @@ export function PinnedNotesBanner({
             className="mb-3.5 overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-[0_1px_3px_rgba(17,24,39,0.03)]"
         >
             <div
-                className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 ${
+                className={`flex items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5 ${
                     isExpanded ? 'border-b border-border-subtle bg-surface-muted/35' : ''
                 }`}
             >
-                <div className="flex flex-wrap items-center gap-2 text-xs">
+                <div className="flex min-w-0 items-center gap-2 text-xs">
                     <RolePersonAvatar
                         variant={isOwner ? 'karyawan' : 'owner'}
                         avatarUrl={
@@ -1531,7 +1535,7 @@ export function PinnedNotesBanner({
                         }
                         size="sm"
                     />
-                    <span className="font-bold text-text-primary">
+                    <span className="truncate font-semibold text-text-primary">
                         {isOwner ? 'Catatan untuk Staf' : 'Catatan dari Owner'}
                     </span>
                     <span className="tabular-nums rounded-md bg-surface-muted px-1.5 py-0.5 text-[11px] font-semibold text-text-muted">
@@ -1549,17 +1553,18 @@ export function PinnedNotesBanner({
                     )}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5">
                     {isOwner ? (
                         <>
                             {onOpenQuickNote && (
                                 <button
                                     type="button"
                                     onClick={onOpenQuickNote}
-                                    className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-navy-hover"
+                                    aria-label="Catatan baru"
+                                    className="inline-flex h-7 items-center gap-1 rounded-lg bg-navy px-2 text-[11px] font-semibold text-white hover:bg-navy-hover sm:px-2.5"
                                 >
-                                    <Plus className="h-3 w-3" />
-                                    Catatan Baru
+                                    <Plus className="h-3.5 w-3.5" />
+                                    <span className="hidden sm:inline">Catatan Baru</span>
                                 </button>
                             )}
                             <button
@@ -1567,7 +1572,7 @@ export function PinnedNotesBanner({
                                 onClick={() =>
                                     setOwnerExpanded((prev) => !prev)
                                 }
-                                className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-muted hover:border-navy hover:text-navy"
+                                className="inline-flex h-7 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-[11px] font-semibold text-text-muted hover:border-navy hover:text-navy"
                             >
                                 {ownerExpanded ? (
                                     <>
@@ -1586,7 +1591,7 @@ export function PinnedNotesBanner({
                         <>
                             <Link
                                 href="/tasks"
-                                className="text-[11px] font-semibold text-teal-700 hover:underline"
+                                className="hidden text-[11px] font-semibold text-teal-700 hover:underline sm:inline"
                             >
                                 Semua Chat →
                             </Link>

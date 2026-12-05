@@ -1,23 +1,25 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from "@inertiajs/react";
 import {
     ClipboardCheck,
     ExternalLink,
     MessageSquare,
     RefreshCw,
     Truck,
-} from 'lucide-react';
-import { useState } from 'react';
-import { PageHeader, SectionCard, WorkflowStepsBar } from '@/components/ui';
+} from "lucide-react";
+import { useState } from "react";
+import { SalesSnapshotBody } from "@/components/sales-snapshot";
+import type { SalesSnapshot } from "@/components/sales-snapshot";
+import { PageHeader, SectionCard, WorkflowStepsBar } from "@/components/ui";
 import {
     isStaffNavigablePath,
     RolePersonAvatar,
-} from '@/components/owner-note-widgets';
+} from "@/components/owner-note-widgets";
 import {
     channelBadgeClass,
     formatDateTime,
     statusBadgeClass,
-} from '@/lib/format';
-import type { DailyTaskPreview, SharedProps } from '@/types';
+} from "@/lib/format";
+import type { DailyTaskPreview, SharedProps } from "@/types";
 
 type KaryawanDashboardProps = SharedProps & {
     opsKpis: {
@@ -56,6 +58,7 @@ type KaryawanDashboardProps = SharedProps & {
         product_name: string;
         qty: number;
     }>;
+    salesSnapshot?: SalesSnapshot;
     channelOpsSummary?: Array<{
         code: string;
         label: string;
@@ -93,13 +96,14 @@ export default function KaryawanDashboard() {
         readyQueue,
         lowStockItems,
         topUnitMovers,
+        salesSnapshot,
     } = usePage<KaryawanDashboardProps>().props;
     const [syncingAll, setSyncingAll] = useState(false);
     const [shippingOrderId, setShippingOrderId] = useState<number | null>(null);
 
     const handleSyncAll = () => {
         router.post(
-            '/orders/sync-all',
+            "/orders/sync-all",
             {},
             {
                 preserveScroll: true,
@@ -144,9 +148,9 @@ export default function KaryawanDashboard() {
                                 className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-bold text-white hover:bg-teal-800 disabled:opacity-60"
                             >
                                 <RefreshCw
-                                    className={`h-3.5 w-3.5 ${syncingAll ? 'animate-spin' : ''}`}
+                                    className={`h-3.5 w-3.5 ${syncingAll ? "animate-spin" : ""}`}
                                 />
-                                {syncingAll ? 'Menyinkronkan...' : 'Sync Order'}
+                                {syncingAll ? "Menyinkronkan..." : "Sync Order"}
                             </button>
                         </>
                     }
@@ -156,27 +160,27 @@ export default function KaryawanDashboard() {
                     steps={[
                         {
                             step: 1,
-                            title: 'Tugas Owner',
+                            title: "Tugas Owner",
                             count: opsKpis.tasks_active,
-                            countLabel: 'aktif',
-                            href: '/tasks',
-                            tone: 'teal',
+                            countLabel: "aktif",
+                            href: "/tasks",
+                            tone: "teal",
                         },
                         {
                             step: 2,
-                            title: 'Paket Siap Kirim',
+                            title: "Paket Siap Kirim",
                             count: opsKpis.ready_to_ship,
-                            countLabel: 'paket',
-                            href: '/orders?status=ready_to_ship',
-                            tone: 'indigo',
+                            countLabel: "paket",
+                            href: "/orders?status=ready_to_ship",
+                            tone: "indigo",
                         },
                         {
                             step: 3,
-                            title: 'Stok Menipis',
+                            title: "Stok Menipis",
                             count: opsKpis.low_stock_count,
-                            countLabel: 'produk',
-                            href: '/inventory?filter=low_stock',
-                            tone: 'amber',
+                            countLabel: "produk",
+                            href: "/inventory?filter=low_stock",
+                            tone: "amber",
                         },
                     ]}
                 />
@@ -197,8 +201,8 @@ export default function KaryawanDashboard() {
                                         {ch.label}
                                     </span>
                                     <p className="tabular-nums mt-1.5 text-base font-extrabold text-text-primary">
-                                        {ch.orders_count} order · {ch.units_count}{' '}
-                                        pcs
+                                        {ch.orders_count} order ·{" "}
+                                        {ch.units_count} pcs
                                     </p>
                                 </div>
                                 <div className="shrink-0 text-right">
@@ -227,7 +231,7 @@ export default function KaryawanDashboard() {
                             {opsKpis.tasks_active}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
-                            {opsKpis.tasks_submitted} menunggu dicek ·{' '}
+                            {opsKpis.tasks_submitted} menunggu dicek ·{" "}
                             {opsKpis.tasks_completed} selesai
                         </p>
                     </Link>
@@ -281,7 +285,7 @@ export default function KaryawanDashboard() {
                 {webOpsOverview && (
                     <SectionCard
                         title="Katalog dan Stok Live Website junso.id"
-                        subtitle={`${webOpsOverview.products} produk · ${webOpsOverview.web_stock_total.toLocaleString('id-ID')} pcs stok di web · ${webOpsOverview.customers_count} akun pelanggan (${webOpsOverview.active_members} member aktif)`}
+                        subtitle={`${webOpsOverview.products} produk · ${webOpsOverview.web_stock_total.toLocaleString("id-ID")} pcs stok di web · ${webOpsOverview.customers_count} akun pelanggan (${webOpsOverview.active_members} member aktif)`}
                         action={
                             <Link
                                 href="/inventory"
@@ -312,10 +316,10 @@ export default function KaryawanDashboard() {
                                                 {item.name}
                                             </p>
                                             <p className="tabular-nums mt-0.5 text-[11px] text-text-muted">
-                                                Stok Gudang:{' '}
+                                                Stok Gudang:{" "}
                                                 <strong className="text-text-primary">
                                                     {item.warehouse_stock}
-                                                </strong>{' '}
+                                                </strong>{" "}
                                                 pcs
                                             </p>
                                         </Link>
@@ -363,10 +367,10 @@ export default function KaryawanDashboard() {
                                             </div>
                                             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-text-muted">
                                                 {typeof t.proof_count ===
-                                                    'number' &&
+                                                    "number" &&
                                                     t.proof_count > 0 && (
                                                         <span className="tabular-nums rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                                                            {t.proof_count}{' '}
+                                                            {t.proof_count}{" "}
                                                             bukti
                                                         </span>
                                                     )}
@@ -395,22 +399,22 @@ export default function KaryawanDashboard() {
                                                     {t.task_date}
                                                     {t.due_time
                                                         ? ` · Batas ${t.due_time} WIB`
-                                                        : ''}{' '}
+                                                        : ""}{" "}
                                                     · Dari {t.creator_name}
                                                 </p>
                                             </div>
                                         </div>
 
                                         <div className="mt-3 flex flex-wrap gap-1.5">
-                                            {t.status !== 'in_progress' &&
-                                                t.status !== 'completed' && (
+                                            {t.status !== "in_progress" &&
+                                                t.status !== "completed" && (
                                                     <button
                                                         type="button"
                                                         onClick={() =>
                                                             router.patch(
                                                                 `/tasks/${t.id}/status`,
                                                                 {
-                                                                    status: 'in_progress',
+                                                                    status: "in_progress",
                                                                 },
                                                             )
                                                         }
@@ -419,15 +423,15 @@ export default function KaryawanDashboard() {
                                                         Kerjakan
                                                     </button>
                                                 )}
-                                            {t.status !== 'submitted' &&
-                                                t.status !== 'completed' && (
+                                            {t.status !== "submitted" &&
+                                                t.status !== "completed" && (
                                                     <button
                                                         type="button"
                                                         onClick={() =>
                                                             router.patch(
                                                                 `/tasks/${t.id}/status`,
                                                                 {
-                                                                    status: 'submitted',
+                                                                    status: "submitted",
                                                                 },
                                                             )
                                                         }
@@ -505,8 +509,8 @@ export default function KaryawanDashboard() {
                                             </div>
                                             <p className="mt-0.5 text-xs text-text-muted">
                                                 {order.buyer_name} (
-                                                {order.shipping_city || '—'}) ·{' '}
-                                                {order.items_count} barang ·{' '}
+                                                {order.shipping_city || "—"}) ·{" "}
+                                                {order.items_count} barang ·{" "}
                                                 {formatDateTime(
                                                     order.ordered_at,
                                                 )}
@@ -514,9 +518,9 @@ export default function KaryawanDashboard() {
                                         </div>
 
                                         {order.status_unified ===
-                                            'ready_to_ship' &&
+                                            "ready_to_ship" &&
                                             (order.channel_code ===
-                                            'web_junso' ? (
+                                            "web_junso" ? (
                                                 order.web_order_url ? (
                                                     <a
                                                         href={
@@ -554,8 +558,8 @@ export default function KaryawanDashboard() {
                                                     <Truck className="h-3.5 w-3.5" />
                                                     {shippingOrderId ===
                                                     order.id
-                                                        ? 'Memproses...'
-                                                        : 'Buat Resi'}
+                                                        ? "Memproses..."
+                                                        : "Buat Resi"}
                                                 </button>
                                             ))}
                                     </div>
@@ -599,6 +603,15 @@ export default function KaryawanDashboard() {
                             </div>
                         )}
                     </SectionCard>
+
+                    {salesSnapshot && (
+                        <SectionCard
+                            title="Penjualan Produk"
+                            subtitle="Pcs terjual per produk dari semua toko"
+                        >
+                            <SalesSnapshotBody snapshot={salesSnapshot} />
+                        </SectionCard>
+                    )}
 
                     <SectionCard title="Sering Dikemas">
                         {topUnitMovers.length === 0 ? (

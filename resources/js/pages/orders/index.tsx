@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import {
     Download,
     ExternalLink,
@@ -9,16 +9,17 @@ import {
     Truck,
     Upload,
     X,
-} from 'lucide-react';
-import { useState } from 'react';
-import { PageHeader, Pagination, WorkflowStepsBar } from '@/components/ui';
+} from "lucide-react";
+import { useState } from "react";
+import { btn, PageHeader, Pagination, WorkflowStepsBar } from "@/components/ui";
 import {
     channelBadgeClass,
+    channelColorHex,
     formatDateTime,
     formatRupiah,
     statusBadgeClass,
-} from '@/lib/format';
-import type { Paginated, SharedProps } from '@/types';
+} from "@/lib/format";
+import type { Paginated, SharedProps } from "@/types";
 
 type OrderRow = {
     id: number;
@@ -92,7 +93,7 @@ export default function OrdersIndex() {
 
     const handleSyncAll = () => {
         router.post(
-            '/orders/sync-all',
+            "/orders/sync-all",
             {},
             {
                 preserveScroll: true,
@@ -114,9 +115,9 @@ export default function OrdersIndex() {
         );
     };
 
-    const navigate = (patch: Partial<OrdersProps['filters']>) => {
+    const navigate = (patch: Partial<OrdersProps["filters"]>) => {
         router.get(
-            '/orders',
+            "/orders",
             { ...filters, ...patch },
             { preserveState: true, replace: true },
         );
@@ -161,40 +162,41 @@ export default function OrdersIndex() {
             <div className="space-y-3.5">
                 <PageHeader
                     title="Pesanan Masuk"
+                    description="Semua pesanan dari website, Shopee, dan TikTok Shop dalam satu antrean."
                     actions={
-                        <div className="flex flex-wrap items-center gap-2">
-                            {canViewReports && channelSummary.length > 0 && (
-                                <>
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowImportModal(true)}
-                                        className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-text-primary hover:border-navy hover:text-navy"
-                                    >
-                                        <Upload className="h-3.5 w-3.5" />
-                                        Impor CSV Shopee / TikTok
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowManualModal(true)}
-                                        className="inline-flex items-center gap-1.5 rounded-xl border border-navy bg-surface px-3.5 py-2 text-xs font-bold text-navy hover:bg-navy hover:text-white"
-                                    >
-                                        <Plus className="h-3.5 w-3.5" />
-                                        Catat Order Toko
-                                    </button>
-                                </>
-                            )}
+                        <>
                             <button
                                 type="button"
                                 disabled={syncingAll}
                                 onClick={handleSyncAll}
-                                className="inline-flex items-center gap-2 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                className={btn.primary}
                             >
                                 <RefreshCw
-                                    className={`h-3.5 w-3.5 ${syncingAll ? 'animate-spin' : ''}`}
+                                    className={syncingAll ? "animate-spin" : ""}
                                 />
-                                {syncingAll ? 'Menyinkronkan...' : 'Sync Order'}
+                                {syncingAll ? "Menyinkronkan…" : "Sinkron pesanan"}
                             </button>
-                        </div>
+                            {canViewReports && channelSummary.length > 0 && (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowManualModal(true)}
+                                        className={btn.secondary}
+                                    >
+                                        <Plus />
+                                        Catat pesanan
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowImportModal(true)}
+                                        className={btn.secondary}
+                                    >
+                                        <Upload />
+                                        Impor CSV
+                                    </button>
+                                </>
+                            )}
+                        </>
                     }
                 />
 
@@ -203,38 +205,31 @@ export default function OrdersIndex() {
                     <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
                         <button
                             type="button"
-                            onClick={() => navigate({ channel: 'all' })}
-                            className={`rounded-2xl border p-3 text-left transition-colors ${
-                                filters.channel === 'all'
-                                    ? 'border-navy bg-indigo-50/40'
-                                    : 'border-border-subtle bg-surface hover:border-navy/40'
+                            onClick={() => navigate({ channel: "all" })}
+                            aria-pressed={filters.channel === "all"}
+                            className={`rounded-xl border bg-surface p-3.5 text-left shadow-xs transition-colors ${
+                                filters.channel === "all"
+                                    ? "border-navy ring-1 ring-navy"
+                                    : "border-border-subtle hover:border-navy/30"
                             }`}
                         >
-                            <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-bold text-navy uppercase">
-                                    Semua Toko
-                                </span>
-                                <span className="tabular-nums rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-navy">
-                                    {totalReadyAll} siap kemas
-                                </span>
-                            </div>
-                            <p className="tabular-nums mt-1.5 text-lg font-extrabold text-text-primary">
-                                {totalOrdersAll} order · {totalUnitsAll} pcs
-                            </p>
-                            {canViewReports && (
-                                <p className="tabular-nums mt-0.5 text-xs font-bold text-navy">
-                                    {formatRupiah(totalGrossAll)}
-                                </p>
-                            )}
+                            <ChannelCardBody
+                                label="Semua toko"
+                                color="#09103a"
+                                orders={totalOrdersAll}
+                                units={totalUnitsAll}
+                                ready={totalReadyAll}
+                                gross={canViewReports ? totalGrossAll : null}
+                            />
                         </button>
 
                         {channelSummary.map((ch) => (
                             <div
                                 key={ch.id}
-                                className={`flex flex-col justify-between rounded-2xl border p-3 transition-colors ${
+                                className={`flex flex-col justify-between rounded-xl border bg-surface p-3.5 shadow-xs transition-colors ${
                                     filters.channel === ch.code
-                                        ? 'border-navy bg-indigo-50/40'
-                                        : 'border-border-subtle bg-surface hover:border-navy/40'
+                                        ? "border-navy ring-1 ring-navy"
+                                        : "border-border-subtle hover:border-navy/30"
                                 }`}
                             >
                                 <button
@@ -242,32 +237,21 @@ export default function OrdersIndex() {
                                     onClick={() =>
                                         navigate({ channel: ch.code })
                                     }
+                                    aria-pressed={filters.channel === ch.code}
                                     className="text-left"
                                 >
-                                    <div className="flex items-center justify-between gap-1.5">
-                                        <span
-                                            className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${channelBadgeClass(ch.code)}`}
-                                        >
-                                            {ch.label}
-                                        </span>
-                                        <span className="tabular-nums text-[11px] font-semibold text-text-muted">
-                                            {ch.ready_count} siap kemas
-                                        </span>
-                                    </div>
-                                    <p className="tabular-nums mt-1.5 text-lg font-extrabold text-text-primary">
-                                        {ch.orders_count} order ·{' '}
-                                        {ch.units_count} pcs
-                                    </p>
-                                    {canViewReports &&
-                                        ch.gross_amount !== null && (
-                                            <p className="tabular-nums mt-0.5 text-xs font-bold text-text-primary">
-                                                {formatRupiah(ch.gross_amount)}
-                                            </p>
-                                        )}
+                                    <ChannelCardBody
+                                        label={ch.label}
+                                        color={channelColorHex(ch.code)}
+                                        orders={ch.orders_count}
+                                        units={ch.units_count}
+                                        ready={ch.ready_count}
+                                        gross={canViewReports ? ch.gross_amount : null}
+                                    />
                                 </button>
 
                                 {canViewReports &&
-                                    ch.code !== 'web_junso' &&
+                                    ch.code !== "web_junso" &&
                                     ch.listings_count === 0 && (
                                         <button
                                             type="button"
@@ -277,12 +261,12 @@ export default function OrdersIndex() {
                                             onClick={() =>
                                                 handleLinkChannelSkus(ch.id)
                                             }
-                                            className="mt-2 inline-flex items-center justify-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-bold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
+                                            className="mt-3 inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-border-subtle px-2.5 text-xs font-medium text-navy hover:bg-surface-muted disabled:opacity-60"
                                         >
                                             <Link2 className="h-3 w-3" />
                                             {linkingChannelId === ch.id
-                                                ? 'Menautkan...'
-                                                : 'Tautkan Produk Jual'}
+                                                ? "Menautkan..."
+                                                : "Tautkan Produk Jual"}
                                         </button>
                                     )}
                             </div>
@@ -294,50 +278,50 @@ export default function OrdersIndex() {
                     steps={[
                         {
                             step: 1,
-                            title: 'Belum Bayar',
-                            count: countByStatus('unpaid'),
-                            countLabel: 'order',
-                            onClick: () => navigate({ status: 'unpaid' }),
-                            tone: 'slate',
+                            title: "Belum Bayar",
+                            count: countByStatus("unpaid"),
+                            countLabel: "order",
+                            onClick: () => navigate({ status: "unpaid" }),
+                            tone: "slate",
                         },
                         {
                             step: 2,
-                            title: 'Siap Dikemas',
-                            count: countByStatus('ready_to_ship'),
-                            countLabel: 'order',
+                            title: "Siap Dikemas",
+                            count: countByStatus("ready_to_ship"),
+                            countLabel: "order",
                             onClick: () =>
-                                navigate({ status: 'ready_to_ship' }),
-                            tone: 'amber',
+                                navigate({ status: "ready_to_ship" }),
+                            tone: "amber",
                         },
                         {
                             step: 3,
-                            title: 'Dikirim',
-                            count: countByStatus('shipped'),
-                            countLabel: 'order',
-                            onClick: () => navigate({ status: 'shipped' }),
-                            tone: 'indigo',
+                            title: "Dikirim",
+                            count: countByStatus("shipped"),
+                            countLabel: "order",
+                            onClick: () => navigate({ status: "shipped" }),
+                            tone: "indigo",
                         },
                         {
                             step: 4,
-                            title: 'Selesai',
-                            count: countByStatus('completed'),
-                            countLabel: 'order',
-                            onClick: () => navigate({ status: 'completed' }),
-                            tone: 'teal',
+                            title: "Selesai",
+                            count: countByStatus("completed"),
+                            countLabel: "order",
+                            onClick: () => navigate({ status: "completed" }),
+                            tone: "teal",
                         },
                     ]}
                 />
 
                 {/* Filter Status, Toko, dan Pencarian dalam satu panel kompak */}
                 <div className="space-y-2.5 rounded-2xl border border-border-subtle bg-surface p-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
-                    <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+                    <div className="no-scrollbar scroll-fade -mx-1 flex flex-nowrap gap-1.5 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:[mask-image:none]">
                         <button
                             type="button"
-                            onClick={() => navigate({ status: 'all' })}
+                            onClick={() => navigate({ status: "all" })}
                             className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                                filters.status === 'all'
-                                    ? 'border-navy bg-navy text-white'
-                                    : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary'
+                                filters.status === "all"
+                                    ? "border-navy bg-navy text-white"
+                                    : "border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary"
                             }`}
                         >
                             Semua Status
@@ -349,8 +333,8 @@ export default function OrdersIndex() {
                                 onClick={() => navigate({ status: st.value })}
                                 className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                                     filters.status === st.value
-                                        ? 'border-navy bg-navy text-white'
-                                        : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary'
+                                        ? "border-navy bg-navy text-white"
+                                        : "border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary"
                                 }`}
                             >
                                 {st.label} ({st.count})
@@ -359,14 +343,14 @@ export default function OrdersIndex() {
                     </div>
 
                     <div className="flex flex-col gap-2 border-t border-border-subtle pt-2.5 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+                        <div className="no-scrollbar scroll-fade -mx-1 flex flex-nowrap gap-1.5 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:[mask-image:none]">
                             <button
                                 type="button"
-                                onClick={() => navigate({ channel: 'all' })}
+                                onClick={() => navigate({ channel: "all" })}
                                 className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                                    filters.channel === 'all'
-                                        ? 'border-navy bg-navy text-white'
-                                        : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary'
+                                    filters.channel === "all"
+                                        ? "border-navy bg-navy text-white"
+                                        : "border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary"
                                 }`}
                             >
                                 Semua Toko
@@ -375,11 +359,13 @@ export default function OrdersIndex() {
                                 <button
                                     key={c.value}
                                     type="button"
-                                    onClick={() => navigate({ channel: c.value })}
+                                    onClick={() =>
+                                        navigate({ channel: c.value })
+                                    }
                                     className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                                         filters.channel === c.value
-                                            ? 'border-navy bg-navy text-white'
-                                            : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary'
+                                            ? "border-navy bg-navy text-white"
+                                            : "border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary"
                                     }`}
                                 >
                                     {c.label}
@@ -423,8 +409,8 @@ export default function OrdersIndex() {
                                 <th className="px-4 py-3">Status</th>
                                 <th className="px-4 py-3 text-right">
                                     {canViewReports
-                                        ? 'Total / Uang Bersih'
-                                        : 'Mode Tampilan'}
+                                        ? "Total / Uang Bersih"
+                                        : "Mode Tampilan"}
                                 </th>
                                 <th className="px-4 py-3">No. Resi</th>
                                 <th className="px-4 py-3 text-right">
@@ -474,7 +460,7 @@ export default function OrdersIndex() {
                                                 {order.buyer_name}
                                             </p>
                                             <p className="text-[11px] text-text-muted">
-                                                {order.shipping_city || '—'} ·{' '}
+                                                {order.shipping_city || "—"} ·{" "}
                                                 {order.items_count} barang
                                             </p>
                                         </td>
@@ -498,7 +484,7 @@ export default function OrdersIndex() {
                                                         )}
                                                     </p>
                                                     <p className="text-[10px] text-text-muted">
-                                                        Bersih{' '}
+                                                        Bersih{" "}
                                                         {formatRupiah(
                                                             order.net_payout,
                                                         )}
@@ -511,48 +497,46 @@ export default function OrdersIndex() {
                                             )}
                                         </td>
                                         <td className="px-4 py-3 font-mono text-[11px]">
-                                            {order.airwaybill_number || '—'}
+                                            {order.airwaybill_number || "—"}
                                         </td>
                                         <td className="px-4 py-3 text-right">
                                             <div className="inline-flex gap-1.5">
                                                 {order.status_unified ===
-                                                    'ready_to_ship' &&
-                                                    (order.channel_code ===
-                                                    'web_junso' ? (
-                                                        order.web_order_url ? (
-                                                            <a
-                                                                href={
-                                                                    order.web_order_url
-                                                                }
-                                                                target="_blank"
-                                                                rel="noreferrer"
-                                                                className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-bold text-navy hover:bg-navy hover:text-white"
-                                                            >
-                                                                <ExternalLink className="h-3 w-3" />
-                                                                Kirim di Web
-                                                            </a>
-                                                        ) : null
-                                                    ) : (
-                                                        <button
-                                                            type="button"
-                                                            disabled={
-                                                                shippingId ===
-                                                                order.id
-                                                            }
-                                                            onClick={() =>
-                                                                handleShip(
-                                                                    order.id,
-                                                                )
-                                                            }
-                                                            className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1 text-[11px] font-bold text-white hover:bg-navy-hover disabled:opacity-60"
-                                                        >
-                                                            <Truck className="h-3 w-3" />
-                                                            {shippingId ===
+                                                    "ready_to_ship" && (
+                                                    <button
+                                                        type="button"
+                                                        disabled={
+                                                            shippingId ===
                                                             order.id
-                                                                ? 'Memproses...'
-                                                                : 'Buat Resi'}
-                                                        </button>
-                                                    ))}
+                                                        }
+                                                        onClick={() =>
+                                                            handleShip(order.id)
+                                                        }
+                                                        className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1 text-[11px] font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                                    >
+                                                        <Truck className="h-3 w-3" />
+                                                        {shippingId === order.id
+                                                            ? "Memproses..."
+                                                            : "Buat Resi"}
+                                                    </button>
+                                                )}
+                                                {order.status_unified ===
+                                                    "ready_to_ship" &&
+                                                    order.channel_code ===
+                                                        "web_junso" &&
+                                                    order.web_order_url && (
+                                                        <a
+                                                            href={
+                                                                order.web_order_url
+                                                            }
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-bold text-navy hover:bg-navy hover:text-white"
+                                                        >
+                                                            <ExternalLink className="h-3 w-3" />
+                                                            Buka di Web
+                                                        </a>
+                                                    )}
                                                 <Link
                                                     href={`/orders/${order.id}`}
                                                     className="rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
@@ -589,7 +573,7 @@ export default function OrdersIndex() {
                                             {order.order_number}
                                         </Link>
                                         <p className="mt-0.5 text-xs font-bold text-text-primary">
-                                            {order.buyer_name} ·{' '}
+                                            {order.buyer_name} ·{" "}
                                             {order.items_count} barang
                                         </p>
                                     </div>
@@ -601,8 +585,8 @@ export default function OrdersIndex() {
                                 </div>
                                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-muted">
                                     <span>
-                                        {order.channel_name} ·{' '}
-                                        {order.shipping_city || '—'}
+                                        {order.channel_name} ·{" "}
+                                        {order.shipping_city || "—"}
                                     </span>
                                     {canViewReports &&
                                         order.gross_amount !== null && (
@@ -614,36 +598,33 @@ export default function OrdersIndex() {
                                         )}
                                 </div>
                                 <div className="mt-3 flex flex-wrap gap-2">
-                                    {order.status_unified === 'ready_to_ship' &&
-                                        (order.channel_code === 'web_junso' ? (
-                                            order.web_order_url ? (
-                                                <a
-                                                    href={order.web_order_url}
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-bold text-navy"
-                                                >
-                                                    <ExternalLink className="h-3.5 w-3.5" />
-                                                    Kirim di Web
-                                                </a>
-                                            ) : null
-                                        ) : (
-                                            <button
-                                                type="button"
-                                                disabled={
-                                                    shippingId === order.id
-                                                }
-                                                onClick={() =>
-                                                    handleShip(order.id)
-                                                }
-                                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white disabled:opacity-60"
+                                    {order.status_unified ===
+                                        "ready_to_ship" && (
+                                        <button
+                                            type="button"
+                                            disabled={shippingId === order.id}
+                                            onClick={() => handleShip(order.id)}
+                                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white disabled:opacity-60"
+                                        >
+                                            <Truck className="h-3.5 w-3.5" />
+                                            {shippingId === order.id
+                                                ? "Memproses..."
+                                                : "Buat Resi"}
+                                        </button>
+                                    )}
+                                    {order.status_unified === "ready_to_ship" &&
+                                        order.channel_code === "web_junso" &&
+                                        order.web_order_url && (
+                                            <a
+                                                href={order.web_order_url}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-bold text-navy"
                                             >
-                                                <Truck className="h-3.5 w-3.5" />
-                                                {shippingId === order.id
-                                                    ? 'Memproses...'
-                                                    : 'Buat Resi'}
-                                            </button>
-                                        ))}
+                                                <ExternalLink className="h-3.5 w-3.5" />
+                                                Buka di Web
+                                            </a>
+                                        )}
                                     <Link
                                         href={`/orders/${order.id}`}
                                         className="inline-flex flex-1 items-center justify-center rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-primary"
@@ -656,10 +637,7 @@ export default function OrdersIndex() {
                     )}
                 </div>
 
-                <Pagination
-                    links={orders.links}
-                    lastPage={orders.last_page}
-                />
+                <Pagination links={orders.links} lastPage={orders.last_page} />
 
                 {showManualModal && canViewReports && (
                     <ManualOrderModal
@@ -690,26 +668,28 @@ function ManualOrderModal({
     onClose: () => void;
 }) {
     const defaultChannel =
-        channels.find((c) => c.code === 'shopee') ?? channels[0];
+        channels.find((c) => c.code === "shopee") ?? channels[0];
     const [simulatingId, setSimulatingId] = useState<number | null>(null);
 
     const form = useForm({
         channel_id: defaultChannel?.id ?? 1,
         master_sku_id: skus[0]?.id ?? 1,
         qty: 1,
-        status: 'ready_to_ship',
-        buyer_name: '',
-        buyer_phone: '',
-        shipping_city: '',
-        order_number: '',
-        airwaybill_number: '',
+        status: "ready_to_ship",
+        buyer_name: "",
+        buyer_phone: "",
+        shipping_city: "",
+        order_number: "",
+        airwaybill_number: "",
     });
 
-    const selectedSku = skus.find((s) => s.id === Number(form.data.master_sku_id));
+    const selectedSku = skus.find(
+        (s) => s.id === Number(form.data.master_sku_id),
+    );
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        form.post('/orders/manual', {
+        form.post("/orders/manual", {
             preserveScroll: true,
             onSuccess: () => onClose(),
         });
@@ -737,7 +717,9 @@ function ManualOrderModal({
                             Catat Pesanan Toko
                         </h2>
                         <p className="mt-0.5 text-xs text-text-muted">
-                            Masukkan pesanan Shopee, TikTok Shop, atau Website agar stok gudang dan laporan omzet langsung terhitung.
+                            Masukkan pesanan Shopee, TikTok Shop, atau Website
+                            agar stok gudang dan laporan omzet langsung
+                            terhitung.
                         </p>
                     </div>
                     <button
@@ -756,7 +738,7 @@ function ManualOrderModal({
                     </p>
                     <div className="flex flex-wrap gap-2">
                         {channels
-                            .filter((c) => c.code !== 'web_junso')
+                            .filter((c) => c.code !== "web_junso")
                             .map((ch) => (
                                 <button
                                     key={ch.id}
@@ -766,7 +748,7 @@ function ManualOrderModal({
                                     className="rounded-lg border border-navy/30 bg-surface px-3 py-1.5 text-xs font-bold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
                                 >
                                     {simulatingId === ch.id
-                                        ? 'Membuat...'
+                                        ? "Membuat..."
                                         : `+ Test Order ${ch.label}`}
                                 </button>
                             ))}
@@ -783,7 +765,7 @@ function ManualOrderModal({
                                 value={form.data.channel_id}
                                 onChange={(e) =>
                                     form.setData(
-                                        'channel_id',
+                                        "channel_id",
                                         Number(e.target.value),
                                     )
                                 }
@@ -804,7 +786,7 @@ function ManualOrderModal({
                             <select
                                 value={form.data.status}
                                 onChange={(e) =>
-                                    form.setData('status', e.target.value)
+                                    form.setData("status", e.target.value)
                                 }
                                 className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
                             >
@@ -827,7 +809,7 @@ function ManualOrderModal({
                                 value={form.data.master_sku_id}
                                 onChange={(e) =>
                                     form.setData(
-                                        'master_sku_id',
+                                        "master_sku_id",
                                         Number(e.target.value),
                                     )
                                 }
@@ -835,7 +817,8 @@ function ManualOrderModal({
                             >
                                 {skus.map((s) => (
                                     <option key={s.id} value={s.id}>
-                                        {s.sku} — {s.name} ({s.stock_on_hand} pcs)
+                                        {s.sku} — {s.name} ({s.stock_on_hand}{" "}
+                                        pcs)
                                     </option>
                                 ))}
                             </select>
@@ -851,7 +834,7 @@ function ManualOrderModal({
                                 required
                                 value={form.data.qty}
                                 onChange={(e) =>
-                                    form.setData('qty', Number(e.target.value))
+                                    form.setData("qty", Number(e.target.value))
                                 }
                                 className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                             />
@@ -860,7 +843,9 @@ function ManualOrderModal({
 
                     {selectedSku && (
                         <p className="rounded-lg bg-surface-muted px-3 py-1.5 text-xs font-semibold text-navy">
-                            Estimasi Total: {formatRupiah(selectedSku.price * form.data.qty)} ({form.data.qty} pcs)
+                            Estimasi Total:{" "}
+                            {formatRupiah(selectedSku.price * form.data.qty)} (
+                            {form.data.qty} pcs)
                         </p>
                     )}
 
@@ -873,7 +858,7 @@ function ManualOrderModal({
                                 required
                                 value={form.data.buyer_name}
                                 onChange={(e) =>
-                                    form.setData('buyer_name', e.target.value)
+                                    form.setData("buyer_name", e.target.value)
                                 }
                                 placeholder="Nama pembeli"
                                 className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
@@ -886,7 +871,7 @@ function ManualOrderModal({
                             <input
                                 value={form.data.buyer_phone}
                                 onChange={(e) =>
-                                    form.setData('buyer_phone', e.target.value)
+                                    form.setData("buyer_phone", e.target.value)
                                 }
                                 placeholder="0812..."
                                 className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
@@ -903,7 +888,7 @@ function ManualOrderModal({
                                 value={form.data.shipping_city}
                                 onChange={(e) =>
                                     form.setData(
-                                        'shipping_city',
+                                        "shipping_city",
                                         e.target.value,
                                     )
                                 }
@@ -919,7 +904,7 @@ function ManualOrderModal({
                                 value={form.data.airwaybill_number}
                                 onChange={(e) =>
                                     form.setData(
-                                        'airwaybill_number',
+                                        "airwaybill_number",
                                         e.target.value,
                                     )
                                 }
@@ -942,7 +927,7 @@ function ManualOrderModal({
                             disabled={form.processing}
                             className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
                         >
-                            {form.processing ? 'Menyimpan...' : 'Simpan Order'}
+                            {form.processing ? "Menyimpan..." : "Simpan Order"}
                         </button>
                     </div>
                 </form>
@@ -959,7 +944,7 @@ function ImportMarketplaceCsvModal({
     onClose: () => void;
 }) {
     const defaultChannel =
-        channels.find((c) => c.code === 'shopee') ?? channels[0];
+        channels.find((c) => c.code === "shopee") ?? channels[0];
     const form = useForm<{ channel_id: number; csv_file: File | null }>({
         channel_id: defaultChannel?.id ?? 1,
         csv_file: null,
@@ -967,7 +952,7 @@ function ImportMarketplaceCsvModal({
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        form.post('/orders/import-csv', {
+        form.post("/orders/import-csv", {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => onClose(),
@@ -986,7 +971,9 @@ function ImportMarketplaceCsvModal({
                             Impor CSV Pesanan Shopee atau TikTok
                         </h2>
                         <p className="mt-1 text-xs text-text-muted">
-                            Mendukung CSV ekspor Shopee Seller Centre (No. Pesanan, Nomor Referensi SKU, Jumlah) dan TikTok Shop Seller Center (Order ID, Seller SKU, Quantity).
+                            Mendukung CSV ekspor Shopee Seller Centre (No.
+                            Pesanan, Nomor Referensi SKU, Jumlah) dan TikTok
+                            Shop Seller Center (Order ID, Seller SKU, Quantity).
                         </p>
                     </div>
                     <button
@@ -1005,7 +992,7 @@ function ImportMarketplaceCsvModal({
                     <select
                         value={form.data.channel_id}
                         onChange={(e) =>
-                            form.setData('channel_id', Number(e.target.value))
+                            form.setData("channel_id", Number(e.target.value))
                         }
                         className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
                     >
@@ -1036,7 +1023,7 @@ function ImportMarketplaceCsvModal({
                         required
                         onChange={(e) =>
                             form.setData(
-                                'csv_file',
+                                "csv_file",
                                 e.target.files?.[0] ?? null,
                             )
                         }
@@ -1062,10 +1049,56 @@ function ImportMarketplaceCsvModal({
                         disabled={form.processing}
                         className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
-                        {form.processing ? 'Mengimpor...' : 'Impor Pesanan'}
+                        {form.processing ? "Mengimpor..." : "Impor Pesanan"}
                     </button>
                 </div>
             </form>
         </div>
+    );
+}
+
+function ChannelCardBody({
+    label,
+    color,
+    orders,
+    units,
+    ready,
+    gross,
+}: {
+    label: string;
+    color: string;
+    orders: number;
+    units: number;
+    ready: number;
+    gross: number | null;
+}) {
+    return (
+        <>
+            <div className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-text-primary">
+                    <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: color }}
+                    />
+                    <span className="truncate">{label}</span>
+                </span>
+                {ready > 0 && (
+                    <span className="shrink-0 rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 tabular-nums ring-1 ring-amber-200/70">
+                        {ready} siap kemas
+                    </span>
+                )}
+            </div>
+            <p className="mt-2.5 text-xl font-semibold tracking-tight text-text-primary tabular-nums">
+                {orders.toLocaleString("id-ID")}
+                <span className="ml-1 text-xs font-normal text-text-muted">
+                    pesanan · {units.toLocaleString("id-ID")} pcs
+                </span>
+            </p>
+            {gross !== null && (
+                <p className="mt-0.5 text-xs text-text-muted tabular-nums">
+                    {formatRupiah(gross)}
+                </p>
+            )}
+        </>
     );
 }

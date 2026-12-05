@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from "@inertiajs/react";
 import {
     AlertTriangle,
     ArrowDownRight,
@@ -7,9 +7,10 @@ import {
     Download,
     MessageSquare,
     RefreshCw,
-} from 'lucide-react';
-import { useState } from 'react';
-import { DualTrendAreaChart } from '@/components/charts';
+} from "lucide-react";
+import { useState } from "react";
+import { DualTrendAreaChart } from "@/components/charts";
+import type { SalesSnapshot } from "@/components/sales-snapshot";
 import {
     channelColorHex,
     formatDateTime,
@@ -17,7 +18,7 @@ import {
     formatRupiah,
     formatRupiahCompact,
     statusBadgeClass,
-} from '@/lib/format';
+} from "@/lib/format";
 import type {
     DailyTaskPreview,
     DashboardPeriod,
@@ -26,7 +27,7 @@ import type {
     PeriodReportRow,
     ReportGranularity,
     SharedProps,
-} from '@/types';
+} from "@/types";
 
 type OwnerDashboardProps = SharedProps & {
     period: DashboardPeriod;
@@ -95,6 +96,7 @@ type OwnerDashboardProps = SharedProps & {
         net_payout: number | null;
         ordered_at: string;
     }>;
+    salesSnapshot?: SalesSnapshot;
     lowStockItems: Array<{
         id: number;
         sku: string;
@@ -173,32 +175,34 @@ type OwnerDashboardProps = SharedProps & {
 };
 
 const PERIOD_PHRASE: Record<DashboardPeriod, string> = {
-    today: 'hari ini',
-    '30d': '30 hari terakhir',
-    this_month: 'bulan ini',
-    this_year: 'tahun ini',
-    all: 'sepanjang waktu',
+    today: "hari ini",
+    "30d": "30 hari terakhir",
+    this_month: "bulan ini",
+    this_year: "tahun ini",
+    all: "sepanjang waktu",
 };
 
 const PERIOD_OPTIONS: Array<{ key: DashboardPeriod; label: string }> = [
-    { key: 'today', label: 'Hari ini' },
-    { key: '30d', label: '30 hari' },
-    { key: 'this_month', label: 'Bulan ini' },
-    { key: 'this_year', label: 'Tahun ini' },
-    { key: 'all', label: 'Semua' },
+    { key: "today", label: "Hari ini" },
+    { key: "30d", label: "30 hari" },
+    { key: "this_month", label: "Bulan ini" },
+    { key: "this_year", label: "Tahun ini" },
+    { key: "all", label: "Semua" },
 ];
 
 const GRANULARITY_OPTIONS: Array<{ key: ReportGranularity; label: string }> = [
-    { key: 'daily', label: 'Harian' },
-    { key: 'monthly', label: 'Bulanan' },
-    { key: 'yearly', label: 'Tahunan' },
+    { key: "daily", label: "Harian" },
+    { key: "monthly", label: "Bulanan" },
+    { key: "yearly", label: "Tahunan" },
 ];
 
 /** Periode filter mana yang punya pembanding resmi dari server. */
-const COMPARISON_FOR_PERIOD: Partial<Record<DashboardPeriod, ReportGranularity>> = {
-    today: 'daily',
-    this_month: 'monthly',
-    this_year: 'yearly',
+const COMPARISON_FOR_PERIOD: Partial<
+    Record<DashboardPeriod, ReportGranularity>
+> = {
+    today: "daily",
+    this_month: "monthly",
+    this_year: "yearly",
 };
 
 export default function OwnerDashboard() {
@@ -213,6 +217,7 @@ export default function OwnerDashboard() {
         rfmBreakdown,
         recentOrders,
         lowStockItems,
+        salesSnapshot,
         webOverview,
         erpOverview,
         dailyTasks = [],
@@ -228,8 +233,8 @@ export default function OwnerDashboard() {
     } = usePage<OwnerDashboardProps>().props;
 
     const [granularity, setGranularity] =
-        useState<ReportGranularity>('monthly');
-    const [chartType, setChartType] = useState<'line' | 'bar'>('line');
+        useState<ReportGranularity>("monthly");
+    const [chartType, setChartType] = useState<"line" | "bar">("line");
     const [summary, setSummary] = useState<ExecutiveSummary>(initialSummary);
     const [loadingSummary, setLoadingSummary] = useState(false);
     const [syncing, setSyncing] = useState(false);
@@ -262,7 +267,7 @@ export default function OwnerDashboard() {
 
     const setPeriod = (next: DashboardPeriod) => {
         router.get(
-            '/owner',
+            "/owner",
             { period: next },
             { preserveState: true, preserveScroll: true, replace: true },
         );
@@ -270,7 +275,7 @@ export default function OwnerDashboard() {
 
     const syncOrders = () => {
         router.post(
-            '/orders/sync-all',
+            "/orders/sync-all",
             {},
             {
                 preserveScroll: true,
@@ -286,14 +291,14 @@ export default function OwnerDashboard() {
             const token =
                 document
                     .querySelector('meta[name="csrf-token"]')
-                    ?.getAttribute('content') ?? '';
-            const res = await fetch('/ai-summary', {
-                method: 'POST',
+                    ?.getAttribute("content") ?? "";
+            const res = await fetch("/ai-summary", {
+                method: "POST",
                 headers: {
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
-                    'X-CSRF-TOKEN': token,
-                    'X-Requested-With': 'XMLHttpRequest',
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                    "X-CSRF-TOKEN": token,
+                    "X-Requested-With": "XMLHttpRequest",
                 },
                 body: JSON.stringify({ period }),
             });
@@ -305,7 +310,7 @@ export default function OwnerDashboard() {
         }
     };
 
-    const firstName = (auth.user?.name ?? '').split(' ')[0];
+    const firstName = (auth.user?.name ?? "").split(" ")[0];
 
     return (
         <>
@@ -319,8 +324,8 @@ export default function OwnerDashboard() {
                             Ringkasan
                         </h1>
                         <p className="mt-1 text-[13px] text-text-muted">
-                            {firstName ? `Halo ${firstName}. ` : ''}
-                            Performa penjualan semua toko,{' '}
+                            {firstName ? `Halo ${firstName}. ` : ""}
+                            Performa penjualan semua toko,{" "}
                             {PERIOD_PHRASE[period]}.
                         </p>
                     </div>
@@ -330,10 +335,11 @@ export default function OwnerDashboard() {
                             value={period}
                             onChange={setPeriod}
                             label="Periode"
+                            stretch
                         />
                         <a
                             href={`/reports/export?mode=${granularity}&period=${period}`}
-                            className={btnSecondary}
+                            className={`${btnSecondary} flex-1 justify-center sm:flex-none`}
                         >
                             <Download className="h-4 w-4" />
                             Ekspor
@@ -342,12 +348,12 @@ export default function OwnerDashboard() {
                             type="button"
                             onClick={syncOrders}
                             disabled={syncing}
-                            className={btnPrimary}
+                            className={`${btnPrimary} flex-[2] justify-center sm:flex-none`}
                         >
                             <RefreshCw
-                                className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`}
+                                className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`}
                             />
-                            {syncing ? 'Menyinkronkan' : 'Sinkron pesanan'}
+                            {syncing ? "Menyinkronkan" : "Sinkron pesanan"}
                         </button>
                     </div>
                 </div>
@@ -374,13 +380,13 @@ export default function OwnerDashboard() {
                     />
                     <Kpi
                         label="Pesanan"
-                        value={kpis.total_orders.toLocaleString('id-ID')}
-                        hint={`${kpis.total_units.toLocaleString('id-ID')} unit · ${kpis.cancelled_count} batal`}
+                        value={kpis.total_orders.toLocaleString("id-ID")}
+                        hint={`${kpis.total_units.toLocaleString("id-ID")} unit · ${kpis.cancelled_count} batal`}
                     />
                     <Kpi
                         label="Rata-rata per pesanan"
                         value={formatRupiah(kpis.avg_order_value)}
-                        hint={`${kpis.total_customers.toLocaleString('id-ID')} pelanggan · ${kpis.active_vips} VIP`}
+                        hint={`${kpis.total_customers.toLocaleString("id-ID")} pelanggan · ${kpis.active_vips} VIP`}
                     />
                 </section>
 
@@ -422,9 +428,9 @@ export default function OwnerDashboard() {
                         className="xl:col-span-2"
                         title="Tren penjualan"
                         description={
-                            chartType === 'line'
-                                ? 'Penjualan kotor dan uang bersih per periode'
-                                : 'Penjualan kotor per toko per periode'
+                            chartType === "line"
+                                ? "Penjualan kotor dan uang bersih per periode"
+                                : "Penjualan kotor per toko per periode"
                         }
                         action={
                             <div className="flex flex-wrap gap-2">
@@ -437,8 +443,8 @@ export default function OwnerDashboard() {
                                 />
                                 <Segmented
                                     options={[
-                                        { key: 'line', label: 'Garis' },
-                                        { key: 'bar', label: 'Per toko' },
+                                        { key: "line", label: "Garis" },
+                                        { key: "bar", label: "Per toko" },
                                     ]}
                                     value={chartType}
                                     onChange={setChartType}
@@ -457,9 +463,7 @@ export default function OwnerDashboard() {
                     <Panel
                         title="Penjualan per toko"
                         description={`Porsi penjualan kotor, ${PERIOD_PHRASE[period]}`}
-                        action={
-                            <PanelLink href="/channels">Kelola</PanelLink>
-                        }
+                        action={<PanelLink href="/channels">Kelola</PanelLink>}
                     >
                         <ul className="space-y-4">
                             {channelBreakdown.map((ch) => {
@@ -467,7 +471,7 @@ export default function OwnerDashboard() {
                                     (ch.gross_amount / channelTotal) * 100,
                                 );
                                 const connected =
-                                    ch.code === 'web_junso' ||
+                                    ch.code === "web_junso" ||
                                     ch.is_api_configured;
 
                                 return (
@@ -512,7 +516,7 @@ export default function OwnerDashboard() {
                                         </div>
                                         <p className="mt-1.5 flex justify-between text-xs text-text-muted tabular-nums">
                                             <span>
-                                                {ch.orders_count} pesanan ·{' '}
+                                                {ch.orders_count} pesanan ·{" "}
                                                 {ch.units_sold} unit
                                             </span>
                                             <span>{share}%</span>
@@ -530,7 +534,7 @@ export default function OwnerDashboard() {
                                         className="text-xs font-medium text-text-muted"
                                     >
                                         {webOverview.connection_label ||
-                                            'Website junso.id'}
+                                            "Website junso.id"}
                                     </p>
                                     <span
                                         className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
@@ -538,14 +542,14 @@ export default function OwnerDashboard() {
                                                 false &&
                                             (webOverview.failed_logs_24h ??
                                                 0) === 0
-                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                                : 'border-amber-200 bg-amber-50 text-amber-800'
+                                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                : "border-amber-200 bg-amber-50 text-amber-800"
                                         }`}
                                     >
                                         {webOverview.connection_ok !== false
-                                            ? 'Terhubung'
-                                            : 'Perlu Sinkron'}{' '}
-                                        · {webOverview.failed_logs_24h ?? 0}{' '}
+                                            ? "Terhubung"
+                                            : "Perlu Sinkron"}{" "}
+                                        · {webOverview.failed_logs_24h ?? 0}{" "}
                                         Error
                                     </span>
                                 </div>
@@ -560,16 +564,16 @@ export default function OwnerDashboard() {
                                     />
                                     <Stat
                                         label="Stok web"
-                                        value={`${webOverview.web_stock_total.toLocaleString('id-ID')} pcs`}
+                                        value={`${webOverview.web_stock_total.toLocaleString("id-ID")} pcs`}
                                     />
                                     <Stat
                                         label="Stok gudang"
-                                        value={`${webOverview.warehouse_sellable_stock.toLocaleString('id-ID')} pcs`}
+                                        value={`${webOverview.warehouse_sellable_stock.toLocaleString("id-ID")} pcs`}
                                     />
                                 </dl>
                                 <div className="mt-3 flex items-center justify-between gap-2 text-xs text-text-muted">
                                     <span>
-                                        Sinkron terakhir{' '}
+                                        Sinkron terakhir{" "}
                                         {formatDateTime(
                                             webOverview.last_synced_at,
                                         )}
@@ -581,8 +585,8 @@ export default function OwnerDashboard() {
                                         className="font-semibold text-navy hover:underline disabled:opacity-60"
                                     >
                                         {syncing
-                                            ? 'Menyinkronkan...'
-                                            : 'Perbarui'}
+                                            ? "Menyinkronkan..."
+                                            : "Perbarui"}
                                     </button>
                                 </div>
                             </div>
@@ -603,7 +607,40 @@ export default function OwnerDashboard() {
                         {recentOrders.length === 0 ? (
                             <Empty>Belum ada pesanan.</Empty>
                         ) : (
-                            <div className="overflow-x-auto">
+                            <>
+                            {/* HP: daftar ringkas, bukan tabel yang terpotong */}
+                            <ul className="divide-y divide-border-subtle border-t border-border-subtle sm:hidden">
+                                {recentOrders.slice(0, 6).map((o) => (
+                                    <li key={o.id}>
+                                        <Link
+                                            href={`/orders/${o.id}`}
+                                            className="flex items-center gap-3 px-4 py-3 active:bg-surface-muted"
+                                        >
+                                            <span
+                                                className="h-8 w-1 shrink-0 rounded-full"
+                                                style={{ backgroundColor: channelColorHex(o.channel_code) }}
+                                            />
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <p className="truncate text-[13px] font-medium text-text-primary">
+                                                        {o.buyer_name || o.order_number}
+                                                    </p>
+                                                    <p className="shrink-0 text-[13px] font-semibold text-text-primary tabular-nums">
+                                                        {formatRupiah(o.gross_amount)}
+                                                    </p>
+                                                </div>
+                                                <div className="mt-0.5 flex items-center justify-between gap-2">
+                                                    <p className="truncate text-xs text-text-muted tabular-nums">
+                                                        {o.order_number} · {formatDateTime(o.ordered_at)}
+                                                    </p>
+                                                    <StatusPill status={o.status_unified} label={o.status_label} />
+                                                </div>
+                                            </div>
+                                        </Link>
+                                    </li>
+                                ))}
+                            </ul>
+                            <div className="hidden overflow-x-auto sm:block">
                                 <table className="w-full text-[13px]">
                                     <thead>
                                         <tr className="border-y border-border-subtle bg-surface-muted/60 text-left text-xs text-text-muted">
@@ -680,6 +717,7 @@ export default function OwnerDashboard() {
                                     </tbody>
                                 </table>
                             </div>
+                            </>
                         )}
                     </Panel>
 
@@ -709,8 +747,8 @@ export default function OwnerDashboard() {
                                                     {item.accurate_code ||
                                                         item.sku}
                                                     {item.is_sellable === false
-                                                        ? ' · bahan kemas'
-                                                        : ''}
+                                                        ? " · bahan kemas"
+                                                        : ""}
                                                 </p>
                                             </div>
                                             <div className="shrink-0 text-right tabular-nums">
@@ -718,13 +756,13 @@ export default function OwnerDashboard() {
                                                     className={`text-[13px] font-semibold ${
                                                         item.effective_stock <=
                                                         0
-                                                            ? 'text-danger'
-                                                            : 'text-text-primary'
+                                                            ? "text-danger"
+                                                            : "text-text-primary"
                                                     }`}
                                                 >
-                                                    {item.effective_stock}{' '}
+                                                    {item.effective_stock}{" "}
                                                     {(
-                                                        item.unit ?? 'pcs'
+                                                        item.unit ?? "pcs"
                                                     ).toLowerCase()}
                                                 </p>
                                                 <p className="text-xs text-text-muted">
@@ -737,7 +775,41 @@ export default function OwnerDashboard() {
                             )}
                         </Panel>
 
-                        <Panel title="Produk terlaris">
+                        <Panel
+                            title="Produk terlaris"
+                            action={
+                                <PanelLink href="/sales-analytics">
+                                    Analisis
+                                </PanelLink>
+                            }
+                        >
+                            {salesSnapshot &&
+                                salesSnapshot.stock_risks.length > 0 && (
+                                    <div className="mb-3 space-y-1 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2">
+                                        <p className="text-[11px] font-semibold text-amber-800">
+                                            Perkiraan stok habis (laju 7 hari)
+                                        </p>
+                                        {salesSnapshot.stock_risks.map((p) => (
+                                            <div
+                                                key={p.id}
+                                                className="flex items-center justify-between gap-2 text-xs"
+                                            >
+                                                <span className="truncate text-text-primary">
+                                                    {p.name}
+                                                </span>
+                                                <span
+                                                    className={`shrink-0 font-semibold tabular-nums ${
+                                                        (p.days_left ?? 99) <= 7
+                                                            ? "text-danger"
+                                                            : "text-amber-800"
+                                                    }`}
+                                                >
+                                                    ±{p.days_left} hari
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
                             {bestSellers.length === 0 ? (
                                 <Empty>Belum ada produk terjual.</Empty>
                             ) : (
@@ -809,8 +881,8 @@ export default function OwnerDashboard() {
                                     <span
                                         className={`block text-lg font-semibold tabular-nums ${
                                             erpOverview.kpis.net_profit < 0
-                                                ? 'text-danger'
-                                                : 'text-text-primary'
+                                                ? "text-danger"
+                                                : "text-text-primary"
                                         }`}
                                     >
                                         {formatRupiah(
@@ -818,10 +890,10 @@ export default function OwnerDashboard() {
                                         )}
                                     </span>
                                     <span className="text-xs text-text-muted tabular-nums">
-                                        Margin{' '}
+                                        Margin{" "}
                                         {formatGrowth(
                                             erpOverview.kpis.net_margin_pct,
-                                        ).replace('+', '')}
+                                        ).replace("+", "")}
                                     </span>
                                 </span>
                             </div>
@@ -844,7 +916,7 @@ export default function OwnerDashboard() {
                             {erpOverview.kpis.missing_cogs_skus > 0 && (
                                 <p className="mt-3 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-xs text-amber-800">
                                     <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
-                                    HPP belum diisi untuk{' '}
+                                    HPP belum diisi untuk{" "}
                                     {erpOverview.kpis.missing_cogs_skus} produk,
                                     laba bisa terlihat lebih tinggi.
                                 </p>
@@ -854,7 +926,7 @@ export default function OwnerDashboard() {
 
                     <Panel
                         title="Pelanggan"
-                        description={`${kpis.total_customers.toLocaleString('id-ID')} total · ${kpis.active_vips} member VIP`}
+                        description={`${kpis.total_customers.toLocaleString("id-ID")} total · ${kpis.active_vips} member VIP`}
                         action={
                             <PanelLink href="/customers">Pelanggan</PanelLink>
                         }
@@ -913,7 +985,7 @@ export default function OwnerDashboard() {
                                                     {t.title}
                                                 </p>
                                                 <p className="mt-0.5 text-xs text-text-muted">
-                                                    {t.assignee_name} ·{' '}
+                                                    {t.assignee_name} ·{" "}
                                                     {t.status_label}
                                                 </p>
                                             </div>
@@ -1008,9 +1080,7 @@ export default function OwnerDashboard() {
                                     </tbody>
                                     <tfoot>
                                         <tr className="font-semibold text-text-primary">
-                                            <td className="px-5 py-3">
-                                                Total
-                                            </td>
+                                            <td className="px-5 py-3">Total</td>
                                             <td className="px-5 py-3 text-right">
                                                 {recapTotals.orders}
                                             </td>
@@ -1036,8 +1106,8 @@ export default function OwnerDashboard() {
                     <Panel
                         title="Catatan analisis"
                         description={
-                            summary.provider === 'local'
-                                ? 'Dihitung otomatis dari data penjualan'
+                            summary.provider === "local"
+                                ? "Dihitung otomatis dari data penjualan"
                                 : `Dibuat dengan ${summary.provider}`
                         }
                         action={
@@ -1048,7 +1118,7 @@ export default function OwnerDashboard() {
                                 className="inline-flex items-center gap-1 text-[13px] font-medium text-navy hover:underline disabled:opacity-50"
                             >
                                 <RefreshCw
-                                    className={`h-3.5 w-3.5 ${loadingSummary ? 'animate-spin' : ''}`}
+                                    className={`h-3.5 w-3.5 ${loadingSummary ? "animate-spin" : ""}`}
                                 />
                                 Perbarui
                             </button>
@@ -1096,30 +1166,33 @@ export default function OwnerDashboard() {
 /* ------------------------------------------------------------------ */
 
 const btnPrimary =
-    'inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white shadow-xs transition-colors hover:bg-navy-hover disabled:opacity-60';
+    "inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white shadow-xs transition-colors hover:bg-navy-hover disabled:opacity-60";
 const btnSecondary =
-    'inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary shadow-xs transition-colors hover:bg-surface-muted';
+    "inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary shadow-xs transition-colors hover:bg-surface-muted";
 
 function Segmented<T extends string>({
     options,
     value,
     onChange,
     label,
-    size = 'md',
+    size = "md",
+    stretch = false,
 }: {
     options: Array<{ key: T; label: string }>;
     value: T;
     onChange: (next: T) => void;
     label: string;
-    size?: 'sm' | 'md';
+    size?: "sm" | "md";
+    /** Penuh selebar layar di HP, tiap pilihan sama lebar. */
+    stretch?: boolean;
 }) {
     return (
         <div
             role="radiogroup"
             aria-label={label}
-            className={`inline-flex rounded-lg border border-border-subtle bg-surface-muted/70 p-0.5 ${
-                size === 'sm' ? 'h-8' : 'h-9'
-            }`}
+            className={`rounded-lg border border-border-subtle bg-surface-muted/70 p-0.5 ${
+                size === "sm" ? "h-8" : "h-9"
+            } ${stretch ? "flex w-full *:flex-1 *:px-1.5 sm:inline-flex sm:w-auto sm:*:flex-none sm:*:px-2.5" : "inline-flex"}`}
         >
             {options.map((opt) => {
                 const active = opt.key === value;
@@ -1131,11 +1204,11 @@ function Segmented<T extends string>({
                         aria-checked={active}
                         onClick={() => onChange(opt.key)}
                         className={`rounded-md px-2.5 font-medium whitespace-nowrap transition-colors ${
-                            size === 'sm' ? 'text-xs' : 'text-[13px]'
+                            size === "sm" ? "text-xs" : "text-[13px]"
                         } ${
                             active
-                                ? 'bg-surface text-text-primary shadow-xs ring-1 ring-border-subtle'
-                                : 'text-text-muted hover:text-text-primary'
+                                ? "bg-surface text-text-primary shadow-xs ring-1 ring-border-subtle"
+                                : "text-text-muted hover:text-text-primary"
                         }`}
                     >
                         {opt.label}
@@ -1182,11 +1255,11 @@ function Growth({ value }: { value: number | null }) {
     return (
         <span
             className={`inline-flex items-center gap-0.5 text-xs font-medium tabular-nums ${
-                up ? 'text-emerald-700' : 'text-danger'
+                up ? "text-emerald-700" : "text-danger"
             }`}
         >
             <Icon className="h-3.5 w-3.5" />
-            {formatGrowth(value).replace('+', '')}
+            {formatGrowth(value).replace("+", "")}
         </span>
     );
 }
@@ -1196,13 +1269,13 @@ function ActionCell({
     label,
     value,
     unit,
-    tone = 'default',
+    tone = "default",
 }: {
     href: string;
     label: string;
     value: number;
     unit: string;
-    tone?: 'default' | 'danger';
+    tone?: "default" | "danger";
 }) {
     const attention = value > 0;
     return (
@@ -1216,11 +1289,11 @@ function ActionCell({
                     {attention && (
                         <span
                             className={`h-1.5 w-1.5 rounded-full ${
-                                tone === 'danger' ? 'bg-danger' : 'bg-amber-500'
+                                tone === "danger" ? "bg-danger" : "bg-amber-500"
                             }`}
                         />
                     )}
-                    {value}{' '}
+                    {value}{" "}
                     <span className="text-xs font-normal text-text-muted">
                         {unit}
                     </span>
@@ -1236,7 +1309,7 @@ function Panel({
     description,
     action,
     children,
-    className = '',
+    className = "",
     flush = false,
 }: {
     title: string;
@@ -1263,7 +1336,7 @@ function Panel({
                 </div>
                 {action && <div className="shrink-0">{action}</div>}
             </header>
-            <div className={flush ? 'pb-1' : 'px-5 pb-5'}>{children}</div>
+            <div className={flush ? "pb-1" : "px-5 pb-5"}>{children}</div>
         </section>
     );
 }
@@ -1288,13 +1361,15 @@ function PanelLink({
 
 function Th({
     children,
-    className = '',
+    className = "",
 }: {
     children?: React.ReactNode;
     className?: string;
 }) {
     return (
-        <th className={`px-5 py-2.5 font-medium whitespace-nowrap ${className}`}>
+        <th
+            className={`px-5 py-2.5 font-medium whitespace-nowrap ${className}`}
+        >
             {children}
         </th>
     );
@@ -1334,7 +1409,7 @@ function Line({
         <div className="flex items-baseline justify-between gap-3">
             <dt className="text-text-muted">{label}</dt>
             <dd
-                className={`tabular-nums ${muted ? 'text-text-muted' : 'font-medium text-text-primary'}`}
+                className={`tabular-nums ${muted ? "text-text-muted" : "font-medium text-text-primary"}`}
             >
                 {value}
             </dd>

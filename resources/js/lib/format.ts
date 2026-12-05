@@ -46,11 +46,11 @@ export function formatGrowth(value: number | null | undefined): string {
 export function channelBadgeClass(code: string | null | undefined): string {
     switch (code) {
         case 'web_junso':
-            return 'border-[#5B4CE4]/20 bg-[#F0EEFF] text-[#493AD1]';
+            return 'border-[#2C3B7E]/20 bg-[#F2F4FA] text-[#1E2A63]';
         case 'shopee':
-            return 'border-[#EC4899]/25 bg-[#FDF2F8] text-[#BE185D]';
+            return 'border-orange-200 bg-orange-50 text-orange-800';
         case 'tiktok':
-            return 'border-slate-200 bg-slate-100 text-slate-800';
+            return 'border-teal-200 bg-teal-50 text-teal-800';
         default:
             return 'border-border-subtle bg-surface-muted text-text-muted';
     }
@@ -59,11 +59,11 @@ export function channelBadgeClass(code: string | null | undefined): string {
 export function channelColorHex(code: string | null | undefined): string {
     switch (code) {
         case 'web_junso':
-            return '#5B4CE4';
+            return '#2C3B7E';
         case 'shopee':
-            return '#EC4899';
+            return '#EE4D2D';
         case 'tiktok':
-            return '#A3B82B';
+            return '#0E9F9A';
         default:
             return '#94A3B8';
     }
@@ -90,9 +90,9 @@ export function statusBadgeClass(status: string): string {
 export function rfmBadgeClass(segment: string): string {
     switch (segment) {
         case 'champions':
-            return 'border-[#5B4CE4]/25 bg-[#5B4CE4] text-white';
+            return 'border-[#2C3B7E]/25 bg-[#2C3B7E] text-white';
         case 'loyal_vip':
-            return 'border-[#EC4899]/25 bg-[#FDF2F8] text-[#BE185D]';
+            return 'border-indigo-200 bg-indigo-50 text-indigo-800';
         case 'potential_loyalist':
             return 'border-emerald-200 bg-emerald-50 text-emerald-700';
         case 'at_risk':

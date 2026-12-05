@@ -182,7 +182,6 @@ function priorityPillClass(p: TaskPriorityCode): string {
 
 export default function TasksIndex() {
     const {
-        auth,
         tasks,
         selectedTaskId,
         canAssign,
@@ -479,25 +478,22 @@ export default function TasksIndex() {
 
             <div className="space-y-3">
                 {/* Bar Atas */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                        <Link
-                            href={auth.user?.home_path ?? '/owner'}
-                            className="rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-text-muted hover:text-text-primary"
-                        >
-                            ← Beranda
-                        </Link>
-                        <h1 className="text-lg font-bold tracking-tight text-text-primary sm:text-xl">
-                            Chat
+                <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                        <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-text-primary sm:text-[22px]">
+                            NOT
+                            <span
+                                title="Pesan baru dimuat otomatis"
+                                className="h-2 w-2 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15"
+                            />
                         </h1>
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                            Live
-                        </span>
+                        <p className="mt-0.5 truncate text-[13px] text-text-muted">
+                            Catatan dan tugas tim, lengkap dengan bukti kerja.
+                        </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="hidden rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-muted sm:inline-block">
+                    <div className="flex shrink-0 items-center gap-2 text-xs">
+                        <span className="hidden rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs text-text-muted tabular-nums md:inline-block">
                             {stats.pending +
                                 stats.in_progress +
                                 stats.revision}{' '}
@@ -512,34 +508,35 @@ export default function TasksIndex() {
                                 })
                             }
                             aria-label="Muat ulang pesan"
-                            className="rounded-xl border border-border-subtle bg-surface p-2 text-text-muted hover:border-navy hover:text-navy"
+                            title="Muat ulang"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle bg-surface text-text-muted shadow-xs hover:bg-surface-muted hover:text-text-primary"
                         >
-                            <RefreshCw className="h-3.5 w-3.5" />
+                            <RefreshCw className="h-4 w-4" />
                         </button>
                         {isOwner && (
                             <button
                                 type="button"
                                 onClick={() => setShowCreateModal(true)}
-                                className="inline-flex items-center gap-1 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white hover:bg-navy-hover sm:px-3.5"
+                                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3 text-[13px] font-medium text-white shadow-xs hover:bg-navy-hover sm:px-3.5"
                             >
-                                <Plus className="h-3.5 w-3.5" />
-                                Buat Tugas
+                                <Plus className="h-4 w-4" />
+                                Buat tugas
                             </button>
                         )}
                     </div>
                 </div>
 
                 {/* Split-Pane WhatsApp Layout */}
-                <div className="grid h-[calc(100dvh-13rem)] min-h-[420px] max-h-[680px] overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-[0_2px_10px_rgba(17,24,39,0.04)] sm:h-[calc(100dvh-11.5rem)] lg:h-[calc(100vh-11.5rem)] lg:min-h-[540px] lg:max-h-none lg:grid-cols-12">
+                <div className="grid h-[calc(100dvh-12rem)] min-h-[420px] grid-cols-1 max-h-[680px] overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-[0_2px_10px_rgba(17,24,39,0.04)] sm:h-[calc(100dvh-11.5rem)] lg:h-[calc(100vh-11.5rem)] lg:min-h-[540px] lg:max-h-none lg:grid-cols-12">
                     {/* PANEL KIRI: Daftar Obrolan Tugas */}
                     <aside
-                        className={`flex min-h-0 flex-col border-r border-border-subtle bg-surface lg:col-span-4 lg:flex ${
+                        className={`min-h-0 min-w-0 flex-col border-border-subtle bg-surface lg:col-span-4 lg:flex lg:border-r ${
                             mobileChatOpen ? 'hidden' : 'flex'
                         }`}
                     >
                         <div className="space-y-2 border-b border-border-subtle p-3">
                             <div className="relative">
-                                <Search className="absolute top-2.5 left-3 h-3.5 w-3.5 text-text-muted" />
+                                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
                                 <input
                                     type="search"
                                     value={searchText}
@@ -547,11 +544,11 @@ export default function TasksIndex() {
                                         setSearchText(e.target.value)
                                     }
                                     placeholder="Cari tugas, staf, atau bukti..."
-                                    className="w-full rounded-xl border border-border-subtle bg-surface-muted/70 py-1.5 pr-3 pl-8 text-xs outline-none focus:border-navy focus:bg-surface"
+                                    className="h-9 w-full rounded-lg border border-border-subtle bg-surface-muted/70 pr-3 pl-8 text-[13px] outline-none focus:border-navy focus:bg-surface"
                                 />
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="no-scrollbar -mx-3 flex items-center gap-1.5 overflow-x-auto px-3 *:shrink-0">
                                 <button
                                     type="button"
                                     onClick={() =>
@@ -560,7 +557,7 @@ export default function TasksIndex() {
                                             status: 'all',
                                         })
                                     }
-                                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                                    className={`h-7 rounded-md px-2.5 text-xs font-medium ${
                                         filters.date === 'all' &&
                                         filters.status === 'all'
                                             ? `${accentBg} text-white`
@@ -574,7 +571,7 @@ export default function TasksIndex() {
                                     onClick={() =>
                                         navigateFilter({ date: 'today' })
                                     }
-                                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                                    className={`h-7 rounded-md px-2.5 text-xs font-medium ${
                                         filters.date === 'today'
                                             ? `${accentBg} text-white`
                                             : 'bg-surface-muted text-text-muted hover:text-text-primary'
@@ -589,7 +586,7 @@ export default function TasksIndex() {
                                             status: e.target.value,
                                         })
                                     }
-                                    className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[11px] font-semibold text-text-primary outline-none focus:border-navy"
+                                    className="h-7 rounded-md border border-border-subtle bg-surface px-2 text-xs text-text-primary outline-none focus:border-navy"
                                 >
                                     <option value="all">Semua Status</option>
                                     {statuses.map((s) => (
@@ -606,7 +603,7 @@ export default function TasksIndex() {
                                                 assignee: e.target.value,
                                             })
                                         }
-                                        className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[11px] font-semibold text-text-primary outline-none focus:border-navy"
+                                        className="h-7 rounded-md border border-border-subtle bg-surface px-2 text-xs text-text-primary outline-none focus:border-navy"
                                     >
                                         <option value="all">Semua Staf</option>
                                         <option value="team">
@@ -702,7 +699,7 @@ export default function TasksIndex() {
 
                                             <div className="min-w-0 flex-1">
                                                 <div className="flex items-center justify-between gap-2">
-                                                    <p className="truncate text-xs font-bold text-text-primary">
+                                                    <p className="truncate text-[13px] font-semibold text-text-primary">
                                                         {t.title}
                                                     </p>
                                                     <span className="tabular-nums shrink-0 text-[10px] text-text-muted">
@@ -710,20 +707,20 @@ export default function TasksIndex() {
                                                     </span>
                                                 </div>
 
-                                                <p className="mt-0.5 truncate text-[10px] font-semibold text-navy">
+                                                <p className="mt-0.5 truncate text-[11px] text-text-muted">
                                                     {isOwner
                                                         ? `Owner → ${t.assignee_name}`
                                                         : `Dari ${t.creator_name}`}
                                                 </p>
 
-                                                <p className="mt-0.5 truncate text-[11px] text-text-muted">
+                                                <p className="mt-0.5 truncate text-xs text-text-primary/80">
                                                     {previewText}
                                                 </p>
 
                                                 <div className="mt-1.5 flex items-center justify-between gap-1.5">
                                                     <div className="flex items-center gap-1 overflow-hidden">
                                                         <span
-                                                            className={`rounded border px-1.5 py-0.5 text-[11px] font-bold uppercase ${statusPillClass(t.status)}`}
+                                                            className={`rounded-md border px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${statusPillClass(t.status)}`}
                                                         >
                                                             {t.status_label}
                                                         </span>

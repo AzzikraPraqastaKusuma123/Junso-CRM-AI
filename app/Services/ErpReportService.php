@@ -125,11 +125,14 @@ class ErpReportService
                 $orderCogs += $lineCogs;
                 $orderPkg += $linePkg;
 
-                if (isset($skuStats[$item->sku])) {
-                    $skuStats[$item->sku]['units_sold'] += $qty;
-                    $skuStats[$item->sku]['gross_sales'] += (int) $item->line_total;
-                    $skuStats[$item->sku]['total_cogs'] += ($lineCogs + $linePkg);
-                    $skuStats[$item->sku]['estimated_profit'] += ((int) $item->line_total - $lineCogs - $linePkg);
+                // Kunci ke SKU master yang tertaut (bukan teks SKU kanal), agar item
+                // marketplace dengan kode SKU berbeda tetap terhitung.
+                $statKey = $skuModel?->sku ?? $item->sku;
+                if (isset($skuStats[$statKey])) {
+                    $skuStats[$statKey]['units_sold'] += $qty;
+                    $skuStats[$statKey]['gross_sales'] += (int) $item->line_total;
+                    $skuStats[$statKey]['total_cogs'] += ($lineCogs + $linePkg);
+                    $skuStats[$statKey]['estimated_profit'] += ((int) $item->line_total - $lineCogs - $linePkg);
                 }
             }
 

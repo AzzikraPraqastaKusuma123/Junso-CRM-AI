@@ -1,14 +1,14 @@
-﻿import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ExternalLink, Truck } from 'lucide-react';
-import { useState } from 'react';
-import { PageHeader, SectionCard } from '@/components/ui';
+﻿import { Head, Link, router, usePage } from "@inertiajs/react";
+import { ExternalLink, Truck } from "lucide-react";
+import { useState } from "react";
+import { PageHeader, SectionCard } from "@/components/ui";
 import {
     channelBadgeClass,
     formatDateTime,
     formatRupiah,
     statusBadgeClass,
-} from '@/lib/format';
-import type { SharedProps } from '@/types';
+} from "@/lib/format";
+import type { SharedProps } from "@/types";
 
 type OrderDetailProps = SharedProps & {
     order: {
@@ -82,7 +82,7 @@ export default function OrderShow() {
                     backHref="/orders"
                     backLabel="Daftar Pesanan"
                     title={`Pesanan ${order.order_number}`}
-                    description={`${order.channel_name || 'Toko'} · ${formatDateTime(order.ordered_at)}`}
+                    description={`${order.channel_name || "Toko"} · ${formatDateTime(order.ordered_at)}`}
                     actions={
                         <>
                             <span
@@ -95,30 +95,30 @@ export default function OrderShow() {
                             >
                                 {order.status_label}
                             </span>
-                            {order.status_unified === 'ready_to_ship' &&
-                                (order.channel_code === 'web_junso' ? (
-                                    order.web_order_url ? (
-                                        <a
-                                            href={order.web_order_url}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-bold text-navy hover:bg-navy hover:text-white"
-                                        >
-                                            <ExternalLink className="h-4 w-4" />
-                                            Kirim di Web junso.id
-                                        </a>
-                                    ) : null
-                                ) : (
-                                    <button
-                                        type="button"
-                                        disabled={shipping}
-                                        onClick={handleShip}
-                                        className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                            {order.status_unified === "ready_to_ship" && (
+                                <button
+                                    type="button"
+                                    disabled={shipping}
+                                    onClick={handleShip}
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                >
+                                    <Truck className="h-4 w-4" />
+                                    {shipping ? "Memproses..." : "Buat Resi"}
+                                </button>
+                            )}
+                            {order.status_unified === "ready_to_ship" &&
+                                order.channel_code === "web_junso" &&
+                                order.web_order_url && (
+                                    <a
+                                        href={order.web_order_url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-bold text-navy hover:bg-navy hover:text-white"
                                     >
-                                        <Truck className="h-4 w-4" />
-                                        {shipping ? 'Memproses...' : 'Buat Resi'}
-                                    </button>
-                                ))}
+                                        <ExternalLink className="h-4 w-4" />
+                                        Buka di Web
+                                    </a>
+                                )}
                         </>
                     }
                 />
@@ -156,12 +156,12 @@ export default function OrderShow() {
                                         item.line_total !== null && (
                                             <div className="mt-2 flex items-center justify-between border-t border-border-subtle pt-1.5 text-[11px] tabular-nums text-text-muted">
                                                 <span>
-                                                    @{' '}
+                                                    @{" "}
                                                     {item.unit_price !== null
                                                         ? formatRupiah(
                                                               item.unit_price,
                                                           )
-                                                        : '—'}
+                                                        : "—"}
                                                 </span>
                                                 <span className="font-bold text-text-primary">
                                                     {formatRupiah(
@@ -179,7 +179,9 @@ export default function OrderShow() {
                                 <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
                                     <tr>
                                         <th className="py-2 pr-2">Kode</th>
-                                        <th className="py-2 pr-2">Nama Produk</th>
+                                        <th className="py-2 pr-2">
+                                            Nama Produk
+                                        </th>
                                         <th className="py-2 text-right">
                                             Jumlah
                                         </th>
@@ -214,7 +216,7 @@ export default function OrderShow() {
                                                     ? formatRupiah(
                                                           item.unit_price,
                                                       )
-                                                    : '—'}
+                                                    : "—"}
                                             </td>
                                             <td className="py-2.5 text-right font-bold">
                                                 {canViewReports &&
@@ -222,7 +224,7 @@ export default function OrderShow() {
                                                     ? formatRupiah(
                                                           item.line_total,
                                                       )
-                                                    : '—'}
+                                                    : "—"}
                                             </td>
                                         </tr>
                                     ))}
@@ -238,7 +240,7 @@ export default function OrderShow() {
                                 />
                                 <Row
                                     label="Diskon / Voucher"
-                                    value={`-${formatRupiah(order.discount_amount)}${order.voucher_code ? ` (${order.voucher_code})` : ''}`}
+                                    value={`-${formatRupiah(order.discount_amount)}${order.voucher_code ? ` (${order.voucher_code})` : ""}`}
                                 />
                                 <Row
                                     label="Ongkos Kirim"
@@ -288,8 +290,8 @@ export default function OrderShow() {
                                                 href={`/customers/${order.customer.id}`}
                                                 className="font-semibold text-navy hover:underline"
                                             >
-                                                Buka riwayat {order.customer.name}{' '}
-                                                →
+                                                Buka riwayat{" "}
+                                                {order.customer.name} →
                                             </Link>
                                         </dd>
                                     </div>
@@ -299,8 +301,8 @@ export default function OrderShow() {
                                         Kontak dan Kota
                                     </dt>
                                     <dd className="font-medium text-text-primary">
-                                        {order.buyer_phone || '—'} ·{' '}
-                                        {order.shipping_city || '—'}
+                                        {order.buyer_phone || "—"} ·{" "}
+                                        {order.shipping_city || "—"}
                                     </dd>
                                 </div>
                                 <div>
@@ -308,11 +310,13 @@ export default function OrderShow() {
                                         Ekspedisi dan Nomor Resi
                                     </dt>
                                     <dd className="font-mono text-text-primary">
-                                        {order.shipping_provider || '—'}{' '}
+                                        {order.shipping_provider || "—"}{" "}
                                         {order.shipping_service
                                             ? `(${order.shipping_service})`
-                                            : ''}{' '}
-                                        — {order.airwaybill_number || 'Belum ada resi'}
+                                            : ""}{" "}
+                                        —{" "}
+                                        {order.airwaybill_number ||
+                                            "Belum ada resi"}
                                     </dd>
                                 </div>
                                 <div>
@@ -352,7 +356,7 @@ function Row({
 }) {
     return (
         <div
-            className={`flex justify-between ${bold ? 'font-bold text-text-primary' : 'text-text-muted'}`}
+            className={`flex justify-between ${bold ? "font-bold text-text-primary" : "text-text-muted"}`}
         >
             <span>{label}</span>
             <span>{value}</span>

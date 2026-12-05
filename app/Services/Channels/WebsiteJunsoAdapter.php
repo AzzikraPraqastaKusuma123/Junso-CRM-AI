@@ -9,7 +9,6 @@ use App\Models\Channel;
 use App\Models\ChannelListing;
 use App\Models\OmnichannelOrder;
 use App\Services\CrmSettingsService;
-use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -203,14 +202,36 @@ class WebsiteJunsoAdapter implements MarketplaceChannelInterface
         return $res->successful();
     }
 
+    /**
+     * Minta website junso.id membuat resi lewat kurir yang dipakai toko
+     * (Biteship / Lion Parcel), persis seperti tombol "Buat Resi" di panel admin web.
+     */
     public function shipOrder(Channel $channel, OmnichannelOrder $order, array $options = []): array
     {
-        $baseUrl = rtrim((string) $this->settings->get('junso_web_base_url'), '/');
+        try {
+            $res = $this->signedRequest('POST', '/api/bridge/orders/'.urlencode((string) $order->external_order_id).'/ship', [], []);
+        } catch (Throwable $e) {
+            return [
+                'ok' => false,
+                'airwaybill' => $order->airwaybill_number,
+                'message' => 'Tidak dapat menghubungi junso.id: '.$e->getMessage(),
+            ];
+        }
+
+        if ($res->failed()) {
+            return [
+                'ok' => false,
+                'airwaybill' => $order->airwaybill_number,
+                'message' => 'junso.id menolak pengiriman: '.(string) ($res->json('message') ?? 'HTTP '.$res->status()),
+            ];
+        }
+
+        $awb = $res->json('airwaybill_number');
 
         return [
-            'ok' => false,
-            'airwaybill' => $order->airwaybill_number,
-            'message' => 'Pesanan web diproses dengan Biteship di panel '.$baseUrl.'/admin/orders/'.$order->external_order_id,
+            'ok' => true,
+            'airwaybill' => is_string($awb) && $awb !== '' ? $awb : $order->airwaybill_number,
+            'message' => 'Resi junso.id diterbitkan: '.(is_string($awb) && $awb !== '' ? $awb : '-'),
         ];
     }
 

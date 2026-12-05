@@ -1,0 +1,427 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\ContentPost;
+use App\Models\LiveSession;
+use App\Models\MasterSku;
+use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/**
+ * Impor CSV sesi Live / konten video. Nama kolom dikenali fleksibel (template
+ * Junso maupun ekspor TikTok Seller Center berbahasa Indonesia/Inggris).
+ * Kolom rupiah (GMV, biaya iklan) hanya disimpan bila pengimpor Owner.
+ */
+class MarketingImportService
+{
+    /** @var array<string, list<string>> */
+    public const LIVE_COLUMNS = [
+        'host_name' => ['host', 'nama host', 'creator', 'kreator', 'host name', 'nama kreator'],
+        'title' => ['judul', 'title', 'nama live', 'live name', 'judul live', 'live title'],
+        'started_at' => ['mulai', 'waktu mulai', 'start time', 'tanggal mulai', 'start', 'launched time', 'waktu tayang', 'tanggal'],
+        'ended_at' => ['selesai', 'waktu selesai', 'end time', 'end', 'waktu berakhir'],
+        'duration' => ['durasi', 'durasi menit', 'duration', 'duration min', 'duration minutes', 'live duration'],
+        'viewers_total' => ['penonton', 'total penonton', 'viewers', 'views', 'total viewers', 'tayangan'],
+        'peak_viewers' => ['puncak penonton', 'peak viewers', 'pcu', 'peak concurrent viewers', 'penonton tertinggi'],
+        'avg_watch_seconds' => ['rata rata durasi tonton', 'rata rata durasi tonton detik', 'avg watch time', 'average viewing duration', 'avg viewing duration', 'rata rata waktu tonton'],
+        'product_clicks' => ['klik produk', 'product clicks', 'klik keranjang', 'product click', 'klik keranjang kuning'],
+        'orders_count' => ['pesanan', 'orders', 'sku orders', 'jumlah pesanan', 'order', 'pesanan dibuat', 'created orders'],
+        'units_sold' => ['unit terjual', 'items sold', 'pcs', 'terjual', 'pcs terjual', 'produk terjual', 'units sold'],
+        'gmv' => ['gmv', 'omzet', 'revenue', 'gmv rp', 'penjualan'],
+        'ad_spend' => ['biaya iklan', 'ad spend', 'cost', 'biaya iklan rp', 'ads cost'],
+        'notes' => ['catatan', 'notes', 'note'],
+        'products' => ['sku', 'produk sku', 'sku produk', 'produk'],
+    ];
+
+    /** @var array<string, list<string>> */
+    public const CONTENT_COLUMNS = [
+        'title' => ['judul', 'title', 'video title', 'judul video', 'deskripsi video', 'video description', 'caption'],
+        'url' => ['url', 'link', 'tautan', 'video link', 'link video'],
+        'pillar' => ['pilar', 'pilar konten', 'pillar', 'kategori konten', 'jenis konten'],
+        'platform' => ['platform'],
+        'posted_at' => ['tanggal tayang', 'posted at', 'post time', 'tanggal', 'waktu posting', 'publish time', 'tanggal posting'],
+        'views' => ['views', 'tayangan', 'penayangan', 'video views', 'jumlah tayangan'],
+        'likes' => ['likes', 'suka', 'jumlah suka'],
+        'comments' => ['komentar', 'comments'],
+        'shares' => ['share', 'shares', 'dibagikan', 'bagikan'],
+        'product_clicks' => ['klik produk', 'product clicks', 'klik keranjang', 'product click', 'klik keranjang kuning'],
+        'orders_count' => ['pesanan', 'orders', 'sku orders', 'jumlah pesanan', 'order'],
+        'units_sold' => ['unit terjual', 'items sold', 'pcs', 'terjual', 'pcs terjual', 'units sold'],
+        'gmv' => ['gmv', 'omzet', 'revenue', 'gmv rp', 'penjualan'],
+        'ad_spend' => ['biaya iklan', 'biaya boost', 'ad spend', 'cost', 'boost'],
+        'notes' => ['catatan', 'notes', 'note'],
+        'products' => ['sku', 'produk sku', 'sku produk', 'produk'],
+    ];
+
+    /**
+     * @return array{imported: int, skipped: int, errors: list<string>}
+     */
+    public function import(string $type, UploadedFile $file, User $user): array
+    {
+        $rows = $this->readCsv($file);
+        $columns = $type === 'live' ? self::LIVE_COLUMNS : self::CONTENT_COLUMNS;
+
+        if ($rows === []) {
+            return ['imported' => 0, 'skipped' => 0, 'errors' => ['File kosong atau tidak terbaca sebagai CSV.']];
+        }
+
+        $header = array_shift($rows);
+        $map = $this->mapHeader($header, $columns);
+        $required = $type === 'live' ? ['host_name', 'started_at'] : ['title', 'posted_at'];
+        $missing = array_diff($required, array_keys($map));
+
+        if ($missing !== []) {
+            return ['imported' => 0, 'skipped' => 0, 'errors' => ['Kolom wajib tidak ditemukan: '.implode(', ', $missing).'. Gunakan template CSV dari halaman ini.']];
+        }
+
+        $isOwner = $user->canViewFinancialReports();
+        $skuIndex = MasterSku::query()->get(['id', 'sku'])->keyBy(fn (MasterSku $s): string => mb_strtolower($s->sku));
+        $imported = 0;
+        $skipped = 0;
+        $errors = [];
+
+        foreach ($rows as $i => $raw) {
+            $line = $i + 2;
+            if (count(array_filter($raw, fn ($v): bool => trim((string) $v) !== '')) === 0) {
+                continue;
+            }
+
+            $get = fn (string $key): string => isset($map[$key]) ? trim((string) ($raw[$map[$key]] ?? '')) : '';
+
+            try {
+                $products = $this->parseProducts($get('products'), $skuIndex);
+
+                if ($type === 'live') {
+                    $created = $this->importLiveRow($get, $user, $isOwner, $products);
+                } else {
+                    $created = $this->importContentRow($get, $user, $isOwner, $products);
+                }
+
+                $created ? $imported++ : $skipped++;
+            } catch (Throwable $e) {
+                $errors[] = "Baris {$line}: ".$e->getMessage();
+                if (count($errors) >= 15) {
+                    $errors[] = 'Impor dihentikan: terlalu banyak baris bermasalah.';
+                    break;
+                }
+            }
+        }
+
+        return compact('imported', 'skipped', 'errors');
+    }
+
+    /**
+     * @param  callable(string): string  $get
+     * @param  array<int, array{units_sold: int}>  $products
+     */
+    private function importLiveRow(callable $get, User $user, bool $isOwner, array $products): bool
+    {
+        $host = $get('host_name');
+        if ($host === '') {
+            throw new \RuntimeException('nama host kosong.');
+        }
+
+        $start = $this->parseDate($get('started_at'));
+        $end = $get('ended_at') !== '' ? $this->parseDate($get('ended_at')) : null;
+        if ($end === null) {
+            $minutes = $this->parseDurationMinutes($get('duration'));
+            $end = $start->copy()->addMinutes(max(1, $minutes));
+        }
+        if ($end->lessThanOrEqualTo($start)) {
+            throw new \RuntimeException('waktu selesai harus setelah waktu mulai.');
+        }
+
+        $exists = LiveSession::query()->where('host_name', $host)->where('started_at', $start)->exists();
+        if ($exists) {
+            return false;
+        }
+
+        DB::transaction(function () use ($get, $user, $isOwner, $products, $host, $start, $end): void {
+            $session = LiveSession::query()->create([
+                'created_by' => $user->id,
+                'platform' => 'tiktok',
+                'host_name' => mb_substr($host, 0, 120),
+                'title' => $get('title') !== '' ? mb_substr($get('title'), 0, 180) : null,
+                'started_at' => $start,
+                'ended_at' => $end,
+                'viewers_total' => $this->parseInt($get('viewers_total')),
+                'peak_viewers' => $this->parseInt($get('peak_viewers')),
+                'avg_watch_seconds' => $this->parseDurationSeconds($get('avg_watch_seconds')),
+                'product_clicks' => $this->parseInt($get('product_clicks')),
+                'orders_count' => $this->parseInt($get('orders_count')),
+                'units_sold' => $this->parseInt($get('units_sold')) ?: (int) array_sum(array_column($products, 'units_sold')),
+                'gmv' => $isOwner ? $this->parseInt($get('gmv')) : 0,
+                'ad_spend' => $isOwner ? $this->parseInt($get('ad_spend')) : 0,
+                'notes' => $get('notes') !== '' ? $get('notes') : null,
+                'source' => 'csv',
+            ]);
+            $session->products()->sync($products);
+        });
+
+        return true;
+    }
+
+    /**
+     * @param  callable(string): string  $get
+     * @param  array<int, array{units_sold: int}>  $products
+     */
+    private function importContentRow(callable $get, User $user, bool $isOwner, array $products): bool
+    {
+        $title = $get('title');
+        if ($title === '') {
+            throw new \RuntimeException('judul konten kosong.');
+        }
+
+        $posted = $this->parseDate($get('posted_at'));
+        $url = $get('url');
+
+        $exists = ContentPost::query()
+            ->when($url !== '', fn ($q) => $q->where('url', $url), fn ($q) => $q->where('title', $title)->where('posted_at', $posted))
+            ->exists();
+        if ($exists) {
+            return false;
+        }
+
+        $pillar = $this->resolvePillar($get('pillar'));
+        $platform = mb_strtolower($get('platform'));
+        $platform = in_array($platform, ['tiktok', 'instagram', 'shopee', 'youtube'], true) ? $platform : 'tiktok';
+
+        DB::transaction(function () use ($get, $user, $isOwner, $products, $title, $posted, $url, $pillar, $platform): void {
+            $post = ContentPost::query()->create([
+                'created_by' => $user->id,
+                'platform' => $platform,
+                'title' => mb_substr($title, 0, 180),
+                'url' => $url !== '' ? mb_substr($url, 0, 500) : null,
+                'pillar' => $pillar,
+                'posted_at' => $posted,
+                'views' => $this->parseInt($get('views')),
+                'likes' => $this->parseInt($get('likes')),
+                'comments' => $this->parseInt($get('comments')),
+                'shares' => $this->parseInt($get('shares')),
+                'product_clicks' => $this->parseInt($get('product_clicks')),
+                'orders_count' => $this->parseInt($get('orders_count')),
+                'units_sold' => $this->parseInt($get('units_sold')) ?: (int) array_sum(array_column($products, 'units_sold')),
+                'gmv' => $isOwner ? $this->parseInt($get('gmv')) : 0,
+                'ad_spend' => $isOwner ? $this->parseInt($get('ad_spend')) : 0,
+                'notes' => $get('notes') !== '' ? $get('notes') : null,
+                'source' => 'csv',
+            ]);
+            $post->products()->sync($products);
+        });
+
+        return true;
+    }
+
+    /**
+     * Template CSV siap pakai (header + 1 baris contoh).
+     *
+     * @return list<list<string>>
+     */
+    public function template(string $type, bool $isOwner): array
+    {
+        if ($type === 'live') {
+            $header = ['Host', 'Judul', 'Mulai', 'Selesai', 'Penonton', 'Puncak Penonton', 'Rata-rata Durasi Tonton (detik)', 'Klik Produk', 'Pesanan', 'Unit Terjual'];
+            $sample = ['Rina', 'Live Malam Sunscreen', '2026-12-04 19:00', '2026-12-04 21:00', '3200', '180', '75', '410', '38', '45'];
+        } else {
+            $header = ['Judul', 'URL', 'Pilar', 'Tanggal Tayang', 'Views', 'Likes', 'Komentar', 'Share', 'Klik Produk', 'Pesanan', 'Unit Terjual'];
+            $sample = ['Cara pakai sunscreen yang benar', 'https://www.tiktok.com/@junso/video/123', 'edukasi', '2026-12-04 12:00', '15000', '900', '45', '30', '260', '21', '24'];
+        }
+
+        if ($isOwner) {
+            $header = [...$header, 'GMV', 'Biaya Iklan'];
+            $sample = [...$sample, $type === 'live' ? '4500000' : '2100000', $type === 'live' ? '500000' : '150000'];
+        }
+
+        $header = [...$header, 'SKU', 'Catatan'];
+        $sample = [...$sample, 'JUNSOSS:30;JUNSOFW:15', ''];
+
+        return [$header, $sample];
+    }
+
+    /**
+     * @return list<list<string>>
+     */
+    private function readCsv(UploadedFile $file): array
+    {
+        $content = (string) file_get_contents($file->getRealPath());
+        $content = preg_replace('/^\xEF\xBB\xBF/', '', $content) ?? $content;
+
+        if (str_contains(substr($content, 0, 4), "\xFF\xFE") || str_contains(substr($content, 0, 4), "\xFE\xFF")) {
+            $content = (string) mb_convert_encoding($content, 'UTF-8', 'UTF-16');
+        }
+
+        $firstLine = strtok($content, "\n") ?: '';
+        $delimiter = substr_count($firstLine, ';') > substr_count($firstLine, ',') ? ';' : (substr_count($firstLine, "\t") > substr_count($firstLine, ',') ? "\t" : ',');
+
+        $rows = [];
+        $handle = fopen('php://temp', 'r+');
+        if ($handle === false) {
+            return [];
+        }
+        fwrite($handle, $content);
+        rewind($handle);
+        while (($row = fgetcsv($handle, 0, $delimiter, '"', '\\')) !== false) {
+            $rows[] = array_map(fn ($v): string => (string) $v, $row);
+            if (count($rows) > 2001) {
+                break; // batas aman 2.000 baris per impor
+            }
+        }
+        fclose($handle);
+
+        return $rows;
+    }
+
+    /**
+     * @param  list<string>  $header
+     * @param  array<string, list<string>>  $columns
+     * @return array<string, int>
+     */
+    private function mapHeader(array $header, array $columns): array
+    {
+        $normalized = array_map(fn (string $h): string => $this->normalize($h), $header);
+        $map = [];
+
+        foreach ($columns as $field => $aliases) {
+            $aliases = array_map(fn (string $a): string => $this->normalize($a), $aliases);
+            foreach ($normalized as $idx => $h) {
+                if (in_array($h, $aliases, true)) {
+                    $map[$field] = $idx;
+                    break;
+                }
+            }
+        }
+
+        return $map;
+    }
+
+    private function normalize(string $value): string
+    {
+        $value = mb_strtolower(trim($value));
+        $value = preg_replace('/\(.*?\)/', ' ', $value) ?? $value;
+        $value = preg_replace('/[^a-z0-9]+/', ' ', $value) ?? $value;
+
+        return trim(preg_replace('/\s+/', ' ', $value) ?? $value);
+    }
+
+    private function parseInt(string $value): int
+    {
+        $value = trim($value);
+        if ($value === '' || $value === '-') {
+            return 0;
+        }
+
+        // "1,2K" / "3.4K" / "1.2M" (format ringkas TikTok)
+        if (preg_match('/^([\d.,]+)\s*([kKmM])$/', $value, $m) === 1) {
+            $num = (float) str_replace(',', '.', $m[1]);
+
+            return (int) round($num * (strtolower($m[2]) === 'k' ? 1_000 : 1_000_000));
+        }
+
+        // Buang desimal ",00" / ".00" di akhir, lalu ambil digit saja (Rp1.234.567 → 1234567).
+        $value = preg_replace('/[.,]\d{1,2}$/', '', $value) ?? $value;
+
+        return (int) preg_replace('/\D/', '', $value);
+    }
+
+    private function parseDate(string $value): Carbon
+    {
+        $value = trim($value);
+        if ($value === '') {
+            throw new \RuntimeException('tanggal/waktu kosong.');
+        }
+
+        foreach (['d/m/Y H:i:s', 'd/m/Y H:i', 'd/m/Y', 'd-m-Y H:i', 'd-m-Y', 'Y/m/d H:i'] as $format) {
+            try {
+                $parsed = Carbon::createFromFormat($format, $value, SalesAnalyticsService::TZ);
+                if ($parsed !== null && $parsed->format($format) === $value) {
+                    return $format === 'd/m/Y' || $format === 'd-m-Y' ? $parsed->startOfDay()->utc() : $parsed->utc();
+                }
+            } catch (Throwable) {
+                // coba format berikutnya
+            }
+        }
+
+        try {
+            return Carbon::parse($value, SalesAnalyticsService::TZ)->utc();
+        } catch (Throwable) {
+            throw new \RuntimeException("format tanggal \"{$value}\" tidak dikenali (pakai 2026-12-04 19:00 atau 04/12/2026 19:00).");
+        }
+    }
+
+    private function parseDurationMinutes(string $value): int
+    {
+        $value = trim($value);
+        if (preg_match('/^(\d+):(\d{2})(?::(\d{2}))?$/', $value, $m) === 1) {
+            return (int) $m[1] * 60 + (int) $m[2]; // "1:30" atau "01:30:00" → 90 menit
+        }
+        if (preg_match('/(\d+)\s*(j|jam|h)/i', $value, $h) === 1) {
+            preg_match('/(\d+)\s*(m|mnt|menit|min)/i', $value, $mm);
+
+            return (int) $h[1] * 60 + (int) ($mm[1] ?? 0);
+        }
+
+        return $this->parseInt($value);
+    }
+
+    private function parseDurationSeconds(string $value): int
+    {
+        $value = trim($value);
+        if (preg_match('/^(?:(\d+):)?(\d+):(\d{2})$/', $value, $m) === 1) {
+            return (int) ($m[1] ?: 0) * 3600 + (int) $m[2] * 60 + (int) $m[3];
+        }
+        if (preg_match('/(\d+)\s*m(?:in|nt|enit)?\s*(\d+)?\s*s?/i', $value, $m) === 1 && ! ctype_digit($value)) {
+            return (int) $m[1] * 60 + (int) ($m[2] ?? 0);
+        }
+
+        return $this->parseInt($value);
+    }
+
+    /**
+     * "JUNSOSS:30;JUNSOFW:15" atau "JUNSOSS, JUNSOFW" → [master_sku_id => ['units_sold' => n]].
+     *
+     * @param  Collection<string, MasterSku>  $skuIndex
+     * @return array<int, array{units_sold: int}>
+     */
+    private function parseProducts(string $value, $skuIndex): array
+    {
+        $result = [];
+        foreach (preg_split('/[;|,\n]+/', $value) ?: [] as $part) {
+            $part = trim($part);
+            if ($part === '') {
+                continue;
+            }
+            [$code, $units] = array_pad(array_map('trim', explode(':', $part, 2)), 2, '0');
+            $sku = $skuIndex->get(mb_strtolower($code));
+            if ($sku === null) {
+                throw new \RuntimeException("SKU \"{$code}\" tidak ada di Stok Gudang.");
+            }
+            $result[$sku->id] = ['units_sold' => ($result[$sku->id]['units_sold'] ?? 0) + $this->parseInt($units)];
+        }
+
+        return $result;
+    }
+
+    private function resolvePillar(string $value): string
+    {
+        $value = $this->normalize($value);
+        foreach (ContentPost::PILLARS as $pillar) {
+            if ($value === $pillar['value'] || $value === $this->normalize($pillar['label']) || str_replace(' ', '_', $value) === $pillar['value']) {
+                return $pillar['value'];
+            }
+        }
+
+        return match (true) {
+            str_contains($value, 'edukasi') => 'edukasi',
+            str_contains($value, 'review') => 'review',
+            str_contains($value, 'before') => 'before_after',
+            str_contains($value, 'promo') || str_contains($value, 'selling') => 'promo',
+            str_contains($value, 'testi') => 'testimoni',
+            default => 'lainnya',
+        };
+    }
+}

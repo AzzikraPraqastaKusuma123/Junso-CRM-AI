@@ -19,6 +19,9 @@ use Throwable;
  */
 class TikTokShopAdapter implements MarketplaceChannelInterface
 {
+    /** Batas aman jumlah halaman per sinkronisasi (100 item/halaman). */
+    private const MAX_PAGES = 30;
+
     public function __construct(private readonly CrmSettingsService $settings) {}
 
     public function code(): ChannelCode
@@ -34,21 +37,90 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
         return $appKey !== '' && $appSecret !== '' && (string) $channel->access_token !== '' && (string) $channel->external_shop_id !== '';
     }
 
-    public function authorizationUrl(string $state = 'junso_crm'): ?string
+    /**
+     * URL otorisasi seller. Partner Center versi baru memakai Service ID
+     * (services.tiktokshop.com/open/authorize?service_id=...). Bila Service ID
+     * belum diisi, gunakan format lama berbasis app_key sebagai cadangan.
+     */
+    public function authorizationUrl(string $state): ?string
     {
         $appKey = (string) $this->settings->get('tiktok_app_key');
+        $serviceId = (string) $this->settings->get('tiktok_service_id');
+
+        if ($serviceId !== '') {
+            return 'https://services.tiktokshop.com/open/authorize?'.http_build_query([
+                'service_id' => $serviceId,
+                'state' => $state,
+            ]);
+        }
+
         if ($appKey === '') {
             return null;
         }
 
-        $authHost = $this->settings->get('tiktok_env') === 'production'
-            ? 'https://services.tiktokshop.com/open/authorize'
-            : 'https://auth-sandbox.tiktok-shops.com/oauth/authorize';
-
-        return $authHost.'?'.http_build_query([
+        return $this->authHost().'/oauth/authorize?'.http_build_query([
             'app_key' => $appKey,
             'state' => $state,
         ]);
+    }
+
+    /**
+     * @return array{ok: bool, message: string}
+     */
+    public function refreshAccessToken(Channel $channel): array
+    {
+        $appKey = (string) $this->settings->get('tiktok_app_key');
+        $secret = (string) $this->settings->get('tiktok_app_secret');
+        $refreshToken = (string) $channel->refresh_token;
+
+        if ($appKey === '' || $secret === '' || $refreshToken === '') {
+            return ['ok' => false, 'message' => 'Refresh token TikTok Shop belum tersedia. Sambungkan ulang akun TikTok Shop.'];
+        }
+
+        try {
+            $res = Http::timeout(15)->get($this->authHost().'/api/v2/token/refresh', [
+                'app_key' => $appKey,
+                'app_secret' => $secret,
+                'refresh_token' => $refreshToken,
+                'grant_type' => 'refresh_token',
+            ])->json();
+
+            $tokenData = (array) ($res['data'] ?? []);
+            if (empty($tokenData['access_token'])) {
+                return [
+                    'ok' => false,
+                    'message' => 'Refresh token TikTok Shop gagal: '.(string) ($res['message'] ?? 'Access token tidak tersedia.'),
+                ];
+            }
+
+            $channel->update([
+                'access_token' => (string) $tokenData['access_token'],
+                'refresh_token' => (string) ($tokenData['refresh_token'] ?? $refreshToken),
+                'token_expires_at' => isset($tokenData['access_token_expire_in'])
+                    ? Carbon::createFromTimestamp((int) $tokenData['access_token_expire_in'])
+                    : now()->addDays(7),
+            ]);
+
+            return ['ok' => true, 'message' => 'Access token TikTok Shop berhasil diperbarui.'];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => 'Gagal memperbarui token TikTok Shop: '.$e->getMessage()];
+        }
+    }
+
+    /**
+     * Refresh otomatis bila token akan kedaluwarsa dalam 1 jam.
+     */
+    public function ensureFreshToken(Channel $channel): void
+    {
+        if ((string) $channel->refresh_token === '' || $channel->token_expires_at === null) {
+            return;
+        }
+
+        if ($channel->token_expires_at->gt(now()->addHour())) {
+            return;
+        }
+
+        $this->refreshAccessToken($channel);
     }
 
     /**
@@ -63,12 +135,8 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
             return ['ok' => false, 'message' => 'App Key / App Secret TikTok Shop belum diisi di Setelan API.'];
         }
 
-        $tokenUrl = $this->settings->get('tiktok_env') === 'production'
-            ? 'https://auth.tiktok-shops.com/api/v2/token/get'
-            : 'https://auth-sandbox.tiktok-shops.com/api/v2/token/get';
-
         try {
-            $res = Http::timeout(15)->get($tokenUrl, [
+            $res = Http::timeout(15)->get($this->authHost().'/api/v2/token/get', [
                 'app_key' => $appKey,
                 'app_secret' => $secret,
                 'auth_code' => $code,
@@ -143,10 +211,10 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
             return [];
         }
 
-        $res = $this->callApi($channel, 'POST', '/product/202309/products/search', ['page_size' => 50], ['status' => 'ACTIVATE']);
+        $products = $this->searchAllPages($channel, '/product/202309/products/search', ['status' => 'ACTIVATE'], 'products');
         $items = [];
 
-        foreach ((array) ($res['data']['products'] ?? []) as $product) {
+        foreach ($products as $product) {
             foreach ((array) ($product['skus'] ?? []) as $sku) {
                 $stock = array_sum(array_column((array) ($sku['inventory'] ?? []), 'quantity'));
 
@@ -177,14 +245,14 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
             return [];
         }
 
-        $res = $this->callApi($channel, 'POST', '/order/202309/orders/search', ['page_size' => 50], [
+        $orders = $this->searchAllPages($channel, '/order/202309/orders/search', [
             'update_time_ge' => ($since ?? now()->subDays(7))->timestamp,
             'update_time_lt' => time(),
-        ]);
+        ], 'orders');
 
         return array_map(
             fn (array $row): array => $this->normalizeOrder($row),
-            (array) ($res['data']['orders'] ?? [])
+            $orders
         );
     }
 
@@ -319,8 +387,55 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
      * @param  array<string, mixed>|null  $body
      * @return array<string, mixed>
      */
+    /**
+     * Ambil seluruh halaman endpoint search TikTok (next_page_token).
+     *
+     * @param  array<string, mixed>  $body
+     * @return list<array<string, mixed>>
+     */
+    private function searchAllPages(Channel $channel, string $path, array $body, string $listKey): array
+    {
+        $rows = [];
+        $pageToken = '';
+
+        for ($page = 0; $page < self::MAX_PAGES; $page++) {
+            $query = ['page_size' => 100];
+            if ($pageToken !== '') {
+                $query['page_token'] = $pageToken;
+            }
+
+            $res = $this->callApi($channel, 'POST', $path, $query, $body);
+
+            if (((int) ($res['code'] ?? -1)) !== 0) {
+                throw new \RuntimeException('TikTok Shop '.$path.': '.(string) ($res['message'] ?? 'respon tidak valid'));
+            }
+
+            foreach ((array) ($res['data'][$listKey] ?? []) as $row) {
+                if (is_array($row)) {
+                    $rows[] = $row;
+                }
+            }
+
+            $pageToken = (string) ($res['data']['next_page_token'] ?? '');
+            if ($pageToken === '') {
+                break;
+            }
+        }
+
+        return $rows;
+    }
+
+    private function authHost(): string
+    {
+        return $this->settings->get('tiktok_env') === 'production'
+            ? 'https://auth.tiktok-shops.com'
+            : 'https://auth-sandbox.tiktok-shops.com';
+    }
+
     private function callApi(Channel $channel, string $method, string $path, array $query = [], ?array $body = null): array
     {
+        $this->ensureFreshToken($channel);
+
         $appKey = (string) $this->settings->get('tiktok_app_key');
         $secret = (string) $this->settings->get('tiktok_app_secret');
         $shopCipher = (string) ($channel->credentials['shop_cipher'] ?? '');

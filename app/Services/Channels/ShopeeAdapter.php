@@ -19,6 +19,9 @@ use Throwable;
  */
 class ShopeeAdapter implements MarketplaceChannelInterface
 {
+    /** Batas aman jumlah halaman per sinkronisasi (100 item/halaman). */
+    private const MAX_PAGES = 30;
+
     public function __construct(private readonly CrmSettingsService $settings) {}
 
     public function code(): ChannelCode
@@ -106,6 +109,75 @@ class ShopeeAdapter implements MarketplaceChannelInterface
         }
     }
 
+    /**
+     * Perbarui access token memakai refresh token (access token Shopee berlaku ±4 jam,
+     * refresh token ±30 hari dan ikut diganti setiap kali refresh).
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function refreshAccessToken(Channel $channel): array
+    {
+        $partnerId = (string) $this->settings->get('shopee_partner_id');
+        $partnerKey = (string) $this->settings->get('shopee_partner_key');
+        $refreshToken = (string) $channel->refresh_token;
+        $shopId = (string) $channel->external_shop_id;
+
+        if ($partnerId === '' || $partnerKey === '' || $refreshToken === '' || $shopId === '') {
+            return ['ok' => false, 'message' => 'Refresh token Shopee belum tersedia. Sambungkan ulang akun Shopee.'];
+        }
+
+        $path = '/api/v2/auth/access_token/get';
+        $timestamp = time();
+        $sign = hash_hmac('sha256', $partnerId.$path.$timestamp, $partnerKey);
+
+        try {
+            $url = $this->baseUrl().$path.'?'.http_build_query([
+                'partner_id' => (int) $partnerId,
+                'timestamp' => $timestamp,
+                'sign' => $sign,
+            ]);
+
+            $res = Http::timeout(15)->post($url, [
+                'refresh_token' => $refreshToken,
+                'shop_id' => (int) $shopId,
+                'partner_id' => (int) $partnerId,
+            ])->json();
+
+            if (! is_array($res) || empty($res['access_token'])) {
+                return [
+                    'ok' => false,
+                    'message' => 'Refresh token Shopee gagal: '.(string) ($res['message'] ?? $res['error'] ?? 'Token tidak dikembalikan.'),
+                ];
+            }
+
+            $channel->update([
+                'access_token' => (string) $res['access_token'],
+                'refresh_token' => (string) ($res['refresh_token'] ?? $refreshToken),
+                'token_expires_at' => now()->addSeconds((int) ($res['expire_in'] ?? 14400)),
+            ]);
+
+            return ['ok' => true, 'message' => 'Access token Shopee berhasil diperbarui.'];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => 'Gagal memperbarui token Shopee: '.$e->getMessage()];
+        }
+    }
+
+    /**
+     * Refresh otomatis bila token akan kedaluwarsa dalam 10 menit.
+     */
+    public function ensureFreshToken(Channel $channel): void
+    {
+        if ((string) $channel->refresh_token === '' || $channel->token_expires_at === null) {
+            return;
+        }
+
+        if ($channel->token_expires_at->gt(now()->addMinutes(10))) {
+            return;
+        }
+
+        $this->refreshAccessToken($channel);
+    }
+
     public function testConnection(Channel $channel): array
     {
         if (! $this->isConfigured($channel)) {
@@ -138,23 +210,43 @@ class ShopeeAdapter implements MarketplaceChannelInterface
             return [];
         }
 
-        $list = $this->callShopApi($channel, 'GET', '/api/v2/product/get_item_list', [
-            'offset' => 0,
-            'page_size' => 50,
-            'item_status' => 'NORMAL',
-        ]);
+        // Paginasi: get_item_list maksimal 100/halaman, get_item_base_info maksimal 50 ID per panggilan.
+        $ids = [];
+        $offset = 0;
+        for ($page = 0; $page < self::MAX_PAGES; $page++) {
+            $list = $this->callShopApi($channel, 'GET', '/api/v2/product/get_item_list', [
+                'offset' => $offset,
+                'page_size' => 100,
+                'item_status' => 'NORMAL',
+            ]);
 
-        $ids = array_column((array) ($list['response']['item'] ?? []), 'item_id');
+            $this->throwIfError($list, 'get_item_list');
+
+            foreach ((array) ($list['response']['item'] ?? []) as $row) {
+                $ids[] = $row['item_id'];
+            }
+
+            if (empty($list['response']['has_next_page'])) {
+                break;
+            }
+            $offset = (int) ($list['response']['next_offset'] ?? $offset + 100);
+        }
+
         if ($ids === []) {
             return [];
         }
 
-        $info = $this->callShopApi($channel, 'GET', '/api/v2/product/get_item_base_info', [
-            'item_id_list' => implode(',', $ids),
-        ]);
+        $itemList = [];
+        foreach (array_chunk($ids, 50) as $chunk) {
+            $info = $this->callShopApi($channel, 'GET', '/api/v2/product/get_item_base_info', [
+                'item_id_list' => implode(',', $chunk),
+            ]);
+            $this->throwIfError($info, 'get_item_base_info');
+            array_push($itemList, ...(array) ($info['response']['item_list'] ?? []));
+        }
 
         $products = [];
-        foreach ((array) ($info['response']['item_list'] ?? []) as $item) {
+        foreach ($itemList as $item) {
             $itemId = (string) $item['item_id'];
             $itemName = (string) ($item['item_name'] ?? '');
             $imageUrl = $item['image']['image_url_list'][0] ?? null;
@@ -216,28 +308,51 @@ class ShopeeAdapter implements MarketplaceChannelInterface
             return [];
         }
 
-        $from = ($since ?? now()->subDays(7))->timestamp;
-        $list = $this->callShopApi($channel, 'GET', '/api/v2/order/get_order_list', [
-            'time_range_field' => 'update_time',
-            'time_from' => $from,
-            'time_to' => time(),
-            'page_size' => 50,
-        ]);
+        // Shopee membatasi rentang waktu get_order_list maksimal 15 hari.
+        $earliest = now()->subDays(15)->addMinute();
+        $from = $since === null || $since->lt($earliest) ? ($since === null ? now()->subDays(7) : $earliest) : $since;
 
-        $sns = array_column((array) ($list['response']['order_list'] ?? []), 'order_sn');
+        $sns = [];
+        $cursor = '';
+        for ($page = 0; $page < self::MAX_PAGES; $page++) {
+            $list = $this->callShopApi($channel, 'GET', '/api/v2/order/get_order_list', [
+                'time_range_field' => 'update_time',
+                'time_from' => $from->timestamp,
+                'time_to' => time(),
+                'page_size' => 100,
+                'cursor' => $cursor,
+            ]);
+
+            $this->throwIfError($list, 'get_order_list');
+            array_push($sns, ...array_column((array) ($list['response']['order_list'] ?? []), 'order_sn'));
+
+            if (empty($list['response']['more'])) {
+                break;
+            }
+            $cursor = (string) ($list['response']['next_cursor'] ?? '');
+            if ($cursor === '') {
+                break;
+            }
+        }
+
         if ($sns === []) {
             return [];
         }
 
-        $detail = $this->callShopApi($channel, 'GET', '/api/v2/order/get_order_detail', [
-            'order_sn_list' => implode(',', $sns),
-            'response_optional_fields' => 'buyer_username,recipient_address,item_list,total_amount,shipping_carrier,package_list',
-        ]);
+        $orders = [];
+        foreach (array_chunk(array_values(array_unique($sns)), 50) as $chunk) {
+            $detail = $this->callShopApi($channel, 'GET', '/api/v2/order/get_order_detail', [
+                'order_sn_list' => implode(',', $chunk),
+                'response_optional_fields' => 'buyer_username,recipient_address,item_list,total_amount,shipping_carrier,package_list,actual_shipping_fee',
+            ]);
+            $this->throwIfError($detail, 'get_order_detail');
 
-        return array_map(
-            fn (array $row): array => $this->normalizeOrder($row),
-            (array) ($detail['response']['order_list'] ?? [])
-        );
+            foreach ((array) ($detail['response']['order_list'] ?? []) as $row) {
+                $orders[] = $this->normalizeOrder($row);
+            }
+        }
+
+        return $orders;
     }
 
     public function pushStock(Channel $channel, ChannelListing $listing, int $availableStock): bool
@@ -272,7 +387,8 @@ class ShopeeAdapter implements MarketplaceChannelInterface
 
         $res = $this->callShopApi($channel, 'POST', '/api/v2/logistics/ship_order', [], [
             'order_sn' => $order->external_order_id,
-            'dropoff' => $options['dropoff'] ?? [],
+            // Shopee mewajibkan object JSON ({}), bukan array kosong ([]).
+            'dropoff' => (object) ($options['dropoff'] ?? []),
         ]);
 
         if (! empty($res['error'])) {
@@ -372,6 +488,8 @@ class ShopeeAdapter implements MarketplaceChannelInterface
      */
     private function callShopApi(Channel $channel, string $method, string $path, array $query = [], ?array $body = null): array
     {
+        $this->ensureFreshToken($channel);
+
         $partnerId = (string) $this->settings->get('shopee_partner_id');
         $partnerKey = (string) $this->settings->get('shopee_partner_key');
         $accessToken = (string) $channel->access_token;
@@ -395,6 +513,18 @@ class ShopeeAdapter implements MarketplaceChannelInterface
             : Http::timeout(15)->get($url);
 
         return (array) ($response->json() ?? []);
+    }
+
+    /**
+     * Error Shopee tidak boleh dianggap "0 data": lempar agar tercatat gagal di Sync Log.
+     *
+     * @param  array<string, mixed>  $res
+     */
+    private function throwIfError(array $res, string $endpoint): void
+    {
+        if (! empty($res['error'])) {
+            throw new \RuntimeException("Shopee {$endpoint}: ".(string) ($res['message'] ?? $res['error']));
+        }
     }
 
     private function baseUrl(): string
