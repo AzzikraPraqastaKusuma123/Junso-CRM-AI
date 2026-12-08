@@ -2337,6 +2337,19 @@ class OmnichannelHubTest extends TestCase
             ->assertSessionHas('success');
 
         $this->assertSame(943, ChannelListing::query()->where('master_sku_id', $fw->id)->value('last_synced_stock'));
+
+        // Log gagal dari kanal lain (mis. TikTok Affiliate) tidak boleh mencemari indikator error Website junso.id.
+        $tiktok = Channel::query()->where('code', ChannelCode::TikTok->value)->first();
+        if ($tiktok !== null) {
+            SyncLog::query()->create([
+                'channel_id' => $tiktok->id,
+                'direction' => 'inbound',
+                'topic' => 'affiliate.orders_sync',
+                'status' => 'failed',
+                'message' => 'Scope belum aktif di TikTok.',
+            ]);
+        }
+
         $this->actingAs($owner)
             ->get('/warehouse')
             ->assertOk()

@@ -87,12 +87,14 @@ class AffiliateTrackingLinkController extends Controller
             'code' => ['nullable', 'string', 'min:3', 'max:40', 'regex:/^[A-Za-z0-9_-]+$/', 'unique:affiliate_tracking_links,code'],
             'utm_campaign' => ['nullable', 'string', 'max:100'],
             'tiktok_material_id' => ['nullable', 'string', 'max:120'],
+            'tiktok_collaboration_id' => ['nullable', 'string', 'max:30', 'regex:/^\d+$/'],
             'generate_tiktok_link' => ['nullable', 'boolean'],
         ], [
             'title.required' => 'Judul tracking link wajib diisi.',
             'destination_url.url' => 'URL tujuan harus diawali http:// atau https://.',
             'code.regex' => 'Kode pendek hanya boleh huruf, angka, tanda hubung (-), atau garis bawah (_).',
             'code.unique' => 'Kode pendek tersebut sudah dipakai link lain.',
+            'tiktok_collaboration_id.regex' => 'ID Target Collaboration TikTok hanya berisi angka.',
         ]);
 
         $submission = ! empty($validated['affiliate_submission_id'])
@@ -145,8 +147,10 @@ class AffiliateTrackingLinkController extends Controller
         $tiktokStatus = null;
         $tiktokNote = null;
 
+        // Link resmi TikTok hanya bisa dibuat dari ID Target Collaboration (bukan ID produk).
+        $collaborationId = trim((string) ($validated['tiktok_collaboration_id'] ?? ''));
         if (! empty($validated['generate_tiktok_link'])) {
-            $apiResult = $this->tryGenerateTikTokLink($tiktok, $materialId, $code);
+            $apiResult = $this->tryGenerateTikTokLink($tiktok, $collaborationId, $code);
             $tiktokShareLink = $apiResult['share_link'];
             $tiktokStatus = $apiResult['status'];
             $tiktokNote = $apiResult['note'];
@@ -161,7 +165,7 @@ class AffiliateTrackingLinkController extends Controller
             'channel' => $validated['channel'],
             'destination_url' => $destinationUrl,
             'tiktok_share_link' => $tiktokShareLink,
-            'tiktok_material_id' => $materialId !== '' ? $materialId : null,
+            'tiktok_material_id' => $collaborationId !== '' ? $collaborationId : ($materialId !== '' ? $materialId : null),
             'tiktok_link_status' => $tiktokStatus,
             'tiktok_link_note' => $tiktokNote,
             'utm_source' => 'affiliate',
@@ -196,19 +200,6 @@ class AffiliateTrackingLinkController extends Controller
         TikTokShopAdapter $tiktok,
     ): RedirectResponse {
         $materialId = trim((string) ($trackingLink->tiktok_material_id ?? ''));
-        if ($materialId === '' && $trackingLink->master_sku_id !== null) {
-            $listing = ChannelListing::query()
-                ->where('master_sku_id', $trackingLink->master_sku_id)
-                ->whereHas('channel', fn ($q) => $q->where('code', ChannelCode::TikTok->value))
-                ->first();
-            if ($listing?->external_product_id) {
-                $materialId = (string) $listing->external_product_id;
-            }
-        }
-
-        if ($materialId === '' && preg_match('/\/product\/(\d{6,})/', $trackingLink->destination_url, $m) === 1) {
-            $materialId = $m[1];
-        }
 
         $res = $this->tryGenerateTikTokLink($tiktok, $materialId, $trackingLink->code);
         $trackingLink->update([
@@ -255,7 +246,7 @@ class AffiliateTrackingLinkController extends Controller
             return [
                 'share_link' => null,
                 'status' => 'missing_product',
-                'note' => 'Pilih produk TikTok Shop atau isi ID Produk TikTok agar bisa dibuatkan link via TikTok API; link pelacak JUNSO tetap aktif.',
+                'note' => 'Isi ID Target Collaboration TikTok (dari Seller Center → Affiliate → Target Collaboration) agar dibuatkan link undangan resmi; link pelacak JUNSO tetap aktif.',
             ];
         }
 

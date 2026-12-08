@@ -272,4 +272,58 @@ class SalesAnalyticsTest extends TestCase
 
         $this->assertSame(3, $ss['units_sold'], 'item dengan kode SKU kanal berbeda tetap terhitung');
     }
+
+    public function test_sales_analytics_tracks_offline_event_channel_and_web_realtime_status(): void
+    {
+        $seed = $this->seedSales();
+        $owner = $this->user(UserRole::Owner, 'owner@junso.id');
+
+        app(\App\Services\CrmSettingsService::class)->update([
+            'junso_web_base_url' => 'https://junso.id',
+            'junso_bridge_secret' => 'prod-bridge-secret',
+        ]);
+        Channel::query()->create([
+            'code' => ChannelCode::WebJunso->value,
+            'name' => 'Website junso.id',
+            'mode' => 'live',
+            'is_active' => true,
+            'last_synced_at' => now(),
+        ]);
+
+        $offline = Channel::query()->create([
+            'code' => ChannelCode::OfflineEvent->value,
+            'name' => 'Event / Acara (Offline)',
+            'mode' => 'manual',
+            'is_active' => true,
+        ]);
+        $evtOrder = OmnichannelOrder::query()->create([
+            'channel_id' => $offline->id,
+            'external_order_id' => 'EVT-1',
+            'order_number' => 'EVT-1',
+            'status_unified' => UnifiedOrderStatus::Completed,
+            'status_raw' => 'selesai',
+            'gross_amount' => 160000,
+            'net_payout' => 160000,
+            'buyer_name' => 'Pengunjung Event',
+            'ordered_at' => now()->subDay(),
+        ]);
+        $evtOrder->items()->create([
+            'master_sku_id' => $seed['fw']->id,
+            'sku' => 'JUNSOFW',
+            'product_name' => 'Face Wash',
+            'qty' => 2,
+            'unit_price' => 80000,
+            'line_total' => 160000,
+        ]);
+
+        $this->actingAs($owner)
+            ->get('/sales-analytics?period=30d')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('realtimeStatus.web_connected', true)
+                ->where('realtimeStatus.web_source_url', 'https://junso.id')
+                ->where('summary.channel_units.offline_event', 2)
+                ->where('summary.total_units', 6)
+                ->etc());
+    }
 }

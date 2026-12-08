@@ -30,6 +30,9 @@ class LiveMonitorService
     /** Sesi API dianggap selesai bila tidak terlihat lagi di sinkron selama ini. */
     public const API_STALE_MINUTES = 20;
 
+    /** Pesanan dari ruang LIVE dalam rentang ini = LIVE dianggap masih berjalan. */
+    public const ORDER_SIGNAL_MINUTES = 30;
+
     /** Sesi manual yang lupa ditutup otomatis diakhiri setelah sekian jam. */
     public const MANUAL_MAX_HOURS = 12;
 
@@ -188,7 +191,8 @@ class LiveMonitorService
             }
             $maxViews = (int) max(array_column($rows, 'views_total'));
             $maxPeak = (int) max(array_column($rows, 'current_viewers'));
-            $maxLikes = (int) max(array_column($rows, 'likes_count'));
+            // Like dari TikTok per menit (bukan kumulatif): total sesi = jumlah semua menit.
+            $maxLikes = (int) array_sum(array_column($rows, 'likes_count'));
 
             $s->update([
                 'story_synced_at' => now(),
@@ -200,19 +204,31 @@ class LiveMonitorService
         });
     }
 
+    /** Masih ada pesanan baru dari ruang LIVE ini (line_items[].room_id)? */
+    public static function hasFreshOrderSignal(?LiveSession $s): bool
+    {
+        return $s?->order_signal_at !== null
+            && $s->order_signal_at->gt(now()->subMinutes(self::ORDER_SIGNAL_MINUTES));
+    }
+
     /** Tutup sesi yang tidak lagi terlihat (API) atau lupa diakhiri (manual). */
     public function closeStale(): int
     {
         $closed = 0;
         $stale = LiveSession::query()->where('is_live', true)->get()->filter(function (LiveSession $s): bool {
-            return $s->source === 'api'
-                ? ($s->last_seen_at ?? $s->started_at)->lt(now()->subMinutes(self::API_STALE_MINUTES))
-                : $s->started_at->lt(now()->subHours(self::MANUAL_MAX_HOURS));
+            if ($s->source !== 'api') {
+                return $s->started_at->lt(now()->subHours(self::MANUAL_MAX_HOURS));
+            }
+
+            return ! self::hasFreshOrderSignal($s)
+                && ($s->last_seen_at ?? $s->started_at)->lt(now()->subMinutes(self::API_STALE_MINUTES));
         });
 
         foreach ($stale as $s) {
             $end = $s->source === 'api'
-                ? ($s->last_seen_at ?? now())
+                ? ($s->order_signal_at !== null && $s->order_signal_at->gte($s->last_seen_at ?? $s->started_at)
+                    ? $s->order_signal_at
+                    : ($s->last_seen_at ?? now()))
                 : $s->started_at->copy()->addHours(self::MANUAL_MAX_HOURS);
             $s->update(['is_live' => false, 'ended_at' => $end]);
             $this->announceEnd($s, null);

@@ -18,6 +18,7 @@ use App\Services\CrmSettingsService;
 use App\Services\MarketingImportService;
 use App\Services\OmnichannelSyncService;
 use App\Services\SalesAnalyticsService;
+use App\Services\TikTokContentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -47,6 +48,7 @@ class SalesAnalyticsController extends Controller
         SalesAnalyticsService $analytics,
         TikTokShopAdapter $tiktok,
         CrmSettingsService $settings,
+        TikTokContentService $tiktokContent,
     ): Response {
         /** @var User $user */
         $user = $request->user();
@@ -56,14 +58,27 @@ class SalesAnalyticsController extends Controller
         $data = $analytics->build($start, $end, $isOwner, $user->id, $isOwner);
         $tiktokChannel = Channel::query()->where('code', ChannelCode::TikTok->value)->first();
         $tiktokConnected = $tiktokChannel !== null && $tiktok->isConfigured($tiktokChannel);
+        $webChannel = Channel::query()->where('code', ChannelCode::WebJunso->value)->first();
+        $webUrl = rtrim((string) $settings->get('junso_web_base_url'), '/');
+        $webSecret = trim((string) $settings->get('junso_bridge_secret'));
+        $webConnected = $webChannel !== null
+            && $webChannel->is_active
+            && $webUrl !== ''
+            && $webSecret !== ''
+            && $webChannel->last_synced_at !== null;
 
         return Inertia::render('sales-analytics/index', [
             ...$data,
             'realtimeStatus' => [
+                'web_connected' => $webConnected,
+                'web_source_url' => $webUrl !== '' ? $webUrl : 'https://junso.id',
+                'web_last_synced_at' => $webChannel?->last_synced_at?->toIso8601String(),
                 'tiktok_connected' => $tiktokConnected,
                 'tiktok_mode' => $tiktokConnected ? 'live' : 'disconnected',
                 'tiktok_last_synced_at' => $tiktokChannel?->last_synced_at?->toIso8601String(),
                 'auto_sync_analytics' => (bool) $settings->get('tiktok_auto_sync_analytics'),
+                'tiktok_content_connected' => $tiktokContent->isConnected(),
+                'tiktok_content_synced_at' => $tiktokContent->status()['last_synced_at'],
                 'server_time' => now()->toIso8601String(),
             ],
             'filters' => [
@@ -108,47 +123,63 @@ class SalesAnalyticsController extends Controller
     }
 
     /**
-     * Tarik pembaruan real-time produk, pesanan, Live, dan konten TikTok langsung dari halaman Analisis Penjualan / LIVE.
+     * Tarik pembaruan real-time produk, pelanggan, pesanan, Live, dan konten dari Website junso.id & TikTok Shop.
      */
     public function syncRealtime(
         Request $request,
         OmnichannelSyncService $sync,
         TikTokShopAdapter $tiktok,
+        CrmSettingsService $settings,
     ): RedirectResponse {
         $sync->ensureDefaultChannels();
+        $webChannel = Channel::query()->where('code', ChannelCode::WebJunso->value)->first();
         $tiktokChannel = Channel::query()->where('code', ChannelCode::TikTok->value)->first();
         $days = max(1, min(29, (int) $request->input('days', 29)));
 
-        if ($tiktokChannel === null || ! $tiktok->isConfigured($tiktokChannel)) {
-            $webChannel = Channel::query()->where('code', ChannelCode::WebJunso->value)->first();
-            if ($webChannel !== null && $webChannel->is_active) {
-                try {
-                    $sync->syncOrders($webChannel);
-                } catch (Throwable) {
-                    // Alert otomatis sudah dicatat untuk Administrator oleh OmnichannelSyncService.
+        $summaries = [];
+        $errors = [];
+
+        $webConfigured = $webChannel !== null
+            && $webChannel->is_active
+            && trim((string) $settings->get('junso_web_base_url')) !== ''
+            && trim((string) $settings->get('junso_bridge_secret')) !== '';
+
+        if ($webConfigured) {
+            try {
+                $webProd = $sync->syncProducts($webChannel);
+                $webCust = $sync->syncCustomersFromWeb($webChannel);
+                $webOrd = $sync->syncOrders($webChannel);
+                $summaries[] = "Website junso.id ({$webProd['synced']} produk, {$webCust['synced']} pelanggan, {$webOrd['synced']} pesanan)";
+            } catch (Throwable $e) {
+                $errors[] = 'Website junso.id: '.$e->getMessage();
+            }
+        }
+
+        if ($tiktokChannel !== null && $tiktok->isConfigured($tiktokChannel)) {
+            try {
+                $prod = $sync->syncProducts($tiktokChannel);
+                $ord = $sync->syncOrders($tiktokChannel);
+                $analytics = $sync->syncTikTokAnalytics($tiktokChannel, $days);
+                $histNote = '';
+                if ($days >= 14) {
+                    $officialHist = $sync->syncTikTokOfficialHistory($tiktokChannel, 360);
+                    $histNote = ", riwayat {$officialHist['videos_synced']} video & {$officialHist['lives_synced']} LIVE";
                 }
+                $summaries[] = "TikTok Shop ({$prod['synced']} produk, {$ord['synced']} pesanan, {$analytics['live_synced']} LIVE, {$analytics['video_synced']} konten{$histNote})";
+            } catch (Throwable $e) {
+                $errors[] = 'TikTok Shop: '.$e->getMessage();
             }
-
-            return back()->with('error', 'API TikTok Shop belum terhubung ke toko Live. Minta Administrator mengisi App Key/Secret/Service ID di Setelan API dan menghubungkan akun di Toko Online.');
+        } elseif (! $webConfigured) {
+            return back()->with('error', 'Belum ada kanal API aktif (Website junso.id / TikTok Shop). Minta Administrator melengkapi kredensial di Setelan API dan menghubungkan akun di Toko Online.');
         }
 
-        try {
-            $prod = $sync->syncProducts($tiktokChannel);
-            $ord = $sync->syncOrders($tiktokChannel);
-            $analytics = $sync->syncTikTokAnalytics($tiktokChannel, $days);
-            $histNote = '';
-            if ($days >= 14) {
-                $officialHist = $sync->syncTikTokOfficialHistory($tiktokChannel, 360);
-                $histNote = " (riwayat akun resmi: {$officialHist['videos_synced']} video & {$officialHist['lives_synced']} LIVE sejak {$officialHist['oldest_date']})";
-            }
+        if ($summaries !== []) {
+            $suffix = $errors !== [] ? ' | Kendala sebagian: '.implode('; ', $errors) : '.';
 
-            return back()->with(
-                'success',
-                "Sinkron langsung TikTok ({$days} hari) selesai: {$prod['synced']} produk, {$ord['synced']} pesanan, {$analytics['live_synced']} sesi LIVE & {$analytics['video_synced']} konten resmi diperbarui{$histNote}."
-            );
-        } catch (Throwable $e) {
-            return back()->with('error', 'Kendala sinkron API TikTok (Administrator telah diberi alert): '.$e->getMessage());
+            return back()->with('success', 'Sinkron real-time selesai: '.implode(' · ', $summaries).$suffix);
         }
+
+        return back()->with('error', 'Kendala sinkron API (Administrator telah diberi alert): '.implode('; ', $errors));
     }
 
     public function updateLive(Request $request, LiveSession $liveSession): RedirectResponse

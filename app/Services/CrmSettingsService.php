@@ -18,6 +18,9 @@ class CrmSettingsService
         'tiktok_env' => ['services.tiktok.env', 'string'],
         'tiktok_service_id' => ['services.tiktok.service_id', 'string'],
         'tiktok_auto_sync_analytics' => ['services.tiktok.auto_sync_analytics', 'bool'],
+        // Aplikasi TikTok for Developers (Login Kit + Display API) untuk konten TikTok biasa.
+        'tiktok_content_client_key' => ['services.tiktok_content.client_key', 'string'],
+        'tiktok_content_client_secret' => ['services.tiktok_content.client_secret', 'string'],
         'alert_telegram_bot_token' => ['services.alerts.telegram_bot_token', 'string'],
         'alert_telegram_chat_id' => ['services.alerts.telegram_chat_id', 'string'],
         'alert_email_enabled' => ['services.alerts.email_enabled', 'bool'],
@@ -62,6 +65,7 @@ class CrmSettingsService
         'junso_bridge_secret',
         'shopee_partner_key',
         'tiktok_app_secret',
+        'tiktok_content_client_secret',
         'ai_api_key',
         'alert_telegram_bot_token',
     ];

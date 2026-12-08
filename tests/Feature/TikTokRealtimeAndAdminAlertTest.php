@@ -110,7 +110,7 @@ class TikTokRealtimeAndAdminAlertTest extends TestCase
                     ]],
                 ],
             ]),
-            'https://open-api.tiktokglobalshop.com/analytics/202509/shop_videos/performance*' => Http::response([
+            'https://open-api.tiktokglobalshop.com/analytics/202605/shop_videos/performance*' => Http::response([
                 'code' => 0,
                 'message' => 'Success',
                 'data' => [
@@ -204,7 +204,7 @@ class TikTokRealtimeAndAdminAlertTest extends TestCase
             'https://open-api.tiktokglobalshop.com/analytics/202509/shop_lives/performance*' => Http::sequence()
                 ->push(['code' => 105002, 'message' => 'Missing scope data.shop_analytics.public.read'])
                 ->push(['code' => 0, 'data' => ['live_stream_sessions' => [], 'next_page_token' => '']]),
-            'https://open-api.tiktokglobalshop.com/analytics/202509/shop_videos/performance*' => Http::sequence()
+            'https://open-api.tiktokglobalshop.com/analytics/202605/shop_videos/performance*' => Http::sequence()
                 ->push(['code' => 105002, 'message' => 'Missing scope data.shop_analytics.public.read'])
                 ->push(['code' => 0, 'data' => ['videos' => [], 'next_page_token' => '']]),
             'https://api.telegram.org/botbot_test_token/sendMessage' => Http::response(['ok' => true]),

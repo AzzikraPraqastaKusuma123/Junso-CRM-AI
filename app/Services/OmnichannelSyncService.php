@@ -8,6 +8,7 @@ use App\Models\Channel;
 use App\Models\ChannelListing;
 use App\Models\ContentPost;
 use App\Models\CrmCustomer;
+use App\Models\CrmSetting;
 use App\Models\InventoryMovement;
 use App\Models\LiveSession;
 use App\Models\MasterSku;
@@ -195,7 +196,9 @@ class OmnichannelSyncService
                         'category_name' => $item['category_name'] ?? $sku->category_name,
                         'image_url' => $item['image_url'] ?? $sku->image_url,
                         'price' => $item['price'] > 0 ? $item['price'] : $sku->price,
-                        'weight_grams' => $item['weight_grams'] > 0 ? $item['weight_grams'] : $sku->weight_grams,
+                        'weight_grams' => $item['weight_grams'] > 0 && ($channel->code === ChannelCode::WebJunso || ! $this->hasWebListing($sku->id))
+                            ? $item['weight_grams']
+                            : $sku->weight_grams,
                         'is_active' => (bool) ($item['is_active'] ?? $sku->is_active),
                         'junso_variant_id' => $item['junso_variant_id'] ?? $sku->junso_variant_id,
                     ];
@@ -350,6 +353,10 @@ class OmnichannelSyncService
 
             $this->upsertNormalizedOrder($channel, $row, affectStock: ! $isHistoricalPull);
             $count++;
+        }
+
+        if ($channel->code === ChannelCode::TikTok) {
+            $this->detectLiveFromOrders($rows);
         }
 
         $channel->update(['last_synced_at' => now()]);
@@ -509,11 +516,17 @@ class OmnichannelSyncService
                 }
 
                 $prev = LiveSession::query()->where('platform', 'tiktok')->where('external_id', $row['external_id'])->first([
-                    'is_live', 'views_total', 'unique_viewers', 'viewers_total', 'peak_viewers',
+                    'is_live', 'order_signal_at', 'views_total', 'unique_viewers', 'viewers_total', 'peak_viewers',
                     'likes_count', 'comments_count', 'shares_count', 'product_clicks', 'product_impressions',
                     'products_pinned', 'ctr_pct', 'click_to_order_pct', 'orders_count', 'units_sold', 'gmv', 'avg_price', 'live_url',
                 ]);
                 $wasLive = (bool) $prev?->is_live;
+                if (! ($row['is_live'] ?? false) && LiveMonitorService::hasFreshOrderSignal($prev)) {
+                    // Pesanan dari ruang LIVE ini masih masuk: LIVE belum selesai walau daftar Analytics
+                    // sudah mencantumkannya. Jam selesai menunggu sampai pesanan berhenti.
+                    $row['is_live'] = true;
+                    $row['ended_at'] = null;
+                }
                 $preserveEndedMetrics = $prev !== null && ! ($row['is_live'] ?? false);
                 $session = LiveSession::query()->updateOrCreate(
                     [
@@ -615,7 +628,7 @@ class OmnichannelSyncService
                 $prevPost = ContentPost::query()
                     ->where('platform', 'tiktok')
                     ->where('external_id', $row['external_id'])
-                    ->first(['url', 'posted_at', 'duration_seconds', 'views', 'likes', 'comments', 'shares', 'product_clicks', 'ctr_pct', 'orders_count', 'units_sold', 'avg_customers', 'gmv', 'gpm']);
+                    ->first(['title', 'url', 'posted_at', 'duration_seconds', 'views', 'likes', 'comments', 'shares', 'product_clicks', 'ctr_pct', 'orders_count', 'units_sold', 'avg_customers', 'gmv', 'gpm']);
 
                 // Hemat kuota detail video: panggil detail hanya untuk video baru, video yang punya penjualan/belum tertaut produk,
                 // atau video terbaru <= 30 hari pada sinkron mendalam (maks 12 panggilan per sinkron).
@@ -625,6 +638,7 @@ class OmnichannelSyncService
                     && $detailCalls < 12
                     && (
                         $prevPost === null
+                        || $this->isPlaceholderVideo($row, $prevPost)
                         || (int) $row['orders_count'] > 0
                         || (int) $row['gmv'] > 0
                         || ($productsRaw === [] && $isRecentVideo)
@@ -642,6 +656,7 @@ class OmnichannelSyncService
                     if ($productsRaw === [] && $detail['products'] !== []) {
                         $productsRaw = $detail['products'];
                     }
+                    $row = $this->withRealVideoMeta($row, $detail);
                 }
 
                 // Hindari sinkron jendela pendek menimpa angka kumulatif yang lebih besar menjadi kecil.
@@ -665,7 +680,7 @@ class OmnichannelSyncService
                         'external_id' => $row['external_id'],
                     ],
                     [
-                        'title' => $row['title'],
+                        'title' => $this->bestVideoTitle((string) $row['title'], $prevPost?->title),
                         'url' => $row['url'] ?: $prevPost?->url,
                         'posted_at' => $postedAt,
                         'duration_seconds' => max((int) ($row['duration_seconds'] ?? 0), (int) ($prevPost?->duration_seconds ?? 0)),
@@ -788,7 +803,7 @@ class OmnichannelSyncService
                     $prevPost = ContentPost::query()
                         ->where('platform', 'tiktok')
                         ->where('external_id', $row['external_id'])
-                        ->first(['url', 'posted_at', 'views', 'likes', 'comments', 'shares', 'product_clicks', 'orders_count', 'units_sold', 'gmv']);
+                        ->first(['title', 'url', 'posted_at', 'views', 'likes', 'comments', 'shares', 'product_clicks', 'orders_count', 'units_sold', 'gmv']);
 
                     $post = ContentPost::query()->updateOrCreate(
                         [
@@ -796,7 +811,7 @@ class OmnichannelSyncService
                             'external_id' => $row['external_id'],
                         ],
                         [
-                            'title' => $row['title'],
+                            'title' => $this->bestVideoTitle((string) $row['title'], $prevPost?->title),
                             'url' => $row['url'] ?: $prevPost?->url,
                             'posted_at' => $row['posted_at'] ?: $prevPost?->posted_at,
                             'views' => max((int) $row['views'], (int) ($prevPost?->views ?? 0)),
@@ -889,7 +904,7 @@ class OmnichannelSyncService
             $cursorEnd = $chunkStart;
         }
 
-        \App\Models\CrmSetting::set('tiktok_affiliate_history_synced_at', now()->toIso8601String());
+        CrmSetting::set('tiktok_affiliate_history_synced_at', now()->toIso8601String());
 
         SyncLog::query()->create([
             'channel_id' => $channel->id,
@@ -963,38 +978,38 @@ class OmnichannelSyncService
                     foreach ($videoRows as $row) {
                         $extId = (string) $row['external_id'];
                         if (! isset($videoAgg[$extId])) {
-                    $videoAgg[$extId] = [
-                        'row' => $row,
-                        'duration_seconds' => (int) ($row['duration_seconds'] ?? 0),
-                        'views' => 0,
-                        'likes' => 0,
-                        'comments' => 0,
-                        'shares' => 0,
-                        'product_clicks' => 0,
-                        'ctr_pct' => 0.0,
-                        'orders_count' => 0,
-                        'units_sold' => 0,
-                        'avg_customers' => 0,
-                        'gmv' => 0,
-                        'gpm' => 0,
-                        'ad_spend' => 0,
-                        'products' => [],
-                    ];
-                }
-                // Potongan tanggal non-overlapping: jumlahkan metrik lintas jendela!
-                $videoAgg[$extId]['duration_seconds'] = max($videoAgg[$extId]['duration_seconds'], (int) ($row['duration_seconds'] ?? 0));
-                $videoAgg[$extId]['views'] += (int) $row['views'];
-                $videoAgg[$extId]['likes'] += (int) $row['likes'];
-                $videoAgg[$extId]['comments'] += (int) $row['comments'];
-                $videoAgg[$extId]['shares'] += (int) $row['shares'];
-                $videoAgg[$extId]['product_clicks'] += (int) $row['product_clicks'];
-                $videoAgg[$extId]['ctr_pct'] = max($videoAgg[$extId]['ctr_pct'], (float) ($row['ctr_pct'] ?? 0));
-                $videoAgg[$extId]['orders_count'] += (int) $row['orders_count'];
-                $videoAgg[$extId]['units_sold'] += (int) $row['units_sold'];
-                $videoAgg[$extId]['avg_customers'] = max($videoAgg[$extId]['avg_customers'], (int) ($row['avg_customers'] ?? 0));
-                $videoAgg[$extId]['gmv'] += (int) $row['gmv'];
-                $videoAgg[$extId]['gpm'] = max($videoAgg[$extId]['gpm'], (int) ($row['gpm'] ?? 0));
-                $videoAgg[$extId]['ad_spend'] += (int) ($row['ad_spend'] ?? 0);
+                            $videoAgg[$extId] = [
+                                'row' => $row,
+                                'duration_seconds' => (int) ($row['duration_seconds'] ?? 0),
+                                'views' => 0,
+                                'likes' => 0,
+                                'comments' => 0,
+                                'shares' => 0,
+                                'product_clicks' => 0,
+                                'ctr_pct' => 0.0,
+                                'orders_count' => 0,
+                                'units_sold' => 0,
+                                'avg_customers' => 0,
+                                'gmv' => 0,
+                                'gpm' => 0,
+                                'ad_spend' => 0,
+                                'products' => [],
+                            ];
+                        }
+                        // Potongan tanggal non-overlapping: jumlahkan metrik lintas jendela!
+                        $videoAgg[$extId]['duration_seconds'] = max($videoAgg[$extId]['duration_seconds'], (int) ($row['duration_seconds'] ?? 0));
+                        $videoAgg[$extId]['views'] += (int) $row['views'];
+                        $videoAgg[$extId]['likes'] += (int) $row['likes'];
+                        $videoAgg[$extId]['comments'] += (int) $row['comments'];
+                        $videoAgg[$extId]['shares'] += (int) $row['shares'];
+                        $videoAgg[$extId]['product_clicks'] += (int) $row['product_clicks'];
+                        $videoAgg[$extId]['ctr_pct'] = max($videoAgg[$extId]['ctr_pct'], (float) ($row['ctr_pct'] ?? 0));
+                        $videoAgg[$extId]['orders_count'] += (int) $row['orders_count'];
+                        $videoAgg[$extId]['units_sold'] += (int) $row['units_sold'];
+                        $videoAgg[$extId]['avg_customers'] = max($videoAgg[$extId]['avg_customers'], (int) ($row['avg_customers'] ?? 0));
+                        $videoAgg[$extId]['gmv'] += (int) $row['gmv'];
+                        $videoAgg[$extId]['gpm'] = max($videoAgg[$extId]['gpm'], (int) ($row['gpm'] ?? 0));
+                        $videoAgg[$extId]['ad_spend'] += (int) ($row['ad_spend'] ?? 0);
                         if ($videoAgg[$extId]['products'] === [] && ! empty($row['products'])) {
                             $videoAgg[$extId]['products'] = (array) $row['products'];
                         }
@@ -1097,7 +1112,7 @@ class OmnichannelSyncService
             $prevPost = ContentPost::query()
                 ->where('platform', 'tiktok')
                 ->where('external_id', $extId)
-                ->first(['url', 'posted_at', 'duration_seconds', 'views', 'likes', 'comments', 'shares', 'product_clicks', 'ctr_pct', 'orders_count', 'units_sold', 'avg_customers', 'gmv', 'gpm']);
+                ->first(['title', 'url', 'posted_at', 'duration_seconds', 'views', 'likes', 'comments', 'shares', 'product_clicks', 'ctr_pct', 'orders_count', 'units_sold', 'avg_customers', 'gmv', 'gpm']);
 
             $postedAt = $row['posted_at'] ?? $prevPost?->posted_at;
             $productsRaw = $agg['products'];
@@ -1155,6 +1170,7 @@ class OmnichannelSyncService
                         if ($detail['posted_at'] !== null) {
                             $postedAt = $detail['posted_at'];
                         }
+                        $row = $this->withRealVideoMeta($row, $detail);
                     }
 
                     $winStart = $winEnd;
@@ -1167,7 +1183,7 @@ class OmnichannelSyncService
                     'external_id' => $extId,
                 ],
                 [
-                    'title' => $row['title'],
+                    'title' => $this->bestVideoTitle((string) $row['title'], $prevPost?->title),
                     'url' => $row['url'] ?: $prevPost?->url,
                     'posted_at' => $postedAt,
                     'duration_seconds' => max((int) $agg['duration_seconds'], (int) ($prevPost?->duration_seconds ?? 0)),
@@ -1196,7 +1212,7 @@ class OmnichannelSyncService
             $videosSynced++;
         }
 
-        \App\Models\CrmSetting::set('tiktok_official_history_synced_at', now()->toIso8601String());
+        CrmSetting::set('tiktok_official_history_synced_at', now()->toIso8601String());
 
         SyncLog::query()->create([
             'channel_id' => $channel->id,
@@ -1312,6 +1328,109 @@ class OmnichannelSyncService
         }
 
         return $pivot;
+    }
+
+    /**
+     * Deteksi LIVE yang sedang berjalan dari pesanan TikTok: setiap item pesanan dari
+     * ruang LIVE membawa line_items[].room_id = ID sesi LIVE (sama dengan ID di Analytics).
+     * Daftar LIVE Analytics tidak punya status "sedang live", jadi pesanan baru adalah
+     * bukti nyata paling cepat bahwa LIVE masih berlangsung.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     */
+    private function detectLiveFromOrders(array $rows): void
+    {
+        $window = now()->subMinutes(LiveMonitorService::ORDER_SIGNAL_MINUTES);
+        $signals = [];
+        foreach ($rows as $row) {
+            if (empty($row['ordered_at'])) {
+                continue;
+            }
+            $orderedAt = Carbon::parse((string) $row['ordered_at']);
+            if ($orderedAt->lt($window) || $orderedAt->gt(now()->addMinutes(5))) {
+                continue;
+            }
+            foreach ((array) ($row['raw_payload']['line_items'] ?? []) as $item) {
+                $roomId = is_array($item) ? trim((string) ($item['room_id'] ?? '')) : '';
+                if (preg_match('/^\d{6,}$/', $roomId) === 1 && (! isset($signals[$roomId]) || $orderedAt->gt($signals[$roomId]))) {
+                    $signals[$roomId] = $orderedAt;
+                }
+            }
+        }
+
+        $monitor = app(LiveMonitorService::class);
+        foreach ($signals as $roomId => $at) {
+            $session = LiveSession::query()->where('platform', 'tiktok')->where('external_id', (string) $roomId)->first();
+
+            // Pesanan dibuat sebelum jam selesai yang sudah tercatat: bukan bukti LIVE masih berjalan.
+            if ($session !== null && ! $session->is_live && $session->ended_at !== null && $session->ended_at->gte($at)) {
+                continue;
+            }
+
+            $isNew = $session === null;
+            $wasLive = (bool) $session?->is_live;
+
+            if ($isNew) {
+                $session = LiveSession::query()->create([
+                    'platform' => 'tiktok',
+                    'external_id' => (string) $roomId,
+                    'host_name' => 'LIVE TikTok',
+                    'title' => 'Terdeteksi dari pesanan masuk (detail menyusul dari TikTok Analytics)',
+                    'started_at' => $at,
+                    'ended_at' => null,
+                    'is_live' => true,
+                    'order_signal_at' => $at,
+                    'source' => 'api',
+                ]);
+            } else {
+                $session->update([
+                    'is_live' => true,
+                    'ended_at' => null,
+                    'order_signal_at' => $session->order_signal_at !== null && $session->order_signal_at->gt($at) ? $session->order_signal_at : $at,
+                ]);
+            }
+
+            $monitor->afterSync($session, $wasLive, $isNew);
+        }
+    }
+
+    /**
+     * Video yang belum punya judul/URL asli (judul pengganti "Video TikTok #id").
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function isPlaceholderVideo(array $row, ?ContentPost $prevPost): bool
+    {
+        $title = (string) ($prevPost?->title ?? $row['title'] ?? '');
+
+        return str_starts_with($title, 'Video TikTok #') || (($prevPost?->url ?? $row['url'] ?? null) === null);
+    }
+
+    /** Judul asli yang sudah tersimpan tidak boleh tertimpa judul pengganti. */
+    private function bestVideoTitle(string $title, ?string $previous): string
+    {
+        return str_starts_with($title, 'Video TikTok #') && $previous !== null && $previous !== '' && ! str_starts_with($previous, 'Video TikTok #')
+            ? $previous
+            : $title;
+    }
+
+    /**
+     * Pakai judul & URL asli dari detail video TikTok bila daftar video tidak menyertakannya.
+     *
+     * @param  array<string, mixed>  $row
+     * @param  array<string, mixed>  $detail
+     * @return array<string, mixed>
+     */
+    private function withRealVideoMeta(array $row, array $detail): array
+    {
+        if (! empty($detail['title']) && str_starts_with((string) $row['title'], 'Video TikTok #')) {
+            $row['title'] = $detail['title'];
+        }
+        if (empty($row['url']) && ! empty($detail['url'])) {
+            $row['url'] = $detail['url'];
+        }
+
+        return $row;
     }
 
     /**
@@ -1702,7 +1821,13 @@ class OmnichannelSyncService
             'is_production_domain' => $isProduction,
             'connection_label' => $isProduction ? 'Website junso.id (Produksi Live)' : 'Website junso.id (Server Bridge Lokal)',
             'connection_ok' => ($webChannel?->is_active ?? false) && $secret !== '' && $webChannel?->last_synced_at !== null,
-            'failed_logs_24h' => SyncLog::query()->where('created_at', '>=', now()->subDay())->where('status', 'failed')->count(),
+            'failed_logs_24h' => $webChannel !== null
+                ? SyncLog::query()
+                    ->where('channel_id', $webChannel->id)
+                    ->where('created_at', '>=', now()->subDay())
+                    ->where('status', 'failed')
+                    ->count()
+                : 0,
             'mode' => $webChannel?->mode ?? 'live',
             'last_synced_at' => $snapshot['fetched_at'] ?? $webChannel?->last_synced_at?->toIso8601String(),
             'products' => (int) ($snapshot['products'] ?? $webListingsCount),
@@ -1722,5 +1847,14 @@ class OmnichannelSyncService
             'points_total' => (int) ($snapshot['points_total'] ?? $webPointsTotal),
             'products_breakdown' => $productsBreakdown,
         ];
+    }
+
+    /** SKU yang dijual di website junso.id memakai berat dari website sebagai acuan. */
+    private function hasWebListing(int $masterSkuId): bool
+    {
+        return ChannelListing::query()
+            ->where('master_sku_id', $masterSkuId)
+            ->whereHas('channel', fn ($q) => $q->where('code', ChannelCode::WebJunso->value))
+            ->exists();
     }
 }

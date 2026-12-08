@@ -10,6 +10,7 @@ use App\Models\ChannelListing;
 use App\Models\OmnichannelOrder;
 use App\Services\CrmSettingsService;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Throwable;
@@ -256,7 +257,7 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
                     'category_name' => null,
                     'image_url' => null,
                     'price' => (int) round((float) ($sku['price']['tax_exclusive_price'] ?? 0)),
-                    'weight_grams' => 200,
+                    'weight_grams' => $this->productPackageWeightGrams($channel, (string) $product['id']),
                     'stock' => (int) $stock,
                     'is_active' => ($product['status'] ?? '') === 'ACTIVATE',
                     'junso_variant_id' => null,
@@ -265,6 +266,55 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
         }
 
         return $items;
+    }
+
+    /**
+     * Berat paket resmi produk (detail produk 202309 `package_weight`). 0 = tidak diketahui.
+     * Disimpan di cache 24 jam agar sinkron produk berkala tidak memanggil detail berulang.
+     */
+    public function productPackageWeightGrams(Channel $channel, string $productId): int
+    {
+        if ($productId === '') {
+            return 0;
+        }
+
+        $key = 'tiktok:product_weight:'.$channel->id.':'.$productId;
+        $cached = Cache::get($key);
+        if (is_int($cached)) {
+            return $cached;
+        }
+
+        try {
+            $res = $this->callApi($channel, 'GET', '/product/202309/products/'.$productId);
+        } catch (Throwable) {
+            return 0;
+        }
+        if ((int) ($res['code'] ?? -1) !== 0) {
+            return 0;
+        }
+
+        $grams = self::weightToGrams((array) ($res['data']['package_weight'] ?? []));
+        Cache::put($key, $grams, now()->addDay());
+
+        return $grams;
+    }
+
+    /**
+     * @param  array<string, mixed>  $weight  {value: "0.35", unit: "KILOGRAM"}
+     */
+    public static function weightToGrams(array $weight): int
+    {
+        $value = (float) ($weight['value'] ?? 0);
+        if ($value <= 0) {
+            return 0;
+        }
+
+        return (int) round(match (strtoupper((string) ($weight['unit'] ?? 'KILOGRAM'))) {
+            'GRAM' => $value,
+            'POUND' => $value * 453.59237,
+            'OUNCE' => $value * 28.349523125,
+            default => $value * 1000,
+        });
     }
 
     public function fetchOrders(Channel $channel, ?Carbon $since = null): array
@@ -1085,7 +1135,7 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
     private function analyticsMetricSources(array $row): array
     {
         $sources = [$row];
-        foreach (['sales_performance', 'interaction_performance', 'engagement_performance', 'engagement_data', 'engagement', 'traffic_performance', 'viewer_performance', 'performance', 'overview', 'viewers', 'metrics', 'stats', 'traffic', 'interaction', 'sales'] as $nested) {
+        foreach (['sales_performance', 'interaction_performance', 'engagement_performance', 'engagement_data', 'engagement', 'traffic_performance', 'viewer_performance', 'performance', 'overview', 'viewers', 'metrics', 'stats', 'traffic', 'interaction', 'interactions', 'conversion', 'sales'] as $nested) {
             if (isset($row[$nested]) && is_array($row[$nested])) {
                 $sources[] = $row[$nested];
             }
@@ -1625,20 +1675,27 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
             return $clean === '' ? 0 : max(0, (int) round((float) $clean));
         };
 
+        // Dokumentasi resmi: commission_rate dalam per-seratus persen (1550 = 15,50%),
+        // jadi nilainya langsung disimpan sebagai basis point tanpa tebakan skala.
         $rateBps = static function (mixed $value): int {
-            if ($value === null || $value === '') {
+            if ($value === null || $value === '' || ! is_numeric($value)) {
                 return 0;
             }
-            $num = (float) $value;
-            // TikTok mengembalikan rate dalam basis points (mis. 1000 = 10%) atau desimal (0.10 = 10%) atau persen (10 = 10%).
-            if ($num > 0 && $num <= 1) {
-                return (int) round($num * 10000);
-            }
-            if ($num > 1 && $num <= 100) {
-                return (int) round($num * 100);
-            }
 
-            return max(0, (int) round($num));
+            return max(0, (int) round((float) $value));
+        };
+
+        // Status per SKU: field `status` pesanan sudah deprecated, pakai settlement_status.
+        $settlementStatus = static function (mixed $value): string {
+            $clean = strtoupper(trim((string) $value));
+
+            return match ($clean) {
+                'AWAITING PAYMENT', 'AWAITING_PAYMENT' => 'AWAITING_PAYMENT',
+                'TO-SETTLE', 'TO_SETTLE', 'TO SETTLE' => 'TO_SETTLE',
+                'SETTLED' => 'SETTLED',
+                'INELIGIBLE' => 'INELIGIBLE',
+                default => $clean !== '' ? str_replace([' ', '-'], '_', $clean) : 'UNKNOWN',
+            };
         };
 
         $orderId = (string) ($order['id'] ?? $order['order_id'] ?? '');
@@ -1688,6 +1745,7 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
 
             $estCommission = $moneyInt(
                 $item['estimated_paid_commission']
+                ?? $item['estimated_paid_partner_commission']
                 ?? $item['estimated_commission']
                 ?? $item['estimated_standard_commission']
                 ?? $order['estimated_commission']
@@ -1695,6 +1753,7 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
             );
             $actualCommission = $moneyInt(
                 $item['actual_paid_commission']
+                ?? $item['actual_paid_partner_commission']
                 ?? $item['actual_commission']
                 ?? $item['actual_standard_commission']
                 ?? $order['actual_commission']
@@ -1719,11 +1778,14 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
                     ?? $item['collaboration_type']
                     ?? (isset($item['open_collaboration_id']) ? 'OPEN' : (isset($item['target_collaboration_id']) ? 'TARGET' : ''))
                 )),
-                'order_status' => strtoupper((string) ($item['status'] ?? $item['order_status'] ?? $topStatus)),
+                'order_status' => isset($item['settlement_status'])
+                    ? $settlementStatus($item['settlement_status'])
+                    : strtoupper((string) ($item['status'] ?? $item['order_status'] ?? $topStatus)),
                 'quantity' => max(1, (int) ($item['quantity'] ?? $item['item_quantity'] ?? 1)),
                 'gross_amount' => $gross,
                 'commission_rate_bps' => $rateBps(
                     $item['commission_rate']
+                    ?? $item['partner_commission_rate']
                     ?? $item['standard_commission_rate']
                     ?? $order['commission_rate']
                     ?? 0
@@ -1968,9 +2030,14 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
     }
 
     /**
-     * Buat Affiliate Tracking / Promotion Link langsung dari TikTok Shop API.
-     * Mencoba endpoint Seller Target Collaboration Link (`890884` · `seller.affiliate_collaboration.write`)
-     * dan Creator Affiliate Tracking Link (`1873988` · `creator.affiliate.link.write`).
+     * Link resmi TikTok untuk kreator affiliate.
+     *
+     * Dengan token seller, TikTok Shop API hanya menyediakan satu cara resmi:
+     * Generate Target Collaboration Link
+     * (`POST /affiliate_seller/202509/target_collaboration/{target_collaboration_id}/link`),
+     * yaitu link undangan untuk Target Collaboration yang sudah dibuat di Seller Center.
+     * TikTok tidak menyediakan pembuatan link promosi dari ID produk untuk token seller,
+     * jadi ID yang diisi harus ID Target Collaboration.
      *
      * @return array{ok: bool, scope_missing: bool, share_link: string|null, message: string}
      */
@@ -1985,100 +2052,56 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
             ];
         }
 
-        $cleanMaterial = trim($materialId);
-        if ($cleanMaterial === '') {
+        $collaborationId = trim($materialId);
+        if (preg_match('/^\d{1,30}$/', $collaborationId) !== 1) {
             return [
                 'ok' => false,
                 'scope_missing' => false,
                 'share_link' => null,
-                'message' => 'ID produk/materi TikTok wajib diisi untuk membuat tracking link TikTok API.',
+                'message' => 'Isi ID Target Collaboration TikTok (angka) untuk membuat link undangan resmi; link pelacak JUNSO (/t/...) tetap aktif.',
             ];
         }
 
-        $attempts = [
-            [
-                'path' => '/affiliate_seller/202412/target_collaborations/generate_link',
-                'include_cipher' => true,
-                'body' => [
-                    'product_ids' => [$cleanMaterial],
-                ],
-            ],
-            [
-                'path' => '/affiliate_creator/202405/product_promotion_links/generate',
-                'include_cipher' => false,
-                'body' => array_filter([
-                    'material_id' => $cleanMaterial,
-                    'material_type' => 'PRODUCT',
-                    'tags' => $tag !== '' ? [$tag] : null,
-                ], static fn ($v) => $v !== null),
-            ],
-        ];
-
-        $lastMessage = 'TikTok Affiliate Tracking Link API tidak mengembalikan link promosi.';
-        $scopeMissing = false;
-
-        foreach ($attempts as $attempt) {
-            try {
-                $res = $this->callApi(
-                    $channel,
-                    'POST',
-                    $attempt['path'],
-                    [],
-                    $attempt['body'],
-                    $attempt['include_cipher'],
-                );
-            } catch (Throwable $e) {
-                $lastMessage = $e->getMessage();
-
-                continue;
-            }
-
-            $code = (int) ($res['code'] ?? -1);
-            $msg = (string) ($res['message'] ?? '');
-
-            if ($code === 0) {
-                $data = (array) ($res['data'] ?? []);
-                $shareLink = trim((string) (
-                    $data['share_link']
-                    ?? $data['product_promotion_link']
-                    ?? $data['tracking_link']
-                    ?? $data['link']
-                    ?? $data['url']
-                    ?? ''
-                ));
-
-                if ($shareLink !== '') {
-                    return [
-                        'ok' => true,
-                        'scope_missing' => false,
-                        'share_link' => $shareLink,
-                        'message' => 'Link promosi resmi berhasil dibuat lewat TikTok Shop Affiliate API.',
-                    ];
-                }
-            }
-
-            $lower = strtolower($msg);
-            if (
-                in_array($code, [105002, 105005, 36009004, 106001, 403], true)
-                || str_contains($lower, 'scope')
-                || str_contains($lower, 'permission')
-                || str_contains($lower, 'not authorized')
-                || str_contains($lower, 'unauthorized')
-                || str_contains($lower, 'access denied')
-                || str_contains($lower, 'creator')
-            ) {
-                $scopeMissing = true;
-                $lastMessage = "Izin TikTok Seller Affiliate Collaboration Write (Scope 890884 · seller.affiliate_collaboration.write) belum aktif pada token [TikTok code {$code}: {$msg}]. Link pelacak JUNSO (/t/...) tetap aktif dan mencatat klik real-time.";
-            } elseif ($msg !== '') {
-                $lastMessage = "[TikTok code {$code}] {$msg}";
-            }
+        try {
+            $res = $this->callApi(
+                $channel,
+                'POST',
+                '/affiliate_seller/202509/target_collaboration/'.rawurlencode($collaborationId).'/link',
+                [],
+                [],
+            );
+        } catch (Throwable $e) {
+            return ['ok' => false, 'scope_missing' => false, 'share_link' => null, 'message' => $e->getMessage()];
         }
+
+        $code = (int) ($res['code'] ?? -1);
+        $msg = (string) ($res['message'] ?? '');
+        $link = trim((string) ($res['data']['link'] ?? ''));
+
+        if ($code === 0 && $link !== '') {
+            return [
+                'ok' => true,
+                'scope_missing' => false,
+                'share_link' => $link,
+                'message' => 'Link undangan Target Collaboration resmi berhasil dibuat lewat TikTok Shop Affiliate API.',
+            ];
+        }
+
+        $lower = strtolower($msg);
+        $scopeMissing = in_array($code, [105002, 105005, 36009004, 403], true)
+            || str_contains($lower, 'scope')
+            || str_contains($lower, 'permission')
+            || str_contains($lower, 'unauthorized')
+            || str_contains($lower, 'not authorized')
+            || str_contains($lower, 'access denied');
 
         return [
             'ok' => false,
             'scope_missing' => $scopeMissing,
             'share_link' => null,
-            'message' => $lastMessage,
+            'message' => $scopeMissing
+                ? "Izin Affiliate Seller (kolaborasi) belum aktif pada token TikTok [TikTok code {$code}: {$msg}]. Aktifkan di Partner Center lalu sambungkan ulang akun. Link pelacak JUNSO (/t/...) tetap aktif dan mencatat klik."
+                : "TikTok menolak membuat link untuk ID {$collaborationId} [TikTok code {$code}: {$msg}]. Pastikan itu ID Target Collaboration (bukan ID produk): TikTok tidak menyediakan link promosi dari ID produk untuk akun seller. Link pelacak JUNSO (/t/...) tetap aktif.",
         ];
     }
 

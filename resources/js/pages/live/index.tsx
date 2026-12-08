@@ -810,7 +810,7 @@ function HistoryTab({
                                             {fmt(s.shares)}
                                         </td>
                                         <td className="hidden px-3 py-2 text-right xl:table-cell">
-                                            {fmt(s.peak)}
+                                            {s.peak > 0 ? fmt(s.peak) : '–'}
                                         </td>
                                         <td className="px-3 py-2 text-right">
                                             {fmt(s.orders)}
@@ -903,7 +903,10 @@ function ContentTab({
         <section className="space-y-3 rounded-2xl border border-border-subtle bg-surface p-3 shadow-xs sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200/70 bg-teal-50/40 px-3 py-2 text-[11px] text-teal-950">
                 <p>
-                    <strong>Khusus Akun Resmi @junsoofficial</strong> — menampilkan video bertautan produk TikTok Shop (Shoppable Video, 180 hari terakhir) milik akun resmi JUNSO. Video kreator affiliate dipisahkan ke menu Affiliate.
+                    <strong>Khusus Akun Resmi @junsoofficial</strong> —
+                    menampilkan video bertautan produk TikTok Shop (Shoppable
+                    Video, 180 hari terakhir) milik akun resmi JUNSO. Video
+                    kreator affiliate dipisahkan ke menu Affiliate.
                 </p>
                 <Link
                     href="/affiliates"
@@ -1437,7 +1440,10 @@ function SessionStory({
         ? [
               ['Total view', fmt(data.views)],
               ['Penonton unik', fmt(data.unique_viewers)],
-              ['Puncak penonton', fmt(data.peak)],
+              [
+                  'Puncak penonton',
+                  data.peak > 0 ? fmt(data.peak) : '– (belum ada data TikTok)',
+              ],
               ['Rata-rata tonton', watchDuration(data.avg_watch_seconds)],
               ['Like', fmt(data.likes)],
               ['Komentar', fmt(data.comments)],

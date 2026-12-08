@@ -10,8 +10,17 @@ use App\Models\AffiliateTrackingLink;
 use App\Models\Channel;
 use App\Models\ContentPost;
 use App\Models\CrmSetting;
+use App\Models\LiveSession;
+use App\Models\MasterSku;
+use App\Models\OmnichannelOrder;
+use App\Models\OmnichannelOrderItem;
 use App\Models\User;
+use App\Services\AffiliateFormService;
+use App\Services\Channels\TikTokShopAdapter;
+use App\Services\OmnichannelSyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -141,13 +150,12 @@ class AffiliateTrackingLinkTest extends TestCase
             'credentials' => ['shop_cipher' => 'CIPHER_ABC'],
         ]);
 
-        // 1) Kasus sukses: TikTok Affiliate Tracking Link API mengembalikan share_link resmi
+        // 1) Kasus sukses: endpoint resmi Generate Target Collaboration Link mengembalikan link undangan
+        $inviteLink = 'https://affiliate-id.tokopedia.com/api/v1/oec/affiliate/seller/invitation_group/share/long_url/AJBNfIPZXGcc';
         Http::fake([
-            'https://open-api.tiktokglobalshop.com/affiliate_creator/202405/product_promotion_links/generate*' => Http::response([
+            'https://open-api.tiktokglobalshop.com/affiliate_seller/202509/target_collaboration/7300111222333/link*' => Http::response([
                 'code' => 0,
-                'data' => [
-                    'share_link' => 'https://vt.tiktok.com/ZSYJunsoOfficial/',
-                ],
+                'data' => ['link' => $inviteLink],
             ], 200),
         ]);
 
@@ -156,16 +164,33 @@ class AffiliateTrackingLinkTest extends TestCase
             'channel' => 'tiktok',
             'code' => 'tt-resmi',
             'tiktok_material_id' => '172999888777',
+            'tiktok_collaboration_id' => '7300111222333',
             'generate_tiktok_link' => true,
         ])->assertRedirect();
 
         $official = AffiliateTrackingLink::query()->where('code', 'tt-resmi')->firstOrFail();
-        $this->assertSame('https://vt.tiktok.com/ZSYJunsoOfficial/', $official->tiktok_share_link);
+        $this->assertSame($inviteLink, $official->tiktok_share_link);
         $this->assertSame('synced', $official->tiktok_link_status);
+        $this->assertSame('7300111222333', $official->tiktok_material_id);
+        Http::assertSent(fn (Request $r): bool => $r->method() === 'POST'
+            && str_contains($r->url(), '/affiliate_seller/202509/target_collaboration/7300111222333/link'));
 
-        // Redirect /t/tt-resmi langsung mengarah ke TikTok share_link tanpa merusak signature query
-        $this->get('/t/tt-resmi')
-            ->assertRedirect('https://vt.tiktok.com/ZSYJunsoOfficial/');
+        // Redirect /t/tt-resmi langsung mengarah ke link resmi TikTok tanpa merusak query
+        $this->get('/t/tt-resmi')->assertRedirect($inviteLink);
+
+        // Tanpa ID Target Collaboration: tidak memanggil API palsu, catatan jujur, link JUNSO tetap aktif.
+        $this->actingAs($owner)->post('/affiliates/tracking-links', [
+            'title' => 'Promo Tanpa Kolaborasi',
+            'channel' => 'tiktok',
+            'code' => 'tt-tanpa',
+            'tiktok_material_id' => '172999888777',
+            'generate_tiktok_link' => true,
+        ])->assertRedirect();
+        $noCollab = AffiliateTrackingLink::query()->where('code', 'tt-tanpa')->firstOrFail();
+        $this->assertNull($noCollab->tiktok_share_link);
+        $this->assertSame('missing_product', $noCollab->tiktok_link_status);
+        $this->assertStringContainsString('Target Collaboration', (string) $noCollab->tiktok_link_note);
+        $this->get('/t/tt-tanpa')->assertRedirect('https://shop.tiktok.com/view/product/172999888777');
     }
 
     public function test_tiktok_tracking_link_api_handles_scope_missing_while_keeping_junso_link_active(): void
@@ -207,13 +232,14 @@ class AffiliateTrackingLinkTest extends TestCase
             'code' => 'tt-fallback',
             'destination_url' => 'https://shop.tiktok.com/view/product/172999888777',
             'tiktok_material_id' => '172999888777',
+            'tiktok_collaboration_id' => '7300111222333',
             'generate_tiktok_link' => true,
         ])->assertRedirect();
 
         $fallback = AffiliateTrackingLink::query()->where('code', 'tt-fallback')->firstOrFail();
         $this->assertNull($fallback->tiktok_share_link);
         $this->assertSame('scope_missing', $fallback->tiktok_link_status);
-        $this->assertStringContainsString('890884', (string) $fallback->tiktok_link_note);
+        $this->assertStringContainsString('Affiliate Seller', (string) $fallback->tiktok_link_note);
         $this->assertStringContainsString('105002', (string) $fallback->tiktok_link_note);
         $this->get('/t/tt-fallback')
             ->assertRedirect('https://shop.tiktok.com/view/product/172999888777');
@@ -257,7 +283,7 @@ class AffiliateTrackingLinkTest extends TestCase
         ]);
 
         Http::fake([
-            'https://open-api.tiktokglobalshop.com/affiliate_seller/202406/marketplace_creators/search*' => Http::response([
+            'https://open-api.tiktokglobalshop.com/affiliate_seller/202508/marketplace_creators/search*' => Http::response([
                 'code' => 0,
                 'data' => [
                     'creators' => [
@@ -273,7 +299,7 @@ class AffiliateTrackingLinkTest extends TestCase
                     ],
                 ],
             ], 200),
-            'https://open-api.tiktokglobalshop.com/analytics/202509/shop_videos/performance*' => Http::response([
+            'https://open-api.tiktokglobalshop.com/analytics/202605/shop_videos/performance*' => Http::response([
                 'code' => 0,
                 'data' => ['videos' => []],
             ], 200),
@@ -302,18 +328,18 @@ class AffiliateTrackingLinkTest extends TestCase
             ->assertJsonPath('creator.local_gmv', null);
 
         // Pastikan fetchVideoPerformance memotong rentang 60 hari menjadi <= 29 hari (tidak pernah kena 28001022)
-        app(\App\Services\Channels\TikTokShopAdapter::class)->fetchVideoPerformance(
+        app(TikTokShopAdapter::class)->fetchVideoPerformance(
             $channel,
             now('Asia/Jakarta')->subDays(60),
             now('Asia/Jakarta')->addDay()
         );
 
-        Http::assertSent(function (\Illuminate\Http\Client\Request $req): bool {
-            if (! str_contains($req->url(), '/analytics/202509/shop_videos/performance')) {
+        Http::assertSent(function (Request $req): bool {
+            if (! str_contains($req->url(), '/analytics/202605/shop_videos/performance')) {
                 return false;
             }
             parse_str((string) parse_url($req->url(), PHP_URL_QUERY), $q);
-            $diff = \Illuminate\Support\Carbon::parse($q['start_date_ge'])->diffInDays(\Illuminate\Support\Carbon::parse($q['end_date_lt']));
+            $diff = Carbon::parse($q['start_date_ge'])->diffInDays(Carbon::parse($q['end_date_lt']));
 
             return $diff <= 29;
         });
@@ -429,7 +455,7 @@ class AffiliateTrackingLinkTest extends TestCase
             ], 200),
         ]);
 
-        $errRes = app(\App\Services\Channels\TikTokShopAdapter::class)->fetchAffiliateOrders($channel, now()->subDays(7));
+        $errRes = app(TikTokShopAdapter::class)->fetchAffiliateOrders($channel, now()->subDays(7));
         $this->assertFalse($errRes['ok']);
         $this->assertTrue($errRes['scope_missing']);
         $this->assertSame(105005, $errRes['raw_code']);
@@ -463,7 +489,7 @@ class AffiliateTrackingLinkTest extends TestCase
         ]);
 
         Http::fake([
-            'https://open-api.tiktokglobalshop.com/analytics/202509/shop_videos/performance*' => Http::response([
+            'https://open-api.tiktokglobalshop.com/analytics/202605/shop_videos/performance*' => Http::response([
                 'code' => 0,
                 'data' => [
                     'videos' => [
@@ -496,12 +522,12 @@ class AffiliateTrackingLinkTest extends TestCase
             ], 200),
         ]);
 
-        $hist = app(\App\Services\OmnichannelSyncService::class)->syncTikTokAffiliateHistory($channel, 58);
+        $hist = app(OmnichannelSyncService::class)->syncTikTokAffiliateHistory($channel, 58);
         $this->assertSame(2, $hist['chunks_scanned']);
         $this->assertGreaterThanOrEqual(1, $hist['videos_synced']);
         $this->assertGreaterThanOrEqual(1, $hist['lives_synced']);
 
-        Http::assertSent(fn (\Illuminate\Http\Client\Request $req): bool => str_contains($req->url(), 'account_type=AFFILIATE_ACCOUNTS'));
+        Http::assertSent(fn (Request $req): bool => str_contains($req->url(), 'account_type=AFFILIATE_ACCOUNTS'));
 
         $livePayload = $this->actingAs($owner)->getJson('/affiliates/live')->assertOk()->json();
         $handles = array_column($livePayload['tiktokPerformance']['analytics_creators'], 'handle');
@@ -551,7 +577,7 @@ class AffiliateTrackingLinkTest extends TestCase
         ]);
 
         // LIVE resmi @junsoofficial
-        \App\Models\LiveSession::query()->create([
+        LiveSession::query()->create([
             'platform' => 'tiktok',
             'source' => 'api',
             'account_type' => 'official',
@@ -567,7 +593,7 @@ class AffiliateTrackingLinkTest extends TestCase
         ]);
 
         // LIVE affiliate orang lain (TIDAK boleh muncul di /live atau /live/monitor)
-        \App\Models\LiveSession::query()->create([
+        LiveSession::query()->create([
             'platform' => 'tiktok',
             'source' => 'api',
             'account_type' => 'affiliate',
@@ -627,7 +653,7 @@ class AffiliateTrackingLinkTest extends TestCase
         ]);
 
         Http::fake([
-            'https://open-api.tiktokglobalshop.com/analytics/202509/shop_videos/performance*' => function (\Illuminate\Http\Client\Request $req) {
+            'https://open-api.tiktokglobalshop.com/analytics/202605/shop_videos/performance*' => function (Request $req) {
                 parse_str((string) parse_url($req->url(), PHP_URL_QUERY), $q);
                 if (($q['account_type'] ?? '') !== 'OFFICIAL_ACCOUNTS') {
                     return Http::response(['code' => 0, 'data' => ['videos' => []]], 200);
@@ -648,14 +674,15 @@ class AffiliateTrackingLinkTest extends TestCase
                     ],
                 ], 200);
             },
-            'https://open-api.tiktokglobalshop.com/analytics/202509/shop_videos/7665567393745292565/performance*' => Http::response([
+            'https://open-api.tiktokglobalshop.com/analytics/202609/shop_videos/batch_performance*' => Http::response([
                 'code' => 0,
-                'data' => [
-                    'views' => 310,
-                    'likes' => 24,
-                    'comments' => 5,
-                    'shares' => 3,
-                ],
+                'data' => ['videos' => [[
+                    'performance' => ['intervals' => [[
+                        'traffic' => ['views' => 310, 'likes' => 24, 'comments' => 5, 'shares' => 3],
+                        'sales' => ['overall' => ['items_sold' => 0, 'gmv' => ['amount' => '0.00']]],
+                    ]]],
+                    'video' => ['id' => '7665567393745292565', 'title' => 'Video Resmi Lama JUNSO', 'username' => 'junsoofficial'],
+                ]]],
             ], 200),
             'https://open-api.tiktokglobalshop.com/analytics/202509/shop_lives/performance*' => Http::response([
                 'code' => 0,
@@ -663,7 +690,7 @@ class AffiliateTrackingLinkTest extends TestCase
             ], 200),
         ]);
 
-        $res = app(\App\Services\OmnichannelSyncService::class)->syncTikTokOfficialHistory($channel, 58);
+        $res = app(OmnichannelSyncService::class)->syncTikTokOfficialHistory($channel, 58);
         $this->assertSame(2, $res['chunks_scanned']);
         $this->assertSame(1, $res['videos_synced']);
 
@@ -708,7 +735,7 @@ class AffiliateTrackingLinkTest extends TestCase
             'credentials' => ['shop_cipher' => 'CIPHER_ABC'],
         ]);
 
-        $sku = \App\Models\MasterSku::query()->create([
+        $sku = MasterSku::query()->create([
             'sku' => 'JUNSOFW',
             'name' => 'Junso Daily Face Cleanser',
             'product_name' => 'Junso Daily Face Cleanser',
@@ -721,7 +748,7 @@ class AffiliateTrackingLinkTest extends TestCase
         $liveStart = now()->subDays(2)->setTime(13, 0, 0);
         $liveEnd = $liveStart->copy()->addHours(2);
 
-        $order = \App\Models\OmnichannelOrder::query()->create([
+        $order = OmnichannelOrder::query()->create([
             'channel_id' => $channel->id,
             'external_order_id' => 'TT-LIVE-ORD-01',
             'order_number' => 'TT-LIVE-ORD-01',
@@ -731,7 +758,7 @@ class AffiliateTrackingLinkTest extends TestCase
             'gross_amount' => 281891,
             'ordered_at' => $liveStart->copy()->addMinutes(40),
         ]);
-        \App\Models\OmnichannelOrderItem::query()->create([
+        OmnichannelOrderItem::query()->create([
             'omnichannel_order_id' => $order->id,
             'master_sku_id' => $sku->id,
             'sku' => 'JUNSOFW',
@@ -741,7 +768,7 @@ class AffiliateTrackingLinkTest extends TestCase
             'line_total' => 281890,
         ]);
 
-        $adapter = app(\App\Services\Channels\TikTokShopAdapter::class);
+        $adapter = app(TikTokShopAdapter::class);
         $normLive = $adapter->normalizeLiveSession([
             'id' => '7675260800245025556',
             'title' => 'SPECIAL PROMO',
@@ -789,7 +816,7 @@ class AffiliateTrackingLinkTest extends TestCase
         $this->assertSame(12500, $normVid['gpm']);
         $this->assertSame(3, $normVid['avg_customers']);
 
-        $session = \App\Models\LiveSession::query()->create([
+        $session = LiveSession::query()->create([
             'platform' => 'tiktok',
             'source' => 'api',
             'account_type' => 'official',
@@ -811,7 +838,7 @@ class AffiliateTrackingLinkTest extends TestCase
             'avg_price' => 281891,
         ]);
 
-        $linked = app(\App\Services\OmnichannelSyncService::class)->linkLiveProductsFromOrders($session, $channel);
+        $linked = app(OmnichannelSyncService::class)->linkLiveProductsFromOrders($session, $channel);
         $this->assertSame(1, $linked);
 
         // Owner melihat avg_price + products, Karyawan melihat metrik operasional tapi avg_price wajib NULL (strict RBAC)
@@ -838,13 +865,13 @@ class AffiliateTrackingLinkTest extends TestCase
             'slug' => 'form-utama',
             'title' => 'Form Utama',
             'is_active' => true,
-            'fields' => \App\Services\AffiliateFormService::defaultFields(),
+            'fields' => AffiliateFormService::defaultFields(),
         ]);
         $f2 = AffiliateForm::query()->create([
             'slug' => 'form-ekstra',
             'title' => 'Form Ekstra',
             'is_active' => true,
-            'fields' => \App\Services\AffiliateFormService::defaultFields(),
+            'fields' => AffiliateFormService::defaultFields(),
         ]);
 
         $this->actingAs($staff)->delete("/affiliates/forms/{$f2->id}")->assertForbidden();

@@ -57,6 +57,12 @@ return [
         'production_url' => 'https://open-api.tiktokglobalshop.com',
     ],
 
+    // TikTok for Developers (Login Kit + Display API): konten TikTok biasa akun resmi.
+    'tiktok_content' => [
+        'client_key' => env('TIKTOK_CONTENT_CLIENT_KEY'),
+        'client_secret' => env('TIKTOK_CONTENT_CLIENT_SECRET'),
+    ],
+
     'alerts' => [
         'telegram_bot_token' => env('ALERT_TELEGRAM_BOT_TOKEN'),
         'telegram_chat_id' => env('ALERT_TELEGRAM_CHAT_ID'),

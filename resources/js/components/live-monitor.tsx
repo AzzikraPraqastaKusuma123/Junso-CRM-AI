@@ -912,7 +912,7 @@ export function DailyTable({
                                 {fmt(r.live_views)}
                             </td>
                             <td className="px-2 py-1.5 text-right">
-                                {fmt(r.peak)}
+                                {r.peak > 0 ? fmt(r.peak) : '–'}
                             </td>
                             <td className="px-2 py-1.5 text-right">
                                 {fmt(r.orders)}
@@ -1097,7 +1097,7 @@ export function LiveNowPanel({
             strong: true,
         },
         { label: 'Total view', value: fmt(s.views) },
-        { label: 'Puncak', value: fmt(s.peak) },
+        { label: 'Puncak', value: s.peak > 0 ? fmt(s.peak) : '–' },
         { label: 'Like', value: fmt(s.likes) },
         { label: 'Pesanan', value: fmt(s.orders) },
         financial && s.gmv !== null

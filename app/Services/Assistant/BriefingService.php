@@ -300,6 +300,7 @@ class BriefingService
     {
         $orders = OmnichannelOrder::query()
             ->whereIn('status_unified', ErpReportService::PAID_STATUSES)
+            ->where('is_sample', false)
             ->where('ordered_at', '>=', $startWib->copy()->utc())
             ->where('ordered_at', '<', $endWib->copy()->utc());
 

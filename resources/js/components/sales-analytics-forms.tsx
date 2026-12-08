@@ -61,6 +61,8 @@ export type ContentPostRow = {
     platform: string;
     title: string;
     url: string | null;
+    cover_url?: string | null;
+    from_tiktok_content?: boolean;
     pillar: string;
     pillar_label: string;
     posted_at: string;

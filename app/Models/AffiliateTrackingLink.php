@@ -116,10 +116,13 @@ class AffiliateTrackingLink extends Model
             return 'https://junso.id';
         }
 
-        // Jangan modifikasi query link pendek TikTok/Shopee yang punya signature token.
+        // Jangan modifikasi link resmi dari TikTok API (mis. undangan affiliate-id.tokopedia.com)
+        // maupun link pendek TikTok/Shopee yang punya signature token.
         $host = strtolower((string) parse_url($target, PHP_URL_HOST));
         if (
-            str_contains($host, 'tiktok.com')
+            trim((string) $this->tiktok_share_link) !== ''
+            || str_contains($host, 'tokopedia.com')
+            || str_contains($host, 'tiktok.com')
             || str_contains($host, 'tiktokshop.com')
             || str_contains($host, 'shp.ee')
             || str_contains($host, 's.shopee')

@@ -8,6 +8,7 @@ use App\Models\Channel;
 use App\Models\OmnichannelOrder;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\CrmSettingsService;
+use App\Services\ErpReportService;
 use App\Services\OmnichannelSyncService;
 use App\Services\TikTokFinanceSyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -226,5 +227,30 @@ class TikTokFinanceSyncTest extends TestCase
     {
         $row = app(TikTokShopAdapter::class)->normalizeOrder($this->apiOrder('P1', 'PARTIALLY_SHIPPING'));
         $this->assertSame(UnifiedOrderStatus::Shipped, $row['status_unified']);
+    }
+
+    public function test_free_sample_orders_are_not_counted_as_sales_but_their_cost_stays(): void
+    {
+        $channel = $this->tiktokChannel();
+        $sync = app(OmnichannelSyncService::class);
+        $adapter = app(TikTokShopAdapter::class);
+
+        $sync->upsertNormalizedOrder($channel, $adapter->normalizeOrder($this->apiOrder('SALE1')), false);
+        $sync->upsertNormalizedOrder($channel, $adapter->normalizeOrder($this->apiOrder('SAMPLE1', 'COMPLETED', [
+            'is_sample_order' => true,
+            'payment' => ['total_amount' => '0'],
+        ])), false);
+        OmnichannelOrder::query()->where('external_order_id', 'SAMPLE1')->update([
+            'net_payout' => -53040,
+            'platform_fee' => 53040,
+            'fee_source' => 'tiktok_settled',
+        ]);
+
+        $summary = app(ErpReportService::class)->buildSummary();
+
+        $this->assertSame(1, $summary['kpis']['orders_count']);
+        $this->assertSame(1, $summary['kpis']['sample_orders_count']);
+        // Ongkir sampel yang ditanggung penjual tetap mengurangi dana cair.
+        $this->assertSame(200000 - 53040, $summary['kpis']['net_payout']);
     }
 }

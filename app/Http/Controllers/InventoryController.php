@@ -226,7 +226,7 @@ class InventoryController extends Controller
                 'price' => (int) $validated['price'],
                 'cost_price' => $canCost ? (int) ($validated['cost_price'] ?? 0) : 0,
                 'packaging_cost' => $canCost ? (int) ($validated['packaging_cost'] ?? 0) : 0,
-                'weight_grams' => (int) ($validated['weight_grams'] ?? 100),
+                'weight_grams' => (int) ($validated['weight_grams'] ?? 0),
                 'stock_on_hand' => $validated['is_bundle'] ? 0 : (int) $validated['stock_on_hand'],
                 'safety_buffer' => (int) $validated['safety_buffer'],
                 'is_bundle' => (bool) $validated['is_bundle'],

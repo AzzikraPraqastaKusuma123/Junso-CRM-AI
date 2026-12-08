@@ -103,6 +103,7 @@ export function AffiliateTrackingLinksSection({
         code: '',
         utm_campaign: '',
         tiktok_material_id: '',
+        tiktok_collaboration_id: '',
         generate_tiktok_link: false,
     });
 
@@ -320,7 +321,9 @@ export function AffiliateTrackingLinksSection({
                                         Anggota Affiliate (Opsional)
                                     </label>
                                     <select
-                                        value={form.data.affiliate_submission_id}
+                                        value={
+                                            form.data.affiliate_submission_id
+                                        }
                                         onChange={(e) =>
                                             handlePickMember(e.target.value)
                                         }
@@ -396,7 +399,10 @@ export function AffiliateTrackingLinksSection({
                                         required
                                         value={form.data.title}
                                         onChange={(e) =>
-                                            form.setData('title', e.target.value)
+                                            form.setData(
+                                                'title',
+                                                e.target.value,
+                                            )
                                         }
                                         placeholder="Contoh: Promo Flash Sale Sepatu Junso — @rina_style"
                                         className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
@@ -494,18 +500,44 @@ export function AffiliateTrackingLinksSection({
                                     />
                                     <span>
                                         <strong>
-                                            Sekalian buat link promosi lewat
-                                            TikTok Tracking Link API
+                                            Sekalian buat link undangan resmi
+                                            TikTok (Target Collaboration)
                                         </strong>{' '}
                                         <span className="text-[11px] text-text-muted">
-                                            (Scope 1873988 · Manage Affiliate
-                                            Tracking Links / Scope 890884 ·
-                                            Manage Seller Affiliate
-                                            Collaboration. Jika izin TikTok
-                                            belum aktif, link pelacak JUNSO{' '}
+                                            TikTok hanya menyediakan link resmi
+                                            untuk Target Collaboration yang
+                                            sudah dibuat di Seller Center, bukan
+                                            dari ID produk. Link pelacak JUNSO{' '}
                                             <code>/t/kode</code> tetap langsung
-                                            aktif.)
+                                            aktif.
                                         </span>
+                                        {form.data.generate_tiktok_link && (
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                value={
+                                                    form.data
+                                                        .tiktok_collaboration_id
+                                                }
+                                                onChange={(e) =>
+                                                    form.setData(
+                                                        'tiktok_collaboration_id',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="ID Target Collaboration"
+                                                className="mt-2 w-full rounded-xl border border-teal-200 bg-surface px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                                            />
+                                        )}
+                                        {form.errors
+                                            .tiktok_collaboration_id && (
+                                            <p className="mt-1 text-[11px] text-rose-600">
+                                                {
+                                                    form.errors
+                                                        .tiktok_collaboration_id
+                                                }
+                                            </p>
+                                        )}
                                     </span>
                                 </label>
                             )}

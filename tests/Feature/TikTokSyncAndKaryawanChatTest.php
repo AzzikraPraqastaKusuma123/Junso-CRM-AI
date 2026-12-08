@@ -72,7 +72,7 @@ class TikTokSyncAndKaryawanChatTest extends TestCase
                 'code' => 0,
                 'data' => ['performance' => ['intervals' => []]],
             ], 200),
-            'https://open-api.tiktokglobalshop.com/analytics/202509/shop_videos/performance*' => Http::response([
+            'https://open-api.tiktokglobalshop.com/analytics/202605/shop_videos/performance*' => Http::response([
                 'code' => 0,
                 'data' => [
                     'videos' => [
@@ -90,26 +90,18 @@ class TikTokSyncAndKaryawanChatTest extends TestCase
                     ],
                 ],
             ], 200),
-            'https://open-api.tiktokglobalshop.com/analytics/202509/shop_videos/759999000111222/performance*' => Http::response([
+            'https://open-api.tiktokglobalshop.com/analytics/202609/shop_videos/batch_performance*' => Http::response([
                 'code' => 0,
                 'data' => [
-                    'performance' => [
-                        'engagement_data' => [
-                            'total_views' => 12850,
-                            'total_likes' => 612,
-                            'total_comments' => 43,
-                            'total_shares' => 29,
+                    'videos' => [[
+                        'performance' => [
+                            'intervals' => [[
+                                'traffic' => ['views' => 12850, 'likes' => 612, 'comments' => 43, 'shares' => 29],
+                                'sales' => ['overall' => ['product_clicks' => 210, 'items_sold' => 0, 'gmv' => ['amount' => '0.00']]],
+                            ]],
                         ],
-                        'intervals' => [
-                            [
-                                'views' => 12850,
-                                'likes' => 612,
-                                'comments' => 43,
-                                'shares' => 29,
-                                'product_clicks' => 210,
-                            ],
-                        ],
-                    ],
+                        'video' => ['id' => '759999000111222', 'username' => 'junsoofficial'],
+                    ]],
                 ],
             ], 200),
         ]);
@@ -155,7 +147,7 @@ class TikTokSyncAndKaryawanChatTest extends TestCase
                 'code' => 0,
                 'data' => ['performance' => ['intervals' => []]],
             ], 200),
-            'https://open-api.tiktokglobalshop.com/analytics/202509/shop_videos/performance*' => Http::response([
+            'https://open-api.tiktokglobalshop.com/analytics/202605/shop_videos/performance*' => Http::response([
                 'code' => 0,
                 'data' => [
                     'videos' => [
@@ -172,9 +164,9 @@ class TikTokSyncAndKaryawanChatTest extends TestCase
                     ],
                 ],
             ], 200),
-            'https://open-api.tiktokglobalshop.com/analytics/202509/shop_videos/759999000111222/performance*' => Http::response([
+            'https://open-api.tiktokglobalshop.com/analytics/202609/shop_videos/batch_performance*' => Http::response([
                 'code' => 0,
-                'data' => ['performance' => ['intervals' => []]],
+                'data' => ['videos' => [['performance' => ['intervals' => []], 'video' => ['id' => '759999000111222']]]],
             ], 200),
         ]);
 
@@ -226,7 +218,8 @@ class TikTokSyncAndKaryawanChatTest extends TestCase
 
         $emptyLive->refresh();
         $this->assertSame(540, $emptyLive->views_total);
-        $this->assertSame(210, $emptyLive->likes_count);
+        // Like dari TikTok dikirim per menit (bukan kumulatif): total sesi = 88 + 210.
+        $this->assertSame(298, $emptyLive->likes_count);
         $this->assertSame(25, $emptyLive->peak_viewers);
 
         $dashboard = $monitor->dashboard(false);

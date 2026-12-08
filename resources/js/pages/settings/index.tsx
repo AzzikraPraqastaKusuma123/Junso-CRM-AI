@@ -1,5 +1,12 @@
 import { Head, router, useForm, usePage } from "@inertiajs/react";
-import { BellRing, Eye, EyeOff, ImageUp, PlugZap, RefreshCw } from "lucide-react";
+import {
+    BellRing,
+    Eye,
+    EyeOff,
+    ImageUp,
+    PlugZap,
+    RefreshCw,
+} from "lucide-react";
 import { useRef, useState } from "react";
 import { AssistantAvatar } from "@/components/assistant-avatar";
 import { PageHeader, SectionCard, btn } from "@/components/ui";
@@ -18,6 +25,8 @@ type SettingsProps = SharedProps & {
         tiktok_env: "production";
         tiktok_service_id: string;
         tiktok_auto_sync_analytics: boolean;
+        tiktok_content_client_key: string;
+        tiktok_content_client_secret: string;
         alert_telegram_bot_token: string;
         alert_telegram_chat_id: string;
         alert_email_enabled: boolean;
@@ -43,6 +52,14 @@ type SettingsProps = SharedProps & {
         orders_total: number;
         customers_count: number;
     };
+    tiktokContent: {
+        configured: boolean;
+        connected: boolean;
+        display_name: string | null;
+        last_synced_at: string | null;
+        last_error: string | null;
+        redirect_uri: string;
+    };
     webhookUrls: {
         junso: string;
         shopee: string;
@@ -54,6 +71,7 @@ type SecretKey =
     | "junso_bridge_secret"
     | "shopee_partner_key"
     | "tiktok_app_secret"
+    | "tiktok_content_client_secret"
     | "ai_api_key"
     | "alert_telegram_bot_token";
 
@@ -62,6 +80,7 @@ export default function SettingsIndex() {
         settings,
         webhookUrls,
         webOverview,
+        tiktokContent,
         secretsSet = {},
         assistant,
     } = usePage<SettingsProps>().props;
@@ -74,8 +93,9 @@ export default function SettingsIndex() {
         assistant_name: settings.assistant_name ?? "",
         assistant_briefing_time: settings.assistant_briefing_time || "07:00",
         tiktok_service_id: settings.tiktok_service_id ?? "",
-        tiktok_auto_sync_analytics:
-            settings.tiktok_auto_sync_analytics ?? true,
+        tiktok_auto_sync_analytics: settings.tiktok_auto_sync_analytics ?? true,
+        tiktok_content_client_key: settings.tiktok_content_client_key ?? "",
+        tiktok_content_client_secret: "",
         alert_telegram_bot_token: settings.alert_telegram_bot_token ?? "",
         alert_telegram_chat_id: settings.alert_telegram_chat_id ?? "",
         alert_email_enabled: settings.alert_email_enabled ?? false,
@@ -243,6 +263,45 @@ export default function SettingsIndex() {
                         </SectionCard>
                     </div>
 
+                    <SectionCard title="Konten TikTok (semua video akun, bukan hanya TikTok Shop)">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <div className="space-y-3">
+                                <Field
+                                    label="Client Key (TikTok for Developers)"
+                                    value={form.data.tiktok_content_client_key}
+                                    onChange={(v) =>
+                                        form.setData(
+                                            "tiktok_content_client_key",
+                                            v,
+                                        )
+                                    }
+                                    error={
+                                        form.errors.tiktok_content_client_key
+                                    }
+                                />
+                                <SecretInput
+                                    label="Client Secret (TikTok for Developers)"
+                                    {...secretProps(
+                                        "tiktok_content_client_secret",
+                                    )}
+                                />
+                                <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
+                                    Daftarkan Redirect URI ini di aplikasi
+                                    TikTok for Developers (Login Kit), dengan
+                                    produk Display API dan scope{" "}
+                                    <code className="font-mono">
+                                        user.info.basic, video.list
+                                    </code>
+                                    :{" "}
+                                    <span className="break-all font-mono text-navy">
+                                        {tiktokContent.redirect_uri}
+                                    </span>
+                                </p>
+                            </div>
+                            <TikTokContentStatus status={tiktokContent} />
+                        </div>
+                    </SectionCard>
+
                     <SectionCard title="Asisten AI">
                         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
                             <AssistantIdentity
@@ -339,44 +398,63 @@ export default function SettingsIndex() {
                                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                     <div>
                                         <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                            Batas Token AI Harian (0 = tanpa batas)
+                                            Batas Token AI Harian (0 = tanpa
+                                            batas)
                                         </label>
                                         <input
                                             type="number"
                                             min={0}
                                             step={1000}
-                                            value={form.data.ai_daily_token_limit}
+                                            value={
+                                                form.data.ai_daily_token_limit
+                                            }
                                             onChange={(e) =>
                                                 form.setData(
                                                     "ai_daily_token_limit",
-                                                    Math.max(0, Number(e.target.value) || 0),
+                                                    Math.max(
+                                                        0,
+                                                        Number(
+                                                            e.target.value,
+                                                        ) || 0,
+                                                    ),
                                                 )
                                             }
                                             className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                                         />
                                         <p className="mt-1 text-[11px] text-text-muted">
-                                            Peringatan otomatis dikirim saat pemakaian harian ≥ 80% dan kritis saat 100%.
+                                            Peringatan otomatis dikirim saat
+                                            pemakaian harian ≥ 80% dan kritis
+                                            saat 100%.
                                         </p>
                                     </div>
                                     <div>
                                         <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                            Batas Token AI Bulanan (0 = tanpa batas)
+                                            Batas Token AI Bulanan (0 = tanpa
+                                            batas)
                                         </label>
                                         <input
                                             type="number"
                                             min={0}
                                             step={10000}
-                                            value={form.data.ai_monthly_token_limit}
+                                            value={
+                                                form.data.ai_monthly_token_limit
+                                            }
                                             onChange={(e) =>
                                                 form.setData(
                                                     "ai_monthly_token_limit",
-                                                    Math.max(0, Number(e.target.value) || 0),
+                                                    Math.max(
+                                                        0,
+                                                        Number(
+                                                            e.target.value,
+                                                        ) || 0,
+                                                    ),
                                                 )
                                             }
                                             className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                                         />
                                         <p className="mt-1 text-[11px] text-text-muted">
-                                            Bantu kontrol biaya Gemini / OpenAI bulanan secara real-time.
+                                            Bantu kontrol biaya Gemini / OpenAI
+                                            bulanan secara real-time.
                                         </p>
                                     </div>
                                 </div>
@@ -792,6 +870,95 @@ function SecretInput({
                 </label>
             )}
             {error && <p className="mt-1 text-xs text-danger">{error}</p>}
+        </div>
+    );
+}
+
+function TikTokContentStatus({
+    status,
+}: {
+    status: SettingsProps["tiktokContent"];
+}) {
+    const [busy, setBusy] = useState(false);
+
+    if (!status.configured) {
+        return (
+            <div className="rounded-xl border border-border-subtle bg-surface-muted/50 p-3 text-xs text-text-muted">
+                Isi Client Key &amp; Client Secret lalu klik{" "}
+                <b>Simpan Pengaturan</b>. Setelah itu tombol{" "}
+                <b>Sambungkan Akun TikTok</b> muncul di sini.
+            </div>
+        );
+    }
+
+    return (
+        <div className="space-y-3 rounded-xl border border-border-subtle p-3 text-xs">
+            <p className="font-semibold text-text-primary">
+                {status.connected
+                    ? `Tersambung${status.display_name ? ` · ${status.display_name}` : ""}`
+                    : "Belum tersambung"}
+            </p>
+            {status.connected && (
+                <p className="text-text-muted">
+                    Sinkron terakhir:{" "}
+                    {status.last_synced_at
+                        ? formatDateTime(status.last_synced_at)
+                        : "belum pernah"}{" "}
+                    · otomatis tiap 30 menit
+                </p>
+            )}
+            {status.last_error && (
+                <p className="rounded-lg bg-red-50 px-2 py-1.5 text-red-700">
+                    {status.last_error}
+                </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+                <a
+                    href="/settings/tiktok-content/connect"
+                    className={status.connected ? btn.secondary : btn.primary}
+                >
+                    <PlugZap className="h-3.5 w-3.5" />
+                    {status.connected
+                        ? "Sambungkan Ulang"
+                        : "Sambungkan Akun TikTok"}
+                </a>
+                {status.connected && (
+                    <>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            className={btn.secondary}
+                            onClick={() =>
+                                router.post(
+                                    "/settings/tiktok-content/sync",
+                                    {},
+                                    {
+                                        preserveScroll: true,
+                                        onStart: () => setBusy(true),
+                                        onFinish: () => setBusy(false),
+                                    },
+                                )
+                            }
+                        >
+                            <RefreshCw
+                                className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`}
+                            />
+                            Tarik Video Sekarang
+                        </button>
+                        <button
+                            type="button"
+                            className={btn.ghost}
+                            onClick={() =>
+                                router.delete("/settings/tiktok-content", {
+                                    preserveScroll: true,
+                                })
+                            }
+                        >
+                            Putuskan
+                        </button>
+                    </>
+                )}
+            </div>
         </div>
     );
 }

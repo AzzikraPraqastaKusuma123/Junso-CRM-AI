@@ -264,7 +264,8 @@ class WebsiteJunsoAdapter implements MarketplaceChannelInterface
             'platform_fee' => 0,
             'shipping_cost' => (int) ($row['shipping_cost'] ?? 0),
             'gross_amount' => $total,
-            'net_payout' => $total,
+            // Pesanan batal tidak menghasilkan dana. Website sendiri tidak memotong komisi marketplace.
+            'net_payout' => $unified === UnifiedOrderStatus::Cancelled ? 0 : $total,
             'voucher_code' => $row['voucher_code'] ?? null,
             'shipping_provider' => $row['shipping_provider'] ?? 'biteship',
             'shipping_service' => $row['shipping_service'] ?? null,

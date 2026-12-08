@@ -47,6 +47,7 @@ class LiveSession extends Model
         'notes',
         'source',
         'account_type',
+        'order_signal_at',
     ];
 
     protected function casts(): array
@@ -56,6 +57,7 @@ class LiveSession extends Model
             'ended_at' => 'datetime',
             'is_live' => 'boolean',
             'last_seen_at' => 'datetime',
+            'order_signal_at' => 'datetime',
             'metrics_updated_at' => 'datetime',
             'story_synced_at' => 'datetime',
             'current_viewers' => 'integer',

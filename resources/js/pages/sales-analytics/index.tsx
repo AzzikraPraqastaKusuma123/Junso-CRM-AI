@@ -38,7 +38,7 @@ import {
     formatRupiahCompact,
 } from "@/lib/format";
 
-type ChannelCode = "web_junso" | "shopee" | "tiktok";
+type ChannelCode = "web_junso" | "shopee" | "tiktok" | "offline_event";
 
 type ProductRow = {
     id: number;
@@ -71,6 +71,7 @@ type TrendRow = {
     web_junso: number;
     shopee: number;
     tiktok: number;
+    offline_event: number;
     total: number;
 };
 
@@ -196,10 +197,15 @@ type Props = {
     };
     insights: Insight[];
     realtimeStatus?: {
+        web_connected?: boolean;
+        web_source_url?: string;
+        web_last_synced_at?: string | null;
         tiktok_connected: boolean;
         tiktok_mode: string;
         tiktok_last_synced_at: string | null;
         auto_sync_analytics: boolean;
+        tiktok_content_connected?: boolean;
+        tiktok_content_synced_at?: string | null;
         server_time: string;
     };
     filters: { period: string; from: string; to: string; tab: Tab };
@@ -217,6 +223,7 @@ const CHANNELS: Array<{ code: ChannelCode; label: string }> = [
     { code: "web_junso", label: "Web junso.id" },
     { code: "shopee", label: "Shopee" },
     { code: "tiktok", label: "TikTok Shop" },
+    { code: "offline_event", label: "Event Offline" },
 ];
 
 const PERIODS = [
@@ -355,7 +362,7 @@ export default function SalesAnalyticsIndex(props: Props) {
         <>
             <Head title="Analisis Penjualan" />
 
-            <div className="space-y-3.5">
+            <div className="space-y-3.5 pb-16">
                 <PageHeader
                     title="Analisis Penjualan"
                     description={
@@ -411,32 +418,60 @@ export default function SalesAnalyticsIndex(props: Props) {
                 {realtimeStatus && (
                     <div
                         className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs ${
-                            realtimeStatus.tiktok_connected
+                            realtimeStatus.tiktok_connected ||
+                            realtimeStatus.web_connected
                                 ? "border-emerald-200 bg-emerald-50/70 text-emerald-950"
                                 : "border-border-subtle bg-surface text-text-muted"
                         }`}
                     >
-                        <div className="flex flex-wrap items-center gap-2">
-                            <span
-                                className={`h-2 w-2 rounded-full ${
-                                    realtimeStatus.tiktok_connected
-                                        ? "animate-pulse bg-emerald-500"
-                                        : "bg-amber-400"
-                                }`}
-                            />
-                            <span className="font-semibold text-text-primary">
-                                {realtimeStatus.tiktok_connected
-                                    ? "TikTok Shop API Live · Sinkron otomatis produk, order, Live & video"
-                                    : "TikTok Shop API belum terhubung"}
-                            </span>
-                            {realtimeStatus.tiktok_last_synced_at && (
-                                <span className="text-[11px] opacity-80">
-                                    · Terakhir sinkron{" "}
-                                    {fmtDate(
-                                        realtimeStatus.tiktok_last_synced_at,
-                                    )}
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span className="inline-flex items-center gap-1.5">
+                                <span
+                                    className={`h-2 w-2 rounded-full ${
+                                        realtimeStatus.web_connected
+                                            ? "animate-pulse bg-emerald-500"
+                                            : "bg-amber-400"
+                                    }`}
+                                />
+                                <span className="font-semibold text-text-primary">
+                                    {realtimeStatus.web_connected
+                                        ? "Website junso.id Live"
+                                        : "Website junso.id belum sinkron"}
                                 </span>
-                            )}
+                                {realtimeStatus.web_last_synced_at && (
+                                    <span className="text-[11px] opacity-80">
+                                        ·{" "}
+                                        {fmtDate(
+                                            realtimeStatus.web_last_synced_at,
+                                        )}
+                                    </span>
+                                )}
+                            </span>
+                            <span className="hidden text-emerald-300 sm:inline">
+                                |
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                                <span
+                                    className={`h-2 w-2 rounded-full ${
+                                        realtimeStatus.tiktok_connected
+                                            ? "animate-pulse bg-emerald-500"
+                                            : "bg-amber-400"
+                                    }`}
+                                />
+                                <span className="font-semibold text-text-primary">
+                                    {realtimeStatus.tiktok_connected
+                                        ? "TikTok Shop API Live"
+                                        : "TikTok Shop API belum terhubung"}
+                                </span>
+                                {realtimeStatus.tiktok_last_synced_at && (
+                                    <span className="text-[11px] opacity-80">
+                                        ·{" "}
+                                        {fmtDate(
+                                            realtimeStatus.tiktok_last_synced_at,
+                                        )}
+                                    </span>
+                                )}
+                            </span>
                         </div>
                         <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-text-primary">
                             <input
@@ -456,7 +491,11 @@ export default function SalesAnalyticsIndex(props: Props) {
                 <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                     <Segmented
                         label="Periode"
-                        value={filters.period === "custom" ? ("" as string) : filters.period}
+                        value={
+                            filters.period === "custom"
+                                ? ("" as string)
+                                : filters.period
+                        }
                         onChange={(key) => go({ period: key })}
                         options={PERIODS}
                         stretch
@@ -506,9 +545,21 @@ export default function SalesAnalyticsIndex(props: Props) {
                     onChange={switchTab}
                     tabs={[
                         { key: "produk", label: "Penjualan produk" },
-                        { key: "live", label: "Live", count: live.summary.sessions },
-                        { key: "konten", label: "Konten", count: content.summary.posts },
-                        { key: "evaluasi", label: "Evaluasi", count: insights.length },
+                        {
+                            key: "live",
+                            label: "Live",
+                            count: live.summary.sessions,
+                        },
+                        {
+                            key: "konten",
+                            label: "Konten",
+                            count: content.summary.posts,
+                        },
+                        {
+                            key: "evaluasi",
+                            label: "Evaluasi",
+                            count: insights.length,
+                        },
                     ]}
                 />
 
@@ -542,6 +593,9 @@ export default function SalesAnalyticsIndex(props: Props) {
                     <ContentTab
                         content={content}
                         canViewFinancials={canViewFinancials}
+                        organicConnected={
+                            realtimeStatus?.tiktok_content_connected ?? false
+                        }
                         onEdit={(p) => setContentModal(p)}
                     />
                 )}
@@ -702,8 +756,8 @@ function RowActions({
     );
 }
 
-function DaysLeftBadge({ days, rate }: { days: number | null; rate: number }) {
-    if (days === null || rate <= 0) {
+function DaysLeftBadge({ days }: { days: number | null; rate?: number }) {
+    if (days === null) {
         return <span className="text-text-muted">—</span>;
     }
     const cls =
@@ -888,7 +942,9 @@ function ProductTab({
                                             >
                                                 {c.code === "web_junso"
                                                     ? "Web"
-                                                    : c.label}
+                                                    : c.code === "offline_event"
+                                                      ? "Event"
+                                                      : c.label}
                                             </th>
                                         ))}
                                         <th className="px-2 py-2 text-right font-semibold">
@@ -1059,7 +1115,7 @@ function ProductTab({
                                             )}
                                         </div>
                                     </div>
-                                    <div className="mt-2 grid grid-cols-3 gap-1.5 text-center">
+                                    <div className="mt-2 grid grid-cols-2 gap-1.5 text-center sm:grid-cols-4">
                                         {CHANNELS.map((c) => (
                                             <div
                                                 key={c.code}
@@ -1068,7 +1124,10 @@ function ProductTab({
                                                 <p className="text-[11px] text-text-muted">
                                                     {c.code === "web_junso"
                                                         ? "Web"
-                                                        : c.label}
+                                                        : c.code ===
+                                                            "offline_event"
+                                                          ? "Event"
+                                                          : c.label}
                                                 </p>
                                                 <p className="font-semibold tabular-nums">
                                                     {nf(p.channels[c.code])}
@@ -1203,6 +1262,10 @@ function TrendBars({ rows }: { rows: TrendRow[] }) {
                 web_junso: chunk.reduce((s, r) => s + r.web_junso, 0),
                 shopee: chunk.reduce((s, r) => s + r.shopee, 0),
                 tiktok: chunk.reduce((s, r) => s + r.tiktok, 0),
+                offline_event: chunk.reduce(
+                    (s, r) => s + (r.offline_event ?? 0),
+                    0,
+                ),
                 total: chunk.reduce((s, r) => s + r.total, 0),
             });
         }
@@ -1224,7 +1287,7 @@ function TrendBars({ rows }: { rows: TrendRow[] }) {
                     <div
                         key={r.date}
                         className="group relative flex h-full min-w-0 flex-1 flex-col justify-end"
-                        title={`${r.label}: ${r.total} pcs (Web ${r.web_junso}, Shopee ${r.shopee}, TikTok ${r.tiktok})`}
+                        title={`${r.label}: ${r.total} pcs (Web ${r.web_junso}, Shopee ${r.shopee}, TikTok ${r.tiktok}, Event ${r.offline_event ?? 0})`}
                     >
                         <div
                             className="flex w-full flex-col-reverse overflow-hidden rounded-t-[3px] bg-surface-muted"
@@ -1314,7 +1377,7 @@ function LiveTab({
                 <Kpi
                     label="Views Live & Penonton"
                     value={nf(s.views_total)}
-                    hint={`${nf(s.unique_viewers)} unik (UV) · puncak ${nf(s.peak_viewers)}`}
+                    hint={`${nf(s.unique_viewers)} unik (UV)${s.peak_viewers > 0 ? ` · puncak ${nf(s.peak_viewers)}` : ""}`}
                 />
                 <Kpi
                     label="Pcs terjual dari Live"
@@ -1642,17 +1705,31 @@ const CLASS_BADGE: Record<string, { label: string; cls: string }> = {
 function ContentTab({
     content,
     canViewFinancials,
+    organicConnected,
     onEdit,
 }: {
     content: Props["content"];
     canViewFinancials: boolean;
+    organicConnected: boolean;
     onEdit: (p: ContentPostRow) => void;
 }) {
     const s = content.summary;
+    const organicBanner = organicConnected ? null : (
+        <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
+            Video yang tampil baru dari <b>TikTok Shop</b>. Agar semua video
+            akun TikTok (termasuk yang tanpa keranjang) ikut masuk tabel,
+            sambungkan akun di{" "}
+            <a href="/settings" className="font-semibold underline">
+                Pengaturan → Konten TikTok
+            </a>
+            .
+        </div>
+    );
 
     if (s.posts === 0) {
         return (
             <SectionCard title="Belum ada konten di periode ini">
+                {organicBanner}
                 <Empty>
                     Klik <b>Catat Konten</b> untuk mencatat video beserta views,
                     klik keranjang, dan produk yang ditautkan, atau{" "}
@@ -1664,6 +1741,7 @@ function ContentTab({
 
     return (
         <div className="space-y-3.5">
+            {organicBanner}
             <KpiGrid>
                 <Kpi
                     label="Konten tayang"
@@ -1734,124 +1812,261 @@ function ContentTab({
                 />
             </SectionCard>
 
-            <SectionCard
-                title="Daftar konten"
-                subtitle={
-                    content.posts.length >= 3
-                        ? "Label dihitung dari median views & order per 1.000 views periode ini."
-                        : "Label performa muncul setelah ada minimal 3 konten."
-                }
-            >
-                <div className="space-y-2">
-                    {content.posts.map((p) => {
-                        const badge = p.classification
-                            ? CLASS_BADGE[p.classification]
-                            : null;
-                        return (
-                            <div
-                                key={p.id}
-                                className="rounded-xl border border-border-subtle p-3 text-xs"
-                            >
-                                <div className="flex flex-wrap items-start justify-between gap-2">
-                                    <div className="min-w-0">
-                                        <p className="font-semibold text-text-primary">
-                                            {p.title}
-                                            {p.url && (
-                                                <a
-                                                    href={p.url}
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    className="ml-1.5 inline-flex text-navy"
-                                                    aria-label="Buka video"
+            <ContentTable
+                posts={content.posts}
+                canViewFinancials={canViewFinancials}
+                onEdit={onEdit}
+            />
+        </div>
+    );
+}
+
+type SourceFilter = "semua" | "shop" | "organik";
+
+function sourceBadge(p: ContentPostRow): { label: string; cls: string } {
+    if (p.source === "api" && p.from_tiktok_content) {
+        return {
+            label: "TikTok Shop + Akun",
+            cls: "border-emerald-200 bg-emerald-50 text-emerald-700",
+        };
+    }
+    if (p.source === "api") {
+        return {
+            label: "TikTok Shop",
+            cls: "border-emerald-200 bg-emerald-50 text-emerald-700",
+        };
+    }
+    if (p.source === "tiktok" || p.from_tiktok_content) {
+        return {
+            label: "TikTok (organik)",
+            cls: "border-sky-200 bg-sky-50 text-sky-700",
+        };
+    }
+    if (p.source === "csv") {
+        return {
+            label: "Impor CSV",
+            cls: "border-border-subtle bg-surface-muted text-text-muted",
+        };
+    }
+    return {
+        label: "Manual",
+        cls: "border-border-subtle bg-surface-muted text-text-muted",
+    };
+}
+
+function ContentTable({
+    posts,
+    canViewFinancials,
+    onEdit,
+}: {
+    posts: ContentPostRow[];
+    canViewFinancials: boolean;
+    onEdit: (p: ContentPostRow) => void;
+}) {
+    const [filter, setFilter] = useState<SourceFilter>("semua");
+    const [query, setQuery] = useState("");
+
+    const q = query.trim().toLowerCase();
+    const rows = posts.filter((p) => {
+        if (filter === "shop" && p.source !== "api") {
+            return false;
+        }
+        if (filter === "organik" && p.source === "api") {
+            return false;
+        }
+        return q === "" || p.title.toLowerCase().includes(q);
+    });
+
+    const shopCount = posts.filter((p) => p.source === "api").length;
+    const head = [
+        "Video",
+        "Sumber",
+        "Views",
+        "Like",
+        "Komentar",
+        "Share",
+        "Engagement",
+        "Klik produk",
+        "Pesanan",
+        "Pcs",
+        ...(canViewFinancials ? ["GMV"] : []),
+        "Label",
+        "",
+    ];
+
+    return (
+        <SectionCard
+            title="Daftar konten"
+            subtitle={
+                posts.length >= 3
+                    ? "Semua video TikTok Shop & akun TikTok digabung dalam satu tabel. Label dihitung dari median views & order per 1.000 views periode ini."
+                    : "Semua video TikTok Shop & akun TikTok digabung dalam satu tabel. Label performa muncul setelah ada minimal 3 konten."
+            }
+        >
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+                <Segmented<SourceFilter>
+                    label="Filter sumber konten"
+                    value={filter}
+                    onChange={setFilter}
+                    options={[
+                        { key: "semua", label: `Semua (${posts.length})` },
+                        { key: "shop", label: `TikTok Shop (${shopCount})` },
+                        {
+                            key: "organik",
+                            label: `Organik & lainnya (${posts.length - shopCount})`,
+                        },
+                    ]}
+                />
+                <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Cari judul video…"
+                    className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs outline-none focus:border-navy sm:w-56"
+                />
+            </div>
+
+            {rows.length === 0 ? (
+                <Empty>Tidak ada konten yang cocok dengan filter ini.</Empty>
+            ) : (
+                <div className="-mx-1 overflow-x-auto">
+                    <table className="w-full min-w-[1100px] text-left text-xs">
+                        <thead>
+                            <tr className="border-b border-border-subtle text-[11px] uppercase tracking-wide text-text-muted">
+                                {head.map((h, i) => (
+                                    <th
+                                        key={i}
+                                        className={`px-2 py-2 font-semibold ${i >= 2 && i < head.length - 2 ? "text-right" : ""}`}
+                                    >
+                                        {h}
+                                    </th>
+                                ))}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {rows.map((p) => {
+                                const cls = p.classification
+                                    ? CLASS_BADGE[p.classification]
+                                    : null;
+                                const src = sourceBadge(p);
+                                return (
+                                    <tr
+                                        key={p.id}
+                                        className="border-b border-border-subtle/60 align-top last:border-0 hover:bg-surface-muted/40"
+                                    >
+                                        <td className="max-w-[320px] px-2 py-2">
+                                            <div className="flex gap-2">
+                                                {p.cover_url ? (
+                                                    <img
+                                                        src={p.cover_url}
+                                                        alt=""
+                                                        loading="lazy"
+                                                        referrerPolicy="no-referrer"
+                                                        className="h-12 w-9 shrink-0 rounded-md bg-surface-muted object-cover"
+                                                    />
+                                                ) : null}
+                                                <div className="min-w-0">
+                                                    <p className="line-clamp-2 font-semibold text-text-primary">
+                                                        {p.title}
+                                                        {p.url && (
+                                                            <a
+                                                                href={p.url}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                className="ml-1 inline-flex align-middle text-navy"
+                                                                aria-label="Buka video"
+                                                            >
+                                                                <ExternalLink className="h-3 w-3" />
+                                                            </a>
+                                                        )}
+                                                    </p>
+                                                    <p className="text-[11px] text-text-muted">
+                                                        {fmtDate(p.posted_at)} ·{" "}
+                                                        {p.pillar_label}
+                                                    </p>
+                                                    {p.products.length > 0 && (
+                                                        <p className="mt-0.5 truncate text-[11px] text-text-muted">
+                                                            {p.products
+                                                                .map(
+                                                                    (m) =>
+                                                                        `${m.sku}${m.units > 0 ? ` (${nf(m.units)})` : ""}`,
+                                                                )
+                                                                .join(", ")}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td className="px-2 py-2">
+                                            <span
+                                                className={`whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] font-semibold ${src.cls}`}
+                                            >
+                                                {src.label}
+                                            </span>
+                                        </td>
+                                        <td className="px-2 py-2 text-right font-semibold tabular-nums">
+                                            {nf(p.views)}
+                                        </td>
+                                        <td className="px-2 py-2 text-right tabular-nums">
+                                            {nf(p.likes)}
+                                        </td>
+                                        <td className="px-2 py-2 text-right tabular-nums">
+                                            {nf(p.comments)}
+                                        </td>
+                                        <td className="px-2 py-2 text-right tabular-nums">
+                                            {nf(p.shares)}
+                                        </td>
+                                        <td className="px-2 py-2 text-right tabular-nums">
+                                            {p.engagement_rate}%
+                                        </td>
+                                        <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">
+                                            {nf(p.product_clicks)}{" "}
+                                            <span className="text-text-muted">
+                                                ({p.ctr}%)
+                                            </span>
+                                        </td>
+                                        <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">
+                                            {nf(p.orders_count)}
+                                        </td>
+                                        <td className="px-2 py-2 text-right tabular-nums">
+                                            {nf(p.units_sold)}
+                                        </td>
+                                        {canViewFinancials && (
+                                            <td className="whitespace-nowrap px-2 py-2 text-right tabular-nums">
+                                                {p.gmv
+                                                    ? formatRupiah(p.gmv)
+                                                    : "–"}
+                                            </td>
+                                        )}
+                                        <td className="px-2 py-2">
+                                            {cls ? (
+                                                <span
+                                                    className={`whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] font-semibold ${cls.cls}`}
                                                 >
-                                                    <ExternalLink className="h-3.5 w-3.5" />
-                                                </a>
-                                            )}
-                                        </p>
-                                        <p className="text-[11px] text-text-muted">
-                                            {fmtDate(p.posted_at)} ·{" "}
-                                            {p.pillar_label} · {p.platform}
-                                            {p.source === "api" && (
-                                                <span className="ml-1.5 rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700">
-                                                    Sinkron API
+                                                    {cls.label}
+                                                </span>
+                                            ) : (
+                                                <span className="text-text-muted">
+                                                    –
                                                 </span>
                                             )}
-                                            {p.source === "csv" &&
-                                                " · impor CSV"}
-                                            {p.creator_name &&
-                                                ` · dicatat ${p.creator_name}`}
-                                        </p>
-                                    </div>
-                                    <div className="flex items-center gap-1.5">
-                                        {badge && (
-                                            <span
-                                                className={`rounded-md border px-1.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}
-                                            >
-                                                {badge.label}
-                                            </span>
-                                        )}
-                                        <RowActions
-                                            canEdit={p.can_edit}
-                                            onEdit={() => onEdit(p)}
-                                            deleteUrl={`/sales-analytics/content/${p.id}`}
-                                            label="konten ini"
-                                        />
-                                    </div>
-                                </div>
-                                <div className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-6">
-                                    <Stat label="Views" value={nf(p.views)} />
-                                    <Stat
-                                        label="Engagement"
-                                        value={`${p.engagement_rate}%`}
-                                    />
-                                    <Stat
-                                        label="Klik produk"
-                                        value={`${nf(p.product_clicks)} (${p.ctr}%)`}
-                                    />
-                                    <Stat
-                                        label="Pesanan"
-                                        value={`${nf(p.orders_count)} (${p.conversion}%)`}
-                                    />
-                                    <Stat
-                                        label="Pcs"
-                                        value={nf(p.units_sold)}
-                                    />
-                                    <Stat
-                                        label="Order/1rb views"
-                                        value={p.orders_per_1k_views.toLocaleString(
-                                            "id-ID",
-                                        )}
-                                    />
-                                </div>
-                                {canViewFinancials && (p.gmv || p.ad_spend) ? (
-                                    <p className="mt-2 text-[11px] text-text-muted">
-                                        GMV {formatRupiah(p.gmv)} · Boost{" "}
-                                        {formatRupiah(p.ad_spend)}
-                                        {p.roas !== null &&
-                                            ` · ROAS ${p.roas}x`}
-                                    </p>
-                                ) : null}
-                                {p.products.length > 0 && (
-                                    <div className="mt-2 flex flex-wrap gap-1">
-                                        {p.products.map((m) => (
-                                            <span
-                                                key={m.id}
-                                                className="rounded-md border border-border-subtle bg-surface-muted/50 px-1.5 py-0.5 text-[11px] text-text-primary"
-                                            >
-                                                {m.sku}
-                                                {m.units > 0
-                                                    ? ` · ${nf(m.units)} pcs`
-                                                    : ""}
-                                            </span>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        );
-                    })}
+                                        </td>
+                                        <td className="px-2 py-2">
+                                            <RowActions
+                                                canEdit={p.can_edit}
+                                                onEdit={() => onEdit(p)}
+                                                deleteUrl={`/sales-analytics/content/${p.id}`}
+                                                label="konten ini"
+                                            />
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
                 </div>
-            </SectionCard>
-        </div>
+            )}
+        </SectionCard>
     );
 }
 

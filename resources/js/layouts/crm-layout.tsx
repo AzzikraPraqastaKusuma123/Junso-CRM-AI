@@ -101,7 +101,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
     const [quickSheetOpen, setQuickSheetOpen] = useState(false);
     const [quickNoteModalOpen, setQuickNoteModalOpen] = useState(false);
     const [notifOpen, setNotifOpen] = useState(false);
-    const liveSync = useLiveSync(url);
+    useLiveSync(url);
     const activity = useActivityFeed(props.activity);
     const { markRead: markActivityRead } = activity;
     // Membuka lonceng = perubahan dianggap sudah dibaca (sorotan tetap tampil sampai ditutup).
@@ -883,20 +883,6 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         </div>
 
                         <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2">
-                            <span
-                                title={`Data terhubung otomatis (terakhir ${liveSync.lastSyncedAt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Asia/Jakarta" })} WIB)`}
-                                className="hidden items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/90 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 sm:inline-flex"
-                            >
-                                <span
-                                    className={`h-2 w-2 rounded-full bg-emerald-500 ${
-                                        liveSync.isSyncing
-                                            ? "animate-ping"
-                                            : "animate-pulse"
-                                    }`}
-                                />
-                                Live
-                            </span>
-
                             <button
                                 type="button"
                                 onClick={() => setPaletteOpen(true)}
@@ -1129,9 +1115,6 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                     size="sm"
                                 />
                             </Link>
-                            <span className="hidden items-center rounded-md border border-border-subtle bg-surface-muted/60 px-2 py-1 text-[11px] font-medium text-text-muted lg:inline-flex">
-                                {user?.role_label}
-                            </span>
                         </div>
                     </div>
 

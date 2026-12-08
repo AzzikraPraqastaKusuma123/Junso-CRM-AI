@@ -11,7 +11,15 @@ import {
     TrendingUp,
 } from 'lucide-react';
 import { useState } from 'react';
-import { btn, InfoTip, PageHeader, SectionCard, Segmented, Tabs, WorkflowStepsBar } from '@/components/ui';
+import {
+    btn,
+    InfoTip,
+    PageHeader,
+    SectionCard,
+    Segmented,
+    Tabs,
+    WorkflowStepsBar,
+} from '@/components/ui';
 import { channelBadgeClass, formatRupiah } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
@@ -127,9 +135,9 @@ export default function FinanceErpIndex() {
         channels,
     } = usePage<FinanceProps>().props;
 
-    const [activeTab, setActiveTab] = useState<'overview' | 'cogs' | 'expenses'>(
-        'overview',
-    );
+    const [activeTab, setActiveTab] = useState<
+        'overview' | 'cogs' | 'expenses'
+    >('overview');
     const [showExpenseModal, setShowExpenseModal] = useState(false);
 
     const [costDrafts, setCostDrafts] = useState<
@@ -254,10 +262,12 @@ export default function FinanceErpIndex() {
                         <div className="flex items-start gap-2.5 text-[13px]">
                             <Info className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" />
                             <p className="text-text-primary">
-                                Belum ada pesanan lunas di periode ini, jadi angkanya Rp 0.
+                                Belum ada pesanan lunas di periode ini, jadi
+                                angkanya Rp 0.
                                 {lastPaidOrderAt && (
                                     <span className="text-text-muted">
-                                        {' '}Pesanan lunas terakhir:{' '}
+                                        {' '}
+                                        Pesanan lunas terakhir:{' '}
                                         {formatDay(lastPaidOrderAt)}.
                                     </span>
                                 )}
@@ -390,7 +400,9 @@ export default function FinanceErpIndex() {
                                     order)
                                 </p>
                                 <p className="tabular-nums mt-0.5 text-sm font-semibold text-rose-700">
-                                    {formatRupiah(kpis.unpaid_sales_amount ?? 0)}
+                                    {formatRupiah(
+                                        kpis.unpaid_sales_amount ?? 0,
+                                    )}
                                 </p>
                             </div>
                         </div>
@@ -581,7 +593,9 @@ export default function FinanceErpIndex() {
                                 className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                             >
                                 <Save className="h-3.5 w-3.5" />
-                                {savingCosts ? 'Menyimpan...' : 'Simpan Semua HPP'}
+                                {savingCosts
+                                    ? 'Menyimpan...'
+                                    : 'Simpan Semua HPP'}
                             </button>
                         }
                     >

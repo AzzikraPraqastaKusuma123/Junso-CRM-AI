@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\CrmSettingsService;
 use App\Services\OmnichannelSyncService;
+use App\Services\TikTokContentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -11,7 +12,7 @@ use Inertia\Response;
 
 class SettingsController extends Controller
 {
-    public function index(CrmSettingsService $settings, OmnichannelSyncService $sync): Response
+    public function index(CrmSettingsService $settings, OmnichannelSyncService $sync, TikTokContentService $tiktokContent): Response
     {
         $display = $settings->forDisplay();
 
@@ -22,6 +23,7 @@ class SettingsController extends Controller
                 'avatar_url' => $display['settings']['assistant_avatar_path'] !== '' ? route('assistant.avatar', ['v' => crc32((string) $display['settings']['assistant_avatar_path'])]) : null,
             ],
             'webOverview' => $sync->getWebBridgeOverview(),
+            'tiktokContent' => $tiktokContent->status(),
             'webhookUrls' => [
                 'junso' => url('/webhooks/junso'),
                 'shopee' => url('/webhooks/shopee'),
@@ -43,6 +45,8 @@ class SettingsController extends Controller
             'tiktok_env' => ['required', 'in:sandbox,production'],
             'tiktok_service_id' => ['nullable', 'string', 'max:64'],
             'tiktok_auto_sync_analytics' => ['nullable', 'boolean'],
+            'tiktok_content_client_key' => ['nullable', 'string', 'max:100'],
+            'tiktok_content_client_secret' => ['nullable', 'string', 'max:255'],
             'alert_telegram_bot_token' => ['nullable', 'string', 'max:255'],
             'alert_telegram_chat_id' => ['nullable', 'string', 'max:64'],
             'alert_email_enabled' => ['nullable', 'boolean'],

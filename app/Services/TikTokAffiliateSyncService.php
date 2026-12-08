@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\ChannelCode;
-use App\Models\AffiliateForm;
 use App\Models\AffiliateSubmission;
 use App\Models\Channel;
 use App\Models\ChannelListing;
@@ -103,23 +102,27 @@ class TikTokAffiliateSyncService
 
             if (! $res['ok']) {
                 $status = $res['scope_missing'] ? 'scope_missing' : 'error';
+                $alreadyKnown = $res['scope_missing'] && CrmSetting::get(self::SETTING_SYNC_STATUS) === 'scope_missing';
                 $this->saveStatus($status, $res['message'], $res['scope_missing']);
-                Cache::put('junso.tiktok_affiliate.recent', true, now()->addMinutes($res['scope_missing'] ? 10 : 3));
+                Cache::put('junso.tiktok_affiliate.recent', true, now()->addMinutes($res['scope_missing'] ? 60 : 3));
 
-                SyncLog::query()->create([
-                    'channel_id' => $channel->id,
-                    'direction' => 'inbound',
-                    'topic' => 'affiliate.orders_sync',
-                    'external_id' => 'tiktok',
-                    'status' => 'failed',
-                    'message' => $res['message'],
-                    'payload' => [
-                        'scope_missing' => $res['scope_missing'],
-                        'raw_code' => $res['raw_code'] ?? null,
-                        'raw_message' => $res['raw_message'] ?? null,
-                    ],
-                    'created_at' => now(),
-                ]);
+                // Izin yang sama belum aktif: jangan menumpuk log gagal identik setiap kali dicek.
+                if (! $alreadyKnown) {
+                    SyncLog::query()->create([
+                        'channel_id' => $channel->id,
+                        'direction' => 'inbound',
+                        'topic' => 'affiliate.orders_sync',
+                        'external_id' => 'tiktok',
+                        'status' => 'failed',
+                        'message' => $res['message'],
+                        'payload' => [
+                            'scope_missing' => $res['scope_missing'],
+                            'raw_code' => $res['raw_code'] ?? null,
+                            'raw_message' => $res['raw_message'] ?? null,
+                        ],
+                        'created_at' => now(),
+                    ]);
+                }
 
                 return [
                     'ok' => false,

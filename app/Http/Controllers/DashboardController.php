@@ -18,8 +18,8 @@ use App\Services\AiInsightService;
 use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\ErpReportService;
-use App\Services\OmnichannelSyncService;
 use App\Services\LiveMonitorService;
+use App\Services\OmnichannelSyncService;
 use App\Services\RestockForecastService;
 use App\Services\SalesAnalyticsService;
 use Illuminate\Database\Eloquent\Builder;
@@ -427,6 +427,7 @@ class DashboardController extends Controller
         return OmnichannelOrder::query()
             ->with(['channel:id,code', 'items:id,omnichannel_order_id,qty'])
             ->whereIn('status_unified', self::PAID_STATUSES)
+            ->where('is_sample', false) // sampel gratis bukan penjualan
             ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart))
             ->orderBy('ordered_at');
     }
@@ -538,6 +539,7 @@ class DashboardController extends Controller
             )
             ->whereHas('order', fn (Builder $q) => $q
                 ->whereIn('status_unified', self::PAID_STATUSES)
+                ->where('is_sample', false)
                 ->when($rangeStart !== null, fn (Builder $sub) => $sub->where('ordered_at', '>=', $rangeStart)))
             ->groupBy('sku')
             ->orderByDesc('qty')
@@ -658,7 +660,7 @@ class DashboardController extends Controller
         return [
             'gross' => (int) (clone $query)->sum('gross_amount'),
             'net' => (int) (clone $query)->sum('net_payout'),
-            'orders' => (int) (clone $query)->count(),
+            'orders' => (int) (clone $query)->where('is_sample', false)->count(),
         ];
     }
 

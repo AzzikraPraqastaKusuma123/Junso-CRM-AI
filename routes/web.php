@@ -19,6 +19,7 @@ use App\Http\Controllers\LivePageController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\SalesAnalyticsController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\TikTokContentController;
 use App\Http\Controllers\SyncLogController;
 use App\Http\Controllers\SystemAlertController;
 use App\Http\Controllers\PasswordHelpController;
@@ -113,6 +114,10 @@ Route::middleware(['auth', 'role'])->group(function (): void {
 
         Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
         Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
+        Route::get('/settings/tiktok-content/connect', [TikTokContentController::class, 'connect'])->name('tiktok-content.connect');
+        Route::get('/settings/tiktok-content/callback', [TikTokContentController::class, 'callback'])->name('tiktok-content.callback');
+        Route::post('/settings/tiktok-content/sync', [TikTokContentController::class, 'sync'])->middleware('throttle:10,1')->name('tiktok-content.sync');
+        Route::delete('/settings/tiktok-content', [TikTokContentController::class, 'disconnect'])->name('tiktok-content.disconnect');
         Route::post('/settings/alerts/test', [SystemAlertController::class, 'testNotification'])->middleware('throttle:10,1')->name('settings.alerts.test');
         Route::get('/admin/alerts', [SystemAlertController::class, 'index'])->name('admin.alerts.index');
         Route::get('/admin/alerts/live', [SystemAlertController::class, 'live'])->name('admin.alerts.live');

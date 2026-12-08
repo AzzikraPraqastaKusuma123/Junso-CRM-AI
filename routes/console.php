@@ -3,6 +3,7 @@
 use App\Enums\ChannelCode;
 use App\Enums\UserRole;
 use App\Models\Channel;
+use App\Models\CrmSetting;
 use App\Models\SyncLog;
 use App\Models\SystemAlert;
 use App\Services\Assistant\BriefingService;
@@ -16,6 +17,7 @@ use App\Services\OmnichannelSyncService;
 use App\Services\RfmAnalyzerService;
 use App\Services\SystemAlertService;
 use App\Services\TikTokAffiliateSyncService;
+use App\Services\TikTokContentService;
 use App\Services\TikTokFinanceSyncService;
 use App\Services\WeeklyRecapService;
 use Illuminate\Support\Carbon;
@@ -45,6 +47,13 @@ Artisan::command('crm:sync-all', function (
             ChannelCode::OfflineEvent => false,
         };
 
+        // Marketplace yang belum disambungkan tidak "disinkron": jangan catat sukses 0 pesanan.
+        if (! $shouldSyncProducts) {
+            $this->info("[{$channel->code->value}] dilewati: belum terhubung ke API.");
+
+            continue;
+        }
+
         try {
             if ($shouldSyncProducts) {
                 $sync->syncProducts($channel);
@@ -71,7 +80,7 @@ Artisan::command('crm:sync-all', function (
             }
 
             try {
-                $officialHistSyncedAt = \App\Models\CrmSetting::get('tiktok_official_history_synced_at');
+                $officialHistSyncedAt = CrmSetting::get('tiktok_official_history_synced_at');
                 if (! $officialHistSyncedAt || Carbon::parse($officialHistSyncedAt)->lt(now()->subHours(6))) {
                     $offHist = $sync->syncTikTokOfficialHistory($channel, 360);
                     $this->info("[tiktok.official_history] chunks={$offHist['chunks_scanned']} videos={$offHist['videos_synced']} lives={$offHist['lives_synced']} oldest={$offHist['oldest_date']}");
@@ -81,7 +90,7 @@ Artisan::command('crm:sync-all', function (
             }
 
             try {
-                $histSyncedAt = \App\Models\CrmSetting::get('tiktok_affiliate_history_synced_at');
+                $histSyncedAt = CrmSetting::get('tiktok_affiliate_history_synced_at');
                 if (! $histSyncedAt || Carbon::parse($histSyncedAt)->lt(now()->subHours(6))) {
                     $hist = $sync->syncTikTokAffiliateHistory($channel, 360);
                     $this->info("[tiktok.affiliate_history] chunks={$hist['chunks_scanned']} videos={$hist['videos_synced']} lives={$hist['lives_synced']} oldest={$hist['oldest_date']}");
@@ -92,7 +101,7 @@ Artisan::command('crm:sync-all', function (
 
             try {
                 $aff = $affiliateSync->sync(30, false);
-                $this->info("[tiktok.affiliate] ok=".($aff['ok'] ? 'true' : 'false')." synced={$aff['synced']} matched={$aff['matched']}");
+                $this->info('[tiktok.affiliate] ok='.($aff['ok'] ? 'true' : 'false')." synced={$aff['synced']} matched={$aff['matched']}");
             } catch (Throwable $e) {
                 $this->warn("[tiktok.affiliate] failed: {$e->getMessage()}");
             }
@@ -191,7 +200,7 @@ Artisan::command('crm:sync-tiktok-affiliates {--days=30 : Rentang hari ke belaka
     $days = max(1, (int) $this->option('days'));
     $res = $affiliateSync->sync($days, true);
     $ver = $affiliateSync->verifyPendingSubmissions(15, false);
-    $this->info("[tiktok.affiliate] ok=".($res['ok'] ? 'true' : 'false')." synced={$res['synced']} matched={$res['matched']} verified={$ver['verified']}/{$ver['checked']} — {$res['message']}");
+    $this->info('[tiktok.affiliate] ok='.($res['ok'] ? 'true' : 'false')." synced={$res['synced']} matched={$res['matched']} verified={$ver['verified']}/{$ver['checked']} — {$res['message']}");
 })->purpose('Tarik order affiliate otomatis & verifikasi followers/viewers akun kreator dari TikTok Shop API');
 
 Artisan::command('crm:sync-tiktok-affiliate-history {--days=360 : Rentang hari ke belakang dalam potongan 29 hari}', function (
@@ -275,6 +284,17 @@ Artisan::command('crm:tiktok-webhooks {--register : Daftarkan semua topik ke ala
     return 0;
 })->purpose('Lihat (atau daftarkan dengan --register) webhook TikTok Shop untuk toko yang terhubung');
 
+Artisan::command('crm:sync-tiktok-content', function (TikTokContentService $content): void {
+    if (! $content->isConnected()) {
+        $this->info('[tiktok.content] dilewati: akun TikTok (konten) belum disambungkan.');
+
+        return;
+    }
+    $res = $content->sync();
+    $this->info('[tiktok.content] '.$res['message']);
+})->purpose('Tarik semua video akun TikTok (Display API video.list) dan gabungkan dengan konten TikTok Shop');
+
+Schedule::command('crm:sync-tiktok-content')->everyThirtyMinutes()->withoutOverlapping();
 Schedule::command('crm:refresh-marketplace-tokens')->everyThirtyMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-tiktok-analytics --days=3')->everyTwoMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-tiktok-analytics --days=29')->everyFifteenMinutes()->withoutOverlapping();

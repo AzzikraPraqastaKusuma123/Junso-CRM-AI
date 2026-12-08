@@ -43,6 +43,8 @@ class ContentPost extends Model
         'notes',
         'source',
         'account_type',
+        'from_tiktok_content',
+        'cover_url',
     ];
 
     protected function casts(): array
@@ -62,6 +64,7 @@ class ContentPost extends Model
             'gmv' => 'integer',
             'gpm' => 'integer',
             'ad_spend' => 'integer',
+            'from_tiktok_content' => 'boolean',
         ];
     }
 

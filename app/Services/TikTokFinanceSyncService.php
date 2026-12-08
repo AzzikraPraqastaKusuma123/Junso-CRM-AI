@@ -180,5 +180,4 @@ class TikTokFinanceSyncService
 
         return $result;
     }
-
 }

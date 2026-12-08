@@ -318,7 +318,7 @@ class LiveMonitorTest extends TestCase
             $base.'202510/shop_lives/*' => fn () => $this->tiktokMinutes === null
                 ? Http::response(['code' => 36009004, 'message' => 'Data not ready'])
                 : Http::response(['code' => 0, 'data' => ['performance_per_minutes' => $this->tiktokMinutes]]),
-            $base.'202509/shop_videos/performance*' => Http::response(['code' => 0, 'data' => ['videos' => [], 'next_page_token' => '']]),
+            $base.'202605/shop_videos/performance*' => Http::response(['code' => 0, 'data' => ['videos' => [], 'next_page_token' => '']]),
         ]);
     }
 }

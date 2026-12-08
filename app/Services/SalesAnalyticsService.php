@@ -51,7 +51,7 @@ class SalesAnalyticsService
             : null;
     }
 
-    private const CHANNEL_CODES = ['web_junso', 'shopee', 'tiktok'];
+    private const CHANNEL_CODES = ['web_junso', 'shopee', 'tiktok', 'offline_event'];
 
     /**
      * @return array<string, mixed>
@@ -185,6 +185,7 @@ class SalesAnalyticsService
         $orders = OmnichannelOrder::query()
             ->with(['channel:id,code', 'items'])
             ->whereIn('status_unified', ErpReportService::PAID_STATUSES)
+            ->where('is_sample', false) // sampel gratis bukan penjualan
             ->where('ordered_at', '>=', $start)
             ->where('ordered_at', '<', $end)
             ->get();
@@ -303,6 +304,7 @@ class SalesAnalyticsService
                     'web_junso' => (int) ($cur['web_junso'] ?? 0),
                     'shopee' => (int) ($cur['shopee'] ?? 0),
                     'tiktok' => (int) ($cur['tiktok'] ?? 0),
+                    'offline_event' => (int) ($cur['offline_event'] ?? 0),
                 ],
                 'orders' => (int) ($cur['orders'] ?? 0),
                 'units_live' => (int) ($liveUnits[$sku->id] ?? 0),
@@ -341,6 +343,7 @@ class SalesAnalyticsService
                 'web_junso' => (int) ($day['web_junso'] ?? 0),
                 'shopee' => (int) ($day['shopee'] ?? 0),
                 'tiktok' => (int) ($day['tiktok'] ?? 0),
+                'offline_event' => (int) ($day['offline_event'] ?? 0),
                 'total' => (int) array_sum($day),
             ];
             $cursor->addDay();
@@ -570,6 +573,8 @@ class SalesAnalyticsService
                 'platform' => $p->platform,
                 'title' => $p->title,
                 'url' => $p->url,
+                'cover_url' => $p->cover_url,
+                'from_tiktok_content' => (bool) $p->from_tiktok_content,
                 'pillar' => $p->pillar,
                 'pillar_label' => ContentPost::pillarLabel($p->pillar),
                 'posted_at' => $p->posted_at->toIso8601String(),
@@ -622,6 +627,9 @@ class SalesAnalyticsService
                 'gmv' => $financial ? $gmv : null,
                 'ad_spend' => $financial ? $ad : null,
                 'roas' => $financial && $ad > 0 ? round($gmv / $ad, 2) : null,
+                'shop_posts' => $posts->where('source', 'api')->count(),
+                'organic_posts' => $posts->filter(fn (ContentPost $p): bool => (bool) $p->from_tiktok_content)->count(),
+                'organic_only_posts' => $posts->filter(fn (ContentPost $p): bool => $p->from_tiktok_content && $p->source !== 'api')->count(),
             ],
             'posts' => $rows,
             'pillars' => $pillars,
@@ -737,6 +745,7 @@ class SalesAnalyticsService
             'web_junso' => 'Web junso.id',
             'shopee' => 'Shopee',
             'tiktok' => 'TikTok Shop',
+            'offline_event' => 'Event Offline',
             default => $code,
         };
     }

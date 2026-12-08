@@ -129,7 +129,9 @@ class ErpReportService
                 // marketplace dengan kode SKU berbeda tetap terhitung.
                 $statKey = $skuModel?->sku ?? $item->sku;
                 if (isset($skuStats[$statKey])) {
-                    $skuStats[$statKey]['units_sold'] += $qty;
+                    // Sampel gratis (is_sample) bukan penjualan: unit tidak dihitung terjual,
+                    // tapi HPP & ongkirnya tetap biaya nyata.
+                    $skuStats[$statKey]['units_sold'] += $order->is_sample ? 0 : $qty;
                     $skuStats[$statKey]['gross_sales'] += (int) $item->line_total;
                     $skuStats[$statKey]['total_cogs'] += ($lineCogs + $linePkg);
                     $skuStats[$statKey]['estimated_profit'] += ((int) $item->line_total - $lineCogs - $linePkg);
@@ -140,8 +142,8 @@ class ErpReportService
             $packagingTotal += $orderPkg;
 
             if (isset($channelStats[$order->channel_id])) {
-                $channelStats[$order->channel_id]['orders_count']++;
-                $channelStats[$order->channel_id]['units_sold'] += $orderUnits;
+                $channelStats[$order->channel_id]['orders_count'] += $order->is_sample ? 0 : 1;
+                $channelStats[$order->channel_id]['units_sold'] += $order->is_sample ? 0 : $orderUnits;
                 $channelStats[$order->channel_id]['gross_revenue'] += (int) $order->gross_amount;
                 $channelStats[$order->channel_id]['platform_fee'] += (int) $order->platform_fee;
                 $channelStats[$order->channel_id]['net_payout'] += (int) $order->net_payout;
@@ -231,7 +233,8 @@ class ErpReportService
                 'expenses_total' => $expensesTotal,
                 'net_profit' => $netProfit,
                 'net_margin_pct' => $netMarginPct,
-                'orders_count' => $orders->count(),
+                'orders_count' => $orders->where('is_sample', false)->count(),
+                'sample_orders_count' => $orders->where('is_sample', true)->count(),
                 'unpaid_sales_amount' => $unpaidSalesAmount,
                 'unpaid_sales_count' => $unpaidSalesCount,
                 'received_po_total' => $receivedPoTotal,
