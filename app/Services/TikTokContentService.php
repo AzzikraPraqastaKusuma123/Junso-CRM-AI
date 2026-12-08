@@ -119,6 +119,76 @@ class TikTokContentService
     }
 
     /**
+     * Periksa kesehatan koneksi & masa berlaku refresh token TikTok Display API (6 bulan),
+     * lalu laporkan/pulihkan alert secara otomatis.
+     *
+     * @return bool true jika sehat (atau belum dikonfigurasi), false jika ada gangguan/peringatan.
+     */
+    public function checkTokenHealth(): bool
+    {
+        if (! $this->isConfigured()) {
+            return true;
+        }
+
+        if (! $this->isConnected()) {
+            $this->alerts()->report(
+                code: 'tiktok_content.not_connected',
+                title: 'TikTok Display API (Video Organik) belum di-authorize',
+                message: 'Client Key & Secret sudah diisi, tetapi akun TikTok resmi (@junsoofficial) belum disambungkan.',
+                severity: SystemAlert::SEVERITY_WARNING,
+                actionHint: 'Buka Setelan API (/settings) → kartu Konten TikTok lalu klik tombol Sambungkan Akun TikTok.',
+                actionUrl: '/settings',
+            );
+
+            return false;
+        }
+
+        $this->alerts()->resolveByCode('tiktok_content.not_connected', null, 'TikTok Display API tersambung.');
+
+        $tokens = $this->tokens();
+        $refreshExpiresAt = isset($tokens['refresh_expires_at'])
+            ? Carbon::parse((string) $tokens['refresh_expires_at'])
+            : null;
+
+        if ($refreshExpiresAt !== null && $refreshExpiresAt->lte(now())) {
+            $this->alerts()->report(
+                code: 'tiktok_content.token_expired',
+                title: 'Refresh token TikTok Display API (Video Organik) kedaluwarsa',
+                message: 'Token otorisasi akun TikTok organik berakhir pada '.$refreshExpiresAt->timezone('Asia/Jakarta')->format('d M Y H:i').' WIB. Sambungkan ulang agar video organik terus masuk.',
+                severity: SystemAlert::SEVERITY_CRITICAL,
+                actionHint: 'Buka Setelan API (/settings) → kartu Konten TikTok lalu klik Sambungkan Ulang Akun TikTok.',
+                actionUrl: '/settings',
+                context: ['refresh_expires_at' => $refreshExpiresAt->toIso8601String()],
+            );
+            $this->alerts()->resolveByCode('tiktok_content.token_expiring', null, 'Digantikan oleh alert token kedaluwarsa.');
+
+            return false;
+        }
+
+        if ($refreshExpiresAt !== null && $refreshExpiresAt->lte(now()->addDays(7))) {
+            $this->alerts()->report(
+                code: 'tiktok_content.token_expiring',
+                title: 'Refresh token TikTok Display API segera kedaluwarsa (< 7 hari)',
+                message: 'Token otorisasi akun TikTok organik berakhir pada '.$refreshExpiresAt->timezone('Asia/Jakarta')->format('d M Y H:i').' WIB.',
+                severity: SystemAlert::SEVERITY_WARNING,
+                actionHint: 'Buka Setelan API (/settings) → kartu Konten TikTok lalu klik Sambungkan Ulang Akun TikTok sebelum kedaluwarsa.',
+                actionUrl: '/settings',
+                context: ['refresh_expires_at' => $refreshExpiresAt->toIso8601String()],
+            );
+            $this->alerts()->resolveByCode('tiktok_content.token_expired', null, 'Token kembali aktif.');
+
+            return false;
+        }
+
+        $this->alerts()->resolveByCode('tiktok_content.token_expired', null, 'Refresh token TikTok Display API aktif.');
+        $this->alerts()->resolveByCode('tiktok_content.token_expiring', null, 'Refresh token TikTok Display API aktif.');
+
+        $lastError = trim((string) (CrmSetting::get('tiktok_content_last_error') ?? ''));
+
+        return $lastError === '';
+    }
+
+    /**
      * Tarik semua video publik akun (terbaru dulu, 20 per halaman) dan gabungkan ke content_posts.
      *
      * @return array{ok: bool, synced: int, created: int, message: string}

@@ -213,7 +213,7 @@ class SystemAlertService
      *     alerts: list<array<string, mixed>>
      * }
      */
-    public function summaryForAdmin(int $limit = 6): array
+    public function summaryForAdmin(int $limit = 6, bool $includeActionUrls = true): array
     {
         if (! Schema::hasTable('system_alerts')) {
             return [
@@ -236,7 +236,14 @@ class SystemAlertService
             ->latest('last_occurred_at')
             ->limit($limit)
             ->get()
-            ->map(fn (SystemAlert $a): array => $this->serializeAlert($a))
+            ->map(function (SystemAlert $a) use ($includeActionUrls): array {
+                $row = $this->serializeAlert($a);
+                if (! $includeActionUrls) {
+                    $row['action_url'] = null;
+                }
+
+                return $row;
+            })
             ->values()
             ->all();
 

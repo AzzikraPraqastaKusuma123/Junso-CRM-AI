@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ChannelCode;
+use App\Enums\UserRole;
 use App\Models\Channel;
 use App\Models\SystemAlert;
 use App\Services\Channels\ShopeeAdapter;
@@ -82,9 +83,11 @@ class SystemAlertController extends Controller
     /**
      * Endpoint JSON ringan untuk polling real-time banner & lonceng Administrator (tiap 30 detik).
      */
-    public function live(SystemAlertService $alerts): JsonResponse
+    public function live(Request $request, SystemAlertService $alerts): JsonResponse
     {
-        return response()->json($alerts->summaryForAdmin(8));
+        $isAdmin = $request->user()?->userRole() === UserRole::Administrator;
+
+        return response()->json($alerts->summaryForAdmin(8, $isAdmin));
     }
 
     public function resolve(Request $request, SystemAlert $systemAlert, SystemAlertService $alerts): RedirectResponse
@@ -162,18 +165,8 @@ class SystemAlertController extends Controller
             }
         }
 
-        if ($tiktokContent->isConfigured() && ! $tiktokContent->isConnected()) {
-            $alerts->report(
-                code: 'tiktok_content.not_connected',
-                title: 'TikTok Display API (Video Organik) belum di-authorize',
-                message: 'Client Key & Secret sudah diisi, tetapi akun TikTok resmi (@junsoofficial) belum disambungkan.',
-                severity: SystemAlert::SEVERITY_WARNING,
-                actionHint: 'Buka Setelan API (/settings) → kartu Konten TikTok lalu klik tombol Sambungkan Akun TikTok.',
-                actionUrl: '/settings',
-            );
+        if (! $tiktokContent->checkTokenHealth()) {
             $issues++;
-        } elseif ($tiktokContent->isConnected()) {
-            $alerts->resolveByCode('tiktok_content.not_connected', null, 'TikTok Display API tersambung.');
         }
 
         return back()->with(

@@ -138,6 +138,7 @@ Artisan::command('crm:recalculate-rfm', function (RfmAnalyzerService $rfm): void
 Artisan::command('crm:refresh-marketplace-tokens', function (
     ShopeeAdapter $shopee,
     TikTokShopAdapter $tiktok,
+    TikTokContentService $tiktokContent,
     SystemAlertService $alerts,
 ): void {
     $channels = Channel::query()
@@ -192,6 +193,8 @@ Artisan::command('crm:refresh-marketplace-tokens', function (
 
         $this->info("[{$channel->code->value}] token berlaku sampai {$channel->token_expires_at}");
     }
+
+    $tiktokContent->checkTokenHealth();
 })->purpose('Perbarui access token Shopee & TikTok Shop sebelum kedaluwarsa serta laporkan error ke Administrator');
 
 Artisan::command('crm:sync-tiktok-affiliates {--days=30 : Rentang hari ke belakang}', function (

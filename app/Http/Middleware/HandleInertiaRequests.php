@@ -213,7 +213,7 @@ class HandleInertiaRequests extends Middleware
                     return null;
                 }
 
-                return app(SystemAlertService::class)->summaryForAdmin(6);
+                return app(SystemAlertService::class)->summaryForAdmin(6, $role === UserRole::Administrator);
             },
             'quickTaskAssignees' => function () use ($user, $role): array {
                 if ($user === null || ! in_array($role, [UserRole::Owner, UserRole::Karyawan], true) || ! $this->hasAppTables()) {

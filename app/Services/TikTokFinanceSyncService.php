@@ -123,10 +123,11 @@ class TikTokFinanceSyncService
 
         SyncLog::query()->create([
             'channel_id' => $channel->id,
-            'direction' => 'pull',
+            'direction' => 'inbound',
             'topic' => 'finance.fees',
             'status' => $result['ok'] ? 'success' : 'failed',
             'message' => $result['message'],
+            'created_at' => now(),
         ]);
 
         if ($result['ok']) {
@@ -195,10 +196,11 @@ class TikTokFinanceSyncService
 
         SyncLog::query()->create([
             'channel_id' => $channel->id,
-            'direction' => 'pull',
+            'direction' => 'inbound',
             'topic' => 'finance.fees',
             'status' => 'failed',
             'message' => $result['message'],
+            'created_at' => now(),
         ]);
 
         $this->alerts()->report(

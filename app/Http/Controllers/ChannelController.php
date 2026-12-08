@@ -294,9 +294,11 @@ class ChannelController extends Controller
 
         if ($tiktokContent->isConnected()) {
             try {
-                $contentRes = $tiktokContent->sync(10);
+                $contentRes = $tiktokContent->sync(25);
                 if ($contentRes['ok']) {
                     $totalVideos += (int) $contentRes['synced'];
+                } else {
+                    $errors[] = 'Konten TikTok: '.(string) ($contentRes['message'] ?? 'Sinkron gagal.');
                 }
             } catch (Throwable $e) {
                 $errors[] = 'Konten TikTok: '.$e->getMessage();
