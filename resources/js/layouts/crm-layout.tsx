@@ -193,10 +193,13 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
         setLiveAdminAlerts(props.adminAlerts ?? null);
     }, [props.adminAlerts]);
 
-    // Polling real-time khusus Administrator setiap 30 detik (hanya saat tab aktif)
+    // Polling real-time untuk Administrator & Owner setiap 30 detik (saat tab aktif)
     // agar gangguan API, Webhook, atau Token langsung muncul tanpa perlu refresh halaman.
     useEffect(() => {
-        if (role !== "administrator" || typeof window === "undefined") {
+        if (
+            (role !== "administrator" && role !== "owner") ||
+            typeof window === "undefined"
+        ) {
             return;
         }
 
@@ -206,7 +209,11 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 return;
             }
             try {
-                const res = await fetch("/admin/alerts/live", {
+                const endpoint =
+                    role === "administrator"
+                        ? "/admin/alerts/live"
+                        : "/alerts/live";
+                const res = await fetch(endpoint, {
                     headers: { Accept: "application/json" },
                     credentials: "same-origin",
                 });
@@ -544,7 +551,8 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
               (props.navStats?.accessRequests ?? 0) +
               (props.navStats?.passwordHelp ?? 0)
             : role === "owner"
-              ? (props.navStats?.pendingTasks ?? 0) +
+              ? openSystemAlertsCount +
+                (props.navStats?.pendingTasks ?? 0) +
                 (props.navStats?.readyToShip ?? 0) +
                 (props.navStats?.pendingVips ?? 0)
               : (props.navStats?.pendingTasks ?? 0) +
@@ -1080,6 +1088,56 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                             </>
                                         ) : (
                                             <>
+                                                {role === "owner" &&
+                                                    openSystemAlertsCount >
+                                                        0 && (
+                                                        <div className="mb-1 space-y-1 rounded-lg border border-rose-200 bg-rose-50/70 p-2">
+                                                            <div className="flex items-center justify-between text-[12px] font-semibold text-rose-900">
+                                                                <span>
+                                                                    Gangguan
+                                                                    Koneksi API
+                                                                </span>
+                                                                <span className="tabular-nums font-bold text-rose-600">
+                                                                    {
+                                                                        openSystemAlertsCount
+                                                                    }
+                                                                </span>
+                                                            </div>
+                                                            {(
+                                                                liveAdminAlerts?.alerts ??
+                                                                []
+                                                            )
+                                                                .slice(0, 2)
+                                                                .map((item) => (
+                                                                    <div
+                                                                        key={
+                                                                            item.id
+                                                                        }
+                                                                        className="text-[11px] text-rose-900/90"
+                                                                    >
+                                                                        <p className="truncate font-semibold">
+                                                                            {
+                                                                                item.title
+                                                                            }
+                                                                        </p>
+                                                                        <p className="truncate text-rose-800/80">
+                                                                            {
+                                                                                item.channel_name
+                                                                            }{" "}
+                                                                            ·{" "}
+                                                                            {
+                                                                                item.message
+                                                                            }
+                                                                        </p>
+                                                                    </div>
+                                                                ))}
+                                                            <p className="text-[10px] text-rose-700">
+                                                                Infokan
+                                                                Administrator
+                                                                untuk perbaikan.
+                                                            </p>
+                                                        </div>
+                                                    )}
                                                 <Link
                                                     href="/tasks"
                                                     onClick={() =>
@@ -1280,7 +1338,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             </button>
                         </div>
                     )}
-                    {role === "administrator" &&
+                    {(role === "administrator" || role === "owner") &&
                         openSystemAlertsCount > 0 &&
                         !url.startsWith("/admin/alerts") &&
                         liveAdminAlerts?.alerts[0] && (
@@ -1316,29 +1374,37 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         </p>
                                     </div>
                                 </div>
-                                <div className="flex shrink-0 items-center gap-1.5">
-                                    {liveAdminAlerts.alerts[0].action_url && (
+                                {role === "administrator" ? (
+                                    <div className="flex shrink-0 items-center gap-1.5">
+                                        {liveAdminAlerts.alerts[0]
+                                            .action_url && (
+                                            <Link
+                                                href={
+                                                    liveAdminAlerts.alerts[0]
+                                                        .action_url
+                                                }
+                                                className="rounded-lg border border-current/20 bg-white/80 px-2.5 py-1 text-[11px] font-semibold hover:bg-white"
+                                            >
+                                                Perbaiki
+                                            </Link>
+                                        )}
                                         <Link
-                                            href={
-                                                liveAdminAlerts.alerts[0]
-                                                    .action_url
-                                            }
-                                            className="rounded-lg border border-current/20 bg-white/80 px-2.5 py-1 text-[11px] font-semibold hover:bg-white"
+                                            href="/admin/alerts"
+                                            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white ${
+                                                liveAdminAlerts.critical_count >
+                                                0
+                                                    ? "bg-rose-600 hover:bg-rose-700"
+                                                    : "bg-amber-600 hover:bg-amber-700"
+                                            }`}
                                         >
-                                            Perbaiki
+                                            Lihat Semua Alert
                                         </Link>
-                                    )}
-                                    <Link
-                                        href="/admin/alerts"
-                                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white ${
-                                            liveAdminAlerts.critical_count > 0
-                                                ? "bg-rose-600 hover:bg-rose-700"
-                                                : "bg-amber-600 hover:bg-amber-700"
-                                        }`}
-                                    >
-                                        Lihat Semua Alert
-                                    </Link>
-                                </div>
+                                    </div>
+                                ) : (
+                                    <span className="shrink-0 rounded-lg border border-current/20 bg-white/75 px-2.5 py-1 text-[11px] font-semibold">
+                                        Minta Administrator perbaiki
+                                    </span>
+                                )}
                             </div>
                         )}
                     <PinnedNotesBanner

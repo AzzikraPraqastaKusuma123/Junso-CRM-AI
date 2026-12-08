@@ -274,8 +274,9 @@ class AffiliateHubController extends Controller
         $localOrders = Schema::hasTable('tiktok_affiliate_orders')
             ? TikTokAffiliateOrder::query()
                 ->where('creator_username_normalized', $handle)
-                ->where('is_cancelled', false)
-                ->get(['quantity', 'gross_amount', 'actual_commission_amount', 'estimated_commission_amount'])
+                ->get(['quantity', 'gross_amount', 'actual_commission', 'estimated_commission', 'order_status'])
+                ->reject(fn (TikTokAffiliateOrder $o): bool => $o->isCancelled())
+                ->values()
             : collect();
 
         $localMember = AffiliateSubmission::query()
@@ -323,7 +324,7 @@ class AffiliateHubController extends Controller
                 'local_video_likes' => (int) $localVideos->sum('likes'),
                 'local_gmv' => $canViewFinancials ? (int) $localOrders->sum('gross_amount') : null,
                 'local_commission' => $canViewFinancials
-                    ? (int) $localOrders->sum(fn ($o) => (int) ($o->actual_commission_amount > 0 ? $o->actual_commission_amount : $o->estimated_commission_amount))
+                    ? (int) $localOrders->sum(fn (TikTokAffiliateOrder $o) => (int) ($o->actual_commission > 0 ? $o->actual_commission : $o->estimated_commission))
                     : null,
             ],
         ]);

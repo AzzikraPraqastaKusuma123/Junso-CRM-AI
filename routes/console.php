@@ -284,8 +284,18 @@ Artisan::command('crm:tiktok-webhooks {--register : Daftarkan semua topik ke ala
     return 0;
 })->purpose('Lihat (atau daftarkan dengan --register) webhook TikTok Shop untuk toko yang terhubung');
 
-Artisan::command('crm:sync-tiktok-content', function (TikTokContentService $content): void {
+Artisan::command('crm:sync-tiktok-content', function (TikTokContentService $content, SystemAlertService $alerts): void {
     if (! $content->isConnected()) {
+        if ($content->isConfigured()) {
+            $alerts->report(
+                code: 'tiktok_content.not_connected',
+                title: 'TikTok Display API (Video Organik) belum di-authorize',
+                message: 'Client Key & Secret sudah diisi, tetapi akun TikTok resmi (@junsoofficial) belum disambungkan.',
+                severity: SystemAlert::SEVERITY_WARNING,
+                actionHint: 'Buka Setelan API (/settings) → kartu Konten TikTok lalu klik tombol Sambungkan Akun TikTok.',
+                actionUrl: '/settings',
+            );
+        }
         $this->info('[tiktok.content] dilewati: akun TikTok (konten) belum disambungkan.');
 
         return;

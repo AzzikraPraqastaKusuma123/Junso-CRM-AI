@@ -9,6 +9,8 @@ use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\OmnichannelSyncService;
 use App\Services\SystemAlertService;
+use App\Services\TikTokAffiliateSyncService;
+use App\Services\TikTokContentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -111,17 +113,23 @@ class SystemAlertController extends Controller
         SystemAlertService $alerts,
         ShopeeAdapter $shopee,
         TikTokShopAdapter $tiktok,
+        TikTokAffiliateSyncService $affiliateSync,
+        TikTokContentService $tiktokContent,
     ): RedirectResponse {
         $sync->ensureDefaultChannels();
         $issues = 0;
 
         foreach (Channel::query()->where('is_active', true)->get() as $channel) {
+            if (! $channel->code->isOnlineApi()) {
+                continue;
+            }
             $alerts->checkTokenHealth($channel);
 
             $isLiveCandidate = match ($channel->code) {
                 ChannelCode::WebJunso => true,
                 ChannelCode::Shopee => $shopee->isConfigured($channel),
                 ChannelCode::TikTok => $tiktok->isConfigured($channel),
+                ChannelCode::OfflineEvent => false,
             };
 
             if (! $isLiveCandidate) {
@@ -132,13 +140,47 @@ class SystemAlertController extends Controller
             if (! $res['ok']) {
                 $issues++;
             }
+
+            if ($channel->code === ChannelCode::TikTok && $res['ok']) {
+                $affStatus = $affiliateSync->statusSummary();
+                if ($affStatus['scope_missing'] || $affStatus['sync_status'] === 'error') {
+                    $alerts->report(
+                        code: 'tiktok.affiliate_sync_failed',
+                        title: $affStatus['scope_missing']
+                            ? 'Izin API TikTok Affiliate (Scope 733764) belum aktif'
+                            : 'Sinkron TikTok Affiliate API bermasalah',
+                        message: $affStatus['sync_message'],
+                        channel: $channel,
+                        severity: SystemAlert::SEVERITY_WARNING,
+                        actionHint: 'Periksa Scope 733764 di TikTok Partner Center lalu Sambungkan Ulang di Toko Online.',
+                        actionUrl: '/channels',
+                    );
+                    $issues++;
+                } else {
+                    $alerts->resolveByCode('tiktok.affiliate_sync_failed', $channel, 'TikTok Affiliate API sehat.');
+                }
+            }
+        }
+
+        if ($tiktokContent->isConfigured() && ! $tiktokContent->isConnected()) {
+            $alerts->report(
+                code: 'tiktok_content.not_connected',
+                title: 'TikTok Display API (Video Organik) belum di-authorize',
+                message: 'Client Key & Secret sudah diisi, tetapi akun TikTok resmi (@junsoofficial) belum disambungkan.',
+                severity: SystemAlert::SEVERITY_WARNING,
+                actionHint: 'Buka Setelan API (/settings) → kartu Konten TikTok lalu klik tombol Sambungkan Akun TikTok.',
+                actionUrl: '/settings',
+            );
+            $issues++;
+        } elseif ($tiktokContent->isConnected()) {
+            $alerts->resolveByCode('tiktok_content.not_connected', null, 'TikTok Display API tersambung.');
         }
 
         return back()->with(
             $issues === 0 ? 'success' : 'error',
             $issues === 0
                 ? 'Pemeriksaan kesehatan API selesai: semua kanal aktif terhubung normal.'
-                : "Pemeriksaan selesai: ditemukan {$issues} gangguan koneksi kanal. Lihat daftar alert di bawah."
+                : "Pemeriksaan selesai: ditemukan {$issues} gangguan koneksi API. Lihat daftar alert di bawah."
         );
     }
 

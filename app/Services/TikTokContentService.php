@@ -7,6 +7,7 @@ use App\Models\Channel;
 use App\Models\ContentPost;
 use App\Models\CrmSetting;
 use App\Models\SyncLog;
+use App\Models\SystemAlert;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
@@ -35,7 +36,15 @@ class TikTokContentService
 
     private const VIDEO_FIELDS = 'id,title,video_description,create_time,cover_image_url,share_url,duration,view_count,like_count,comment_count,share_count';
 
-    public function __construct(private readonly CrmSettingsService $settings) {}
+    public function __construct(
+        private readonly CrmSettingsService $settings,
+        private readonly ?SystemAlertService $alerts = null,
+    ) {}
+
+    private function alerts(): SystemAlertService
+    {
+        return $this->alerts ?? app(SystemAlertService::class);
+    }
 
     public function isConfigured(): bool
     {
@@ -90,6 +99,8 @@ class TikTokContentService
             'grant_type' => 'authorization_code',
             'redirect_uri' => $this->redirectUri(),
         ]));
+        $this->alerts()->resolveByCode('tiktok_content.not_connected', null, 'Akun TikTok (Display API) berhasil disambungkan.');
+        $this->alerts()->resolveByCode('tiktok_content.sync_failed', null, 'Otorisasi ulang TikTok Display API berhasil.');
 
         try {
             $user = $this->get('/user/info/', ['fields' => 'open_id,display_name,avatar_url']);
@@ -148,12 +159,22 @@ class TikTokContentService
             $message = 'Sinkron konten TikTok gagal: '.$e->getMessage();
             CrmSetting::set('tiktok_content_last_error', mb_substr($message, 0, 500));
             $this->log('failed', $message);
+            $this->alerts()->report(
+                code: 'tiktok_content.sync_failed',
+                title: 'Sinkron TikTok Display API (Video Organik) gagal',
+                message: $message,
+                severity: SystemAlert::SEVERITY_WARNING,
+                actionHint: 'Buka Setelan API → kartu Konten TikTok lalu klik Sambungkan Ulang Akun TikTok.',
+                actionUrl: '/settings',
+            );
 
             return ['ok' => false, 'synced' => $synced, 'created' => $created, 'message' => $message];
         }
 
         CrmSetting::set('tiktok_content_synced_at', now()->toIso8601String());
         CrmSetting::set('tiktok_content_last_error', null);
+        $this->alerts()->resolveByCode('tiktok_content.sync_failed', null, 'Sinkron video organik TikTok Display API kembali normal.');
+        $this->alerts()->resolveByCode('tiktok_content.not_connected', null, 'TikTok Display API aktif dan tersinkron.');
         $message = "Sinkron {$synced} video dari akun TikTok ({$created} video baru yang tidak ada di TikTok Shop).";
         $this->log('success', $message);
 

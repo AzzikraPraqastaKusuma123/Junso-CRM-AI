@@ -11,6 +11,7 @@ use App\Models\CrmSetting;
 use App\Models\LiveSession;
 use App\Models\MasterSku;
 use App\Models\SyncLog;
+use App\Models\SystemAlert;
 use App\Models\TikTokAffiliateOrder;
 use App\Services\Channels\TikTokShopAdapter;
 use Illuminate\Support\Facades\Cache;
@@ -38,7 +39,13 @@ class TikTokAffiliateSyncService
 
     public function __construct(
         private readonly TikTokShopAdapter $tiktok,
+        private readonly ?SystemAlertService $alerts = null,
     ) {}
+
+    private function alerts(): SystemAlertService
+    {
+        return $this->alerts ?? app(SystemAlertService::class);
+    }
 
     /**
      * @return array{ok: bool, synced: int, matched: int, scope_missing: bool, message: string, skipped?: bool}
@@ -172,6 +179,20 @@ class TikTokAffiliateSyncService
                     ]);
                 }
 
+                $this->alerts()->report(
+                    code: 'tiktok.affiliate_sync_failed',
+                    title: $res['scope_missing']
+                        ? 'Izin API TikTok Affiliate (Scope 733764) belum aktif'
+                        : 'Sinkron TikTok Affiliate API gagal',
+                    message: $res['message'],
+                    channel: $channel,
+                    severity: $res['scope_missing'] ? SystemAlert::SEVERITY_WARNING : SystemAlert::SEVERITY_CRITICAL,
+                    actionHint: $res['scope_missing']
+                        ? 'Aktifkan Scope 733764 di TikTok Partner Center → Publish changes → Sambungkan Ulang Akun TikTok Shop di Toko Online.'
+                        : 'Periksa koneksi internet/token TikTok Shop lalu klik Refresh API.',
+                    actionUrl: '/channels',
+                );
+
                 return [
                     'ok' => false,
                     'synced' => 0,
@@ -256,6 +277,7 @@ class TikTokAffiliateSyncService
 
             $msg = $res['message'];
             $this->saveStatus('ok', $msg, false);
+            $this->alerts()->resolveByCode('tiktok.affiliate_sync_failed', $channel, 'Sinkron TikTok Affiliate API kembali normal.');
             Cache::put('junso.tiktok_affiliate.recent', true, now()->addMinutes(3));
 
             SyncLog::query()->create([
@@ -278,6 +300,15 @@ class TikTokAffiliateSyncService
             ];
         } catch (Throwable $e) {
             $this->saveStatus('error', $e->getMessage(), false);
+            $this->alerts()->report(
+                code: 'tiktok.affiliate_sync_failed',
+                title: 'Sinkron TikTok Affiliate API mengalami error',
+                message: $e->getMessage(),
+                channel: $channel,
+                severity: SystemAlert::SEVERITY_CRITICAL,
+                actionHint: 'Periksa log sinkronisasi dan uji koneksi TikTok Shop di menu Toko Online.',
+                actionUrl: '/channels',
+            );
 
             return [
                 'ok' => false,
@@ -376,6 +407,7 @@ class TikTokAffiliateSyncService
             $c = $res['creator'];
             CrmSetting::set(self::SETTING_MARKETPLACE_SCOPE_MISSING, '0');
             CrmSetting::set(self::SETTING_MARKETPLACE_MESSAGE, 'Verifikasi akun Creator Marketplace TikTok aktif.');
+            $this->alerts()->resolveByCode('tiktok.creator_marketplace_failed', $channel, 'TikTok Creator Marketplace API aktif kembali.');
 
             $submission->update([
                 'tiktok_verify_status' => 'verified',
@@ -397,9 +429,28 @@ class TikTokAffiliateSyncService
         if ($res['status'] === 'scope_missing') {
             CrmSetting::set(self::SETTING_MARKETPLACE_SCOPE_MISSING, '1');
             CrmSetting::set(self::SETTING_MARKETPLACE_MESSAGE, mb_substr($res['message'], 0, 500));
+            $this->alerts()->report(
+                code: 'tiktok.creator_marketplace_failed',
+                title: 'Izin TikTok Creator Marketplace (Scope 925572) belum aktif',
+                message: $res['message'],
+                channel: $channel,
+                severity: SystemAlert::SEVERITY_WARNING,
+                actionHint: 'Aktifkan Read Creator Marketplace (925572) di Partner Center lalu Sambungkan Ulang di Toko Online.',
+                actionUrl: '/channels',
+            );
         } elseif ($res['status'] === 'not_found') {
             CrmSetting::set(self::SETTING_MARKETPLACE_SCOPE_MISSING, '0');
             CrmSetting::set(self::SETTING_MARKETPLACE_MESSAGE, 'Creator Marketplace API TikTok aktif.');
+            $this->alerts()->resolveByCode('tiktok.creator_marketplace_failed', $channel, 'TikTok Creator Marketplace API aktif.');
+        }
+
+        // Jika kena rate limit sementara (code 36009002) pada akun yang sudah terverifikasi sebelumnya,
+        // jangan menimpa status verified dan data followers yang sudah valid.
+        $isRateLimit = $res['status'] === 'error'
+            && (str_contains((string) $res['message'], '36009002') || str_contains(strtolower((string) $res['message']), 'too many requests'));
+
+        if ($isRateLimit && $submission->tiktok_verify_status === 'verified' && $submission->tiktok_followers !== null) {
+            return ['ok' => false, 'status' => 'verified', 'message' => 'Batas kecepatan TikTok API sementara tercapai; data followers tersimpan dipertahankan.'];
         }
 
         $submission->update([
@@ -441,7 +492,10 @@ class TikTokAffiliateSyncService
         $notFound = 0;
         $scopeMissing = false;
 
-        foreach ($rows as $row) {
+        foreach ($rows as $idx => $row) {
+            if ($idx > 0 && ! app()->runningUnitTests()) {
+                usleep(400_000);
+            }
             $res = $this->verifySubmissionCreator($row, $force);
             $checked++;
             if ($res['status'] === 'verified') {

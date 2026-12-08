@@ -7,6 +7,7 @@ use App\Enums\UnifiedOrderStatus;
 use App\Models\Channel;
 use App\Models\OmnichannelOrder;
 use App\Models\SyncLog;
+use App\Models\SystemAlert;
 use App\Services\Channels\TikTokShopAdapter;
 
 /**
@@ -22,7 +23,15 @@ class TikTokFinanceSyncService
     /** Kode error TikTok yang berarti izin/scope Finance belum diberikan. */
     private const SCOPE_ERROR_CODES = [105002, 105005, 36009004, 403];
 
-    public function __construct(private readonly TikTokShopAdapter $tiktok) {}
+    public function __construct(
+        private readonly TikTokShopAdapter $tiktok,
+        private readonly ?SystemAlertService $alerts = null,
+    ) {}
+
+    private function alerts(): SystemAlertService
+    {
+        return $this->alerts ?? app(SystemAlertService::class);
+    }
 
     /**
      * @return array{ok: bool, message: string, settled: int, estimated: int, pending: int, errors: int}
@@ -120,6 +129,20 @@ class TikTokFinanceSyncService
             'message' => $result['message'],
         ]);
 
+        if ($result['ok']) {
+            $this->alerts()->resolveByCode('tiktok.finance_sync_failed', $channel, 'Sinkron TikTok Finance API kembali normal.');
+        } else {
+            $this->alerts()->report(
+                code: 'tiktok.finance_sync_failed',
+                title: 'Sinkron TikTok Finance API gagal',
+                message: $result['message'],
+                channel: $channel,
+                severity: SystemAlert::SEVERITY_WARNING,
+                actionHint: 'Pastikan scope seller.finance.info aktif & token TikTok Shop valid di menu Toko Online.',
+                actionUrl: '/channels',
+            );
+        }
+
         return $result;
     }
 
@@ -177,6 +200,16 @@ class TikTokFinanceSyncService
             'status' => 'failed',
             'message' => $result['message'],
         ]);
+
+        $this->alerts()->report(
+            code: 'tiktok.finance_sync_failed',
+            title: 'Izin TikTok Finance API (seller.finance.info) bermasalah',
+            message: $result['message'],
+            channel: $channel,
+            severity: SystemAlert::SEVERITY_WARNING,
+            actionHint: 'Aktifkan scope seller.finance.info di TikTok Partner Center lalu Sambungkan Ulang di Toko Online.',
+            actionUrl: '/channels',
+        );
 
         return $result;
     }

@@ -582,18 +582,23 @@ class OmnichannelSyncService
                     try {
                         $monitor->storeStory($session, $this->tiktokAdapter->fetchLiveMinutePerformance($channel, (string) $session->external_id));
                     } catch (Throwable $e) {
-                        // Tidak menggagalkan sinkron utama; dicoba lagi 30 menit kemudian.
-                        $session->update(['story_synced_at' => now()]);
-                        SyncLog::query()->create([
-                            'channel_id' => $channel->id,
-                            'direction' => 'inbound',
-                            'topic' => 'analytics.live_minutes',
-                            'external_id' => (string) $session->external_id,
-                            'status' => 'failed',
-                            'message' => mb_substr($e->getMessage(), 0, 500),
-                            'payload' => null,
-                            'created_at' => now(),
-                        ]);
+                        $msg = $e->getMessage();
+                        // Kode 28001006: TikTok menyatakan room_id tidak memiliki data per menit (permanen — jangan ulangi tiap 30 menit).
+                        $isPermanentUnavailable = str_contains($msg, '28001006') || str_contains(strtolower($msg), 'existing `room_id`');
+                        $session->update(['story_synced_at' => $isPermanentUnavailable ? now()->addDays(14) : now()]);
+
+                        if (! $isPermanentUnavailable) {
+                            SyncLog::query()->create([
+                                'channel_id' => $channel->id,
+                                'direction' => 'inbound',
+                                'topic' => 'analytics.live_minutes',
+                                'external_id' => (string) $session->external_id,
+                                'status' => 'failed',
+                                'message' => mb_substr($msg, 0, 500),
+                                'payload' => null,
+                                'created_at' => now(),
+                            ]);
+                        }
                     }
                 }
                 $liveSynced++;

@@ -209,7 +209,7 @@ class HandleInertiaRequests extends Middleware
                 ];
             },
             'adminAlerts' => function () use ($user, $role): ?array {
-                if ($user === null || $role !== UserRole::Administrator || ! $this->hasAppTables()) {
+                if ($user === null || ! in_array($role, [UserRole::Administrator, UserRole::Owner], true) || ! $this->hasAppTables()) {
                     return null;
                 }
 
