@@ -123,10 +123,9 @@ class MarketplaceOrderImportService
             if ($payload['gross_amount'] <= 0) {
                 $payload['gross_amount'] = $payload['subtotal'];
             }
-            if ($payload['platform_fee'] <= 0) {
-                $rate = $channel->code === ChannelCode::TikTok ? 0.08 : ($channel->code === ChannelCode::Shopee ? 0.065 : 0.0);
-                $payload['platform_fee'] = (int) round($payload['gross_amount'] * $rate);
-            }
+            // Potongan hanya dari kolom file (angka asli); tanpa angka → tidak ditebak.
+            $payload['fee_source'] = $payload['platform_fee'] > 0 ? 'manual' : $this->unknownFeeSource($channel);
+            $payload['platform_fee'] = max(0, $payload['platform_fee']);
             $payload['net_payout'] = max(0, $payload['gross_amount'] - $payload['platform_fee']);
 
             $sync->upsertNormalizedOrder($channel, $payload);
@@ -149,47 +148,97 @@ class MarketplaceOrderImportService
     }
 
     /**
+     * Catat pesanan manual (1 produk atau multi-produk, termasuk Event / Acara Offline).
+     *
      * @param  array<string, mixed>  $data
      */
     public function createManualOrder(Channel $channel, array $data, OmnichannelSyncService $sync): OmnichannelOrder
     {
-        /** @var MasterSku $sku */
-        $sku = MasterSku::query()->findOrFail((int) $data['master_sku_id']);
-        $qty = max(1, (int) $data['qty']);
-        $unitPrice = isset($data['unit_price']) && (int) $data['unit_price'] > 0
-            ? (int) $data['unit_price']
-            : max(0, $sku->price);
-        $gross = $unitPrice * $qty;
+        $rawItems = is_array($data['items'] ?? null) && $data['items'] !== []
+            ? $data['items']
+            : [[
+                'master_sku_id' => (int) $data['master_sku_id'],
+                'qty' => max(1, (int) ($data['qty'] ?? 1)),
+                'unit_price' => $data['unit_price'] ?? null,
+            ]];
 
-        $fee = isset($data['platform_fee']) && $data['platform_fee'] !== null
-            ? max(0, (int) $data['platform_fee'])
-            : (int) round($gross * ($channel->code === ChannelCode::TikTok ? 0.08 : ($channel->code === ChannelCode::Shopee ? 0.065 : 0.0)));
+        $normalizedItems = [];
+        $subtotal = 0;
 
-        $prefix = $channel->code === ChannelCode::Shopee ? 'SHP' : ($channel->code === ChannelCode::TikTok ? 'TTS' : 'WEB');
+        foreach ($rawItems as $row) {
+            /** @var MasterSku $sku */
+            $sku = MasterSku::query()->findOrFail((int) $row['master_sku_id']);
+            $qty = max(1, (int) ($row['qty'] ?? 1));
+            $unitPrice = isset($row['unit_price']) && $row['unit_price'] !== null && (int) $row['unit_price'] > 0
+                ? (int) $row['unit_price']
+                : max(0, $sku->price);
+            $lineTotal = $unitPrice * $qty;
+            $subtotal += $lineTotal;
+
+            $normalizedItems[] = [
+                'sku' => $sku->sku,
+                'product_name' => $sku->product_name,
+                'variant_name' => $sku->variant_name,
+                'qty' => $qty,
+                'unit_price' => $unitPrice,
+                'line_total' => $lineTotal,
+            ];
+        }
+
+        $discount = max(0, min($subtotal, (int) ($data['discount_amount'] ?? 0)));
+        $gross = max(0, $subtotal - $discount);
+
+        $feeKnown = isset($data['platform_fee']) && $data['platform_fee'] !== null;
+        $fee = $feeKnown ? max(0, (int) $data['platform_fee']) : 0;
+        $feeSource = $feeKnown ? 'manual' : $this->unknownFeeSource($channel);
+
+        $prefix = match ($channel->code) {
+            ChannelCode::Shopee => 'SHP',
+            ChannelCode::TikTok => 'TTS',
+            ChannelCode::OfflineEvent => 'EVT',
+            default => 'WEB',
+        };
         $orderNo = trim((string) ($data['order_number'] ?? ''));
         if ($orderNo === '') {
             $orderNo = $prefix.'-'.now('Asia/Jakarta')->format('YmdHis').'-'.random_int(10, 99);
         }
 
-        $status = UnifiedOrderStatus::tryFrom((string) ($data['status'] ?? UnifiedOrderStatus::ReadyToShip->value))
-            ?? UnifiedOrderStatus::ReadyToShip;
+        $defaultStatus = $channel->code === ChannelCode::OfflineEvent
+            ? UnifiedOrderStatus::Completed
+            : UnifiedOrderStatus::ReadyToShip;
+        $status = UnifiedOrderStatus::tryFrom((string) ($data['status'] ?? $defaultStatus->value))
+            ?? $defaultStatus;
+
+        $eventName = isset($data['event_name']) && trim((string) $data['event_name']) !== ''
+            ? trim((string) $data['event_name'])
+            : null;
+        $paymentMethod = isset($data['payment_method']) && trim((string) $data['payment_method']) !== ''
+            ? trim((string) $data['payment_method'])
+            : null;
+        $notes = isset($data['notes']) && trim((string) $data['notes']) !== ''
+            ? trim((string) $data['notes'])
+            : null;
 
         return $sync->upsertNormalizedOrder($channel, [
             'external_order_id' => $orderNo,
             'order_number' => $orderNo,
             'status_unified' => $status,
-            'status_raw' => strtoupper($status->value),
-            'subtotal' => $gross,
-            'discount_amount' => 0,
+            'status_raw' => $channel->code === ChannelCode::OfflineEvent && $eventName !== null
+                ? 'EVENT: '.mb_substr($eventName, 0, 50)
+                : strtoupper($status->value),
+            'subtotal' => $subtotal,
+            'discount_amount' => $discount,
             'platform_fee' => $fee,
             'shipping_cost' => 0,
             'gross_amount' => $gross,
             'net_payout' => max(0, $gross - $fee),
-            'shipping_provider' => $channel->code->value,
+            'fee_source' => $feeSource,
+            'shipping_provider' => $eventName ?: $channel->code->value,
+            'shipping_service' => $paymentMethod,
             'airwaybill_number' => isset($data['airwaybill_number']) && trim((string) $data['airwaybill_number']) !== ''
                 ? trim((string) $data['airwaybill_number'])
                 : null,
-            'buyer_name' => trim((string) $data['buyer_name']),
+            'buyer_name' => trim((string) $data['buyer_name']) ?: ($channel->code === ChannelCode::OfflineEvent ? 'Pengunjung Event' : 'Pembeli'),
             'buyer_phone' => isset($data['buyer_phone']) && trim((string) $data['buyer_phone']) !== ''
                 ? trim((string) $data['buyer_phone'])
                 : null,
@@ -197,20 +246,23 @@ class MarketplaceOrderImportService
                 ? trim((string) $data['shipping_city'])
                 : null,
             'ordered_at' => now()->toIso8601String(),
-            'items' => [[
-                'sku' => $sku->sku,
-                'product_name' => $sku->product_name,
-                'variant_name' => $sku->variant_name,
-                'qty' => $qty,
-                'unit_price' => $unitPrice,
-                'line_total' => $gross,
-            ]],
-            'raw_payload' => ['source' => 'manual_entry', 'channel' => $channel->code->value],
+            'items' => $normalizedItems,
+            'raw_payload' => array_filter([
+                'source' => 'manual_entry',
+                'channel' => $channel->code->value,
+                'event_name' => $eventName,
+                'payment_method' => $paymentMethod,
+                'notes' => $notes,
+            ], fn ($v): bool => $v !== null),
         ]);
     }
 
     public function linkAllSellableSkus(Channel $channel): int
     {
+        if (! $channel->code->isOnlineApi()) {
+            return 0;
+        }
+
         $sellable = MasterSku::query()
             ->where('is_active', true)
             ->where('is_sellable', true)
@@ -359,5 +411,11 @@ class MarketplaceOrderImportService
         }
 
         return $clean !== '' && is_numeric($clean) ? (int) $clean : null;
+    }
+
+    /** Kanal marketplace tanpa angka potongan → pending (belum diketahui); kanal lain tidak dipotong. */
+    private function unknownFeeSource(Channel $channel): string
+    {
+        return in_array($channel->code, [ChannelCode::TikTok, ChannelCode::Shopee], true) ? 'pending' : 'none';
     }
 }

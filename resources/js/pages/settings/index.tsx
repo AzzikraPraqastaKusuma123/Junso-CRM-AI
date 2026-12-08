@@ -1,9 +1,10 @@
-import { Head, useForm, usePage } from '@inertiajs/react';
-import { Eye, EyeOff } from 'lucide-react';
-import { useState } from 'react';
-import { PageHeader, SectionCard } from '@/components/ui';
-import { formatDateTime } from '@/lib/format';
-import type { SharedProps } from '@/types';
+import { Head, router, useForm, usePage } from "@inertiajs/react";
+import { BellRing, Eye, EyeOff, ImageUp, PlugZap, RefreshCw } from "lucide-react";
+import { useRef, useState } from "react";
+import { AssistantAvatar } from "@/components/assistant-avatar";
+import { PageHeader, SectionCard, btn } from "@/components/ui";
+import { formatDateTime } from "@/lib/format";
+import type { SharedProps } from "@/types";
 
 type SettingsProps = SharedProps & {
     settings: {
@@ -11,16 +12,27 @@ type SettingsProps = SharedProps & {
         junso_bridge_secret: string;
         shopee_partner_id: string;
         shopee_partner_key: string;
-        shopee_env: 'sandbox' | 'production';
+        shopee_env: "production";
         tiktok_app_key: string;
         tiktok_app_secret: string;
-        tiktok_env: 'sandbox' | 'production';
+        tiktok_env: "production";
         tiktok_service_id: string;
-        ai_provider: 'local' | 'gemini' | 'openai';
+        tiktok_auto_sync_analytics: boolean;
+        alert_telegram_bot_token: string;
+        alert_telegram_chat_id: string;
+        alert_email_enabled: boolean;
+        alert_email_recipients: string;
+        ai_provider: "local" | "gemini" | "openai";
         ai_api_key: string;
         ai_model: string;
+        ai_daily_token_limit?: number;
+        ai_monthly_token_limit?: number;
         auto_sync_stock: boolean;
+        assistant_name: string;
+        assistant_briefing_time: string;
+        assistant_avatar_path?: string;
     };
+    assistant?: { avatar_url: string | null };
     secretsSet?: Partial<Record<SecretKey, boolean>>;
     webOverview?: {
         source_url: string;
@@ -39,17 +51,37 @@ type SettingsProps = SharedProps & {
 };
 
 type SecretKey =
-    | 'junso_bridge_secret'
-    | 'shopee_partner_key'
-    | 'tiktok_app_secret'
-    | 'ai_api_key';
+    | "junso_bridge_secret"
+    | "shopee_partner_key"
+    | "tiktok_app_secret"
+    | "ai_api_key"
+    | "alert_telegram_bot_token";
 
 export default function SettingsIndex() {
-    const { settings, webhookUrls, webOverview, secretsSet = {} } =
-        usePage<SettingsProps>().props;
+    const {
+        settings,
+        webhookUrls,
+        webOverview,
+        secretsSet = {},
+        assistant,
+    } = usePage<SettingsProps>().props;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { assistant_avatar_path: _avatarPath, ...editable } = settings;
     const form = useForm({
-        ...settings,
-        tiktok_service_id: settings.tiktok_service_id ?? '',
+        ...editable,
+        shopee_env: "production" as const,
+        tiktok_env: "production" as const,
+        assistant_name: settings.assistant_name ?? "",
+        assistant_briefing_time: settings.assistant_briefing_time || "07:00",
+        tiktok_service_id: settings.tiktok_service_id ?? "",
+        tiktok_auto_sync_analytics:
+            settings.tiktok_auto_sync_analytics ?? true,
+        alert_telegram_bot_token: settings.alert_telegram_bot_token ?? "",
+        alert_telegram_chat_id: settings.alert_telegram_chat_id ?? "",
+        alert_email_enabled: settings.alert_email_enabled ?? false,
+        alert_email_recipients: settings.alert_email_recipients ?? "",
+        ai_daily_token_limit: Number(settings.ai_daily_token_limit ?? 0),
+        ai_monthly_token_limit: Number(settings.ai_monthly_token_limit ?? 0),
         clear_secrets: [] as SecretKey[],
     });
 
@@ -61,7 +93,7 @@ export default function SettingsIndex() {
         cleared: form.data.clear_secrets.includes(key),
         onToggleClear: () =>
             form.setData(
-                'clear_secrets',
+                "clear_secrets",
                 form.data.clear_secrets.includes(key)
                     ? form.data.clear_secrets.filter((k) => k !== key)
                     : [...form.data.clear_secrets, key],
@@ -70,7 +102,7 @@ export default function SettingsIndex() {
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        form.put('/settings');
+        form.put("/settings");
     };
 
     return (
@@ -82,23 +114,23 @@ export default function SettingsIndex() {
 
                 <form onSubmit={submit} className="space-y-3.5">
                     <SectionCard title="Website junso.id">
-                        <div className="grid gap-4 md:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                             <Field
                                 label="Alamat Website junso.id"
                                 value={form.data.junso_web_base_url}
                                 onChange={(v) =>
-                                    form.setData('junso_web_base_url', v)
+                                    form.setData("junso_web_base_url", v)
                                 }
                                 placeholder="https://junso.id"
                                 error={form.errors.junso_web_base_url}
                             />
                             <SecretInput
                                 label="Kunci Rahasia Website (Bridge Secret)"
-                                {...secretProps('junso_bridge_secret')}
+                                {...secretProps("junso_bridge_secret")}
                             />
                         </div>
                         <p className="mt-3 rounded-xl border border-border-subtle bg-surface-muted px-3.5 py-2.5 text-xs text-text-muted">
-                            Alamat Webhook Website → CRM:{' '}
+                            Alamat Webhook Website → CRM:{" "}
                             <span className="break-all font-mono text-navy">
                                 {webhookUrls.junso}
                             </span>
@@ -106,63 +138,42 @@ export default function SettingsIndex() {
                         {webOverview && (
                             <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/50 px-3.5 py-2.5 text-xs">
                                 <span className="font-semibold text-text-primary">
-                                    Bridge aktif di{' '}
+                                    Bridge aktif di{" "}
                                     <span className="font-mono text-navy">
                                         {webOverview.source_url}
-                                    </span>{' '}
-                                    ({webOverview.products} produk ·{' '}
-                                    {webOverview.web_stock_total} stok web ·{' '}
-                                    {webOverview.orders_total} order ·{' '}
+                                    </span>{" "}
+                                    ({webOverview.products} produk ·{" "}
+                                    {webOverview.web_stock_total} stok web ·{" "}
+                                    {webOverview.orders_total} order ·{" "}
                                     {webOverview.customers_count} pelanggan)
                                 </span>
                                 <span className="text-[11px] text-text-muted">
-                                    Sinkron:{' '}
+                                    Sinkron:{" "}
                                     {formatDateTime(webOverview.last_synced_at)}
                                 </span>
                             </div>
                         )}
                     </SectionCard>
 
-                    <div className="grid gap-3.5 lg:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
                         <SectionCard title="Koneksi Toko Shopee">
                             <div className="space-y-3">
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                        Mode Operasi
-                                    </label>
-                                    <select
-                                        value={form.data.shopee_env}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'shopee_env',
-                                                e.target.value as
-                                                    | 'sandbox'
-                                                    | 'production',
-                                            )
-                                        }
-                                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
-                                    >
-                                        <option value="sandbox">
-                                            Mode Simulasi (Uji Coba Aman)
-                                        </option>
-                                        <option value="production">
-                                            Toko Asli (Production)
-                                        </option>
-                                    </select>
+                                <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                                    Koneksi Langsung · Toko Asli (Production)
                                 </div>
                                 <Field
                                     label="Partner ID Shopee"
                                     value={form.data.shopee_partner_id}
                                     onChange={(v) =>
-                                        form.setData('shopee_partner_id', v)
+                                        form.setData("shopee_partner_id", v)
                                     }
                                 />
                                 <SecretInput
                                     label="Partner Key Shopee"
-                                    {...secretProps('shopee_partner_key')}
+                                    {...secretProps("shopee_partner_key")}
                                 />
                                 <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
-                                    Alamat Webhook Shopee:{' '}
+                                    Alamat Webhook Shopee:{" "}
                                     <span className="break-all font-mono text-navy">
                                         {webhookUrls.shopee}
                                     </span>
@@ -172,52 +183,58 @@ export default function SettingsIndex() {
 
                         <SectionCard title="Koneksi Toko TikTok Shop">
                             <div className="space-y-3">
-                                <div>
-                                    <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                        Mode Operasi
-                                    </label>
-                                    <select
-                                        value={form.data.tiktok_env}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                'tiktok_env',
-                                                e.target.value as
-                                                    | 'sandbox'
-                                                    | 'production',
-                                            )
-                                        }
-                                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
-                                    >
-                                        <option value="sandbox">
-                                            Mode Simulasi (Uji Coba Aman)
-                                        </option>
-                                        <option value="production">
-                                            Toko Asli (Production)
-                                        </option>
-                                    </select>
+                                <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                                    Koneksi Langsung · Toko Asli (Production)
                                 </div>
                                 <Field
                                     label="App Key TikTok"
                                     value={form.data.tiktok_app_key}
                                     onChange={(v) =>
-                                        form.setData('tiktok_app_key', v)
+                                        form.setData("tiktok_app_key", v)
                                     }
                                 />
                                 <SecretInput
                                     label="App Secret TikTok"
-                                    {...secretProps('tiktok_app_secret')}
+                                    {...secretProps("tiktok_app_secret")}
                                 />
                                 <Field
                                     label="Service ID TikTok (Partner Center)"
                                     value={form.data.tiktok_service_id}
                                     onChange={(v) =>
-                                        form.setData('tiktok_service_id', v)
+                                        form.setData("tiktok_service_id", v)
                                     }
                                     placeholder="Dipakai untuk tombol Sambungkan Akun"
                                     error={form.errors.tiktok_service_id}
                                 />
+                                <label className="flex items-start gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3 py-2 text-[11px] text-text-primary">
+                                    <input
+                                        type="checkbox"
+                                        checked={
+                                            form.data.tiktok_auto_sync_analytics
+                                        }
+                                        onChange={(e) =>
+                                            form.setData(
+                                                "tiktok_auto_sync_analytics",
+                                                e.target.checked,
+                                            )
+                                        }
+                                        className="mt-0.5 accent-navy"
+                                    />
+                                    <span>
+                                        Tarik otomatis data{" "}
+                                        <strong>
+                                            TikTok Live &amp; Konten Video
+                                        </strong>{" "}
+                                        via Analytics API setiap kali sinkron
+                                        otomatis berjalan (butuh scope{" "}
+                                        <code className="font-mono">
+                                            data.shop_analytics.public.read
+                                        </code>
+                                        ).
+                                    </span>
+                                </label>
                                 <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
-                                    Alamat Webhook TikTok:{' '}
+                                    Alamat Webhook TikTok:{" "}
                                     <span className="break-all font-mono text-navy">
                                         {webhookUrls.tiktok}
                                     </span>
@@ -226,53 +243,168 @@ export default function SettingsIndex() {
                         </SectionCard>
                     </div>
 
-                    <SectionCard title="Pengaturan Sinkronisasi">
-                        <div className="grid gap-4 md:grid-cols-3">
-                            <div>
-                                <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                    Layanan Ringkasan
-                                </label>
-                                <select
-                                    value={form.data.ai_provider}
-                                    onChange={(e) =>
-                                        form.setData(
-                                            'ai_provider',
-                                            e.target.value as
-                                                | 'local'
-                                                | 'gemini'
-                                                | 'openai',
-                                        )
-                                    }
-                                    className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
-                                >
-                                    <option value="local">
-                                        Perhitungan Lokal (Tanpa API Key)
-                                    </option>
-                                    <option value="gemini">
-                                        Google Gemini API
-                                    </option>
-                                    <option value="openai">OpenAI API</option>
-                                </select>
-                            </div>
-                            <Field
-                                label="Nama Model (Opsional)"
-                                value={form.data.ai_model}
-                                onChange={(v) => form.setData('ai_model', v)}
-                                placeholder="gemini-2.5-flash"
+                    <SectionCard title="Asisten AI">
+                        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
+                            <AssistantIdentity
+                                name={
+                                    form.data.assistant_name || "Asisten Junso"
+                                }
+                                avatarUrl={assistant?.avatar_url ?? null}
                             />
-                            <SecretInput
-                                label="Kunci API (jika pakai Gemini/OpenAI)"
-                                {...secretProps('ai_api_key')}
-                            />
-                        </div>
 
-                        <label className="mt-4 flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3.5 py-2.5 text-xs">
+                            <div className="space-y-4">
+                                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                    <Field
+                                        label="Nama Asisten"
+                                        value={form.data.assistant_name}
+                                        onChange={(v) =>
+                                            form.setData("assistant_name", v)
+                                        }
+                                        placeholder="Asisten Junso"
+                                        error={form.errors.assistant_name}
+                                    />
+                                    <div>
+                                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                            Jam Update Harian (WIB)
+                                        </label>
+                                        <input
+                                            type="time"
+                                            value={
+                                                form.data
+                                                    .assistant_briefing_time ||
+                                                "07:00"
+                                            }
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    "assistant_briefing_time",
+                                                    e.target.value,
+                                                )
+                                            }
+                                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                                        />
+                                        {form.errors
+                                            .assistant_briefing_time && (
+                                            <p className="mt-1 text-xs text-danger">
+                                                Format jam harus JJ:MM, misalnya
+                                                07:00.
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                                    <div>
+                                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                            Model AI
+                                        </label>
+                                        <select
+                                            value={form.data.ai_provider}
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    "ai_provider",
+                                                    e.target.value as
+                                                        | "local"
+                                                        | "gemini"
+                                                        | "openai",
+                                                )
+                                            }
+                                            className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                                        >
+                                            <option value="local">
+                                                Tanpa AI (mesin data bawaan)
+                                            </option>
+                                            <option value="gemini">
+                                                Google Gemini API
+                                            </option>
+                                            <option value="openai">
+                                                OpenAI API (insight pelanggan
+                                                saja)
+                                            </option>
+                                        </select>
+                                    </div>
+                                    <Field
+                                        label="Nama Model (Opsional)"
+                                        value={form.data.ai_model}
+                                        onChange={(v) =>
+                                            form.setData("ai_model", v)
+                                        }
+                                        placeholder="gemini-2.5-flash"
+                                    />
+                                    <SecretInput
+                                        label="Kunci API Gemini"
+                                        {...secretProps("ai_api_key")}
+                                    />
+                                </div>
+
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <div>
+                                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                            Batas Token AI Harian (0 = tanpa batas)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            step={1000}
+                                            value={form.data.ai_daily_token_limit}
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    "ai_daily_token_limit",
+                                                    Math.max(0, Number(e.target.value) || 0),
+                                                )
+                                            }
+                                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                                        />
+                                        <p className="mt-1 text-[11px] text-text-muted">
+                                            Peringatan otomatis dikirim saat pemakaian harian ≥ 80% dan kritis saat 100%.
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                            Batas Token AI Bulanan (0 = tanpa batas)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            step={10000}
+                                            value={form.data.ai_monthly_token_limit}
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    "ai_monthly_token_limit",
+                                                    Math.max(0, Number(e.target.value) || 0),
+                                                )
+                                            }
+                                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                                        />
+                                        <p className="mt-1 text-[11px] text-text-muted">
+                                            Bantu kontrol biaya Gemini / OpenAI bulanan secara real-time.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <p className="text-[11px] leading-relaxed text-text-muted">
+                                    Dengan Gemini, asisten bisa menjawab
+                                    pertanyaan bebas dan membaca semua data
+                                    bisnis sesuai peran pengguna. Karyawan tidak
+                                    pernah melihat rupiah, dan kata sandi,
+                                    token, serta kunci API tidak pernah bisa
+                                    dibaca. Tanpa kunci API, asisten tetap
+                                    menjawab memakai mesin data bawaan. Kunci
+                                    API bisa dibuat di Google AI Studio.
+                                </p>
+
+                                <AssistantActions />
+                            </div>
+                        </div>
+                    </SectionCard>
+
+                    <SectionCard title="Pengaturan Sinkronisasi">
+                        <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3.5 py-2.5 text-xs">
                             <input
                                 type="checkbox"
                                 checked={form.data.auto_sync_stock}
                                 onChange={(e) =>
                                     form.setData(
-                                        'auto_sync_stock',
+                                        "auto_sync_stock",
                                         e.target.checked,
                                     )
                                 }
@@ -283,18 +415,287 @@ export default function SettingsIndex() {
                         </label>
                     </SectionCard>
 
+                    <SectionCard title="Notifikasi Gangguan ke Administrator (Real-Time)">
+                        <p className="mb-3 text-xs leading-relaxed text-text-muted">
+                            Setiap kali API TikTok Shop, Shopee, Website
+                            junso.id, Webhook, push stok, atau refresh token
+                            mengalami error, peringatan otomatis langsung tampil
+                            di banner &amp; menu <strong>Alert Sistem</strong>{" "}
+                            Administrator. Isi Telegram atau Email di bawah jika
+                            ingin menerima peringatan juga di luar browser.
+                        </p>
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <SecretInput
+                                label="Token Bot Telegram (Opsional)"
+                                {...secretProps("alert_telegram_bot_token")}
+                            />
+                            <Field
+                                label="Chat ID Telegram Administrator (Opsional)"
+                                value={form.data.alert_telegram_chat_id}
+                                onChange={(v) =>
+                                    form.setData("alert_telegram_chat_id", v)
+                                }
+                                placeholder="mis. 123456789 atau -100xxxxxxxxxx"
+                                error={form.errors.alert_telegram_chat_id}
+                            />
+                        </div>
+                        <div className="mt-3 space-y-3">
+                            <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3.5 py-2.5 text-xs">
+                                <input
+                                    type="checkbox"
+                                    checked={form.data.alert_email_enabled}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            "alert_email_enabled",
+                                            e.target.checked,
+                                        )
+                                    }
+                                    className="accent-navy"
+                                />
+                                Kirim juga alert gangguan ke Email Administrator
+                                (memakai konfigurasi SMTP/MAIL server)
+                            </label>
+                            <Field
+                                label="Daftar Email Penerima Alert (Opsional — kosongkan untuk kirim ke semua akun Administrator aktif)"
+                                value={form.data.alert_email_recipients}
+                                onChange={(v) =>
+                                    form.setData("alert_email_recipients", v)
+                                }
+                                placeholder="admin@junso.id, it@junso.id"
+                                error={form.errors.alert_email_recipients}
+                            />
+                        </div>
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] text-text-muted">
+                                Simpan pengaturan lebih dulu sebelum menguji
+                                kirim notifikasi.
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    router.post(
+                                        "/settings/alerts/test",
+                                        {},
+                                        { preserveScroll: true },
+                                    )
+                                }
+                                className={btn.secondary}
+                            >
+                                <BellRing className="h-3.5 w-3.5" />
+                                Kirim Tes Alert Administrator
+                            </button>
+                        </div>
+                    </SectionCard>
+
                     <button
                         type="submit"
                         disabled={form.processing}
-                        className="rounded-xl bg-navy px-6 py-2.5 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                        className="rounded-xl bg-navy px-6 py-2.5 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
                         {form.processing
-                            ? 'Sedang menyimpan...'
-                            : 'Simpan Pengaturan'}
+                            ? "Sedang menyimpan..."
+                            : "Simpan Pengaturan"}
                     </button>
                 </form>
             </div>
         </>
+    );
+}
+
+/** Pratinjau & ganti avatar asisten (unggah terpisah dari form utama). */
+function AssistantIdentity({
+    name,
+    avatarUrl,
+}: {
+    name: string;
+    avatarUrl: string | null;
+}) {
+    const fileRef = useRef<HTMLInputElement>(null);
+    const [uploading, setUploading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const upload = (file: File) => {
+        setError(null);
+        router.post(
+            "/settings/assistant/avatar",
+            { avatar: file },
+            {
+                forceFormData: true,
+                preserveScroll: true,
+                onStart: () => setUploading(true),
+                onFinish: () => setUploading(false),
+                onError: (e) =>
+                    setError(e.avatar ?? "Gagal mengunggah avatar."),
+            },
+        );
+    };
+
+    const [dragging, setDragging] = useState(false);
+    const hasFiles = (e: React.DragEvent) =>
+        Array.from(e.dataTransfer.types).includes("Files");
+
+    return (
+        <div className="flex flex-row items-center gap-4 lg:flex-col lg:items-start">
+            <div
+                onDragOver={(e) => {
+                    if (!hasFiles(e)) return;
+                    e.preventDefault();
+                    setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => {
+                    if (!hasFiles(e)) return;
+                    e.preventDefault();
+                    setDragging(false);
+                    const f = e.dataTransfer.files[0];
+                    if (!f) return;
+                    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) {
+                        setError("Gunakan gambar PNG, JPG, atau WEBP.");
+                        return;
+                    }
+                    upload(f);
+                }}
+                title="Seret gambar ke sini untuk mengganti avatar"
+                className={`flex items-center gap-3 rounded-xl border p-3 transition-colors lg:w-full ${
+                    dragging
+                        ? "border-dashed border-navy bg-navy/5"
+                        : "border-border-subtle bg-surface-muted/60"
+                }`}
+            >
+                <AssistantAvatar url={avatarUrl} size={48} />
+                <div className="min-w-0">
+                    <p className="truncate text-[13px] font-semibold text-text-primary">
+                        {name}
+                    </p>
+                    <p className="text-[11px] text-text-muted">
+                        {dragging
+                            ? "Lepaskan untuk mengunggah"
+                            : "Pratinjau di chat · seret gambar ke sini"}
+                    </p>
+                </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+                <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) upload(f);
+                        e.target.value = "";
+                    }}
+                />
+                <button
+                    type="button"
+                    disabled={uploading}
+                    onClick={() => fileRef.current?.click()}
+                    className={btn.secondary}
+                >
+                    <ImageUp className="h-4 w-4" />
+                    {uploading ? "Mengunggah…" : "Ganti avatar"}
+                </button>
+                {avatarUrl && (
+                    <button
+                        type="button"
+                        onClick={() =>
+                            router.delete("/settings/assistant/avatar", {
+                                preserveScroll: true,
+                            })
+                        }
+                        className={btn.ghost}
+                    >
+                        Pakai ikon bawaan
+                    </button>
+                )}
+            </div>
+            {error && <p className="text-xs text-danger">{error}</p>}
+            <p className="hidden text-[11px] text-text-muted lg:block">
+                PNG, JPG, atau WEBP persegi, maks. 2 MB.
+            </p>
+        </div>
+    );
+}
+
+/** Tes koneksi Gemini & buat ulang update harian. */
+function AssistantActions() {
+    const [result, setResult] = useState<{
+        ok: boolean;
+        message: string;
+    } | null>(null);
+    const [busy, setBusy] = useState<"test" | "briefing" | null>(null);
+
+    const run = async (kind: "test" | "briefing") => {
+        setBusy(kind);
+        setResult(null);
+        try {
+            const xsrf = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+            const res = await fetch(
+                kind === "test"
+                    ? "/settings/assistant/test"
+                    : "/settings/assistant/briefing",
+                {
+                    method: "POST",
+                    headers: {
+                        Accept: "application/json",
+                        "X-Requested-With": "XMLHttpRequest",
+                        "X-XSRF-TOKEN": xsrf ? decodeURIComponent(xsrf[1]) : "",
+                    },
+                },
+            );
+            setResult(
+                res.ok
+                    ? await res.json()
+                    : {
+                          ok: false,
+                          message:
+                              res.status === 429
+                                  ? "Terlalu sering. Tunggu sebentar."
+                                  : "Gagal menghubungi server.",
+                      },
+            );
+        } catch {
+            setResult({ ok: false, message: "Koneksi terputus." });
+        } finally {
+            setBusy(null);
+        }
+    };
+
+    return (
+        <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+                <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => run("test")}
+                    className={btn.secondary}
+                >
+                    <PlugZap className="h-4 w-4" />
+                    {busy === "test" ? "Menguji…" : "Tes koneksi AI"}
+                </button>
+                <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => run("briefing")}
+                    className={btn.secondary}
+                >
+                    <RefreshCw
+                        className={`h-4 w-4 ${busy === "briefing" ? "animate-spin" : ""}`}
+                    />
+                    Buat ulang update hari ini
+                </button>
+            </div>
+            <p className="text-[11px] text-text-muted">
+                Simpan pengaturan terlebih dahulu sebelum menguji.
+            </p>
+            {result && (
+                <p
+                    className={`rounded-lg border px-3 py-2 text-xs ${result.ok ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-800"}`}
+                >
+                    {result.message}
+                </p>
+            )}
+        </div>
     );
 }
 
@@ -346,10 +747,10 @@ function SecretInput({
 }) {
     const [visible, setVisible] = useState(false);
     const placeholder = cleared
-        ? 'Akan dihapus saat disimpan'
+        ? "Akan dihapus saat disimpan"
         : isSet
-          ? 'Tersimpan. Kosongkan bila tidak diubah'
-          : 'Belum diisi';
+          ? "Tersimpan. Kosongkan bila tidak diubah"
+          : "Belum diisi";
 
     return (
         <div>
@@ -358,7 +759,7 @@ function SecretInput({
             </label>
             <div className="relative">
                 <input
-                    type={visible ? 'text' : 'password'}
+                    type={visible ? "text" : "password"}
                     value={value}
                     disabled={cleared}
                     autoComplete="new-password"

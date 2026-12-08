@@ -103,12 +103,12 @@ export default function AccountSecurity() {
 
             <div className="space-y-3.5">
                 <div>
-                    <h1 className="text-xl font-bold tracking-tight text-text-primary sm:text-2xl">
+                    <h1 className="text-xl font-semibold tracking-tight text-text-primary sm:text-2xl">
                         Profil Akun
                     </h1>
                 </div>
 
-                <div className="grid gap-3.5 lg:grid-cols-12">
+                <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
                     <SectionCard
                         title="Profil Saya"
                         subtitle="Ubah nama tampilan, foto profil, atau pilih karakter avatar"
@@ -127,11 +127,11 @@ export default function AccountSecurity() {
                                     size="lg"
                                 />
                                 <div className="min-w-0 flex-1 space-y-1.5">
-                                    <p className="truncate text-sm font-bold text-text-primary">
+                                    <p className="truncate text-sm font-semibold text-text-primary">
                                         {profileForm.data.name || profile.name}
                                     </p>
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <span className="inline-flex items-center gap-1 rounded-lg bg-navy px-2 py-0.5 text-[10px] font-bold text-white">
+                                        <span className="inline-flex items-center gap-1 rounded-lg bg-navy px-2 py-0.5 text-[11px] font-semibold text-white">
                                             <ShieldCheck className="h-3 w-3" />
                                             {profile.role_label}
                                         </span>
@@ -245,7 +245,7 @@ export default function AccountSecurity() {
                                                     preset={opt.key}
                                                     size="md"
                                                 />
-                                                <span className="line-clamp-1 text-[10px] font-semibold text-text-primary">
+                                                <span className="line-clamp-1 text-[11px] font-semibold text-text-primary">
                                                     {opt.label}
                                                 </span>
                                             </button>
@@ -262,7 +262,7 @@ export default function AccountSecurity() {
                                 <button
                                     type="submit"
                                     disabled={profileForm.processing}
-                                    className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                    className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                                 >
                                     <Save className="h-3.5 w-3.5" />
                                     {profileForm.processing
@@ -302,7 +302,7 @@ export default function AccountSecurity() {
                                 )}
                             </div>
 
-                            <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div>
                                     <label className="mb-1.5 block text-xs font-semibold">
                                         Kata Sandi Baru
@@ -349,7 +349,7 @@ export default function AccountSecurity() {
                             <button
                                 type="submit"
                                 disabled={form.processing}
-                                className="inline-flex items-center gap-2 rounded-xl bg-navy px-5 py-2.5 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                className="inline-flex items-center gap-2 rounded-xl bg-navy px-5 py-2.5 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                             >
                                 <KeyRound className="h-3.5 w-3.5" />
                                 Simpan Kata Sandi Baru
@@ -375,7 +375,7 @@ export default function AccountSecurity() {
                                         className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs"
                                     >
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className="font-bold text-text-primary uppercase">
+                                            <span className="font-semibold text-text-primary uppercase">
                                                 {log.event}
                                             </span>
                                             <span className="tabular-nums text-[11px] text-text-muted">

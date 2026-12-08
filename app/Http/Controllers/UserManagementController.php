@@ -2,12 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Permission;
 use App\Enums\UserRole;
+use App\Models\AccessRequest;
 use App\Models\LoginAuditLog;
+use App\Models\PasswordHelpRequest;
 use App\Models\User;
+use App\Models\UserPermission;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -20,7 +25,75 @@ class UserManagementController extends Controller
 {
     public function index(Request $request): Response
     {
-        return Inertia::render('users/index', $this->buildSecurityOverviewProps($request));
+        $props = $this->buildSecurityOverviewProps($request);
+
+        // Izin ubah data per orang + permintaan akses yang menunggu.
+        $granted = UserPermission::query()->get(['user_id', 'permission'])->groupBy('user_id');
+        $props['users'] = array_map(function (array $u) use ($granted): array {
+            $role = UserRole::from($u['role']);
+            $u['permissions'] = collect($granted->get($u['id'], []))
+                ->pluck('permission')
+                ->filter(fn (string $p): bool => Permission::tryFrom($p)?->eligibleFor($role) ?? false)
+                ->values()
+                ->all();
+            $u['eligible_permissions'] = array_map(fn (Permission $p): string => $p->value, Permission::forRole($role));
+
+            return $u;
+        }, $props['users']);
+
+        $props['permissionOptions'] = array_map(fn (Permission $p): array => [
+            'value' => $p->value,
+            'label' => $p->label(),
+            'description' => $p->description(),
+        ], Permission::cases());
+
+        $props['accessRequests'] = AccessRequest::query()
+            ->with(['user:id,name,role', 'decider:id,name'])
+            ->where(fn ($q) => $q->where('status', 'pending')->orWhere('decided_at', '>=', now()->subDays(7)))
+            ->latest('id')
+            ->limit(50)
+            ->get()
+            ->map(fn (AccessRequest $r): array => [
+                'id' => $r->id,
+                'user_id' => $r->user_id,
+                'user' => $r->user?->name,
+                'role' => $r->user?->userRole()->label(),
+                'permission' => $r->permission->value,
+                'permission_label' => $r->permission->label(),
+                'reason' => $r->reason,
+                'status' => $r->status,
+                'admin_note' => $r->admin_note,
+                'decider' => $r->decider?->name,
+                'created_at' => $r->created_at?->toIso8601String(),
+                'decided_at' => $r->decided_at?->toIso8601String(),
+            ])
+            ->all();
+
+        $props['passwordHelp'] = Schema::hasTable('password_help_requests')
+            ? PasswordHelpRequest::query()
+                ->with(['user:id,name,role,is_active', 'resolver:id,name'])
+                ->where(fn ($q) => $q->where('status', 'pending')->orWhere('resolved_at', '>=', now()->subDays(7)))
+                ->latest('updated_at')
+                ->limit(30)
+                ->get()
+                ->map(fn (PasswordHelpRequest $r): array => [
+                    'id' => $r->id,
+                    'email' => $r->email,
+                    'user_id' => $r->user_id,
+                    'user' => $r->user?->name,
+                    'role' => $r->user?->userRole()->label(),
+                    'contact' => $r->contact,
+                    'message' => $r->message,
+                    'ip_address' => $r->ip_address,
+                    'status' => $r->status,
+                    'resolver' => $r->resolver?->name,
+                    'created_at' => $r->updated_at?->toIso8601String(),
+                    'resolved_at' => $r->resolved_at?->toIso8601String(),
+                ])
+                ->all()
+            : [];
+
+        return Inertia::render('users/index', $props);
     }
 
     public function ownerAudit(Request $request): Response
@@ -153,6 +226,11 @@ class UserManagementController extends Controller
             'password' => $validated['password'],
             'password_changed_at' => now(),
         ])->save();
+
+        // Permintaan "lupa sandi" akun ini otomatis selesai.
+        if (Schema::hasTable('password_help_requests')) {
+            PasswordHelpRequest::resolveFor($user, $request->user());
+        }
 
         return back()->with('success', "Kata sandi untuk {$user->name} berhasil direset.");
     }

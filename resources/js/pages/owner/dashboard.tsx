@@ -6,11 +6,15 @@ import {
     ChevronRight,
     Download,
     MessageSquare,
+    Printer,
     RefreshCw,
 } from "lucide-react";
 import { useState } from "react";
 import { DualTrendAreaChart } from "@/components/charts";
 import type { SalesSnapshot } from "@/components/sales-snapshot";
+import { LiveMonitorCard } from "@/components/live-monitor";
+import type { LiveMonitorData } from "@/components/live-monitor";
+import { RoleOnboardingChecklist } from "@/components/ui";
 import {
     channelColorHex,
     formatDateTime,
@@ -97,6 +101,7 @@ type OwnerDashboardProps = SharedProps & {
         ordered_at: string;
     }>;
     salesSnapshot?: SalesSnapshot;
+    liveMonitor?: LiveMonitorData;
     lowStockItems: Array<{
         id: number;
         sku: string;
@@ -218,6 +223,7 @@ export default function OwnerDashboard() {
         recentOrders,
         lowStockItems,
         salesSnapshot,
+        liveMonitor,
         webOverview,
         erpOverview,
         dailyTasks = [],
@@ -317,6 +323,7 @@ export default function OwnerDashboard() {
             <Head title="Ringkasan" />
 
             <div className="space-y-5">
+                <RoleOnboardingChecklist role="owner" />
                 {/* Header */}
                 <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
                     <div>
@@ -344,6 +351,13 @@ export default function OwnerDashboard() {
                             <Download className="h-4 w-4" />
                             Ekspor
                         </a>
+                        <Link
+                            href={`/reports/executive-print?period=${period}`}
+                            className={`${btnSecondary} flex-1 justify-center sm:flex-none`}
+                        >
+                            <Printer className="h-4 w-4" />
+                            Cetak PDF
+                        </Link>
                         <button
                             type="button"
                             onClick={syncOrders}
@@ -422,8 +436,10 @@ export default function OwnerDashboard() {
                     />
                 </section>
 
+                {liveMonitor && <LiveMonitorCard initial={liveMonitor} />}
+
                 {/* Tren + kanal */}
-                <div className="grid items-start gap-5 xl:grid-cols-3">
+                <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-3">
                     <Panel
                         className="xl:col-span-2"
                         title="Tren penjualan"
@@ -463,7 +479,7 @@ export default function OwnerDashboard() {
                     <Panel
                         title="Penjualan per toko"
                         description={`Porsi penjualan kotor, ${PERIOD_PHRASE[period]}`}
-                        action={<PanelLink href="/channels">Kelola</PanelLink>}
+                        action={<PanelLink href="/orders">Pesanan</PanelLink>}
                     >
                         <ul className="space-y-4">
                             {channelBreakdown.map((ch) => {
@@ -537,7 +553,7 @@ export default function OwnerDashboard() {
                                             "Website junso.id"}
                                     </p>
                                     <span
-                                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                        className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                                             webOverview.connection_ok !==
                                                 false &&
                                             (webOverview.failed_logs_24h ??
@@ -595,7 +611,7 @@ export default function OwnerDashboard() {
                 </div>
 
                 {/* Pesanan terbaru + stok */}
-                <div className="grid items-start gap-5 xl:grid-cols-3">
+                <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-3">
                     <Panel
                         className="xl:col-span-2"
                         title="Pesanan terbaru"
@@ -841,7 +857,7 @@ export default function OwnerDashboard() {
                 </div>
 
                 {/* Keuangan, pelanggan, tim */}
-                <div className="grid items-start gap-5 lg:grid-cols-3">
+                <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
                     {erpOverview && (
                         <Panel
                             title="Laba rugi"
@@ -1004,7 +1020,7 @@ export default function OwnerDashboard() {
                 </div>
 
                 {/* Rekap + catatan analisis */}
-                <div className="grid items-start gap-5 xl:grid-cols-3">
+                <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-3">
                     <Panel
                         className="xl:col-span-2"
                         title="Rekap penjualan"

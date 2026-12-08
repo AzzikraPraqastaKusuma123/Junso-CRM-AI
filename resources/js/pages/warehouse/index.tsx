@@ -7,9 +7,10 @@ import {
     Plus,
     RefreshCw,
     ShieldCheck,
+    TrendingDown,
 } from 'lucide-react';
 import { useState } from 'react';
-import { PageHeader, SectionCard } from '@/components/ui';
+import { PageHeader, SectionCard, Tabs } from '@/components/ui';
 import { formatDateTime, formatRupiah } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
@@ -87,6 +88,21 @@ type SkuOpt = {
     cost_price: number | null;
 };
 
+type RestockRow = {
+    master_sku_id: number;
+    sku: string;
+    name: string;
+    effective_stock: number;
+    safety_buffer: number;
+    sold_30d: number;
+    avg_daily_sales: number;
+    days_of_inventory: number | null;
+    estimated_stockout_date: string | null;
+    suggested_po_qty: number;
+    urgency: 'critical' | 'warning' | 'safe' | 'idle';
+    cost_price: number | null;
+};
+
 type WarehouseProps = SharedProps & {
     canManageErp: boolean;
     webOverview?: {
@@ -103,6 +119,7 @@ type WarehouseProps = SharedProps & {
     stockBatches: BatchRow[];
     stockOpnames: OpnameRow[];
     skuOptions: SkuOpt[];
+    restockRecommendations?: RestockRow[];
 };
 
 export default function WarehouseErpIndex() {
@@ -113,12 +130,18 @@ export default function WarehouseErpIndex() {
         stockBatches,
         stockOpnames,
         skuOptions,
+        restockRecommendations = [],
     } = usePage<WarehouseProps>().props;
 
     const [activeTab, setActiveTab] = useState<'po' | 'batches' | 'opname'>(
         'po',
     );
     const [showCreatePo, setShowCreatePo] = useState(false);
+    const [poPreset, setPoPreset] = useState<{
+        master_sku_id: number;
+        qty_ordered: number;
+        unit_cost: number;
+    } | null>(null);
     const [receivingPo, setReceivingPo] = useState<PoRow | null>(null);
     const [countingOpname, setCountingOpname] = useState<OpnameRow | null>(
         null,
@@ -181,12 +204,12 @@ export default function WarehouseErpIndex() {
                     }
                     actions={
                         canManageErp ? (
-                            <div className="flex flex-wrap gap-2">
+                            <div className="flex gap-2">
                                 <button
                                     type="button"
                                     disabled={busyId !== null}
                                     onClick={startOpname}
-                                    className="inline-flex items-center gap-1.5 rounded-xl border border-navy px-3.5 py-2 text-xs font-bold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
+                                    className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle px-3.5 h-9 text-[13px] font-medium bg-surface text-text-primary shadow-xs hover:bg-surface-muted disabled:opacity-60"
                                 >
                                     <ClipboardList className="h-3.5 w-3.5" />
                                     {busyId === 'create-opname'
@@ -195,8 +218,11 @@ export default function WarehouseErpIndex() {
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => setShowCreatePo(true)}
-                                    className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
+                                    onClick={() => {
+                                        setPoPreset(null);
+                                        setShowCreatePo(true);
+                                    }}
+                                    className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover"
                                 >
                                     <Plus className="h-3.5 w-3.5" />
                                     Buat PO Maklon
@@ -207,11 +233,11 @@ export default function WarehouseErpIndex() {
                 />
 
                 {webOverview && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/50 px-4 py-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface px-4 py-3 text-xs shadow-xs">
                         <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
                                 <span
-                                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                                         webOverview.connection_ok !== false &&
                                         (webOverview.failed_logs_24h ?? 0) === 0
                                             ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
@@ -225,7 +251,7 @@ export default function WarehouseErpIndex() {
                                 </span>
                                 <span
                                     title={webOverview.source_url}
-                                    className="font-bold text-navy"
+                                    className="font-semibold text-navy"
                                 >
                                     Koneksi Stok Gudang ke{' '}
                                     {webOverview.connection_label ||
@@ -268,7 +294,7 @@ export default function WarehouseErpIndex() {
                                 type="button"
                                 disabled={busyId !== null}
                                 onClick={() => runWebSync('pull')}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-navy bg-surface px-3 py-1.5 text-[11px] font-bold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle px-3 py-1.5 text-[11px] font-semibold bg-surface text-text-primary shadow-xs hover:bg-surface-muted disabled:opacity-60"
                             >
                                 <RefreshCw
                                     className={`h-3.5 w-3.5 ${busyId === 'web-pull' ? 'animate-spin' : ''}`}
@@ -282,7 +308,7 @@ export default function WarehouseErpIndex() {
                                     type="button"
                                     disabled={busyId !== null}
                                     onClick={() => runWebSync('push')}
-                                    className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3 py-1.5 text-[11px] font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                                 >
                                     <RefreshCw
                                         className={`h-3.5 w-3.5 ${busyId === 'web-push' ? 'animate-spin' : ''}`}
@@ -310,46 +336,105 @@ export default function WarehouseErpIndex() {
                         <button
                             type="button"
                             onClick={() => setActiveTab('batches')}
-                            className="rounded-lg bg-amber-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
+                            className="rounded-lg bg-amber-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
                         >
                             Lihat Batch
                         </button>
                     </div>
                 )}
 
-                <div className="flex flex-wrap gap-1.5 rounded-2xl border border-border-subtle bg-surface p-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
-                    {[
-                        {
-                            key: 'po',
-                            label: `PO Maklon (${purchaseOrders.length})`,
-                        },
-                        {
-                            key: 'batches',
-                            label: `Batch BPOM (${stockBatches.length})`,
-                        },
-                        {
-                            key: 'opname',
-                            label: `Stock Opname (${stockOpnames.length})`,
-                        },
-                    ].map((tab) => (
-                        <button
-                            key={tab.key}
-                            type="button"
-                            onClick={() =>
-                                setActiveTab(
-                                    tab.key as 'po' | 'batches' | 'opname',
-                                )
-                            }
-                            className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                                activeTab === tab.key
-                                    ? 'border-navy bg-navy text-white'
-                                    : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary'
-                            }`}
-                        >
-                            {tab.label}
-                        </button>
-                    ))}
-                </div>
+                {restockRecommendations.length > 0 && (
+                    <SectionCard
+                        title="Prediksi Stok Habis & Saran Restock (Kecepatan Jual 30 Hari Riil)"
+                        subtitle="Menghitung sisa hari stok berdasarkan transaksi lunas 30 hari terakhir (target cadangan 45 hari)."
+                    >
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+                            {restockRecommendations.slice(0, 6).map((r) => {
+                                const badgeCls =
+                                    r.urgency === 'critical'
+                                        ? 'border-rose-200 bg-rose-50 text-rose-700'
+                                        : r.urgency === 'warning'
+                                          ? 'border-amber-200 bg-amber-50 text-amber-800'
+                                          : 'border-emerald-200 bg-emerald-50 text-emerald-700';
+                                return (
+                                    <div
+                                        key={r.master_sku_id}
+                                        className="flex flex-col justify-between rounded-xl border border-border-subtle bg-surface-muted/35 p-3.5 text-xs"
+                                    >
+                                        <div>
+                                            <div className="flex items-start justify-between gap-2">
+                                                <span className="font-mono font-semibold text-navy">
+                                                    {r.sku}
+                                                </span>
+                                                <span
+                                                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badgeCls}`}
+                                                >
+                                                    <TrendingDown className="h-3 w-3" />
+                                                    {r.days_of_inventory !==
+                                                    null
+                                                        ? `Habis ±${r.days_of_inventory} hari`
+                                                        : 'Di bawah buffer'}
+                                                </span>
+                                            </div>
+                                            <p className="mt-1 line-clamp-1 font-semibold text-text-primary">
+                                                {r.name}
+                                            </p>
+                                            <p className="mt-1 text-[11px] text-text-muted tabular-nums">
+                                                Stok:{' '}
+                                                <strong className="text-text-primary">
+                                                    {r.effective_stock} pcs
+                                                </strong>{' '}
+                                                · Terjual 30h: {r.sold_30d} pcs (
+                                                {r.avg_daily_sales}/hr)
+                                            </p>
+                                        </div>
+                                        <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border-subtle/70 pt-2">
+                                            <span className="text-[11px] font-semibold text-navy tabular-nums">
+                                                {r.suggested_po_qty > 0
+                                                    ? `Saran PO: +${r.suggested_po_qty} pcs`
+                                                    : 'Stok masih cukup'}
+                                            </span>
+                                            {canManageErp &&
+                                                r.suggested_po_qty > 0 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setPoPreset({
+                                                                master_sku_id:
+                                                                    r.master_sku_id,
+                                                                qty_ordered:
+                                                                    r.suggested_po_qty,
+                                                                unit_cost:
+                                                                    r.cost_price ??
+                                                                    0,
+                                                            });
+                                                            setShowCreatePo(
+                                                                true,
+                                                            );
+                                                        }}
+                                                        className="rounded-lg bg-navy px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-navy-hover"
+                                                    >
+                                                        Isi Form PO
+                                                    </button>
+                                                )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </SectionCard>
+                )}
+
+                <Tabs
+                    label="Bagian gudang"
+                    value={activeTab}
+                    onChange={setActiveTab}
+                    tabs={[
+                        { key: 'po', label: 'PO maklon', count: purchaseOrders.length },
+                        { key: 'batches', label: 'Batch BPOM', count: stockBatches.length },
+                        { key: 'opname', label: 'Stock opname', count: stockOpnames.length },
+                    ]}
+                />
 
                 {activeTab === 'po' && (
                     <SectionCard title="Daftar Purchase Order (PO Maklon / Supplier)">
@@ -370,11 +455,11 @@ export default function WarehouseErpIndex() {
                                         <div className="flex flex-wrap items-start justify-between gap-2">
                                             <div>
                                                 <div className="flex flex-wrap items-center gap-2">
-                                                    <span className="font-mono font-bold text-navy">
+                                                    <span className="font-mono font-semibold text-navy">
                                                         {po.po_number}
                                                     </span>
                                                     <span
-                                                        className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                                        className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
                                                             po.status ===
                                                             'received'
                                                                 ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
@@ -393,7 +478,7 @@ export default function WarehouseErpIndex() {
                                                               : 'Menunggu Datang'}
                                                     </span>
                                                 </div>
-                                                <p className="mt-1 font-bold text-text-primary">
+                                                <p className="mt-1 font-semibold text-text-primary">
                                                     Supplier: {po.supplier_name}
                                                 </p>
                                                 <p className="text-[11px] text-text-muted">
@@ -410,7 +495,7 @@ export default function WarehouseErpIndex() {
                                             <div className="flex flex-wrap items-center gap-2">
                                                 {canManageErp &&
                                                     po.total_cost !== null && (
-                                                        <span className="tabular-nums font-bold text-navy">
+                                                        <span className="tabular-nums font-semibold text-navy">
                                                             {formatRupiah(
                                                                 po.total_cost,
                                                             )}
@@ -425,7 +510,7 @@ export default function WarehouseErpIndex() {
                                                                     po,
                                                                 )
                                                             }
-                                                            className="inline-flex items-center gap-1 rounded-xl bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-teal-800"
+                                                            className="inline-flex items-center gap-1 rounded-xl bg-teal-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-teal-800"
                                                         >
                                                             <PackageCheck className="h-3.5 w-3.5" />
                                                             Terima Barang
@@ -459,7 +544,7 @@ export default function WarehouseErpIndex() {
                                                     className="rounded-xl border border-border-subtle bg-surface px-3 py-2 text-[11px]"
                                                 >
                                                     <div className="flex items-center justify-between gap-2">
-                                                        <span className="font-mono font-bold text-navy">
+                                                        <span className="font-mono font-semibold text-navy">
                                                             {item.sku}
                                                         </span>
                                                         <span className="tabular-nums font-semibold">
@@ -473,7 +558,7 @@ export default function WarehouseErpIndex() {
                                                         </span>
                                                     </div>
                                                     {item.batch_code && (
-                                                        <p className="mt-0.5 text-[10px] text-text-muted">
+                                                        <p className="mt-0.5 text-[11px] text-text-muted">
                                                             Batch:{' '}
                                                             {item.batch_code}
                                                             {item.expired_at
@@ -499,18 +584,18 @@ export default function WarehouseErpIndex() {
                                 terbentuk saat menerima PO Maklon.
                             </p>
                         ) : (
-                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                                 {stockBatches.map((b) => (
                                     <div
                                         key={b.id}
                                         className="rounded-2xl border border-border-subtle bg-surface-muted/40 p-4 text-xs"
                                     >
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className="font-mono font-bold text-navy">
+                                            <span className="font-mono font-semibold text-navy">
                                                 {b.sku}
                                             </span>
                                             <span
-                                                className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                                className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
                                                     b.is_expired
                                                         ? 'border-rose-200 bg-rose-50 text-rose-700'
                                                         : b.is_expiring_soon
@@ -527,7 +612,7 @@ export default function WarehouseErpIndex() {
                                                         : 'Tanpa Exp'}
                                             </span>
                                         </div>
-                                        <p className="mt-1 font-bold text-text-primary">
+                                        <p className="mt-1 font-semibold text-text-primary">
                                             {b.name}
                                         </p>
                                         <p className="mt-1 font-mono text-[11px] text-text-muted">
@@ -560,11 +645,11 @@ export default function WarehouseErpIndex() {
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div>
                                                 <div className="flex items-center gap-2">
-                                                    <span className="font-mono font-bold text-navy">
+                                                    <span className="font-mono font-semibold text-navy">
                                                         {op.opname_number}
                                                     </span>
                                                     <span
-                                                        className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                                        className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
                                                             op.status ===
                                                             'approved'
                                                                 ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
@@ -603,7 +688,7 @@ export default function WarehouseErpIndex() {
                                                                 op,
                                                             )
                                                         }
-                                                        className="rounded-xl border border-navy px-3 py-1.5 text-[11px] font-bold text-navy hover:bg-navy hover:text-white"
+                                                        className="rounded-xl border border-border-subtle px-3 py-1.5 text-[11px] font-semibold bg-surface text-text-primary shadow-xs hover:bg-surface-muted"
                                                     >
                                                         {op.status === 'open'
                                                             ? 'Isi Hitung Fisik'
@@ -623,7 +708,7 @@ export default function WarehouseErpIndex() {
                                                                     op.id,
                                                                 )
                                                             }
-                                                            className="inline-flex items-center gap-1 rounded-xl bg-emerald-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
+                                                            className="inline-flex items-center gap-1 rounded-xl bg-emerald-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
                                                         >
                                                             <ShieldCheck className="h-3.5 w-3.5" />
                                                             {busyId ===
@@ -643,7 +728,7 @@ export default function WarehouseErpIndex() {
                                                 .map((it) => (
                                                     <span
                                                         key={it.id}
-                                                        className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${
+                                                        className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${
                                                             it.variance > 0
                                                                 ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                                                                 : 'border-rose-200 bg-rose-50 text-rose-700'
@@ -681,7 +766,11 @@ export default function WarehouseErpIndex() {
                 {showCreatePo && (
                     <CreatePoModal
                         skuOptions={skuOptions}
-                        onClose={() => setShowCreatePo(false)}
+                        preset={poPreset}
+                        onClose={() => {
+                            setShowCreatePo(false);
+                            setPoPreset(null);
+                        }}
                     />
                 )}
 
@@ -705,25 +794,38 @@ export default function WarehouseErpIndex() {
 
 function CreatePoModal({
     skuOptions,
+    preset,
     onClose,
 }: {
     skuOptions: SkuOpt[];
+    preset?: {
+        master_sku_id: number;
+        qty_ordered: number;
+        unit_cost: number;
+    } | null;
     onClose: () => void;
 }) {
     const form = useForm({
         supplier_name: 'PT Maklon Skincare Indonesia',
         expected_date: '',
-        note: '',
-        items:
-            skuOptions.length > 0
-                ? [
-                      {
-                          master_sku_id: skuOptions[0].id,
-                          qty_ordered: 100,
-                          unit_cost: skuOptions[0].cost_price ?? 0,
-                      },
-                  ]
-                : [],
+        note: preset ? 'Dibuat dari rekomendasi prediksi restock 45 hari' : '',
+        items: preset
+            ? [
+                  {
+                      master_sku_id: preset.master_sku_id,
+                      qty_ordered: preset.qty_ordered,
+                      unit_cost: preset.unit_cost,
+                  },
+              ]
+            : skuOptions.length > 0
+              ? [
+                    {
+                        master_sku_id: skuOptions[0].id,
+                        qty_ordered: 100,
+                        unit_cost: skuOptions[0].cost_price ?? 0,
+                    },
+                ]
+              : [],
     });
 
     const addRow = () => {
@@ -752,7 +854,7 @@ function CreatePoModal({
                 onSubmit={submit}
                 className="max-h-[90dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
-                <h2 className="border-b border-border-subtle pb-3 text-base font-bold text-text-primary">
+                <h2 className="border-b border-border-subtle pb-3 text-base font-semibold text-text-primary">
                     Buat Purchase Order (PO Maklon)
                 </h2>
 
@@ -787,13 +889,13 @@ function CreatePoModal({
 
                 <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
                     <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-text-primary">
+                        <span className="text-xs font-semibold text-text-primary">
                             Daftar Barang Dipesan
                         </span>
                         <button
                             type="button"
                             onClick={addRow}
-                            className="text-xs font-bold text-navy hover:underline"
+                            className="text-xs font-semibold text-navy hover:underline"
                         >
                             + Tambah SKU
                         </button>
@@ -880,7 +982,7 @@ function CreatePoModal({
                     <button
                         type="submit"
                         disabled={form.processing}
-                        className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
                         {form.processing ? 'Menyimpan...' : 'Buat PO'}
                     </button>
@@ -918,7 +1020,7 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
                 className="max-h-[90dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
                 <div className="border-b border-border-subtle pb-3">
-                    <h2 className="text-base font-bold text-text-primary">
+                    <h2 className="text-base font-semibold text-text-primary">
                         Terima PO {po.po_number}
                     </h2>
                     <p className="mt-0.5 text-xs text-text-muted">
@@ -933,7 +1035,7 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
                             key={it.id}
                             className="space-y-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs"
                         >
-                            <p className="font-bold text-text-primary">
+                            <p className="font-semibold text-text-primary">
                                 <span className="font-mono text-navy">
                                     {it.sku}
                                 </span>{' '}
@@ -941,7 +1043,7 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
                             </p>
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                                 <div>
-                                    <label className="mb-1 block text-[10px] font-semibold text-text-muted">
+                                    <label className="mb-1 block text-[11px] font-semibold text-text-muted">
                                         Qty Diterima
                                     </label>
                                     <input
@@ -962,7 +1064,7 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
                                     />
                                 </div>
                                 <div>
-                                    <label className="mb-1 block text-[10px] font-semibold text-text-muted">
+                                    <label className="mb-1 block text-[11px] font-semibold text-text-muted">
                                         Kode Batch BPOM
                                     </label>
                                     <input
@@ -980,7 +1082,7 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
                                     />
                                 </div>
                                 <div>
-                                    <label className="mb-1 block text-[10px] font-semibold text-text-muted">
+                                    <label className="mb-1 block text-[11px] font-semibold text-text-muted">
                                         Tanggal Expired
                                     </label>
                                     <input
@@ -1013,7 +1115,7 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
                     <button
                         type="submit"
                         disabled={form.processing}
-                        className="rounded-xl bg-teal-700 px-4 py-2 text-xs font-bold text-white hover:bg-teal-800 disabled:opacity-60"
+                        className="rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
                     >
                         {form.processing
                             ? 'Memproses...'
@@ -1058,7 +1160,7 @@ function CountOpnameModal({
                 className="max-h-[90dvh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
                 <div className="border-b border-border-subtle pb-3">
-                    <h2 className="text-base font-bold text-text-primary">
+                    <h2 className="text-base font-semibold text-text-primary">
                         Hitung Fisik {opname.opname_number}
                     </h2>
                     <p className="mt-0.5 text-[11px] text-text-muted">
@@ -1076,7 +1178,7 @@ function CountOpnameModal({
                                 className="grid grid-cols-1 gap-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs sm:grid-cols-12 sm:items-center"
                             >
                                 <div className="sm:col-span-5">
-                                    <span className="font-mono font-bold text-navy">
+                                    <span className="font-mono font-semibold text-navy">
                                         {it.sku}
                                     </span>
                                     <p className="truncate text-[11px] text-text-muted">
@@ -1085,7 +1187,7 @@ function CountOpnameModal({
                                             className={
                                                 variance === 0
                                                     ? 'text-emerald-700'
-                                                    : 'font-bold text-rose-700'
+                                                    : 'font-semibold text-rose-700'
                                             }
                                         >
                                             Selisih:{' '}
@@ -1144,7 +1246,7 @@ function CountOpnameModal({
                     <button
                         type="submit"
                         disabled={form.processing}
-                        className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
                         {form.processing
                             ? 'Mengirim...'

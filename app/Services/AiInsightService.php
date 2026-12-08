@@ -15,7 +15,10 @@ use Throwable;
  */
 class AiInsightService
 {
-    public function __construct(private readonly CrmSettingsService $settings) {}
+    public function __construct(
+        private readonly CrmSettingsService $settings,
+        private readonly TokenMonitorService $tokens,
+    ) {}
 
     /**
      * @return array{
@@ -79,7 +82,7 @@ class AiInsightService
 
         if ($provider === 'gemini' && $apiKey !== '') {
             $prompt = "Berikan ringkasan eksekutif bisnis skincare pria Junso dalam bahasa Indonesia berdasarkan metrik JSON ini. Balas JSON murni dengan kunci headline (string), highlights (array 3 string), action_items (array 3 string).\n\n".json_encode($metrics, JSON_UNESCAPED_UNICODE);
-            $raw = $this->callGeminiRaw($apiKey, $model, $prompt);
+            $raw = $this->callGeminiRaw($apiKey, $model, $prompt, 'dashboard.summary');
             if ($raw !== null && is_string($raw['headline'] ?? null)) {
                 return [
                     'provider' => 'gemini',
@@ -219,7 +222,7 @@ class AiInsightService
     private function callGeminiJson(string $apiKey, string $model, array $context): ?array
     {
         $prompt = "Kamu adalah CRM Strategist brand skincare pria premium Junso Indonesia. Analisis data pelanggan berikut dan balas HANYA JSON valid dengan keys: summary (string, maksimal 2 kalimat), next_best_action (string), product_recommendations (array 2-3 nama produk Junso + SKU), whatsapp_script (string pesan WhatsApp sopan berbahasa Indonesia).\n\nData pelanggan:\n".json_encode($context, JSON_UNESCAPED_UNICODE);
-        $decoded = $this->callGeminiRaw($apiKey, $model, $prompt);
+        $decoded = $this->callGeminiRaw($apiKey, $model, $prompt, 'customer.insight');
 
         if ($decoded === null || ! is_string($decoded['summary'] ?? null) || ! is_string($decoded['whatsapp_script'] ?? null)) {
             return null;
@@ -236,24 +239,47 @@ class AiInsightService
     /**
      * @return array<string, mixed>|null
      */
-    private function callGeminiRaw(string $apiKey, string $model, string $prompt): ?array
+    private function callGeminiRaw(string $apiKey, string $model, string $prompt, string $feature = 'customer.insight'): ?array
     {
+        $t0 = hrtime(true);
         try {
             $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.urlencode($model).':generateContent?key='.urlencode($apiKey);
             $res = Http::timeout(20)->post($url, [
                 'contents' => [['parts' => [['text' => $prompt]]]],
                 'generationConfig' => ['responseMimeType' => 'application/json'],
             ]);
+            $ms = (int) round((hrtime(true) - $t0) / 1_000_000);
 
             if ($res->failed()) {
+                $err = (string) ($res->json('error.message') ?? 'HTTP '.$res->status());
+                $this->tokens->recordAiUsage('gemini', $model, $feature, 'failed', 0, 0, 0, 0, $ms, $res->status(), $err);
+
                 return null;
             }
+
+            $json = (array) $res->json();
+            $usage = $this->tokens->extractGeminiTokens($json);
+            $this->tokens->recordAiUsage(
+                'gemini',
+                $model,
+                $feature,
+                'success',
+                $usage['prompt'],
+                $usage['output'],
+                $usage['thought'],
+                $usage['total'],
+                $ms,
+                $res->status(),
+            );
 
             $text = (string) ($res->json('candidates.0.content.parts.0.text') ?? '');
             $decoded = json_decode($text, true);
 
             return is_array($decoded) ? $decoded : null;
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            $ms = (int) round((hrtime(true) - $t0) / 1_000_000);
+            $this->tokens->recordAiUsage('gemini', $model, $feature, 'failed', 0, 0, 0, 0, $ms, null, $e->getMessage());
+
             return null;
         }
     }
@@ -264,6 +290,7 @@ class AiInsightService
      */
     private function callOpenAiJson(string $apiKey, string $model, array $context): ?array
     {
+        $t0 = hrtime(true);
         try {
             $res = Http::timeout(20)
                 ->withToken($apiKey)
@@ -275,10 +302,29 @@ class AiInsightService
                         ['role' => 'user', 'content' => json_encode($context, JSON_UNESCAPED_UNICODE) ?: '{}'],
                     ],
                 ]);
+            $ms = (int) round((hrtime(true) - $t0) / 1_000_000);
 
             if ($res->failed()) {
+                $err = (string) ($res->json('error.message') ?? 'HTTP '.$res->status());
+                $this->tokens->recordAiUsage('openai', $model, 'customer.insight', 'failed', 0, 0, 0, 0, $ms, $res->status(), $err);
+
                 return null;
             }
+
+            $json = (array) $res->json();
+            $usage = $this->tokens->extractOpenAiTokens($json);
+            $this->tokens->recordAiUsage(
+                'openai',
+                $model,
+                'customer.insight',
+                'success',
+                $usage['prompt'],
+                $usage['output'],
+                $usage['thought'],
+                $usage['total'],
+                $ms,
+                $res->status(),
+            );
 
             $text = (string) ($res->json('choices.0.message.content') ?? '');
             $decoded = json_decode($text, true);
@@ -293,7 +339,10 @@ class AiInsightService
                 'product_recommendations' => array_values(array_map('strval', (array) ($decoded['product_recommendations'] ?? []))),
                 'whatsapp_script' => (string) ($decoded['whatsapp_script'] ?? ''),
             ];
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            $ms = (int) round((hrtime(true) - $t0) / 1_000_000);
+            $this->tokens->recordAiUsage('openai', $model, 'customer.insight', 'failed', 0, 0, 0, 0, $ms, null, $e->getMessage());
+
             return null;
         }
     }

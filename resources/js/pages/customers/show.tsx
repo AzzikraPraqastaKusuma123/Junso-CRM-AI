@@ -100,7 +100,7 @@ export default function CustomerShow() {
                     actions={
                         <>
                             <span
-                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold uppercase ${rfmBadgeClass(customer.rfm_segment)}`}
+                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${rfmBadgeClass(customer.rfm_segment)}`}
                             >
                                 {customer.rfm_label}
                             </span>
@@ -108,7 +108,7 @@ export default function CustomerShow() {
                                 type="button"
                                 onClick={runAiInsight}
                                 disabled={loading}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                             >
                                 <MessageSquareText className="h-3.5 w-3.5" />
                                 {loading ? 'Memproses...' : 'Buat Sapaan WA'}
@@ -119,19 +119,19 @@ export default function CustomerShow() {
 
                 {/* Saran dan contoh sapaan WhatsApp */}
                 {(insight || notes) && (
-                    <section className="rounded-2xl border border-border-subtle border-l-4 border-l-navy bg-surface p-5 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
+                    <section className="rounded-2xl border border-border-subtle border-l-4 border-l-navy bg-surface p-5 shadow-xs">
                         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-bold text-navy">
+                            <span className="inline-flex items-center gap-1.5 rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-navy">
                                 <MessageSquareText className="h-3.5 w-3.5" />
                                 Saran Sapaan Pelanggan
                             </span>
                         </div>
 
                         {insight ? (
-                            <div className="grid gap-3.5 lg:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
                                 <div className="space-y-3 text-xs">
                                     <div>
-                                        <p className="font-bold text-text-primary">
+                                        <p className="font-semibold text-text-primary">
                                             Ringkasan Kondisi Pembeli
                                         </p>
                                         <p className="mt-1 leading-relaxed text-text-muted">
@@ -139,7 +139,7 @@ export default function CustomerShow() {
                                         </p>
                                     </div>
                                     <div>
-                                        <p className="font-bold text-text-primary">
+                                        <p className="font-semibold text-text-primary">
                                             Langkah yang Disarankan
                                         </p>
                                         <p className="mt-1 leading-relaxed text-text-muted">
@@ -147,7 +147,7 @@ export default function CustomerShow() {
                                         </p>
                                     </div>
                                     <div>
-                                        <p className="font-bold text-text-primary">
+                                        <p className="font-semibold text-text-primary">
                                             Produk yang Cocok Ditawarkan
                                         </p>
                                         <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -167,7 +167,7 @@ export default function CustomerShow() {
 
                                 <div className="rounded-xl border border-border-subtle bg-surface-muted/60 p-4">
                                     <div className="mb-2 flex items-center justify-between">
-                                        <span className="text-xs font-bold text-text-primary">
+                                        <span className="text-xs font-semibold text-text-primary">
                                             Contoh Pesan WhatsApp Siap Kirim
                                         </span>
                                         <button
@@ -201,7 +201,7 @@ export default function CustomerShow() {
                     </section>
                 )}
 
-                <div className="grid gap-3.5 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-3">
                     <div className="space-y-3.5">
                         <SectionCard title="Riwayat Belanja">
                             <dl className="space-y-3 text-xs">
@@ -231,7 +231,7 @@ export default function CustomerShow() {
                                     <dt className="text-text-muted">
                                         Total Belanja
                                     </dt>
-                                    <dd className="font-bold text-navy">
+                                    <dd className="font-semibold text-navy">
                                         {customer.orders_count}x pesanan
                                         {canViewReports &&
                                         customer.total_spent !== null
@@ -256,7 +256,7 @@ export default function CustomerShow() {
                                     <dt className="text-text-muted">
                                         Nomor Member VIP
                                     </dt>
-                                    <dd className="font-mono font-bold text-navy">
+                                    <dd className="font-mono font-semibold text-navy">
                                         {customer.member_no ||
                                             'Belum terdaftar VIP'}
                                         {customer.membership_status
@@ -317,12 +317,12 @@ export default function CustomerShow() {
                                             <div className="flex items-center gap-2">
                                                 <Link
                                                     href={`/orders/${order.id}`}
-                                                    className="font-mono text-xs font-bold text-navy hover:underline"
+                                                    className="font-mono text-xs font-semibold text-navy hover:underline"
                                                 >
                                                     {order.order_number}
                                                 </Link>
                                                 <span
-                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${channelBadgeClass(order.channel_code)}`}
+                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${channelBadgeClass(order.channel_code)}`}
                                                 >
                                                     {order.channel_name}
                                                 </span>
@@ -337,7 +337,7 @@ export default function CustomerShow() {
                                             </p>
                                         </div>
                                         <div className="text-right">
-                                            <p className="tabular-nums text-xs font-bold text-text-primary">
+                                            <p className="tabular-nums text-xs font-semibold text-text-primary">
                                                 {canViewReports &&
                                                 order.gross_amount !== null
                                                     ? formatRupiah(
@@ -346,7 +346,7 @@ export default function CustomerShow() {
                                                     : 'Mode Staf'}
                                             </p>
                                             <span
-                                                className={`mt-1 inline-block rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${statusBadgeClass(order.status_unified)}`}
+                                                className={`mt-1 inline-block rounded border px-1.5 py-0.5 text-[11px] font-semibold ${statusBadgeClass(order.status_unified)}`}
                                             >
                                                 {order.status_label}
                                             </span>

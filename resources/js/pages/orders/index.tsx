@@ -1,16 +1,21 @@
 import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import {
+    Camera,
+    CheckCircle2,
     Download,
     ExternalLink,
     Link2,
     Plus,
+    Printer,
     RefreshCw,
+    ScanBarcode,
     Search,
+    Trash2,
     Truck,
     Upload,
     X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { btn, PageHeader, Pagination, WorkflowStepsBar } from "@/components/ui";
 import {
     channelBadgeClass,
@@ -32,10 +37,19 @@ type OrderRow = {
     buyer_name: string;
     shipping_city: string | null;
     items_count: number;
+    items?: Array<{
+        id: number;
+        sku: string;
+        product_name: string;
+        variant_name: string | null;
+        qty: number;
+    }>;
     gross_amount: number | null;
     platform_fee: number | null;
     net_payout: number | null;
     airwaybill_number: string | null;
+    event_name?: string | null;
+    payment_method?: string | null;
     web_order_url?: string | null;
     ordered_at: string;
 };
@@ -87,6 +101,7 @@ export default function OrdersIndex() {
     const [shippingId, setShippingId] = useState<number | null>(null);
     const [showManualModal, setShowManualModal] = useState(false);
     const [showImportModal, setShowImportModal] = useState(false);
+    const [verifyingOrder, setVerifyingOrder] = useState<OrderRow | null>(null);
     const [linkingChannelId, setLinkingChannelId] = useState<number | null>(
         null,
     );
@@ -176,6 +191,13 @@ export default function OrdersIndex() {
                                 />
                                 {syncingAll ? "Menyinkronkan…" : "Sinkron pesanan"}
                             </button>
+                            <Link
+                                href="/orders/packing-slip?status=ready_to_ship"
+                                className={btn.secondary}
+                            >
+                                <Printer />
+                                Cetak Packing Slip
+                            </Link>
                             {canViewReports && channelSummary.length > 0 && (
                                 <>
                                     <button
@@ -184,7 +206,7 @@ export default function OrdersIndex() {
                                         className={btn.secondary}
                                     >
                                         <Plus />
-                                        Catat pesanan
+                                        Catat pesanan / Event
                                     </button>
                                     <button
                                         type="button"
@@ -200,9 +222,9 @@ export default function OrdersIndex() {
                     }
                 />
 
-                {/* 4 Kartu Ringkasan Jumlah Per Toko (mempermudah melihat total order, unit, dan omzet) */}
+                {/* Kartu Ringkasan Jumlah Per Toko & Event Offline */}
                 {channelSummary.length > 0 && (
-                    <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
                         <button
                             type="button"
                             onClick={() => navigate({ channel: "all" })}
@@ -252,6 +274,7 @@ export default function OrdersIndex() {
 
                                 {canViewReports &&
                                     ch.code !== "web_junso" &&
+                                    ch.code !== "offline_event" &&
                                     ch.listings_count === 0 && (
                                         <button
                                             type="button"
@@ -313,7 +336,7 @@ export default function OrdersIndex() {
                 />
 
                 {/* Filter Status, Toko, dan Pencarian dalam satu panel kompak */}
-                <div className="space-y-2.5 rounded-2xl border border-border-subtle bg-surface p-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
+                <div className="space-y-2.5 rounded-2xl border border-border-subtle bg-surface p-3 shadow-xs">
                     <div className="no-scrollbar scroll-fade -mx-1 flex flex-nowrap gap-1.5 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:[mask-image:none]">
                         <button
                             type="button"
@@ -391,7 +414,7 @@ export default function OrdersIndex() {
                             </div>
                             <button
                                 type="submit"
-                                className="rounded-xl border border-navy bg-surface px-3.5 py-1.5 text-xs font-bold text-navy hover:bg-navy hover:text-white"
+                                className="rounded-xl border border-border-subtle px-3.5 py-1.5 text-xs font-semibold bg-surface text-text-primary shadow-xs hover:bg-surface-muted"
                             >
                                 Cari
                             </button>
@@ -400,7 +423,7 @@ export default function OrdersIndex() {
                 </div>
 
                 {/* Tabel Desktop */}
-                <div className="hidden overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-[0_1px_3px_rgba(17,24,39,0.03)] md:block">
+                <div className="hidden overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-xs md:block">
                     <table className="w-full text-left text-xs">
                         <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11px] font-semibold text-text-muted">
                             <tr>
@@ -438,13 +461,13 @@ export default function OrdersIndex() {
                                         <td className="px-4 py-3">
                                             <Link
                                                 href={`/orders/${order.id}`}
-                                                className="font-mono font-bold text-navy hover:underline"
+                                                className="font-mono font-semibold text-navy hover:underline"
                                             >
                                                 {order.order_number}
                                             </Link>
                                             <div className="mt-1 flex items-center gap-2">
                                                 <span
-                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${channelBadgeClass(order.channel_code)}`}
+                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${channelBadgeClass(order.channel_code)}`}
                                                 >
                                                     {order.channel_name}
                                                 </span>
@@ -460,17 +483,22 @@ export default function OrdersIndex() {
                                                 {order.buyer_name}
                                             </p>
                                             <p className="text-[11px] text-text-muted">
-                                                {order.shipping_city || "—"} ·{" "}
-                                                {order.items_count} barang
+                                                {order.event_name
+                                                    ? `Event: ${order.event_name}`
+                                                    : order.shipping_city || "—"}{" "}
+                                                · {order.items_count} barang
+                                                {order.payment_method
+                                                    ? ` · ${order.payment_method}`
+                                                    : ""}
                                             </p>
                                         </td>
                                         <td className="px-4 py-3">
                                             <span
-                                                className={`inline-block rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${statusBadgeClass(order.status_unified)}`}
+                                                className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(order.status_unified)}`}
                                             >
                                                 {order.status_label}
                                             </span>
-                                            <p className="mt-0.5 text-[10px] text-text-muted">
+                                            <p className="mt-0.5 text-[11px] text-text-muted">
                                                 Asal: {order.status_raw}
                                             </p>
                                         </td>
@@ -478,12 +506,12 @@ export default function OrdersIndex() {
                                             {canViewReports &&
                                             order.gross_amount !== null ? (
                                                 <>
-                                                    <p className="font-bold text-text-primary">
+                                                    <p className="font-semibold text-text-primary">
                                                         {formatRupiah(
                                                             order.gross_amount,
                                                         )}
                                                     </p>
-                                                    <p className="text-[10px] text-text-muted">
+                                                    <p className="text-[11px] text-text-muted">
                                                         Bersih{" "}
                                                         {formatRupiah(
                                                             order.net_payout,
@@ -500,25 +528,43 @@ export default function OrdersIndex() {
                                             {order.airwaybill_number || "—"}
                                         </td>
                                         <td className="px-4 py-3 text-right">
-                                            <div className="inline-flex gap-1.5">
+                                            <div className="inline-flex flex-wrap justify-end gap-1.5">
                                                 {order.status_unified ===
                                                     "ready_to_ship" && (
-                                                    <button
-                                                        type="button"
-                                                        disabled={
-                                                            shippingId ===
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setVerifyingOrder(
+                                                                    order,
+                                                                )
+                                                            }
+                                                            title="Scan Barcode / SKU sebelum kemas agar anti salah kirim"
+                                                            className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800 hover:bg-teal-100"
+                                                        >
+                                                            <ScanBarcode className="h-3 w-3" />
+                                                            Cek Packing
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={
+                                                                shippingId ===
+                                                                order.id
+                                                            }
+                                                            onClick={() =>
+                                                                handleShip(
+                                                                    order.id,
+                                                                )
+                                                            }
+                                                            className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
+                                                        >
+                                                            <Truck className="h-3 w-3" />
+                                                            {shippingId ===
                                                             order.id
-                                                        }
-                                                        onClick={() =>
-                                                            handleShip(order.id)
-                                                        }
-                                                        className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1 text-[11px] font-bold text-white hover:bg-navy-hover disabled:opacity-60"
-                                                    >
-                                                        <Truck className="h-3 w-3" />
-                                                        {shippingId === order.id
-                                                            ? "Memproses..."
-                                                            : "Buat Resi"}
-                                                    </button>
+                                                                ? "Memproses..."
+                                                                : "Buat Resi"}
+                                                        </button>
+                                                    </>
                                                 )}
                                                 {order.status_unified ===
                                                     "ready_to_ship" &&
@@ -531,7 +577,7 @@ export default function OrdersIndex() {
                                                             }
                                                             target="_blank"
                                                             rel="noreferrer"
-                                                            className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-bold text-navy hover:bg-navy hover:text-white"
+                                                            className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-semibold text-navy hover:bg-navy hover:text-white"
                                                         >
                                                             <ExternalLink className="h-3 w-3" />
                                                             Buka di Web
@@ -568,17 +614,17 @@ export default function OrdersIndex() {
                                     <div>
                                         <Link
                                             href={`/orders/${order.id}`}
-                                            className="font-mono text-xs font-bold text-navy hover:underline"
+                                            className="font-mono text-xs font-semibold text-navy hover:underline"
                                         >
                                             {order.order_number}
                                         </Link>
-                                        <p className="mt-0.5 text-xs font-bold text-text-primary">
+                                        <p className="mt-0.5 text-xs font-semibold text-text-primary">
                                             {order.buyer_name} ·{" "}
                                             {order.items_count} barang
                                         </p>
                                     </div>
                                     <span
-                                        className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${statusBadgeClass(order.status_unified)}`}
+                                        className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(order.status_unified)}`}
                                     >
                                         {order.status_label}
                                     </span>
@@ -590,7 +636,7 @@ export default function OrdersIndex() {
                                     </span>
                                     {canViewReports &&
                                         order.gross_amount !== null && (
-                                            <span className="tabular-nums font-bold text-text-primary">
+                                            <span className="tabular-nums font-semibold text-text-primary">
                                                 {formatRupiah(
                                                     order.gross_amount,
                                                 )}
@@ -600,17 +646,33 @@ export default function OrdersIndex() {
                                 <div className="mt-3 flex flex-wrap gap-2">
                                     {order.status_unified ===
                                         "ready_to_ship" && (
-                                        <button
-                                            type="button"
-                                            disabled={shippingId === order.id}
-                                            onClick={() => handleShip(order.id)}
-                                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white disabled:opacity-60"
-                                        >
-                                            <Truck className="h-3.5 w-3.5" />
-                                            {shippingId === order.id
-                                                ? "Memproses..."
-                                                : "Buat Resi"}
-                                        </button>
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setVerifyingOrder(order)
+                                                }
+                                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800"
+                                            >
+                                                <ScanBarcode className="h-3.5 w-3.5" />
+                                                Cek Packing
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={
+                                                    shippingId === order.id
+                                                }
+                                                onClick={() =>
+                                                    handleShip(order.id)
+                                                }
+                                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-navy px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+                                            >
+                                                <Truck className="h-3.5 w-3.5" />
+                                                {shippingId === order.id
+                                                    ? "Memproses..."
+                                                    : "Buat Resi"}
+                                            </button>
+                                        </>
                                     )}
                                     {order.status_unified === "ready_to_ship" &&
                                         order.channel_code === "web_junso" &&
@@ -619,7 +681,7 @@ export default function OrdersIndex() {
                                                 href={order.web_order_url}
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-bold text-navy"
+                                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-semibold text-navy"
                                             >
                                                 <ExternalLink className="h-3.5 w-3.5" />
                                                 Buka di Web
@@ -653,6 +715,19 @@ export default function OrdersIndex() {
                         onClose={() => setShowImportModal(false)}
                     />
                 )}
+
+                {verifyingOrder && (
+                    <PackingVerifyModal
+                        order={verifyingOrder}
+                        shipping={shippingId === verifyingOrder.id}
+                        onShip={() => {
+                            const id = verifyingOrder.id;
+                            setVerifyingOrder(null);
+                            handleShip(id);
+                        }}
+                        onClose={() => setVerifyingOrder(null)}
+                    />
+                )}
             </div>
         </>
     );
@@ -668,24 +743,88 @@ function ManualOrderModal({
     onClose: () => void;
 }) {
     const defaultChannel =
-        channels.find((c) => c.code === "shopee") ?? channels[0];
-    const [simulatingId, setSimulatingId] = useState<number | null>(null);
+        channels.find((c) => c.code === "offline_event") ??
+        channels.find((c) => c.code === "shopee") ??
+        channels[0];
 
     const form = useForm({
         channel_id: defaultChannel?.id ?? 1,
-        master_sku_id: skus[0]?.id ?? 1,
-        qty: 1,
-        status: "ready_to_ship",
+        status:
+            defaultChannel?.code === "offline_event"
+                ? "completed"
+                : "ready_to_ship",
+        event_name: "",
+        payment_method: "QRIS",
+        discount_amount: 0,
         buyer_name: "",
         buyer_phone: "",
         shipping_city: "",
         order_number: "",
         airwaybill_number: "",
+        notes: "",
+        items:
+            skus.length > 0
+                ? [
+                      {
+                          master_sku_id: skus[0].id,
+                          qty: 1,
+                          unit_price: skus[0].price,
+                      },
+                  ]
+                : [],
     });
 
-    const selectedSku = skus.find(
-        (s) => s.id === Number(form.data.master_sku_id),
+    const selectedChannel = channels.find(
+        (c) => c.id === Number(form.data.channel_id),
     );
+    const isOfflineEvent = selectedChannel?.code === "offline_event";
+
+    const subtotal = form.data.items.reduce(
+        (sum, row) => sum + Math.max(0, row.unit_price) * Math.max(1, row.qty),
+        0,
+    );
+    const totalUnits = form.data.items.reduce(
+        (sum, row) => sum + Math.max(1, row.qty),
+        0,
+    );
+    const grandTotal = Math.max(
+        0,
+        subtotal - Math.max(0, Number(form.data.discount_amount) || 0),
+    );
+
+    const addItemRow = () => {
+        if (skus.length === 0) return;
+        form.setData("items", [
+            ...form.data.items,
+            {
+                master_sku_id: skus[0].id,
+                qty: 1,
+                unit_price: skus[0].price,
+            },
+        ]);
+    };
+
+    const removeItemRow = (index: number) => {
+        if (form.data.items.length <= 1) return;
+        form.setData(
+            "items",
+            form.data.items.filter((_, idx) => idx !== index),
+        );
+    };
+
+    const updateItemRow = (
+        index: number,
+        patch: Partial<{
+            master_sku_id: number;
+            qty: number;
+            unit_price: number;
+        }>,
+    ) => {
+        const next = form.data.items.map((row, idx) =>
+            idx === index ? { ...row, ...patch } : row,
+        );
+        form.setData("items", next);
+    };
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -695,31 +834,18 @@ function ManualOrderModal({
         });
     };
 
-    const runQuickSim = (channelId: number) => {
-        router.post(
-            `/orders/channels/${channelId}/simulate`,
-            {},
-            {
-                preserveScroll: true,
-                onStart: () => setSimulatingId(channelId),
-                onFinish: () => setSimulatingId(null),
-                onSuccess: () => onClose(),
-            },
-        );
-    };
-
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-            <div className="max-h-[90dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4">
+            <div className="max-h-[92dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-2xl sm:p-6">
                 <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
                     <div>
-                        <h2 className="text-base font-bold text-text-primary">
-                            Catat Pesanan Toko
+                        <h2 className="text-base font-semibold text-text-primary">
+                            Catat Pesanan Toko / Event Acara
                         </h2>
                         <p className="mt-0.5 text-xs text-text-muted">
-                            Masukkan pesanan Shopee, TikTok Shop, atau Website
-                            agar stok gudang dan laporan omzet langsung
-                            terhitung.
+                            Catat penjualan offline di Event/Acara, Shopee,
+                            TikTok Shop, atau Website agar stok gudang &amp;
+                            omzet langsung terhitung otomatis.
                         </p>
                     </div>
                     <button
@@ -731,44 +857,28 @@ function ManualOrderModal({
                     </button>
                 </div>
 
-                {/* Tombol Uji Simulasi Cepat Shopee & TikTok */}
-                <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
-                    <p className="mb-2 text-[11px] font-bold text-text-primary">
-                        Buat 1 Order Simulasi Cepat (Mode Sandbox):
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                        {channels
-                            .filter((c) => c.code !== "web_junso")
-                            .map((ch) => (
-                                <button
-                                    key={ch.id}
-                                    type="button"
-                                    disabled={simulatingId !== null}
-                                    onClick={() => runQuickSim(ch.id)}
-                                    className="rounded-lg border border-navy/30 bg-surface px-3 py-1.5 text-xs font-bold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
-                                >
-                                    {simulatingId === ch.id
-                                        ? "Membuat..."
-                                        : `+ Test Order ${ch.label}`}
-                                </button>
-                            ))}
-                    </div>
-                </div>
-
-                <form onSubmit={submit} className="space-y-3">
-                    <div className="grid grid-cols-2 gap-3">
+                <form onSubmit={submit} className="space-y-3.5">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
                             <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                Pilih Toko
+                                Pilih Sumber / Toko
                             </label>
                             <select
                                 value={form.data.channel_id}
-                                onChange={(e) =>
-                                    form.setData(
-                                        "channel_id",
-                                        Number(e.target.value),
-                                    )
-                                }
+                                onChange={(e) => {
+                                    const nextId = Number(e.target.value);
+                                    const ch = channels.find(
+                                        (c) => c.id === nextId,
+                                    );
+                                    form.setData((prev) => ({
+                                        ...prev,
+                                        channel_id: nextId,
+                                        status:
+                                            ch?.code === "offline_event"
+                                                ? "completed"
+                                                : "ready_to_ship",
+                                    }));
+                                }}
                                 className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
                             >
                                 {channels.map((c) => (
@@ -790,69 +900,213 @@ function ManualOrderModal({
                                 }
                                 className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
                             >
+                                <option value="completed">
+                                    Selesai (Langsung Terjual)
+                                </option>
                                 <option value="ready_to_ship">
                                     Siap Dikemas
                                 </option>
                                 <option value="shipped">Dikirim</option>
-                                <option value="completed">Selesai</option>
                                 <option value="unpaid">Belum Bayar</option>
                             </select>
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2.5">
-                        <div className="col-span-2">
-                            <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                Produk (SKU)
-                            </label>
-                            <select
-                                value={form.data.master_sku_id}
-                                onChange={(e) =>
-                                    form.setData(
-                                        "master_sku_id",
-                                        Number(e.target.value),
-                                    )
-                                }
-                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
-                            >
-                                {skus.map((s) => (
-                                    <option key={s.id} value={s.id}>
-                                        {s.sku} — {s.name} ({s.stock_on_hand}{" "}
-                                        pcs)
-                                    </option>
-                                ))}
-                            </select>
+                    {isOfflineEvent && (
+                        <div className="space-y-2.5 rounded-xl border border-purple-200 bg-purple-50/60 p-3">
+                            <p className="text-[11px] font-semibold text-purple-900">
+                                Detail Event / Acara Offline (0% Biaya Admin
+                                Marketplace)
+                            </p>
+                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                                <div>
+                                    <label className="mb-1 block text-[11px] font-semibold text-text-primary">
+                                        Nama Event / Acara *
+                                    </label>
+                                    <input
+                                        required={isOfflineEvent}
+                                        value={form.data.event_name}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                "event_name",
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="mis. Jakarta X Beauty / Booth Mall"
+                                        className="w-full rounded-xl border border-purple-200 bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="mb-1 block text-[11px] font-semibold text-text-primary">
+                                        Metode Pembayaran
+                                    </label>
+                                    <select
+                                        value={form.data.payment_method}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                "payment_method",
+                                                e.target.value,
+                                            )
+                                        }
+                                        className="w-full rounded-xl border border-purple-200 bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                                    >
+                                        <option value="QRIS">QRIS</option>
+                                        <option value="Cash">Tunai / Cash</option>
+                                        <option value="Transfer">
+                                            Transfer Bank
+                                        </option>
+                                        <option value="EDC">Kartu / EDC</option>
+                                    </select>
+                                </div>
+                            </div>
                         </div>
-                        <div>
-                            <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                Jumlah (Qty)
-                            </label>
-                            <input
-                                type="number"
-                                min={1}
-                                max={999}
-                                required
-                                value={form.data.qty}
-                                onChange={(e) =>
-                                    form.setData("qty", Number(e.target.value))
-                                }
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
-                            />
+                    )}
+
+                    {/* Daftar Produk Multi-Item */}
+                    <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-text-primary">
+                                Produk Terjual ({form.data.items.length} jenis ·{" "}
+                                {totalUnits} pcs)
+                            </span>
+                            <button
+                                type="button"
+                                onClick={addItemRow}
+                                className="inline-flex items-center gap-1 rounded-lg border border-navy/20 bg-surface px-2.5 py-1 text-[11px] font-semibold text-navy hover:bg-navy hover:text-white"
+                            >
+                                <Plus className="h-3 w-3" />
+                                Tambah Produk
+                            </button>
+                        </div>
+
+                        <div className="space-y-2">
+                            {form.data.items.map((item, idx) => (
+                                <div
+                                    key={idx}
+                                    className="grid grid-cols-12 items-end gap-2 rounded-xl border border-border-subtle bg-surface p-2.5"
+                                >
+                                    <div className="col-span-12 sm:col-span-6">
+                                        <label className="mb-1 block text-[10px] font-semibold text-text-muted">
+                                            Produk (SKU)
+                                        </label>
+                                        <select
+                                            value={item.master_sku_id}
+                                            onChange={(e) => {
+                                                const id = Number(
+                                                    e.target.value,
+                                                );
+                                                const found = skus.find(
+                                                    (s) => s.id === id,
+                                                );
+                                                updateItemRow(idx, {
+                                                    master_sku_id: id,
+                                                    unit_price:
+                                                        found?.price ?? 0,
+                                                });
+                                            }}
+                                            className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                        >
+                                            {skus.map((s) => (
+                                                <option key={s.id} value={s.id}>
+                                                    {s.sku} — {s.name} (Stok{" "}
+                                                    {s.stock_on_hand})
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="col-span-4 sm:col-span-2">
+                                        <label className="mb-1 block text-[10px] font-semibold text-text-muted">
+                                            Qty
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min={1}
+                                            max={999}
+                                            required
+                                            value={item.qty}
+                                            onChange={(e) =>
+                                                updateItemRow(idx, {
+                                                    qty: Math.max(
+                                                        1,
+                                                        Number(
+                                                            e.target.value,
+                                                        ) || 1,
+                                                    ),
+                                                })
+                                            }
+                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-xs outline-none focus:border-navy"
+                                        />
+                                    </div>
+                                    <div className="col-span-6 sm:col-span-3">
+                                        <label className="mb-1 block text-[10px] font-semibold text-text-muted">
+                                            Harga Satuan (Rp)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            value={item.unit_price}
+                                            onChange={(e) =>
+                                                updateItemRow(idx, {
+                                                    unit_price: Math.max(
+                                                        0,
+                                                        Number(
+                                                            e.target.value,
+                                                        ) || 0,
+                                                    ),
+                                                })
+                                            }
+                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-xs outline-none focus:border-navy"
+                                        />
+                                    </div>
+                                    <div className="col-span-2 flex justify-end sm:col-span-1">
+                                        <button
+                                            type="button"
+                                            disabled={
+                                                form.data.items.length <= 1
+                                            }
+                                            onClick={() => removeItemRow(idx)}
+                                            aria-label="Hapus baris produk"
+                                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle text-text-muted hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-35"
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                            <div className="flex items-center gap-2">
+                                <label className="text-[11px] font-semibold text-text-muted">
+                                    Diskon Event (Rp):
+                                </label>
+                                <input
+                                    type="number"
+                                    min={0}
+                                    value={form.data.discount_amount}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            "discount_amount",
+                                            Math.max(
+                                                0,
+                                                Number(e.target.value) || 0,
+                                            ),
+                                        )
+                                    }
+                                    className="w-28 rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs outline-none focus:border-navy"
+                                />
+                            </div>
+                            <p className="font-bold text-navy tabular-nums">
+                                Total Bayar: {formatRupiah(grandTotal)} (
+                                {totalUnits} pcs)
+                            </p>
                         </div>
                     </div>
 
-                    {selectedSku && (
-                        <p className="rounded-lg bg-surface-muted px-3 py-1.5 text-xs font-semibold text-navy">
-                            Estimasi Total:{" "}
-                            {formatRupiah(selectedSku.price * form.data.qty)} (
-                            {form.data.qty} pcs)
-                        </p>
-                    )}
-
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
                             <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                Nama Pembeli
+                                Nama Pembeli *
                             </label>
                             <input
                                 required
@@ -860,7 +1114,11 @@ function ManualOrderModal({
                                 onChange={(e) =>
                                     form.setData("buyer_name", e.target.value)
                                 }
-                                placeholder="Nama pembeli"
+                                placeholder={
+                                    isOfflineEvent
+                                        ? "Nama pengunjung / Walk-in"
+                                        : "Nama pembeli"
+                                }
                                 className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                             />
                         </div>
@@ -879,10 +1137,12 @@ function ManualOrderModal({
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
                             <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                Kota Tujuan
+                                {isOfflineEvent
+                                    ? "Lokasi / Kota Event"
+                                    : "Kota Tujuan"}
                             </label>
                             <input
                                 value={form.data.shipping_city}
@@ -892,25 +1152,38 @@ function ManualOrderModal({
                                         e.target.value,
                                     )
                                 }
-                                placeholder="Jakarta Barat"
+                                placeholder="Jakarta Selatan"
                                 className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                             />
                         </div>
                         <div>
                             <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                No. Resi (Opsional)
+                                {isOfflineEvent
+                                    ? "Catatan / Nama SPG (Opsional)"
+                                    : "No. Resi (Opsional)"}
                             </label>
-                            <input
-                                value={form.data.airwaybill_number}
-                                onChange={(e) =>
-                                    form.setData(
-                                        "airwaybill_number",
-                                        e.target.value,
-                                    )
-                                }
-                                placeholder="SPX / J&T / Resi"
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
-                            />
+                            {isOfflineEvent ? (
+                                <input
+                                    value={form.data.notes}
+                                    onChange={(e) =>
+                                        form.setData("notes", e.target.value)
+                                    }
+                                    placeholder="Booth A12 / Promo bundle"
+                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                />
+                            ) : (
+                                <input
+                                    value={form.data.airwaybill_number}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            "airwaybill_number",
+                                            e.target.value,
+                                        )
+                                    }
+                                    placeholder="SPX / J&T / Resi"
+                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                                />
+                            )}
                         </div>
                     </div>
 
@@ -925,7 +1198,7 @@ function ManualOrderModal({
                         <button
                             type="submit"
                             disabled={form.processing}
-                            className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                            className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                         >
                             {form.processing ? "Menyimpan..." : "Simpan Order"}
                         </button>
@@ -967,7 +1240,7 @@ function ImportMarketplaceCsvModal({
             >
                 <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
                     <div>
-                        <h2 className="text-base font-bold text-text-primary">
+                        <h2 className="text-base font-semibold text-text-primary">
                             Impor CSV Pesanan Shopee atau TikTok
                         </h2>
                         <p className="mt-1 text-xs text-text-muted">
@@ -1011,7 +1284,7 @@ function ImportMarketplaceCsvModal({
                         </label>
                         <a
                             href="/orders/template-csv"
-                            className="inline-flex items-center gap-1 text-[11px] font-bold text-navy hover:underline"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy hover:underline"
                         >
                             <Download className="h-3 w-3" />
                             Unduh Contoh CSV
@@ -1047,7 +1320,7 @@ function ImportMarketplaceCsvModal({
                     <button
                         type="submit"
                         disabled={form.processing}
-                        className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
                         {form.processing ? "Mengimpor..." : "Impor Pesanan"}
                     </button>
@@ -1100,5 +1373,361 @@ function ChannelCardBody({
                 </p>
             )}
         </>
+    );
+}
+
+function playScanBeep(ok: boolean) {
+    try {
+        const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext?: typeof AudioContext })
+                .webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = ok ? "sine" : "sawtooth";
+        osc.frequency.value = ok ? 880 : 240;
+        gain.gain.value = 0.08;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + (ok ? 0.1 : 0.22));
+    } catch {
+        // Browser memblokir Web Audio sebelum interaksi — abaikan aman.
+    }
+}
+
+function PackingVerifyModal({
+    order,
+    shipping,
+    onShip,
+    onClose,
+}: {
+    order: OrderRow;
+    shipping: boolean;
+    onShip: () => void;
+    onClose: () => void;
+}) {
+    const items = order.items ?? [];
+    const [counts, setCounts] = useState<Record<number, number>>(() =>
+        Object.fromEntries(items.map((it) => [it.id, 0])),
+    );
+    const [scanInput, setScanInput] = useState("");
+    const [feedback, setFeedback] = useState<{
+        ok: boolean;
+        text: string;
+    } | null>(null);
+    const [cameraOn, setCameraOn] = useState(false);
+    const [cameraError, setCameraError] = useState<string | null>(null);
+    const videoRef = useRef<HTMLVideoElement | null>(null);
+    const inputRef = useRef<HTMLInputElement | null>(null);
+
+    const totalRequired = items.reduce((s, it) => s + it.qty, 0);
+    const totalScanned = items.reduce((s, it) => s + (counts[it.id] ?? 0), 0);
+    const allVerified = totalRequired > 0 && totalScanned >= totalRequired;
+
+    const handleCode = (raw: string) => {
+        const code = raw.trim().toUpperCase();
+        if (!code) return;
+        const match = items.find(
+            (it) =>
+                (it.sku.trim().toUpperCase() === code ||
+                    it.sku.trim().toUpperCase().includes(code)) &&
+                (counts[it.id] ?? 0) < it.qty,
+        );
+        if (!match) {
+            const alreadyFull = items.find(
+                (it) => it.sku.trim().toUpperCase() === code,
+            );
+            playScanBeep(false);
+            setFeedback({
+                ok: false,
+                text: alreadyFull
+                    ? `SKU ${alreadyFull.sku} sudah lengkap (${alreadyFull.qty}/${alreadyFull.qty}).`
+                    : `SKU "${code}" tidak cocok dengan isi pesanan ini!`,
+            });
+            return;
+        }
+        playScanBeep(true);
+        const nextCount = (counts[match.id] ?? 0) + 1;
+        setCounts((prev) => ({ ...prev, [match.id]: nextCount }));
+        setFeedback({
+            ok: true,
+            text: `Cocok: ${match.sku} (${nextCount}/${match.qty})`,
+        });
+    };
+
+    useEffect(() => {
+        if (!cameraOn) return;
+        let stream: MediaStream | null = null;
+        let timer: number | null = null;
+        let stopped = false;
+
+        const startCamera = async () => {
+            setCameraError(null);
+            const DetectorCtor = (
+                window as unknown as {
+                    BarcodeDetector?: new (opts: {
+                        formats: string[];
+                    }) => {
+                        detect: (
+                            src: HTMLVideoElement,
+                        ) => Promise<Array<{ rawValue: string }>>;
+                    };
+                }
+            ).BarcodeDetector;
+            if (!navigator.mediaDevices?.getUserMedia) {
+                setCameraError(
+                    "Browser tidak mengizinkan akses kamera (gunakan scanner USB atau ketik kode SKU).",
+                );
+                setCameraOn(false);
+                return;
+            }
+            if (!DetectorCtor) {
+                setCameraError(
+                    "Browser ini belum mendukung BarcodeDetector kamera. Gunakan scanner USB / ketik SKU manual di kolom atas.",
+                );
+                setCameraOn(false);
+                return;
+            }
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: "environment" },
+                });
+                if (stopped) {
+                    stream.getTracks().forEach((t) => t.stop());
+                    return;
+                }
+                if (videoRef.current) {
+                    videoRef.current.srcObject = stream;
+                    await videoRef.current.play();
+                }
+                const detector = new DetectorCtor({
+                    formats: ["code_128", "ean_13", "ean_8", "qr_code", "code_39"],
+                });
+                let lastCode = "";
+                let lastAt = 0;
+                timer = window.setInterval(async () => {
+                    if (!videoRef.current || stopped) return;
+                    try {
+                        const found = await detector.detect(videoRef.current);
+                        const val = found[0]?.rawValue?.trim();
+                        if (
+                            val &&
+                            (val !== lastCode || Date.now() - lastAt > 1800)
+                        ) {
+                            lastCode = val;
+                            lastAt = Date.now();
+                            handleCode(val);
+                        }
+                    } catch {
+                        // Frame belum siap.
+                    }
+                }, 450);
+            } catch {
+                setCameraError(
+                    "Tidak dapat membuka kamera. Pastikan izin kamera aktif atau gunakan scanner USB.",
+                );
+                setCameraOn(false);
+            }
+        };
+
+        void startCamera();
+        return () => {
+            stopped = true;
+            if (timer !== null) window.clearInterval(timer);
+            if (stream) stream.getTracks().forEach((t) => t.stop());
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [cameraOn]);
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-4">
+            <div className="max-h-[92dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-2xl">
+                <div className="flex items-start justify-between gap-3 border-b border-border-subtle pb-3">
+                    <div>
+                        <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-teal-700 uppercase">
+                            <ScanBarcode className="h-3.5 w-3.5" />
+                            Verifikasi Packing Anti Salah Kirim
+                        </p>
+                        <h2 className="mt-0.5 font-mono text-base font-bold text-navy">
+                            {order.order_number}
+                        </h2>
+                        <p className="text-xs text-text-muted">
+                            {order.buyer_name} · {order.channel_name}
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="rounded-lg p-1 text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                    >
+                        <X className="h-4 w-4" />
+                    </button>
+                </div>
+
+                {/* Input Scan USB / Manual + Tombol Kamera */}
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        handleCode(scanInput);
+                        setScanInput("");
+                        inputRef.current?.focus();
+                    }}
+                    className="flex flex-wrap gap-2"
+                >
+                    <input
+                        ref={inputRef}
+                        autoFocus
+                        value={scanInput}
+                        onChange={(e) => setScanInput(e.target.value)}
+                        placeholder="Scan barcode USB atau ketik kode SKU lalu Enter..."
+                        className="min-w-0 flex-1 rounded-xl border border-border-subtle bg-surface px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                    />
+                    <button
+                        type="submit"
+                        className="rounded-xl bg-navy px-3.5 py-2 text-xs font-semibold text-white hover:bg-navy-hover"
+                    >
+                        Cek
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setCameraOn((v) => !v)}
+                        className={`inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-semibold ${
+                            cameraOn
+                                ? "border-rose-200 bg-rose-50 text-rose-700"
+                                : "border-border-subtle bg-surface text-text-primary hover:bg-surface-muted"
+                        }`}
+                    >
+                        <Camera className="h-3.5 w-3.5" />
+                        {cameraOn ? "Tutup Kamera" : "Kamera"}
+                    </button>
+                </form>
+
+                {cameraOn && (
+                    <div className="overflow-hidden rounded-xl border border-border-subtle bg-black">
+                        <video
+                            ref={videoRef}
+                            playsInline
+                            muted
+                            className="h-44 w-full object-cover"
+                        />
+                    </div>
+                )}
+
+                {cameraError && (
+                    <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                        {cameraError}
+                    </p>
+                )}
+
+                {feedback && (
+                    <p
+                        className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
+                            feedback.ok
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                : "border-rose-200 bg-rose-50 text-rose-700"
+                        }`}
+                    >
+                        {feedback.text}
+                    </p>
+                )}
+
+                {/* Progress Bar & Daftar Item */}
+                <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs font-semibold">
+                        <span>Progress Verifikasi</span>
+                        <span className="tabular-nums text-navy">
+                            {totalScanned} / {totalRequired} pcs
+                        </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
+                        <div
+                            className={`h-full transition-all ${allVerified ? "bg-emerald-600" : "bg-navy"}`}
+                            style={{
+                                width: `${totalRequired > 0 ? Math.min(100, Math.round((totalScanned / totalRequired) * 100)) : 0}%`,
+                            }}
+                        />
+                    </div>
+
+                    <div className="divide-y divide-border-subtle rounded-xl border border-border-subtle">
+                        {items.map((it) => {
+                            const done = counts[it.id] ?? 0;
+                            const complete = done >= it.qty;
+                            return (
+                                <div
+                                    key={it.id}
+                                    className={`flex items-center justify-between gap-2 px-3 py-2.5 text-xs ${complete ? "bg-emerald-50/60" : ""}`}
+                                >
+                                    <div className="min-w-0">
+                                        <p className="font-mono font-semibold text-navy">
+                                            {it.sku}
+                                        </p>
+                                        <p className="truncate text-[11px] text-text-muted">
+                                            {it.product_name}
+                                        </p>
+                                    </div>
+                                    <div className="flex shrink-0 items-center gap-2">
+                                        <span
+                                            className={`tabular-nums rounded-full border px-2 py-0.5 text-[11px] font-bold ${
+                                                complete
+                                                    ? "border-emerald-200 bg-emerald-100 text-emerald-800"
+                                                    : "border-border-subtle bg-surface-muted text-text-primary"
+                                            }`}
+                                        >
+                                            {done} / {it.qty}
+                                        </span>
+                                        {!complete && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleCode(it.sku)}
+                                                className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[11px] font-semibold text-navy hover:border-navy"
+                                            >
+                                                +1
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                {allVerified && (
+                    <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-800">
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        Semua barang sudah cocok 100%! Paket siap dicetak
+                        resinya.
+                    </div>
+                )}
+
+                <div className="flex flex-wrap justify-end gap-2 pt-1">
+                    <Link
+                        href={`/orders/packing-slip?ids=${order.id}`}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border-subtle px-3 text-xs font-semibold text-text-primary hover:bg-surface-muted"
+                    >
+                        <Printer className="h-3.5 w-3.5" />
+                        Cetak Slip
+                    </Link>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="h-9 rounded-xl border border-border-subtle px-3.5 text-xs font-semibold text-text-muted hover:text-text-primary"
+                    >
+                        Tutup
+                    </button>
+                    <button
+                        type="button"
+                        disabled={!allVerified || shipping}
+                        onClick={onShip}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-700 px-4 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                    >
+                        <Truck className="h-3.5 w-3.5" />
+                        {shipping ? "Memproses..." : "Buat Resi Sekarang"}
+                    </button>
+                </div>
+            </div>
+        </div>
     );
 }

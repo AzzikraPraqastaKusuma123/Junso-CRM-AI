@@ -17,10 +17,20 @@ class CrmSettingsService
         'tiktok_app_secret' => ['services.tiktok.app_secret', 'string'],
         'tiktok_env' => ['services.tiktok.env', 'string'],
         'tiktok_service_id' => ['services.tiktok.service_id', 'string'],
+        'tiktok_auto_sync_analytics' => ['services.tiktok.auto_sync_analytics', 'bool'],
+        'alert_telegram_bot_token' => ['services.alerts.telegram_bot_token', 'string'],
+        'alert_telegram_chat_id' => ['services.alerts.telegram_chat_id', 'string'],
+        'alert_email_enabled' => ['services.alerts.email_enabled', 'bool'],
+        'alert_email_recipients' => ['services.alerts.email_recipients', 'string'],
         'ai_provider' => ['services.ai.provider', 'string'], // local | gemini | openai
         'ai_api_key' => ['services.ai.api_key', 'string'],
         'ai_model' => ['services.ai.model', 'string'],
+        'ai_daily_token_limit' => ['services.ai.daily_token_limit', 'int'],
+        'ai_monthly_token_limit' => ['services.ai.monthly_token_limit', 'int'],
         'auto_sync_stock' => ['services.omnichannel.auto_sync_stock', 'bool'],
+        'assistant_name' => ['services.assistant.name', 'string'],
+        'assistant_avatar_path' => ['services.assistant.avatar_path', 'string'],
+        'assistant_briefing_time' => ['services.assistant.briefing_time', 'string'],
     ];
 
     public function get(string $key): mixed
@@ -33,7 +43,15 @@ class CrmSettingsService
         $val = CrmSetting::get($key, config($configPath));
 
         if ($cast === 'bool') {
-            return $val === null ? true : filter_var($val, FILTER_VALIDATE_BOOL);
+            if ($val === null) {
+                return $key === 'alert_email_enabled' ? false : true;
+            }
+
+            return filter_var($val, FILTER_VALIDATE_BOOL);
+        }
+
+        if ($cast === 'int') {
+            return max(0, (int) ($val ?? 0));
         }
 
         return $val === null ? '' : (string) $val;
@@ -45,6 +63,7 @@ class CrmSettingsService
         'shopee_partner_key',
         'tiktok_app_secret',
         'ai_api_key',
+        'alert_telegram_bot_token',
     ];
 
     /**
@@ -91,6 +110,8 @@ class CrmSettingsService
             $val = $values[$key];
             if ($cast === 'bool') {
                 CrmSetting::set($key, $val ? '1' : '0');
+            } elseif ($cast === 'int') {
+                CrmSetting::set($key, (string) max(0, (int) ($val ?? 0)));
             } else {
                 CrmSetting::set($key, $val === null || $val === '' ? null : (string) $val);
             }

@@ -15,7 +15,6 @@ use Throwable;
 
 /**
  * Adapter Shopee Open Platform API v2 (OAuth, HMAC-SHA256, Sync Stok/Order, Resi).
- * Berjalan dalam mode Sandbox Simulasi secara otomatis bila Partner ID/Key belum diisi.
  */
 class ShopeeAdapter implements MarketplaceChannelInterface
 {
@@ -164,27 +163,30 @@ class ShopeeAdapter implements MarketplaceChannelInterface
 
     /**
      * Refresh otomatis bila token akan kedaluwarsa dalam 10 menit.
+     *
+     * @return array{ok: bool, message: string}|null
      */
-    public function ensureFreshToken(Channel $channel): void
+    public function ensureFreshToken(Channel $channel): ?array
     {
         if ((string) $channel->refresh_token === '' || $channel->token_expires_at === null) {
-            return;
+            return null;
         }
 
         if ($channel->token_expires_at->gt(now()->addMinutes(10))) {
-            return;
+            return null;
         }
 
-        $this->refreshAccessToken($channel);
+        return $this->refreshAccessToken($channel);
     }
 
     public function testConnection(Channel $channel): array
     {
         if (! $this->isConfigured($channel)) {
             return [
-                'ok' => true,
-                'mode' => 'sandbox',
-                'message' => 'Shopee berjalan dalam mode Sandbox/Simulasi (isi Partner ID, Partner Key & OAuth Token di Pengaturan untuk Live API).',
+                'ok' => false,
+                'unconfigured' => true,
+                'mode' => 'live',
+                'message' => 'Akun Shopee belum terhubung. Lengkapi Partner ID & Partner Key di Setelan API lalu klik Sambungkan Akun Shopee.',
             ];
         }
 
@@ -358,12 +360,16 @@ class ShopeeAdapter implements MarketplaceChannelInterface
     public function pushStock(Channel $channel, ChannelListing $listing, int $availableStock): bool
     {
         if (! $this->isConfigured($channel)) {
-            // Mode sandbox: tetap catat sebagai sukses tersinkronisasi untuk uji alur.
-            return true;
+            return false;
+        }
+
+        $productId = trim((string) $listing->external_product_id);
+        if ($productId === '' || preg_match('/^(TIKTOK|SHOPEE)-\d+$/i', $productId)) {
+            return false;
         }
 
         $res = $this->callShopApi($channel, 'POST', '/api/v2/product/update_stock', [], [
-            'item_id' => (int) $listing->external_product_id,
+            'item_id' => (int) $productId,
             'stock_list' => [[
                 'model_id' => $listing->external_variant_id !== '' ? (int) $listing->external_variant_id : 0,
                 'seller_stock' => [['stock' => max(0, $availableStock)]],
@@ -376,12 +382,10 @@ class ShopeeAdapter implements MarketplaceChannelInterface
     public function shipOrder(Channel $channel, OmnichannelOrder $order, array $options = []): array
     {
         if (! $this->isConfigured($channel)) {
-            $awb = 'SHP-JNS-'.strtoupper(substr(md5($order->order_number.time()), 0, 10));
-
             return [
-                'ok' => true,
-                'airwaybill' => $awb,
-                'message' => 'Pengiriman Shopee (Sandbox) berhasil diproses. Resi: '.$awb,
+                'ok' => false,
+                'airwaybill' => null,
+                'message' => 'Akun Shopee belum terhubung ke API resmi.',
             ];
         }
 
@@ -444,7 +448,8 @@ class ShopeeAdapter implements MarketplaceChannelInterface
         }
 
         $total = (int) round((float) ($row['total_amount'] ?? $subtotal));
-        $fee = (int) round($total * 0.065); // estimasi admin fee Shopee jika escrow belum terbit
+        $cancelled = $unified === UnifiedOrderStatus::Cancelled;
+        // Potongan Shopee tidak ditebak: angka resmi baru ada dari escrow detail.
 
         return [
             'external_order_id' => (string) $row['order_sn'],
@@ -453,10 +458,11 @@ class ShopeeAdapter implements MarketplaceChannelInterface
             'status_raw' => $raw,
             'subtotal' => $subtotal,
             'discount_amount' => max(0, $subtotal - $total),
-            'platform_fee' => $fee,
+            'platform_fee' => 0,
             'shipping_cost' => (int) round((float) ($row['actual_shipping_fee'] ?? 0)),
             'gross_amount' => $total,
-            'net_payout' => max(0, $total - $fee),
+            'net_payout' => $cancelled ? 0 : $total,
+            'fee_source' => $cancelled ? 'none' : 'pending',
             'shipping_provider' => 'shopee',
             'shipping_service' => $row['shipping_carrier'] ?? null,
             'airwaybill_number' => $row['package_list'][0]['tracking_number'] ?? null,
@@ -529,8 +535,6 @@ class ShopeeAdapter implements MarketplaceChannelInterface
 
     private function baseUrl(): string
     {
-        return $this->settings->get('shopee_env') === 'production'
-            ? (string) config('services.shopee.production_url')
-            : (string) config('services.shopee.sandbox_url');
+        return (string) config('services.shopee.production_url');
     }
 }

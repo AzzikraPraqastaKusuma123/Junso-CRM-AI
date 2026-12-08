@@ -1,6 +1,11 @@
 <?php
 
+use App\Http\Controllers\AccessController;
 use App\Http\Controllers\AdminDashboardController;
+use App\Http\Controllers\AdminTokenMonitorController;
+use App\Http\Controllers\AffiliateHubController;
+use App\Http\Controllers\AffiliateTrackingLinkController;
+use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ChannelController;
 use App\Http\Controllers\CustomerController;
@@ -9,10 +14,16 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FinanceErpController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\KaryawanDashboardController;
+use App\Http\Controllers\LiveMonitorController;
+use App\Http\Controllers\LivePageController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\SalesAnalyticsController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SyncLogController;
+use App\Http\Controllers\SystemAlertController;
+use App\Http\Controllers\PasswordHelpController;
+use App\Http\Controllers\PublicAffiliateFormController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\UserManagementController;
 use App\Http\Controllers\WarehouseErpController;
 use App\Http\Controllers\WebhookController;
@@ -20,16 +31,33 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 // Inbound webhooks (CSRF dikecualikan di bootstrap/app.php, divalidasi via HMAC signature).
-Route::post('/webhooks/junso', [WebhookController::class, 'junso'])->name('webhooks.junso');
-Route::post('/webhooks/shopee', [WebhookController::class, 'shopee'])->name('webhooks.shopee');
-Route::post('/webhooks/tiktok', [WebhookController::class, 'tiktok'])->name('webhooks.tiktok');
+Route::post('/webhooks/junso', [WebhookController::class, 'junso'])->middleware('throttle:120,1')->name('webhooks.junso');
+Route::post('/webhooks/shopee', [WebhookController::class, 'shopee'])->middleware('throttle:120,1')->name('webhooks.shopee');
+Route::post('/webhooks/tiktok', [WebhookController::class, 'tiktok'])->middleware('throttle:120,1')->name('webhooks.tiktok');
 
 // Gambar CAPTCHA sekali pakai untuk halaman login.
 Route::get('/auth/captcha', [AuthController::class, 'captcha'])->name('auth.captcha');
 
+// Halaman Publik Terisolasi khusus Pengisian Formulir Anggota Affiliate JUNSO (tanpa akses login/CRM).
+Route::get('/f/{slug}', [PublicAffiliateFormController::class, 'show'])
+    ->where('slug', '[a-z0-9-]+')
+    ->name('public.forms.show');
+Route::post('/f/{slug}', [PublicAffiliateFormController::class, 'submit'])
+    ->where('slug', '[a-z0-9-]+')
+    ->middleware('throttle:10,1')
+    ->name('public.forms.submit');
+
+// Redirect publik Tracking Link Affiliate (`/t/{code}`) — nol login, langsung catat klik real-time & redirect.
+Route::get('/t/{code}', [AffiliateTrackingLinkController::class, 'redirect'])
+    ->where('code', '[A-Za-z0-9_-]{3,40}')
+    ->middleware('throttle:120,1')
+    ->name('public.affiliate-links.redirect');
+
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->name('login.store');
+    // "Lupa kata sandi? Hubungi Admin" — dibatasi 3 permintaan / 10 menit per IP.
+    Route::post('/login/help', [PasswordHelpController::class, 'store'])->middleware('throttle:3,10')->name('login.help');
 });
 
 Route::middleware(['auth', 'role'])->group(function (): void {
@@ -45,6 +73,29 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     Route::put('/account/password', [UserManagementController::class, 'updateOwnPassword'])->name('account.password');
     Route::get('/users/{user}/avatar', [UserManagementController::class, 'showAvatar'])->name('users.avatar.show');
 
+    // Asisten chat (semua peran; data dibatasi sesuai peran di AssistantService).
+    Route::post('/assistant/ask', [AssistantController::class, 'ask'])->middleware('throttle:30,1')->name('assistant.ask');
+    Route::get('/assistant/suggestions', [AssistantController::class, 'suggestions'])->name('assistant.suggestions');
+    Route::get('/assistant/briefing', [AssistantController::class, 'briefing'])->name('assistant.briefing');
+    Route::get('/assistant/avatar', [AssistantController::class, 'avatar'])->name('assistant.avatar');
+    Route::post('/assistant/uploads', [AssistantController::class, 'upload'])->middleware('throttle:20,1')->name('assistant.uploads.store');
+    Route::get('/assistant/files/{assistantFile}', [AssistantController::class, 'file'])->name('assistant.files.show');
+    Route::post('/assistant/actions/{assistantAction}/approve', [AssistantController::class, 'approveAction'])->middleware('throttle:30,1')->name('assistant.actions.approve');
+    Route::post('/assistant/actions/{assistantAction}/cancel', [AssistantController::class, 'cancelAction'])->name('assistant.actions.cancel');
+    Route::post('/assistant/reports', [AssistantController::class, 'report'])->middleware('throttle:5,1')->name('assistant.reports.store');
+
+    // Minta akses ubah data + lonceng notifikasi perubahan (semua peran).
+    // Pencarian gabungan (kotak cari di atas), hasil mengikuti hak akses peran.
+    Route::get('/search', SearchController::class)->middleware('throttle:60,1')->name('search');
+    // Data LIVE & konten untuk semua peran (rupiah hanya untuk Owner, diatur di service).
+    Route::get('/live-monitor', [LiveMonitorController::class, 'show'])->middleware('throttle:60,1')->name('live.monitor');
+    Route::get('/live', [LivePageController::class, 'index'])->name('live.index');
+    Route::get('/live/insight', [LivePageController::class, 'insight'])->middleware('throttle:20,1')->name('live.insight');
+    Route::get('/live/sessions/{liveSession}', [LivePageController::class, 'show'])->middleware('throttle:120,1')->name('live.show');
+    Route::post('/access-requests', [AccessController::class, 'store'])->middleware('throttle:10,1')->name('access-requests.store');
+    Route::get('/activity', [AccessController::class, 'feed'])->name('activity.feed');
+    Route::post('/activity/read', [AccessController::class, 'markRead'])->name('activity.read');
+
     // ------------------------------------------------------------------
     // 1. WORKSPACE ADMINISTRATOR (IT, Keamanan, User, API Key & Webhook)
     // ------------------------------------------------------------------
@@ -55,10 +106,32 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/users', [UserManagementController::class, 'store'])->name('users.store');
         Route::patch('/users/{user}', [UserManagementController::class, 'update'])->name('users.update');
         Route::post('/users/{user}/reset-password', [UserManagementController::class, 'resetPassword'])->name('users.reset-password');
+        Route::patch('/password-help/{passwordHelpRequest}/resolve', [PasswordHelpController::class, 'resolve'])->name('password-help.resolve');
         Route::delete('/users/{user}', [UserManagementController::class, 'destroy'])->name('users.destroy');
+        Route::put('/users/{user}/permissions', [AccessController::class, 'updatePermissions'])->name('users.permissions.update');
+        Route::post('/access-requests/{accessRequest}/decide', [AccessController::class, 'decide'])->name('access-requests.decide');
 
         Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
         Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
+        Route::post('/settings/alerts/test', [SystemAlertController::class, 'testNotification'])->middleware('throttle:10,1')->name('settings.alerts.test');
+        Route::get('/admin/alerts', [SystemAlertController::class, 'index'])->name('admin.alerts.index');
+        Route::get('/admin/alerts/live', [SystemAlertController::class, 'live'])->name('admin.alerts.live');
+        Route::post('/admin/alerts/check-health', [SystemAlertController::class, 'checkHealth'])->name('admin.alerts.check-health');
+        Route::post('/admin/alerts/resolve-all', [SystemAlertController::class, 'resolveAll'])->name('admin.alerts.resolve-all');
+        Route::post('/admin/alerts/{systemAlert}/resolve', [SystemAlertController::class, 'resolve'])->name('admin.alerts.resolve');
+        Route::get('/admin/tokens', [AdminTokenMonitorController::class, 'index'])->name('admin.tokens.index');
+        Route::get('/admin/tokens/live', [AdminTokenMonitorController::class, 'live'])->middleware('throttle:60,1')->name('admin.tokens.live');
+        Route::post('/admin/tokens/check-ai', [AdminTokenMonitorController::class, 'checkAi'])->middleware('throttle:10,1')->name('admin.tokens.check-ai');
+        Route::post('/admin/tokens/diagnostics', [AdminTokenMonitorController::class, 'runDiagnostics'])->middleware('throttle:10,1')->name('admin.tokens.diagnostics');
+        Route::post('/admin/tokens/backup', [AdminTokenMonitorController::class, 'createBackup'])->middleware('throttle:10,1')->name('admin.tokens.backup');
+        Route::get('/admin/tokens/backups/{filename}', [AdminTokenMonitorController::class, 'downloadBackup'])->where('filename', '[A-Za-z0-9._-]+')->name('admin.tokens.backups.download');
+        Route::delete('/admin/tokens/backups/{filename}', [AdminTokenMonitorController::class, 'deleteBackup'])->where('filename', '[A-Za-z0-9._-]+')->name('admin.tokens.backups.destroy');
+        Route::get('/admin/assistant-reports', [AssistantController::class, 'reports'])->name('admin.assistant-reports.index');
+        Route::patch('/admin/assistant-reports/{assistantReport}', [AssistantController::class, 'resolveReport'])->name('admin.assistant-reports.resolve');
+        Route::post('/settings/assistant/avatar', [AssistantController::class, 'uploadAvatar'])->name('settings.assistant.avatar');
+        Route::delete('/settings/assistant/avatar', [AssistantController::class, 'removeAvatar'])->name('settings.assistant.avatar.remove');
+        Route::post('/settings/assistant/test', [AssistantController::class, 'test'])->middleware('throttle:10,1')->name('settings.assistant.test');
+        Route::post('/settings/assistant/briefing', [AssistantController::class, 'regenerateBriefing'])->middleware('throttle:10,1')->name('settings.assistant.briefing');
 
         Route::get('/channels', [ChannelController::class, 'index'])->name('channels.index');
         Route::get('/channels/shopee/callback', [ChannelController::class, 'shopeeCallback'])->name('channels.shopee.callback');
@@ -70,50 +143,52 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/channels/{channel}/sync-products', [ChannelController::class, 'syncProducts'])->name('channels.sync-products');
         Route::post('/channels/{channel}/sync-orders', [ChannelController::class, 'syncOrders'])->name('channels.sync-orders');
         Route::post('/channels/{channel}/sync-customers', [ChannelController::class, 'syncCustomers'])->name('channels.sync-customers');
+        Route::post('/channels/{channel}/sync-analytics', [ChannelController::class, 'syncAnalytics'])->name('channels.sync-analytics');
         Route::post('/channels/{channel}/push-stock', [ChannelController::class, 'pushStock'])->name('channels.push-stock');
-        Route::post('/channels/{channel}/simulate-order', [ChannelController::class, 'simulateOrder'])->name('channels.simulate-order');
 
         Route::get('/sync-logs', [SyncLogController::class, 'index'])->name('sync-logs.index');
     });
 
     // ------------------------------------------------------------------
     // 2. WORKSPACE OWNER (Laporan Omzet Harian/Bulanan/Tahunan, Diagram, AI & Delegasi)
+    // Mengubah data butuh izin per bagian dari Administrator (middleware "permission").
     // ------------------------------------------------------------------
     Route::middleware('role:owner')->group(function (): void {
         Route::get('/owner', [DashboardController::class, 'index'])->name('owner.dashboard');
         Route::post('/ai-summary', [DashboardController::class, 'aiSummary'])->name('dashboard.ai-summary');
         Route::get('/reports/export', [DashboardController::class, 'exportCsv'])->name('reports.export');
+        Route::get('/reports/executive-print', [DashboardController::class, 'executivePrint'])->name('reports.executive-print');
         Route::get('/owner/audit', [UserManagementController::class, 'ownerAudit'])->name('owner.audit');
 
-        Route::post('/tasks', [DailyTaskController::class, 'store'])->name('tasks.store');
         Route::post('/tasks/{dailyTask}/repeat-today', [DailyTaskController::class, 'duplicateToday'])->name('tasks.repeat-today');
         Route::patch('/tasks/{dailyTask}/pin', [DailyTaskController::class, 'togglePin'])->name('tasks.pin');
         Route::delete('/tasks/{dailyTask}', [DailyTaskController::class, 'destroy'])->name('tasks.destroy');
-        Route::post('/inventory/skus', [InventoryController::class, 'storeSku'])->name('inventory.skus.store');
-        Route::put('/inventory/skus/{masterSku}', [InventoryController::class, 'updateSku'])->name('inventory.skus.update');
+        Route::post('/tasks/weekly-recap/regenerate', [DailyTaskController::class, 'regenerateRecap'])->middleware('throttle:5,10')->name('tasks.weekly-recap.regenerate');
         Route::get('/inventory/export-accurate', [InventoryController::class, 'exportAccurateCsv'])->name('inventory.accurate.export');
-        Route::post('/inventory/import-accurate', [InventoryController::class, 'importAccurateCsv'])->name('inventory.accurate.import');
-        Route::post('/inventory/skus/{masterSku}/listings', [InventoryController::class, 'linkListing'])->name('inventory.listings.store');
-        Route::patch('/inventory/listings/{listing}', [InventoryController::class, 'toggleListing'])->name('inventory.listings.toggle');
-        Route::post('/inventory/push-all-web', [InventoryController::class, 'pushAllWeb'])->name('inventory.push-all-web');
+        Route::post('/inventory/push-all-web', [InventoryController::class, 'pushAllWeb'])->middleware('permission:stock.manage')->name('inventory.push-all-web');
 
         Route::get('/finance', [FinanceErpController::class, 'index'])->name('finance.index');
-        Route::post('/finance/expenses', [FinanceErpController::class, 'storeExpense'])->name('finance.expenses.store');
-        Route::delete('/finance/expenses/{expense}', [FinanceErpController::class, 'destroyExpense'])->name('finance.expenses.destroy');
-        Route::put('/finance/sku-costs', [FinanceErpController::class, 'updateSkuCosts'])->name('finance.sku-costs.update');
+        Route::middleware('permission:finance.manage')->group(function (): void {
+            Route::post('/finance/expenses', [FinanceErpController::class, 'storeExpense'])->name('finance.expenses.store');
+            Route::delete('/finance/expenses/{expense}', [FinanceErpController::class, 'destroyExpense'])->name('finance.expenses.destroy');
+            Route::put('/finance/sku-costs', [FinanceErpController::class, 'updateSkuCosts'])->name('finance.sku-costs.update');
+            Route::post('/finance/reconcile-tiktok', [FinanceErpController::class, 'reconcileTikTok'])->middleware('throttle:10,1')->name('finance.reconcile-tiktok');
+        });
 
-        Route::post('/warehouse/purchase-orders', [WarehouseErpController::class, 'storePo'])->name('warehouse.po.store');
-        Route::patch('/warehouse/purchase-orders/{purchaseOrder}/cancel', [WarehouseErpController::class, 'cancelPo'])->name('warehouse.po.cancel');
-        Route::post('/warehouse/opnames', [WarehouseErpController::class, 'storeOpname'])->name('warehouse.opname.store');
-        Route::post('/warehouse/opnames/{stockOpname}/approve', [WarehouseErpController::class, 'approveOpname'])->name('warehouse.opname.approve');
+        Route::middleware('permission:warehouse.manage')->group(function (): void {
+            Route::post('/warehouse/purchase-orders', [WarehouseErpController::class, 'storePo'])->name('warehouse.po.store');
+            Route::patch('/warehouse/purchase-orders/{purchaseOrder}/cancel', [WarehouseErpController::class, 'cancelPo'])->name('warehouse.po.cancel');
+            Route::post('/warehouse/opnames', [WarehouseErpController::class, 'storeOpname'])->name('warehouse.opname.store');
+            Route::post('/warehouse/opnames/{stockOpname}/approve', [WarehouseErpController::class, 'approveOpname'])->name('warehouse.opname.approve');
+        });
 
-        Route::post('/orders/manual', [OrderController::class, 'storeManual'])->name('orders.manual.store');
-        Route::post('/orders/import-csv', [OrderController::class, 'importCsv'])->name('orders.import-csv');
         Route::get('/orders/template-csv', [OrderController::class, 'exportOrderTemplate'])->name('orders.template-csv');
-        Route::post('/orders/channels/{channel}/simulate', [OrderController::class, 'simulateMarketplaceOrder'])->name('orders.channels.simulate');
+        Route::middleware('permission:orders.manage')->group(function (): void {
+            Route::post('/orders/manual', [OrderController::class, 'storeManual'])->name('orders.manual.store');
+            Route::post('/orders/import-csv', [OrderController::class, 'importCsv'])->name('orders.import-csv');
+            Route::post('/orders/channels/{channel}/link-skus', [OrderController::class, 'linkChannelSkus'])->name('orders.channels.link-skus');
+        });
         Route::post('/sales-analytics/tasks', [SalesAnalyticsController::class, 'createTask'])->name('sales-analytics.tasks.store');
-
-        Route::post('/orders/channels/{channel}/link-skus', [OrderController::class, 'linkChannelSkus'])->name('orders.channels.link-skus');
     });
 
     // ------------------------------------------------------------------
@@ -123,37 +198,93 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/karyawan', [KaryawanDashboardController::class, 'index'])->name('karyawan.dashboard');
     });
 
+    // Produk & harga jual: boleh dilihat Owner, Karyawan, dan Administrator;
+    // diubah hanya oleh yang diberi izin "Ubah produk & harga jual".
+    Route::middleware('role:owner,karyawan,administrator')->group(function (): void {
+        Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
+
+        // Data Akun Affiliate, Halaman Kelola Form Terpisah, & Live JSON Auto-Update.
+        Route::get('/affiliates', [AffiliateHubController::class, 'index'])->name('affiliates.index');
+        Route::get('/affiliates/forms', [AffiliateHubController::class, 'forms'])->name('affiliates.forms');
+        Route::get('/affiliates/live', [AffiliateHubController::class, 'live'])->middleware('throttle:120,1')->name('affiliates.live');
+        Route::get('/affiliates/export', [AffiliateHubController::class, 'exportCsv'])->name('affiliates.export');
+
+        Route::middleware('permission:products.edit')->group(function (): void {
+            Route::post('/inventory/skus', [InventoryController::class, 'storeSku'])->name('inventory.skus.store');
+            Route::put('/inventory/skus/{masterSku}', [InventoryController::class, 'updateSku'])->name('inventory.skus.update');
+            Route::post('/inventory/import-accurate', [InventoryController::class, 'importAccurateCsv'])->name('inventory.accurate.import');
+            Route::post('/inventory/skus/{masterSku}/listings', [InventoryController::class, 'linkListing'])->name('inventory.listings.store');
+            Route::patch('/inventory/listings/{listing}', [InventoryController::class, 'toggleListing'])->name('inventory.listings.toggle');
+            Route::patch('/inventory/listings/{listing}/remap', [InventoryController::class, 'remapListing'])->name('inventory.listings.remap');
+        });
+    });
+
+    // Pengelolaan Form Builder, Edit Data Akun Affiliate, & Sinkronisasi/Verifikasi TikTok Affiliate (khusus Owner & Administrator).
+    Route::middleware('role:owner,administrator')->group(function (): void {
+        Route::post('/affiliates/sync-tiktok', [AffiliateHubController::class, 'syncTikTok'])->middleware('throttle:10,1')->name('affiliates.sync-tiktok');
+        Route::post('/affiliates/verify-tiktok-all', [AffiliateHubController::class, 'verifyAllSubmissions'])->middleware('throttle:10,1')->name('affiliates.verify-tiktok-all');
+        Route::post('/affiliates/lookup-creator', [AffiliateHubController::class, 'lookupCreator'])->middleware('throttle:30,1')->name('affiliates.lookup-creator');
+        Route::post('/affiliates/import-creator', [AffiliateHubController::class, 'importCreator'])->name('affiliates.import-creator');
+        Route::post('/affiliates/import-all-detected', [AffiliateHubController::class, 'importAllDetected'])->name('affiliates.import-all-detected');
+        Route::post('/affiliates/submissions/{submission}/verify-tiktok', [AffiliateHubController::class, 'verifySubmission'])->middleware('throttle:20,1')->name('affiliates.submissions.verify-tiktok');
+        Route::post('/affiliates/forms', [AffiliateHubController::class, 'storeForm'])->name('affiliates.forms.store');
+        Route::put('/affiliates/forms/{affiliateForm}', [AffiliateHubController::class, 'updateForm'])->name('affiliates.forms.update');
+        Route::patch('/affiliates/forms/{affiliateForm}/toggle', [AffiliateHubController::class, 'toggleForm'])->name('affiliates.forms.toggle');
+        Route::delete('/affiliates/forms/{affiliateForm}', [AffiliateHubController::class, 'destroyForm'])->name('affiliates.forms.destroy');
+        Route::put('/affiliates/submissions/{submission}', [AffiliateHubController::class, 'updateSubmission'])->name('affiliates.submissions.update');
+        Route::delete('/affiliates/submissions/{submission}', [AffiliateHubController::class, 'destroySubmission'])->name('affiliates.submissions.destroy');
+
+        // Manage Affiliate Tracking Links (Buat, Aktif/Nonaktif, Generate TikTok API Link, Hapus).
+        Route::post('/affiliates/tracking-links', [AffiliateTrackingLinkController::class, 'store'])->name('affiliates.tracking-links.store');
+        Route::patch('/affiliates/tracking-links/{trackingLink}/toggle', [AffiliateTrackingLinkController::class, 'toggle'])->name('affiliates.tracking-links.toggle');
+        Route::post('/affiliates/tracking-links/{trackingLink}/tiktok-link', [AffiliateTrackingLinkController::class, 'regenerateTikTokLink'])->middleware('throttle:20,1')->name('affiliates.tracking-links.tiktok-link');
+        Route::delete('/affiliates/tracking-links/{trackingLink}', [AffiliateTrackingLinkController::class, 'destroy'])->name('affiliates.tracking-links.destroy');
+    });
+
     // Modul Tugas Harian & Operasional Lapangan bersama Owner & Karyawan (diblokir untuk Administrator).
     Route::middleware('role:owner,karyawan')->group(function (): void {
         Route::get('/tasks', [DailyTaskController::class, 'index'])->name('tasks.index');
+        Route::post('/tasks', [DailyTaskController::class, 'store'])->name('tasks.store');
         Route::patch('/tasks/{dailyTask}/status', [DailyTaskController::class, 'updateStatus'])->name('tasks.status');
         Route::post('/tasks/{dailyTask}/messages', [DailyTaskController::class, 'storeMessage'])->name('tasks.messages.store');
         Route::post('/tasks/{dailyTask}/read', [DailyTaskController::class, 'markRead'])->name('tasks.read');
+        Route::patch('/tasks/{dailyTask}/messages/{message}/decision', [DailyTaskController::class, 'toggleDecision'])->name('tasks.messages.decision');
         Route::get('/tasks/{dailyTask}/messages/{message}/attachment', [DailyTaskController::class, 'showAttachment'])->name('tasks.attachments.show');
 
         Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
-        Route::post('/orders/sync-all', [OrderController::class, 'syncAll'])->name('orders.sync-all');
+        Route::get('/orders/packing-slip', [OrderController::class, 'packingSlip'])->name('orders.packing-slip');
         Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
-        Route::post('/orders/{order}/ship', [OrderController::class, 'ship'])->name('orders.ship');
+        Route::middleware('permission:orders.manage')->group(function (): void {
+            Route::post('/orders/sync-all', [OrderController::class, 'syncAll'])->name('orders.sync-all');
+            Route::post('/orders/{order}/ship', [OrderController::class, 'ship'])->name('orders.ship');
+        });
 
-        Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
-        Route::post('/inventory/skus/{masterSku}/adjust', [InventoryController::class, 'adjustStock'])->name('inventory.skus.adjust');
-        Route::post('/inventory/skus/{masterSku}/push', [InventoryController::class, 'pushStock'])->name('inventory.skus.push');
+        Route::middleware('permission:stock.manage')->group(function (): void {
+            Route::post('/inventory/skus/{masterSku}/adjust', [InventoryController::class, 'adjustStock'])->name('inventory.skus.adjust');
+            Route::post('/inventory/skus/{masterSku}/push', [InventoryController::class, 'pushStock'])->name('inventory.skus.push');
+        });
 
         Route::get('/warehouse', [WarehouseErpController::class, 'index'])->name('warehouse.index');
-        Route::post('/warehouse/purchase-orders/{purchaseOrder}/receive', [WarehouseErpController::class, 'receivePo'])->name('warehouse.po.receive');
-        Route::post('/warehouse/opnames/{stockOpname}/submit', [WarehouseErpController::class, 'submitOpname'])->name('warehouse.opname.submit');
+        Route::middleware('permission:warehouse.manage')->group(function (): void {
+            Route::post('/warehouse/purchase-orders/{purchaseOrder}/receive', [WarehouseErpController::class, 'receivePo'])->name('warehouse.po.receive');
+            Route::post('/warehouse/opnames/{stockOpname}/submit', [WarehouseErpController::class, 'submitOpname'])->name('warehouse.opname.submit');
+        });
 
         // Analisis Penjualan, Live & Konten (rupiah hanya untuk Owner, diatur di controller).
         Route::get('/sales-analytics', [SalesAnalyticsController::class, 'index'])->name('sales-analytics.index');
         Route::get('/sales-analytics/template/{type}', [SalesAnalyticsController::class, 'template'])->name('sales-analytics.template');
-        Route::post('/sales-analytics/import', [SalesAnalyticsController::class, 'import'])->name('sales-analytics.import');
-        Route::post('/sales-analytics/live', [SalesAnalyticsController::class, 'storeLive'])->name('sales-analytics.live.store');
-        Route::put('/sales-analytics/live/{liveSession}', [SalesAnalyticsController::class, 'updateLive'])->name('sales-analytics.live.update');
-        Route::delete('/sales-analytics/live/{liveSession}', [SalesAnalyticsController::class, 'destroyLive'])->name('sales-analytics.live.destroy');
-        Route::post('/sales-analytics/content', [SalesAnalyticsController::class, 'storeContent'])->name('sales-analytics.content.store');
-        Route::put('/sales-analytics/content/{contentPost}', [SalesAnalyticsController::class, 'updateContent'])->name('sales-analytics.content.update');
-        Route::delete('/sales-analytics/content/{contentPost}', [SalesAnalyticsController::class, 'destroyContent'])->name('sales-analytics.content.destroy');
+        Route::middleware('permission:sales.manage')->group(function (): void {
+            Route::post('/sales-analytics/sync-live', [SalesAnalyticsController::class, 'syncRealtime'])->name('sales-analytics.sync-live');
+            Route::post('/sales-analytics/import', [SalesAnalyticsController::class, 'import'])->name('sales-analytics.import');
+            Route::post('/sales-analytics/live', [SalesAnalyticsController::class, 'storeLive'])->name('sales-analytics.live.store');
+            Route::put('/sales-analytics/live/{liveSession}', [SalesAnalyticsController::class, 'updateLive'])->name('sales-analytics.live.update');
+            Route::delete('/sales-analytics/live/{liveSession}', [SalesAnalyticsController::class, 'destroyLive'])->name('sales-analytics.live.destroy');
+            Route::post('/sales-analytics/content', [SalesAnalyticsController::class, 'storeContent'])->name('sales-analytics.content.store');
+            Route::put('/sales-analytics/content/{contentPost}', [SalesAnalyticsController::class, 'updateContent'])->name('sales-analytics.content.update');
+            Route::delete('/sales-analytics/content/{contentPost}', [SalesAnalyticsController::class, 'destroyContent'])->name('sales-analytics.content.destroy');
+            Route::post('/live-schedules', [LiveMonitorController::class, 'storeSchedule'])->name('live.schedules.store');
+            Route::delete('/live-schedules/{liveSchedule}', [LiveMonitorController::class, 'cancelSchedule'])->name('live.schedules.cancel');
+        });
 
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::post('/customers/recalculate-rfm', [CustomerController::class, 'recalculateRfm'])->name('customers.recalculate-rfm');

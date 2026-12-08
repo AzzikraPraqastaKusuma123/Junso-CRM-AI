@@ -1,21 +1,55 @@
 <?php
 
 use App\Enums\ChannelCode;
+use App\Enums\UserRole;
 use App\Models\Channel;
+use App\Models\SyncLog;
+use App\Models\SystemAlert;
+use App\Services\Assistant\BriefingService;
 use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
+use App\Services\CrmSettingsService;
+use App\Services\DatabaseBackupService;
+use App\Services\DataRetentionService;
+use App\Services\LiveMonitorService;
 use App\Services\OmnichannelSyncService;
 use App\Services\RfmAnalyzerService;
+use App\Services\SystemAlertService;
+use App\Services\TikTokAffiliateSyncService;
+use App\Services\TikTokFinanceSyncService;
+use App\Services\WeeklyRecapService;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('crm:sync-all', function (OmnichannelSyncService $sync): void {
+Artisan::command('crm:sync-all', function (
+    OmnichannelSyncService $sync,
+    ShopeeAdapter $shopee,
+    TikTokShopAdapter $tiktok,
+    CrmSettingsService $settings,
+    SystemAlertService $alerts,
+    TikTokAffiliateSyncService $affiliateSync,
+): void {
     $sync->ensureDefaultChannels();
 
     foreach (Channel::query()->where('is_active', true)->get() as $channel) {
+        if (! $channel->code->isOnlineApi()) {
+            continue;
+        }
+        $alerts->checkTokenHealth($channel);
+
+        $shouldSyncProducts = match ($channel->code) {
+            ChannelCode::WebJunso => true,
+            ChannelCode::Shopee => $shopee->isConfigured($channel),
+            ChannelCode::TikTok => $tiktok->isConfigured($channel),
+            ChannelCode::OfflineEvent => false,
+        };
+
         try {
-            if ($channel->code === ChannelCode::WebJunso) {
+            if ($shouldSyncProducts) {
                 $sync->syncProducts($channel);
+            }
+            if ($channel->code === ChannelCode::WebJunso) {
                 $sync->syncCustomersFromWeb($channel);
             }
             $res = $sync->syncOrders($channel);
@@ -23,36 +57,288 @@ Artisan::command('crm:sync-all', function (OmnichannelSyncService $sync): void {
         } catch (Throwable $e) {
             $this->warn("[{$channel->code->value}] failed: {$e->getMessage()}");
         }
+
+        if (
+            $channel->code === ChannelCode::TikTok
+            && $tiktok->isConfigured($channel)
+            && (bool) $settings->get('tiktok_auto_sync_analytics')
+        ) {
+            try {
+                $analytics = $sync->syncTikTokAnalytics($channel, 29);
+                $this->info("[tiktok.analytics] synced {$analytics['live_synced']} live & {$analytics['video_synced']} video.");
+            } catch (Throwable $e) {
+                $this->warn("[tiktok.analytics] failed: {$e->getMessage()}");
+            }
+
+            try {
+                $officialHistSyncedAt = \App\Models\CrmSetting::get('tiktok_official_history_synced_at');
+                if (! $officialHistSyncedAt || Carbon::parse($officialHistSyncedAt)->lt(now()->subHours(6))) {
+                    $offHist = $sync->syncTikTokOfficialHistory($channel, 360);
+                    $this->info("[tiktok.official_history] chunks={$offHist['chunks_scanned']} videos={$offHist['videos_synced']} lives={$offHist['lives_synced']} oldest={$offHist['oldest_date']}");
+                }
+            } catch (Throwable $e) {
+                $this->warn("[tiktok.official_history] failed: {$e->getMessage()}");
+            }
+
+            try {
+                $histSyncedAt = \App\Models\CrmSetting::get('tiktok_affiliate_history_synced_at');
+                if (! $histSyncedAt || Carbon::parse($histSyncedAt)->lt(now()->subHours(6))) {
+                    $hist = $sync->syncTikTokAffiliateHistory($channel, 360);
+                    $this->info("[tiktok.affiliate_history] chunks={$hist['chunks_scanned']} videos={$hist['videos_synced']} lives={$hist['lives_synced']} oldest={$hist['oldest_date']}");
+                }
+            } catch (Throwable $e) {
+                $this->warn("[tiktok.affiliate_history] failed: {$e->getMessage()}");
+            }
+
+            try {
+                $aff = $affiliateSync->sync(30, false);
+                $this->info("[tiktok.affiliate] ok=".($aff['ok'] ? 'true' : 'false')." synced={$aff['synced']} matched={$aff['matched']}");
+            } catch (Throwable $e) {
+                $this->warn("[tiktok.affiliate] failed: {$e->getMessage()}");
+            }
+        }
     }
-})->purpose('Tarik produk, pelanggan, dan pesanan dari seluruh kanal aktif');
+})->purpose('Tarik produk, pelanggan, pesanan, dan analitik TikTok dari seluruh kanal aktif');
+
+Artisan::command('crm:sync-tiktok-analytics {--days=7 : Rentang hari ke belakang}', function (
+    OmnichannelSyncService $sync,
+    TikTokShopAdapter $tiktok,
+): void {
+    $sync->ensureDefaultChannels();
+    $channel = Channel::query()->where('code', ChannelCode::TikTok->value)->where('is_active', true)->first();
+    if ($channel === null || ! $tiktok->isConfigured($channel)) {
+        $this->info('[tiktok.analytics] dilewati (TikTok Shop belum terhubung ke Live API).');
+
+        return;
+    }
+
+    try {
+        $days = max(1, (int) $this->option('days'));
+        $res = $sync->syncTikTokAnalytics($channel, $days);
+        $this->info("[tiktok.analytics] synced {$res['live_synced']} live & {$res['video_synced']} video ({$days} hari).");
+    } catch (Throwable $e) {
+        $this->warn("[tiktok.analytics] failed: {$e->getMessage()}");
+    }
+})->purpose('Tarik performa TikTok LIVE dan Konten Video otomatis via TikTok Shop Analytics API');
 
 Artisan::command('crm:recalculate-rfm', function (RfmAnalyzerService $rfm): void {
     $count = $rfm->recalculateAll();
     $this->info("RFM recalculated for {$count} customers.");
 })->purpose('Hitung ulang metrik dan segmen RFM seluruh pelanggan CRM');
 
-Artisan::command('crm:refresh-marketplace-tokens', function (ShopeeAdapter $shopee, TikTokShopAdapter $tiktok): void {
+Artisan::command('crm:refresh-marketplace-tokens', function (
+    ShopeeAdapter $shopee,
+    TikTokShopAdapter $tiktok,
+    SystemAlertService $alerts,
+): void {
     $channels = Channel::query()
         ->whereIn('code', [ChannelCode::Shopee->value, ChannelCode::TikTok->value])
         ->where('is_active', true)
         ->get();
 
     foreach ($channels as $channel) {
+        $alerts->checkTokenHealth($channel);
+
         if ((string) $channel->refresh_token === '') {
             continue;
         }
 
-        if ($channel->code === ChannelCode::Shopee) {
-            $shopee->ensureFreshToken($channel);
-        } else {
-            $tiktok->ensureFreshToken($channel);
-        }
+        $res = $channel->code === ChannelCode::Shopee
+            ? $shopee->ensureFreshToken($channel)
+            : $tiktok->ensureFreshToken($channel);
 
         $channel->refresh();
+
+        if ($res !== null) {
+            SyncLog::query()->create([
+                'channel_id' => $channel->id,
+                'direction' => 'outbound',
+                'topic' => 'channel.token_refresh',
+                'external_id' => $channel->code->value,
+                'status' => $res['ok'] ? 'success' : 'failed',
+                'message' => $res['message'],
+                'payload' => null,
+                'created_at' => now(),
+            ]);
+
+            $prefix = $channel->code->value;
+            if ($res['ok']) {
+                $alerts->resolveByCode("{$prefix}.token_refresh_failed", $channel);
+                $alerts->checkTokenHealth($channel);
+            } else {
+                $alerts->report(
+                    code: "{$prefix}.token_refresh_failed",
+                    title: "Gagal memperbarui token otomatis {$channel->name}",
+                    message: $res['message'],
+                    channel: $channel,
+                    severity: SystemAlert::SEVERITY_CRITICAL,
+                    actionHint: "Buka Toko Online lalu klik Sambungkan Ulang Akun {$channel->name}.",
+                    actionUrl: '/channels',
+                );
+                $this->warn("[{$channel->code->value}] refresh failed: {$res['message']}");
+
+                continue;
+            }
+        }
+
         $this->info("[{$channel->code->value}] token berlaku sampai {$channel->token_expires_at}");
     }
-})->purpose('Perbarui access token Shopee & TikTok Shop sebelum kedaluwarsa');
+})->purpose('Perbarui access token Shopee & TikTok Shop sebelum kedaluwarsa serta laporkan error ke Administrator');
+
+Artisan::command('crm:sync-tiktok-affiliates {--days=30 : Rentang hari ke belakang}', function (
+    TikTokAffiliateSyncService $affiliateSync,
+): void {
+    $days = max(1, (int) $this->option('days'));
+    $res = $affiliateSync->sync($days, true);
+    $ver = $affiliateSync->verifyPendingSubmissions(15, false);
+    $this->info("[tiktok.affiliate] ok=".($res['ok'] ? 'true' : 'false')." synced={$res['synced']} matched={$res['matched']} verified={$ver['verified']}/{$ver['checked']} — {$res['message']}");
+})->purpose('Tarik order affiliate otomatis & verifikasi followers/viewers akun kreator dari TikTok Shop API');
+
+Artisan::command('crm:sync-tiktok-affiliate-history {--days=360 : Rentang hari ke belakang dalam potongan 29 hari}', function (
+    OmnichannelSyncService $sync,
+    TikTokShopAdapter $tiktok,
+): void {
+    $sync->ensureDefaultChannels();
+    $channel = Channel::query()->where('code', ChannelCode::TikTok->value)->where('is_active', true)->first();
+    if ($channel === null || ! $tiktok->isConfigured($channel)) {
+        $this->info('[tiktok.affiliate_history] dilewati (TikTok Shop belum terhubung ke Live API).');
+
+        return;
+    }
+
+    $days = max(29, (int) $this->option('days'));
+    $res = $sync->syncTikTokAffiliateHistory($channel, $days);
+    $this->info("[tiktok.affiliate_history] chunks={$res['chunks_scanned']} videos={$res['videos_synced']} lives={$res['lives_synced']} oldest=".($res['oldest_date'] ?? '-').($res['stop_reason'] ? " stop={$res['stop_reason']}" : ''));
+})->purpose('Sapu mundur riwayat Video & LIVE kreator affiliate TikTok (potongan 29 hari hingga 12 bulan)');
+
+Artisan::command('crm:sync-tiktok-official-history {--days=360 : Rentang hari ke belakang dalam potongan 29 hari}', function (
+    OmnichannelSyncService $sync,
+    TikTokShopAdapter $tiktok,
+): void {
+    $sync->ensureDefaultChannels();
+    $channel = Channel::query()->where('code', ChannelCode::TikTok->value)->where('is_active', true)->first();
+    if ($channel === null || ! $tiktok->isConfigured($channel)) {
+        $this->info('[tiktok.official_history] dilewati (TikTok Shop belum terhubung ke Live API).');
+
+        return;
+    }
+
+    $days = max(29, (int) $this->option('days'));
+    $res = $sync->syncTikTokOfficialHistory($channel, $days);
+    $this->info("[tiktok.official_history] chunks={$res['chunks_scanned']} videos={$res['videos_synced']} lives={$res['lives_synced']} oldest=".($res['oldest_date'] ?? '-').($res['stop_reason'] ? " stop={$res['stop_reason']}" : ''));
+})->purpose('Sapu mundur riwayat Video & LIVE resmi akun @junsoofficial (180 hari + akumulasi detail non-overlapping)');
+
+Artisan::command('crm:sync-tiktok-finance {--days=60 : Rentang hari pesanan ke belakang} {--limit=100 : Maksimal pesanan per putaran}', function (
+    TikTokFinanceSyncService $finance,
+): void {
+    $res = $finance->sync(max(1, (int) $this->option('days')), max(1, (int) $this->option('limit')));
+    $this->info('[tiktok.finance] '.$res['message']);
+})->purpose('Isi potongan & dana cair pesanan TikTok dengan angka resmi Finance API (bukan estimasi persen)');
+
+Artisan::command('crm:tiktok-webhooks {--register : Daftarkan semua topik ke alamat --url} {--url= : Alamat HTTPS publik /webhooks/tiktok}', function (
+    TikTokShopAdapter $tiktok,
+): int {
+    $channel = Channel::query()->where('code', ChannelCode::TikTok->value)->first();
+    if ($channel === null || ! $tiktok->isConfigured($channel)) {
+        $this->error('TikTok Shop belum terhubung.');
+
+        return 1;
+    }
+
+    if ($this->option('register')) {
+        $url = (string) ($this->option('url') ?: url('/webhooks/tiktok'));
+        if (! str_starts_with($url, 'https://')) {
+            $this->error("Alamat webhook harus HTTPS publik dengan domain tetap: {$url}");
+
+            return 1;
+        }
+        foreach (TikTokShopAdapter::WEBHOOK_EVENT_TYPES as $eventType) {
+            $res = $tiktok->registerWebhook($channel, $eventType, $url);
+            $this->line(($res['ok'] ? '[OK] ' : '[GAGAL] ').$eventType.($res['ok'] ? '' : " ({$res['code']}: {$res['message']})"));
+        }
+    }
+
+    $list = $tiktok->listWebhooks($channel);
+    if (! $list['ok']) {
+        $this->error("Gagal membaca webhook TikTok: {$list['message']}");
+
+        return 1;
+    }
+    $registered = collect($list['webhooks'])->pluck('event_type')->all();
+    foreach (TikTokShopAdapter::WEBHOOK_EVENT_TYPES as $eventType) {
+        $hook = collect($list['webhooks'])->firstWhere('event_type', $eventType);
+        $this->line(str_pad($eventType, 36).($hook ? $hook['address'] : '— belum terdaftar'));
+    }
+    $missing = array_diff(TikTokShopAdapter::WEBHOOK_EVENT_TYPES, $registered);
+    $this->info($missing === [] ? 'Semua topik webhook sudah terdaftar.' : count($missing).' topik belum terdaftar (data tetap masuk lewat sinkron terjadwal tiap 5 menit).');
+
+    return 0;
+})->purpose('Lihat (atau daftarkan dengan --register) webhook TikTok Shop untuk toko yang terhubung');
 
 Schedule::command('crm:refresh-marketplace-tokens')->everyThirtyMinutes()->withoutOverlapping();
+Schedule::command('crm:sync-tiktok-analytics --days=3')->everyTwoMinutes()->withoutOverlapping();
+Schedule::command('crm:sync-tiktok-analytics --days=29')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('crm:sync-tiktok-affiliates --days=30')->everyTenMinutes()->withoutOverlapping();
+Schedule::command('crm:sync-tiktok-official-history --days=360')->everySixHours()->withoutOverlapping();
+Schedule::command('crm:sync-tiktok-affiliate-history --days=360')->everySixHours()->withoutOverlapping();
 Schedule::command('crm:sync-all')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('crm:sync-tiktok-finance')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('crm:recalculate-rfm')->dailyAt('02:00');
+
+Artisan::command('crm:assistant-briefing {--force : Buat ulang walau sudah ada}', function (BriefingService $briefings): void {
+    $date = $briefings->currentDate();
+    foreach (UserRole::cases() as $role) {
+        $b = $briefings->generate($role, $date, (bool) $this->option('force'));
+        $this->info("[{$role->value}] update {$date->toDateString()} siap ({$b->engine}).");
+    }
+})->purpose('Buat update harian asisten untuk setiap peran');
+
+// Jam update harian diatur Administrator di Setelan API (default 07:00 WIB).
+try {
+    $briefingTime = app(BriefingService::class)->briefingTime();
+} catch (Throwable) {
+    $briefingTime = '07:00';
+}
+Schedule::command('crm:assistant-briefing')->timezone('Asia/Jakarta')->dailyAt($briefingTime)->withoutOverlapping();
+
+// Pembersihan log & catatan sementara (pesanan, stok, keuangan, NOT tidak disentuh).
+Artisan::command('crm:prune-logs {--dry-run : Hanya hitung, tidak menghapus}', function (DataRetentionService $retention): void {
+    $dry = (bool) $this->option('dry-run');
+    $total = 0;
+    foreach ($retention->prune($dry) as $row) {
+        $total += $row['count'];
+        $this->line(sprintf('%-45s simpan %3d hari  %s %d baris', $row['label'], $row['days'], $dry ? 'akan dihapus' : 'dihapus', $row['count']));
+    }
+    $this->info(($dry ? 'Simulasi: ' : '')."Total {$total} baris lama dibersihkan.");
+})->purpose('Bersihkan log sinkron, notifikasi, dan audit lama agar database tetap ringan');
+
+Schedule::command('crm:prune-logs')->timezone('Asia/Jakarta')->dailyAt('03:00')->withoutOverlapping();
+
+// Ringkasan mingguan NOT & chat untuk minggu lalu (Senin–Minggu WIB), disimpan permanen.
+Artisan::command('crm:weekly-recap {--force : Buat ulang walau sudah ada} {--week= : Tanggal mana pun di minggu yang diinginkan (YYYY-MM-DD)}', function (WeeklyRecapService $recaps): void {
+    $week = $this->option('week') ? Carbon::parse((string) $this->option('week'), WeeklyRecapService::TZ) : null;
+    $recap = $recaps->generate($week, (bool) $this->option('force'));
+    $this->info("Ringkasan {$recap->label()} siap ({$recap->engine}).");
+})->purpose('Buat ringkasan mingguan NOT & chat (selesai, tertunda, keputusan penting)');
+
+Schedule::command('crm:weekly-recap')->timezone('Asia/Jakarta')->weeklyOn(1, '07:30')->withoutOverlapping();
+
+// Tutup sesi LIVE yang sudah tidak terlihat di TikTok atau lupa diakhiri manual.
+Artisan::command('crm:live-watch', function (LiveMonitorService $monitor): void {
+    $monitor->remindSchedules();
+    $closed = $monitor->closeStale();
+    if ($closed > 0) {
+        $this->info("{$closed} sesi LIVE ditutup otomatis.");
+    }
+})->purpose('Pengingat jadwal LIVE & rapikan status LIVE yang sudah selesai');
+
+Schedule::command('crm:live-watch')->everyMinute()->withoutOverlapping();
+
+// Backup harian database terkompresi (.sql.gz) jam 02:30 WIB, retensi otomatis 14 hari.
+Artisan::command('crm:backup-database', function (DatabaseBackupService $backups): void {
+    $res = $backups->createBackup();
+    $kb = number_format($res['size_bytes'] / 1024, 1, ',', '.');
+    $this->info("Backup {$res['filename']} selesai ({$res['tables_count']} tabel, {$res['rows_count']} baris, {$kb} KB).");
+})->purpose('Buat backup harian database SQL terkompresi (.sql.gz) dengan retensi otomatis 14 hari');
+
+Schedule::command('crm:backup-database')->timezone('Asia/Jakarta')->dailyAt('02:30')->withoutOverlapping();

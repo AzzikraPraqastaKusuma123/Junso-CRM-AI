@@ -228,6 +228,41 @@ class SalesAnalyticsTest extends TestCase
         $this->assertSame(30, (int) $s->products->firstWhere('id', $seed['ss']->id)->pivot->units_sold);
     }
 
+    public function test_finance_channel_profit_includes_website_and_explains_empty_period(): void
+    {
+        $web = Channel::query()->create(['code' => ChannelCode::WebJunso->value, 'name' => 'Website junso.id', 'mode' => 'live', 'is_active' => true, 'last_synced_at' => now()]);
+        OmnichannelOrder::query()->create([
+            'channel_id' => $web->id,
+            'external_order_id' => 'JNS-1',
+            'order_number' => 'JNS-1',
+            'status_unified' => UnifiedOrderStatus::Completed,
+            'status_raw' => 'selesai',
+            'gross_amount' => 250000,
+            'net_payout' => 250000,
+            'buyer_name' => 'Pembeli Web',
+            'ordered_at' => now()->subDays(60),
+        ]);
+        $owner = $this->user(UserRole::Owner, 'owner@junso.id');
+
+        // Periode bawaan 30 hari: kosong, tapi tetap terhubung + tanggal terakhir dikirim.
+        $this->actingAs($owner)->get('/finance')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('channelProfitability.0.channel_code', 'web_junso')
+                ->where('channelProfitability.0.orders_count', 0)
+                ->where('channelProfitability.0.connected', true)
+                ->whereNot('channelProfitability.0.last_paid_at', null)
+                ->whereNot('lastPaidOrderAt', null)
+                ->etc());
+
+        $this->actingAs($owner)->get('/finance?period=all')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('channelProfitability.0.orders_count', 1)
+                ->where('channelProfitability.0.gross_revenue', 250000)
+                ->etc());
+    }
+
     public function test_finance_sku_stats_count_items_linked_by_master_sku_id(): void
     {
         $this->seedSales();

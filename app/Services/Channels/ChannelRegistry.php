@@ -11,6 +11,7 @@ class ChannelRegistry
         private readonly WebsiteJunsoAdapter $web,
         private readonly ShopeeAdapter $shopee,
         private readonly TikTokShopAdapter $tiktok,
+        private readonly OfflineEventAdapter $offlineEvent,
     ) {}
 
     public function resolve(ChannelCode $code): MarketplaceChannelInterface
@@ -19,6 +20,7 @@ class ChannelRegistry
             ChannelCode::WebJunso => $this->web,
             ChannelCode::Shopee => $this->shopee,
             ChannelCode::TikTok => $this->tiktok,
+            ChannelCode::OfflineEvent => $this->offlineEvent,
         };
     }
 }

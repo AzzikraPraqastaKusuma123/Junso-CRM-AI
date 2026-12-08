@@ -51,6 +51,8 @@ export function channelBadgeClass(code: string | null | undefined): string {
             return 'border-orange-200 bg-orange-50 text-orange-800';
         case 'tiktok':
             return 'border-teal-200 bg-teal-50 text-teal-800';
+        case 'offline_event':
+            return 'border-purple-200 bg-purple-50 text-purple-800';
         default:
             return 'border-border-subtle bg-surface-muted text-text-muted';
     }
@@ -64,6 +66,8 @@ export function channelColorHex(code: string | null | undefined): string {
             return '#EE4D2D';
         case 'tiktok':
             return '#0E9F9A';
+        case 'offline_event':
+            return '#7C3AED';
         default:
             return '#94A3B8';
     }

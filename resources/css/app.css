@@ -138,3 +138,18 @@
     }
   }
 }
+
+/*
+ * Varian "rail:" untuk sidebar ikon. Aktif bila sidebar diciutkan
+ * (data-sidebar="rail") atau otomatis di layar tablet (data-sidebar="auto").
+ */
+@custom-variant rail {
+    :where([data-sidebar='rail']) & {
+        @slot;
+    }
+    @media (width >= 48rem) and (width < 64rem) {
+        :where([data-sidebar='auto']) & {
+            @slot;
+        }
+    }
+}

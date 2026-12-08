@@ -11,7 +11,10 @@ use App\Models\User;
 use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\CrmSettingsService;
+use App\Services\LiveMonitorService;
 use App\Services\OmnichannelSyncService;
+use App\Services\SystemAlertService;
+use App\Services\TokenMonitorService;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -22,14 +25,22 @@ class AdminDashboardController extends Controller
         CrmSettingsService $settings,
         ShopeeAdapter $shopee,
         TikTokShopAdapter $tiktok,
+        SystemAlertService $alerts,
+        TokenMonitorService $tokens,
     ): Response {
         $sync->ensureDefaultChannels();
 
-        $channels = Channel::query()->withCount('listings')->orderBy('id')->get()->map(function (Channel $ch) use ($shopee, $tiktok): array {
+        $channels = Channel::query()
+            ->where('code', '!=', ChannelCode::OfflineEvent->value)
+            ->withCount('listings')
+            ->orderBy('id')
+            ->get()
+            ->map(function (Channel $ch) use ($shopee, $tiktok): array {
             $configured = match ($ch->code) {
                 ChannelCode::WebJunso => $ch->is_active && $ch->last_synced_at !== null,
                 ChannelCode::Shopee => $shopee->isConfigured($ch),
                 ChannelCode::TikTok => $tiktok->isConfigured($ch),
+                ChannelCode::OfflineEvent => $ch->is_active,
             };
 
             return [
@@ -91,14 +102,18 @@ class AdminDashboardController extends Controller
         return Inertia::render('admin/dashboard', [
             'channels' => $channels,
             'webOverview' => $sync->getWebBridgeOverview(),
+            'systemAlerts' => $alerts->summaryForAdmin(5),
+            'tokenMonitor' => $tokens->summaryForDashboard(),
+            // Pantauan LIVE & konten (tanpa rupiah untuk Administrator).
+            'liveMonitor' => app(LiveMonitorService::class)->dashboard((bool) auth()->user()?->canViewFinancialReports()),
             'securityStats' => $securityStats,
             'recentAuditLogs' => $recentAuditLogs,
             'recentSyncLogs' => $recentSyncLogs,
             'systemConfig' => [
                 'junso_web_configured' => trim((string) ($cfg['junso_web_base_url'] ?? '')) !== '' && trim((string) ($cfg['junso_bridge_secret'] ?? '')) !== '',
                 'junso_web_url' => (string) ($cfg['junso_web_base_url'] ?? ''),
-                'shopee_env' => (string) ($cfg['shopee_env'] ?? 'sandbox'),
-                'tiktok_env' => (string) ($cfg['tiktok_env'] ?? 'sandbox'),
+                'shopee_env' => 'production',
+                'tiktok_env' => 'production',
                 'ai_provider' => (string) ($cfg['ai_provider'] ?? 'local'),
                 'auto_sync_stock' => (bool) ($cfg['auto_sync_stock'] ?? true),
                 'sync_failed_24h' => SyncLog::query()->where('created_at', '>=', $since24h)->where('status', 'failed')->count(),

@@ -2,10 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ChannelCode;
 use App\Models\Channel;
 use App\Models\ErpExpense;
 use App\Models\MasterSku;
+use App\Models\OmnichannelOrder;
+use App\Services\Channels\ShopeeAdapter;
+use App\Services\Channels\TikTokShopAdapter;
 use App\Services\ErpReportService;
+use App\Services\TikTokFinanceSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -17,16 +22,70 @@ class FinanceErpController extends Controller
 {
     public const EXPENSE_CATEGORIES = ErpReportService::EXPENSE_CATEGORIES;
 
-    public function index(Request $request, ErpReportService $erp): Response
-    {
+    public function index(
+        Request $request,
+        ErpReportService $erp,
+        ShopeeAdapter $shopee,
+        TikTokShopAdapter $tiktok,
+    ): Response {
         $period = $this->normalizePeriod((string) $request->query('period', '30d'));
         $rangeStart = $this->resolvePeriodStart($period);
         $summary = $erp->buildSummary($rangeStart);
 
+        // Supaya kanal bernilai Rp 0 bisa dijelaskan: belum terhubung, atau
+        // terhubung tapi pesanan lunas terakhirnya di luar periode terpilih.
+        $lastPaidAt = OmnichannelOrder::query()
+            ->whereIn('status_unified', ErpReportService::PAID_STATUSES)
+            ->selectRaw('channel_id, MAX(ordered_at) as last_at')
+            ->groupBy('channel_id')
+            ->pluck('last_at', 'channel_id');
+
+        $channelStatus = Channel::query()->get()->mapWithKeys(fn (Channel $ch): array => [
+            $ch->id => [
+                'connected' => match ($ch->code) {
+                    ChannelCode::WebJunso => $ch->is_active && $ch->last_synced_at !== null,
+                    ChannelCode::Shopee => $shopee->isConfigured($ch),
+                    ChannelCode::TikTok => $tiktok->isConfigured($ch),
+                    ChannelCode::OfflineEvent => $ch->is_active,
+                },
+                'last_paid_at' => isset($lastPaidAt[$ch->id])
+                    ? Carbon::parse($lastPaidAt[$ch->id])->toIso8601String()
+                    : null,
+            ],
+        ]);
+
+        $channelProfitability = array_map(
+            fn (array $row): array => [
+                ...$row,
+                ...($channelStatus[$row['channel_id']] ?? ['connected' => false, 'last_paid_at' => null]),
+            ],
+            $summary['channelProfitability'],
+        );
+
+        $tiktokChannel = Channel::query()->where('code', ChannelCode::TikTok->value)->first();
+        $tiktokPaidOrders = $tiktokChannel !== null
+            ? OmnichannelOrder::query()
+                ->where('channel_id', $tiktokChannel->id)
+                ->whereIn('status_unified', ErpReportService::PAID_STATUSES)
+                ->get(['id', 'fee_source'])
+            : collect();
+        $reconciledCount = $tiktokPaidOrders
+            ->filter(fn (OmnichannelOrder $o): bool => in_array($o->fee_source, OmnichannelOrder::OFFICIAL_FEE_SOURCES, true))
+            ->count();
+
         return Inertia::render('finance/index', [
             'period' => $period,
             'kpis' => $summary['kpis'],
-            'channelProfitability' => $summary['channelProfitability'],
+            'channelProfitability' => $channelProfitability,
+            'tiktokReconciliation' => [
+                'connected' => $tiktokChannel !== null && $tiktok->isConfigured($tiktokChannel),
+                'total_paid_orders' => $tiktokPaidOrders->count(),
+                'reconciled_orders' => $reconciledCount,
+                'pending_orders' => max(0, $tiktokPaidOrders->count() - $reconciledCount),
+            ],
+            'lastPaidOrderAt' => $lastPaidAt->isEmpty()
+                ? null
+                : Carbon::parse($lastPaidAt->max())->toIso8601String(),
             'skuProfitability' => $summary['skuProfitability'],
             'expenseBreakdown' => $summary['expenseBreakdown'],
             'expenses' => $summary['expenses'],
@@ -89,6 +148,17 @@ class FinanceErpController extends Controller
         }
 
         return back()->with('success', 'HPP modal & biaya kemasan produk berhasil diperbarui.');
+    }
+
+    /**
+     * Tarik potongan & dana cair resmi dari TikTok Shop Finance API sekarang juga
+     * (otomatis juga berjalan tiap 15 menit lewat crm:sync-tiktok-finance).
+     */
+    public function reconcileTikTok(TikTokFinanceSyncService $finance): RedirectResponse
+    {
+        $res = $finance->sync(90, 200);
+
+        return back()->with($res['ok'] ? 'success' : 'error', $res['message']);
     }
 
     private function normalizePeriod(string $period): string

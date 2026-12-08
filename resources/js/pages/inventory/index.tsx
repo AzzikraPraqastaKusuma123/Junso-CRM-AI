@@ -1,12 +1,24 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { Download, Link2, Pencil, Plus, RefreshCw, Search, Upload } from 'lucide-react';
-import { useState } from 'react';
-import { PageHeader, SectionCard, WorkflowStepsBar } from '@/components/ui';
 import {
-    channelBadgeClass,
-    formatDateTime,
-    formatRupiah,
-} from '@/lib/format';
+    ArrowRightLeft,
+    Download,
+    Link2,
+    Pencil,
+    Plus,
+    RefreshCw,
+    Search,
+    Upload,
+} from 'lucide-react';
+import { useState } from 'react';
+import {
+    btn,
+    InfoTip,
+    PageHeader,
+    SectionCard,
+    WorkflowStepsBar,
+} from '@/components/ui';
+import { useAccess } from '@/components/activity-feed';
+import { channelBadgeClass, formatDateTime, formatRupiah } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
 type SkuRow = {
@@ -28,6 +40,14 @@ type SkuRow = {
     is_sellable?: boolean;
     is_active: boolean;
     is_low: boolean;
+    forecast?: {
+        sold_30d: number;
+        avg_daily_sales: number;
+        days_of_inventory: number | null;
+        estimated_stockout_date: string | null;
+        suggested_po_qty: number;
+        urgency: 'critical' | 'warning' | 'safe' | 'idle';
+    } | null;
     bundle_items: Array<{
         component_sku_id: number;
         component_sku: string | null;
@@ -38,7 +58,10 @@ type SkuRow = {
         id: number;
         channel_code: string | null;
         channel_name: string | null;
+        external_product_id?: string | null;
+        external_variant_id?: string | null;
         external_sku: string | null;
+        external_name?: string | null;
         sync_stock: boolean;
         last_synced_stock: number | null;
         last_synced_at: string | null;
@@ -85,6 +108,13 @@ type InventoryProps = SharedProps & {
         name: string;
         stock_on_hand: number;
     }>;
+    allSkuOptions?: Array<{
+        id: number;
+        sku: string;
+        name: string;
+        is_bundle: boolean;
+        stock_on_hand: number;
+    }>;
     channelOptions?: Array<{
         id: number;
         code: string;
@@ -101,21 +131,55 @@ export default function InventoryIndex() {
         summaryCounts,
         webOverview,
         componentOptions,
+        allSkuOptions = [],
         channelOptions = [],
         movements,
         filters,
     } = usePage<InventoryProps>().props;
     const canViewReports = Boolean(auth.user?.can_view_reports);
+    // Semua peran yang membuka halaman ini melihat tombol ubah; tanpa izin,
+    // tombol membuka dialog "Minta akses" ke Administrator.
+    const { can, guard } = useAccess();
+    const showProductTools = Boolean(auth.user);
+    const lockTitle = (p: Parameters<typeof can>[0]) =>
+        can(p)
+            ? undefined
+            : 'Perlu izin dari Administrator. Klik untuk minta akses.';
+    const openEdit = (sku: SkuRow) =>
+        guard('products.edit', () => setEditing(sku));
+    const openLink = (sku: SkuRow) =>
+        guard('products.edit', () => setLinking(sku));
+    const openAdjust = (sku: SkuRow) =>
+        guard('stock.manage', () => setAdjusting(sku));
+    const toggleListing = (l: { id: number; sync_stock: boolean }) =>
+        guard('products.edit', () =>
+            router.patch(
+                `/inventory/listings/${l.id}`,
+                { sync_stock: !l.sync_stock },
+                { preserveScroll: true },
+            ),
+        );
     const [search, setSearch] = useState(filters.search);
     const [showCreate, setShowCreate] = useState(false);
     const [showImportCsv, setShowImportCsv] = useState(false);
     const [editing, setEditing] = useState<SkuRow | null>(null);
     const [linking, setLinking] = useState<SkuRow | null>(null);
+    const [remapping, setRemapping] = useState<{
+        listing: SkuRow['listings'][number];
+        currentSku: SkuRow;
+    } | null>(null);
     const [adjusting, setAdjusting] = useState<SkuRow | null>(null);
     const [pushingSkuId, setPushingSkuId] = useState<number | null>(null);
-    const [webSyncBusy, setWebSyncBusy] = useState<'pull' | 'push' | null>(null);
+    const [webSyncBusy, setWebSyncBusy] = useState<'pull' | 'push' | null>(
+        null,
+    );
 
-    const runWebSync = (mode: 'pull' | 'push') => {
+    const runWebSync = (mode: 'pull' | 'push') =>
+        guard(mode === 'pull' ? 'orders.manage' : 'stock.manage', () =>
+            runWebSyncNow(mode),
+        );
+
+    const runWebSyncNow = (mode: 'pull' | 'push') => {
         const endpoint =
             mode === 'pull' ? '/orders/sync-all' : '/inventory/push-all-web';
         router.post(
@@ -129,7 +193,10 @@ export default function InventoryIndex() {
         );
     };
 
-    const handlePushStock = (skuId: number) => {
+    const handlePushStock = (skuId: number) =>
+        guard('stock.manage', () => pushStockNow(skuId));
+
+    const pushStockNow = (skuId: number) => {
         router.post(
             `/inventory/skus/${skuId}/push`,
             {},
@@ -151,9 +218,11 @@ export default function InventoryIndex() {
 
     const allCount = summaryCounts?.all ?? skus.length;
     const sellableCount =
-        summaryCounts?.sellable ?? skus.filter((s) => s.is_sellable !== false).length;
+        summaryCounts?.sellable ??
+        skus.filter((s) => s.is_sellable !== false).length;
     const materialCount =
-        summaryCounts?.material ?? skus.filter((s) => s.is_sellable === false).length;
+        summaryCounts?.material ??
+        skus.filter((s) => s.is_sellable === false).length;
     const lowStockCount =
         summaryCounts?.low_stock ?? skus.filter((s) => s.is_low).length;
     const bundleCount =
@@ -167,27 +236,39 @@ export default function InventoryIndex() {
                 <PageHeader
                     title="Stok Gudang"
                     actions={
-                        canViewReports ? (
+                        showProductTools ? (
                             <div className="flex flex-wrap items-center gap-2">
-                                <a
-                                    href="/inventory/export-accurate"
-                                    className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-text-primary hover:border-navy hover:text-navy"
-                                >
-                                    <Download className="h-3.5 w-3.5" />
-                                    Ekspor CSV Accurate
-                                </a>
+                                {canViewReports && (
+                                    <a
+                                        href="/inventory/export-accurate"
+                                        className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 h-9 text-[13px] font-medium text-text-primary hover:border-navy hover:text-navy"
+                                    >
+                                        <Download className="h-3.5 w-3.5" />
+                                        Ekspor CSV Accurate
+                                    </a>
+                                )}
                                 <button
                                     type="button"
-                                    onClick={() => setShowImportCsv(true)}
-                                    className="inline-flex items-center gap-1.5 rounded-xl border border-navy bg-surface px-3.5 py-2 text-xs font-bold text-navy hover:bg-navy hover:text-white"
+                                    title={lockTitle('products.edit')}
+                                    onClick={() =>
+                                        guard('products.edit', () =>
+                                            setShowImportCsv(true),
+                                        )
+                                    }
+                                    className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle px-3.5 h-9 text-[13px] font-medium bg-surface text-text-primary shadow-xs hover:bg-surface-muted"
                                 >
                                     <Upload className="h-3.5 w-3.5" />
                                     Impor CSV Accurate
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => setShowCreate(true)}
-                                    className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
+                                    title={lockTitle('products.edit')}
+                                    onClick={() =>
+                                        guard('products.edit', () =>
+                                            setShowCreate(true),
+                                        )
+                                    }
+                                    className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover"
                                 >
                                     <Plus className="h-3.5 w-3.5" />
                                     Tambah Produk
@@ -235,11 +316,11 @@ export default function InventoryIndex() {
                 />
 
                 {webOverview && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/50 px-4 py-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface px-4 py-3 text-xs shadow-xs">
                         <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
                                 <span
-                                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                                         webOverview.connection_ok !== false &&
                                         (webOverview.failed_logs_24h ?? 0) === 0
                                             ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
@@ -253,7 +334,7 @@ export default function InventoryIndex() {
                                 </span>
                                 <span
                                     title={webOverview.source_url}
-                                    className="font-bold text-navy"
+                                    className="font-semibold text-navy"
                                 >
                                     Koneksi Stok Gudang ke{' '}
                                     {webOverview.connection_label ||
@@ -296,7 +377,7 @@ export default function InventoryIndex() {
                                 type="button"
                                 disabled={webSyncBusy !== null}
                                 onClick={() => runWebSync('pull')}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-navy bg-surface px-3 py-1.5 text-[11px] font-bold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle px-3 py-1.5 text-[11px] font-semibold bg-surface text-text-primary shadow-xs hover:bg-surface-muted disabled:opacity-60"
                             >
                                 <RefreshCw
                                     className={`h-3.5 w-3.5 ${webSyncBusy === 'pull' ? 'animate-spin' : ''}`}
@@ -310,7 +391,7 @@ export default function InventoryIndex() {
                                     type="button"
                                     disabled={webSyncBusy !== null}
                                     onClick={() => runWebSync('push')}
-                                    className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3 py-1.5 text-[11px] font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                                 >
                                     <RefreshCw
                                         className={`h-3.5 w-3.5 ${webSyncBusy === 'push' ? 'animate-spin' : ''}`}
@@ -324,14 +405,26 @@ export default function InventoryIndex() {
                     </div>
                 )}
 
-                <div className="flex flex-col gap-2.5 rounded-2xl border border-border-subtle bg-surface p-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)] sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-2.5 rounded-2xl border border-border-subtle bg-surface p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
                     <div className="no-scrollbar scroll-fade -mx-1 flex flex-nowrap gap-1.5 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:[mask-image:none]">
                         {[
                             { key: 'all', label: `Semua Item (${allCount})` },
-                            { key: 'sellable', label: `Produk Jual (${sellableCount})` },
-                            { key: 'material', label: `Bahan Kemas (${materialCount})` },
-                            { key: 'low_stock', label: `Stok Minimum (${lowStockCount})` },
-                            { key: 'bundle', label: `Paket Bundle (${bundleCount})` },
+                            {
+                                key: 'sellable',
+                                label: `Produk Jual (${sellableCount})`,
+                            },
+                            {
+                                key: 'material',
+                                label: `Bahan Kemas (${materialCount})`,
+                            },
+                            {
+                                key: 'low_stock',
+                                label: `Stok Minimum (${lowStockCount})`,
+                            },
+                            {
+                                key: 'bundle',
+                                label: `Paket Bundle (${bundleCount})`,
+                            },
                         ].map((tab) => (
                             <button
                                 key={tab.key}
@@ -366,7 +459,7 @@ export default function InventoryIndex() {
                         </div>
                         <button
                             type="submit"
-                            className="rounded-xl border border-navy px-3.5 py-1.5 text-xs font-bold text-navy hover:bg-navy hover:text-white"
+                            className="rounded-xl border border-border-subtle px-3.5 py-1.5 text-xs font-semibold bg-surface text-text-primary shadow-xs hover:bg-surface-muted"
                         >
                             Cari
                         </button>
@@ -374,21 +467,20 @@ export default function InventoryIndex() {
                 </div>
 
                 {/* Tabel Desktop */}
-                <div className="hidden overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-[0_1px_3px_rgba(17,24,39,0.03)] md:block">
+                <div className="hidden overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-xs md:block">
                     <table className="w-full text-left text-xs">
                         <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11px] font-semibold text-text-muted">
                             <tr>
                                 <th className="px-4 py-3">Produk</th>
                                 <th className="px-4 py-3 text-right">
-                                    {canViewReports
-                                        ? 'Harga Jual'
-                                        : 'Mode Tampilan'}
+                                    Harga Jual
                                 </th>
                                 <th className="px-4 py-3 text-right">
                                     Stok Gudang
                                 </th>
                                 <th className="px-4 py-3 text-right">
                                     Siap Jual / Aman
+                                    <InfoTip text="Stok Siap Jual = Stok Gudang dikurangi Cadangan Aman (Safety Buffer) untuk mencegah oversell di marketplace. Label ±hr adalah perkiraan hari sebelum stok habis." />
                                 </th>
                                 <th className="px-4 py-3">
                                     Tersambung di Toko
@@ -416,7 +508,7 @@ export default function InventoryIndex() {
                                     >
                                         <td className="px-4 py-3">
                                             <div className="flex flex-wrap items-center gap-1.5">
-                                                <span className="font-mono font-bold text-navy">
+                                                <span className="font-mono font-semibold text-navy">
                                                     {sku.sku}
                                                 </span>
                                                 {sku.accurate_code &&
@@ -428,17 +520,17 @@ export default function InventoryIndex() {
                                                         </span>
                                                     )}
                                                 {sku.is_bundle && (
-                                                    <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-bold text-navy uppercase">
+                                                    <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-navy">
                                                         Paket
                                                     </span>
                                                 )}
                                                 {sku.is_sellable === false && (
-                                                    <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-800 uppercase">
+                                                    <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
                                                         Gudang Internal
                                                     </span>
                                                 )}
                                                 {!sku.is_active && (
-                                                    <span className="rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 text-[11px] font-bold text-text-muted uppercase">
+                                                    <span className="rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 text-[11px] font-semibold text-text-muted">
                                                         Nonaktif
                                                     </span>
                                                 )}
@@ -446,9 +538,12 @@ export default function InventoryIndex() {
                                             <p className="mt-0.5 font-semibold text-text-primary">
                                                 {sku.name}
                                             </p>
-                                            {(sku.category_name || sku.unit) && (
+                                            {(sku.category_name ||
+                                                sku.unit) && (
                                                 <p className="mt-0.5 text-[11px] text-text-muted">
-                                                    {sku.category_name || 'Umum'} · Satuan {sku.unit || 'PCS'}
+                                                    {sku.category_name ||
+                                                        'Umum'}{' '}
+                                                    · Satuan {sku.unit || 'PCS'}
                                                 </p>
                                             )}
                                             {sku.is_bundle &&
@@ -465,8 +560,7 @@ export default function InventoryIndex() {
                                                 )}
                                         </td>
                                         <td className="tabular-nums px-4 py-2.5 text-right font-medium whitespace-nowrap">
-                                            {canViewReports &&
-                                            sku.price !== null ? (
+                                            {sku.price !== null ? (
                                                 formatRupiah(sku.price)
                                             ) : (
                                                 <span className="text-[11px] font-normal text-text-muted">
@@ -476,7 +570,7 @@ export default function InventoryIndex() {
                                         </td>
                                         <td className="tabular-nums px-4 py-3 text-right">
                                             <span
-                                                className={`text-sm font-bold ${
+                                                className={`text-sm font-semibold ${
                                                     sku.is_low
                                                         ? 'text-danger'
                                                         : 'text-text-primary'
@@ -485,18 +579,45 @@ export default function InventoryIndex() {
                                                 {sku.effective_stock}
                                             </span>
                                             {sku.is_bundle && (
-                                                <span className="block text-[10px] text-text-muted">
+                                                <span className="block text-[11px] text-text-muted">
                                                     Hitung otomatis
                                                 </span>
                                             )}
                                         </td>
                                         <td className="tabular-nums px-4 py-3 text-right">
-                                            <span className="font-bold text-emerald-700">
+                                            <span className="font-semibold text-emerald-700">
                                                 Jual: {sku.available_stock}
                                             </span>
-                                            <span className="block text-[10px] text-text-muted">
+                                            <span className="block text-[11px] text-text-muted">
                                                 Cadangan: {sku.safety_buffer}
                                             </span>
+                                            {sku.forecast &&
+                                                (sku.forecast
+                                                    .days_of_inventory !==
+                                                    null ||
+                                                    sku.forecast.urgency ===
+                                                        'critical') && (
+                                                    <span
+                                                        title={`Terjual 30 hari: ${sku.forecast.sold_30d} pcs (${sku.forecast.avg_daily_sales}/hr)${sku.forecast.suggested_po_qty > 0 ? ` · Saran PO: +${sku.forecast.suggested_po_qty} pcs` : ''}`}
+                                                        className={`mt-1 inline-block rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                                            sku.forecast
+                                                                .urgency ===
+                                                            'critical'
+                                                                ? 'border-rose-200 bg-rose-50 text-rose-700'
+                                                                : sku.forecast
+                                                                      .urgency ===
+                                                                    'warning'
+                                                                  ? 'border-amber-200 bg-amber-50 text-amber-800'
+                                                                  : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                        }`}
+                                                    >
+                                                        {sku.forecast
+                                                            .days_of_inventory !==
+                                                        null
+                                                            ? `±${sku.forecast.days_of_inventory} hr`
+                                                            : 'Perlu restock'}
+                                                    </span>
+                                                )}
                                         </td>
                                         <td className="px-4 py-3">
                                             <div className="flex flex-wrap gap-1">
@@ -506,38 +627,62 @@ export default function InventoryIndex() {
                                                     </span>
                                                 ) : (
                                                     sku.listings.map((l) =>
-                                                        canViewReports ? (
-                                                            <button
+                                                        showProductTools ? (
+                                                            <div
                                                                 key={l.id}
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    router.patch(
-                                                                        `/inventory/listings/${l.id}`,
-                                                                        {
-                                                                            sync_stock:
-                                                                                !l.sync_stock,
-                                                                        },
-                                                                    )
-                                                                }
-                                                                title="Klik untuk aktif/matikan kirim stok otomatis ke toko ini"
-                                                                className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${
-                                                                    l.sync_stock
-                                                                        ? channelBadgeClass(
-                                                                              l.channel_code,
-                                                                          )
-                                                                        : 'border-border-subtle bg-surface-muted text-text-muted line-through'
-                                                                }`}
+                                                                className="inline-flex items-center overflow-hidden rounded-lg border border-border-subtle"
                                                             >
-                                                                {l.channel_name}{' '}
-                                                                (
-                                                                {l.last_synced_stock ??
-                                                                    '-'}
-                                                                )
-                                                            </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        toggleListing(
+                                                                            l,
+                                                                        )
+                                                                    }
+                                                                    title="Klik untuk aktif/matikan kirim stok otomatis ke toko ini"
+                                                                    className={`px-2 py-0.5 text-[11px] font-semibold ${
+                                                                        l.sync_stock
+                                                                            ? channelBadgeClass(
+                                                                                  l.channel_code,
+                                                                              )
+                                                                            : 'bg-surface-muted text-text-muted line-through'
+                                                                    }`}
+                                                                >
+                                                                    {
+                                                                        l.channel_name
+                                                                    }{' '}
+                                                                    (
+                                                                    {l.last_synced_stock ??
+                                                                        '-'}
+                                                                    )
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        guard(
+                                                                            'products.edit',
+                                                                            () =>
+                                                                                setRemapping(
+                                                                                    {
+                                                                                        listing:
+                                                                                            l,
+                                                                                        currentSku:
+                                                                                            sku,
+                                                                                    },
+                                                                                ),
+                                                                        )
+                                                                    }
+                                                                    title={`Pindahkan listing ${l.external_sku || l.channel_name} ke Master SKU lain`}
+                                                                    aria-label="Pindahkan SKU listing"
+                                                                    className="border-l border-border-subtle bg-surface px-1.5 py-0.5 text-text-muted hover:bg-surface-muted hover:text-navy"
+                                                                >
+                                                                    <ArrowRightLeft className="h-3 w-3" />
+                                                                </button>
+                                                            </div>
                                                         ) : (
                                                             <span
                                                                 key={l.id}
-                                                                className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${
+                                                                className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${
                                                                     l.sync_stock
                                                                         ? channelBadgeClass(
                                                                               l.channel_code,
@@ -558,12 +703,12 @@ export default function InventoryIndex() {
                                         </td>
                                         <td className="px-4 py-2.5 text-right">
                                             <div className="inline-flex flex-wrap items-center justify-end gap-1">
-                                                {canViewReports && (
+                                                {showProductTools && (
                                                     <>
                                                         <button
                                                             type="button"
                                                             onClick={() =>
-                                                                setEditing(sku)
+                                                                openEdit(sku)
                                                             }
                                                             className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-border-subtle px-2 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
                                                         >
@@ -573,7 +718,7 @@ export default function InventoryIndex() {
                                                         <button
                                                             type="button"
                                                             onClick={() =>
-                                                                setLinking(sku)
+                                                                openLink(sku)
                                                             }
                                                             className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-border-subtle px-2 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
                                                             title="Tautkan SKU ini ke ID Shopee, TikTok, atau Website"
@@ -587,7 +732,7 @@ export default function InventoryIndex() {
                                                     <button
                                                         type="button"
                                                         onClick={() =>
-                                                            setAdjusting(sku)
+                                                            openAdjust(sku)
                                                         }
                                                         className="whitespace-nowrap rounded-lg border border-border-subtle px-2 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
                                                     >
@@ -602,7 +747,7 @@ export default function InventoryIndex() {
                                                     onClick={() =>
                                                         handlePushStock(sku.id)
                                                     }
-                                                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50/70 px-2 py-1 text-[11px] font-bold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
+                                                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50/70 px-2 py-1 text-[11px] font-semibold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
                                                 >
                                                     <RefreshCw
                                                         className={`h-3 w-3 ${pushingSkuId === sku.id ? 'animate-spin' : ''}`}
@@ -630,34 +775,33 @@ export default function InventoryIndex() {
                         skus.map((sku) => (
                             <div
                                 key={sku.id}
-                                className="rounded-2xl border border-border-subtle bg-surface p-4"
+                                className="rounded-xl border border-border-subtle bg-surface p-4 shadow-xs"
                             >
-                                <div className="flex items-start justify-between gap-2">
+                                <div className="flex items-start justify-between gap-3">
                                     <div className="min-w-0">
-                                        <div className="flex flex-wrap items-center gap-1.5">
-                                            <span className="font-mono text-xs font-bold text-navy">
+                                        <p className="text-[13px] leading-snug font-semibold text-text-primary">
+                                            {sku.name}
+                                        </p>
+                                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                            <span className="font-mono text-xs text-text-muted">
                                                 {sku.sku}
                                             </span>
                                             {sku.is_bundle && (
-                                                <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-bold text-navy uppercase">
+                                                <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-navy">
                                                     Paket
                                                 </span>
                                             )}
                                             {!sku.is_active && (
-                                                <span className="rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 text-[11px] font-bold text-text-muted uppercase">
+                                                <span className="rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 text-[11px] font-semibold text-text-muted">
                                                     Nonaktif
                                                 </span>
                                             )}
                                         </div>
-                                        <p className="mt-0.5 text-xs font-bold text-text-primary">
-                                            {sku.name}
-                                        </p>
-                                        {canViewReports &&
-                                            sku.price !== null && (
-                                                <p className="tabular-nums mt-0.5 text-[11px] font-semibold text-navy">
-                                                    {formatRupiah(sku.price)}
-                                                </p>
-                                            )}
+                                        {sku.price !== null && (
+                                            <p className="tabular-nums mt-0.5 text-xs text-text-muted">
+                                                {formatRupiah(sku.price)}
+                                            </p>
+                                        )}
                                         {sku.is_bundle &&
                                             sku.bundle_items.length > 0 && (
                                                 <p className="mt-0.5 text-[11px] text-text-muted">
@@ -673,51 +817,95 @@ export default function InventoryIndex() {
                                     </div>
                                     <div className="tabular-nums shrink-0 text-right">
                                         <p
-                                            className={`text-sm font-bold ${sku.is_low ? 'text-danger' : 'text-text-primary'}`}
+                                            className={`text-lg leading-none font-semibold ${sku.is_low ? 'text-danger' : 'text-text-primary'}`}
                                         >
-                                            {sku.effective_stock} pcs
+                                            {sku.effective_stock}
+                                            <span className="ml-0.5 text-xs font-normal text-text-muted">
+                                                pcs
+                                            </span>
                                         </p>
-                                        <p className="text-[10px] text-emerald-700">
-                                            Jual {sku.available_stock} (aman{' '}
-                                            {sku.safety_buffer})
+                                        <p className="mt-1 text-[11px] text-text-muted">
+                                            {sku.available_stock} bisa dijual
                                         </p>
+                                        {sku.forecast &&
+                                            (sku.forecast.days_of_inventory !==
+                                                null ||
+                                                sku.forecast.urgency ===
+                                                    'critical') && (
+                                                <span
+                                                    className={`mt-1 inline-block rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                                        sku.forecast.urgency ===
+                                                        'critical'
+                                                            ? 'border-rose-200 bg-rose-50 text-rose-700'
+                                                            : sku.forecast
+                                                                  .urgency ===
+                                                                'warning'
+                                                              ? 'border-amber-200 bg-amber-50 text-amber-800'
+                                                              : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                    }`}
+                                                >
+                                                    {sku.forecast
+                                                        .days_of_inventory !==
+                                                    null
+                                                        ? `Habis ±${sku.forecast.days_of_inventory}h`
+                                                        : 'Perlu restock'}
+                                                </span>
+                                            )}
                                     </div>
                                 </div>
                                 {sku.listings.length > 0 && (
-                                    <div className="mt-2.5 flex flex-wrap gap-1">
+                                    <div className="mt-2.5 flex flex-wrap gap-1.5">
                                         {sku.listings.map((l) =>
-                                            canViewReports ? (
-                                                <button
+                                            showProductTools ? (
+                                                <div
                                                     key={l.id}
-                                                    type="button"
-                                                    onClick={() =>
-                                                        router.patch(
-                                                            `/inventory/listings/${l.id}`,
-                                                            {
-                                                                sync_stock:
-                                                                    !l.sync_stock,
-                                                            },
-                                                            {
-                                                                preserveScroll: true,
-                                                            },
-                                                        )
-                                                    }
-                                                    className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${
-                                                        l.sync_stock
-                                                            ? channelBadgeClass(
-                                                                  l.channel_code,
-                                                              )
-                                                            : 'border-border-subtle bg-surface-muted text-text-muted line-through'
-                                                    }`}
+                                                    className="inline-flex items-center overflow-hidden rounded-md border border-border-subtle"
                                                 >
-                                                    {l.channel_name} (
-                                                    {l.last_synced_stock ?? '-'}
-                                                    )
-                                                </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            toggleListing(l)
+                                                        }
+                                                        className={`px-2 py-0.5 text-[11px] font-medium tabular-nums ${
+                                                            l.sync_stock
+                                                                ? channelBadgeClass(
+                                                                      l.channel_code,
+                                                                  )
+                                                                : 'bg-surface-muted text-text-muted line-through'
+                                                        }`}
+                                                    >
+                                                        {l.channel_name} (
+                                                        {l.last_synced_stock ??
+                                                            '-'}
+                                                        )
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            guard(
+                                                                'products.edit',
+                                                                () =>
+                                                                    setRemapping(
+                                                                        {
+                                                                            listing:
+                                                                                l,
+                                                                            currentSku:
+                                                                                sku,
+                                                                        },
+                                                                    ),
+                                                            )
+                                                        }
+                                                        title="Pindahkan listing ke SKU lain"
+                                                        aria-label="Pindahkan listing"
+                                                        className="border-l border-border-subtle bg-surface px-1.5 py-0.5 text-text-muted hover:text-navy"
+                                                    >
+                                                        <ArrowRightLeft className="h-3 w-3" />
+                                                    </button>
+                                                </div>
                                             ) : (
                                                 <span
                                                     key={l.id}
-                                                    className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${
+                                                    className={`rounded-md border px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${
                                                         l.sync_stock
                                                             ? channelBadgeClass(
                                                                   l.channel_code,
@@ -733,48 +921,54 @@ export default function InventoryIndex() {
                                         )}
                                     </div>
                                 )}
-                                <div className="mt-3 flex flex-wrap gap-2">
-                                    {canViewReports && (
+                                <div className="mt-3.5 flex gap-2 border-t border-border-subtle pt-3">
+                                    {showProductTools && (
                                         <>
                                             <button
                                                 type="button"
-                                                onClick={() => setEditing(sku)}
-                                                className="inline-flex items-center justify-center gap-1 rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-primary"
+                                                onClick={() => openEdit(sku)}
+                                                aria-label="Edit produk"
+                                                title="Edit produk"
+                                                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-subtle text-text-muted hover:bg-surface-muted"
                                             >
-                                                <Pencil className="h-3 w-3" />
-                                                Edit
+                                                <Pencil className="h-4 w-4" />
                                             </button>
                                             <button
                                                 type="button"
-                                                onClick={() => setLinking(sku)}
-                                                className="inline-flex items-center justify-center gap-1 rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-primary"
+                                                onClick={() => openLink(sku)}
+                                                aria-label="Tautan toko"
+                                                title="Tautan toko"
+                                                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-subtle text-text-muted hover:bg-surface-muted"
                                             >
-                                                <Link2 className="h-3 w-3" />
-                                                Toko
+                                                <Link2 className="h-4 w-4" />
                                             </button>
                                         </>
                                     )}
                                     {!sku.is_bundle && (
                                         <button
                                             type="button"
-                                            onClick={() => setAdjusting(sku)}
-                                            className="flex-1 rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-primary"
+                                            onClick={() => openAdjust(sku)}
+                                            className={`${btn.secondary} flex-1 px-2`}
                                         >
-                                            Ubah Stok
+                                            Ubah stok
                                         </button>
                                     )}
                                     <button
                                         type="button"
                                         disabled={pushingSkuId === sku.id}
                                         onClick={() => handlePushStock(sku.id)}
-                                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-navy px-3 py-1.5 text-xs font-bold text-white disabled:opacity-60"
+                                        className={`${btn.primary} flex-1 px-2`}
                                     >
                                         <RefreshCw
-                                            className={`h-3 w-3 ${pushingSkuId === sku.id ? 'animate-spin' : ''}`}
+                                            className={
+                                                pushingSkuId === sku.id
+                                                    ? 'animate-spin'
+                                                    : ''
+                                            }
                                         />
                                         {pushingSkuId === sku.id
-                                            ? 'Mengirim...'
-                                            : 'Update Toko'}
+                                            ? 'Mengirim…'
+                                            : 'Kirim ke toko'}
                                     </button>
                                 </div>
                             </div>
@@ -796,11 +990,11 @@ export default function InventoryIndex() {
                                         className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs"
                                     >
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className="font-mono font-bold text-navy">
+                                            <span className="font-mono font-semibold text-navy">
                                                 {m.sku}
                                             </span>
                                             <span
-                                                className={`tabular-nums rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                                                className={`tabular-nums rounded-lg px-2 py-0.5 text-[11px] font-semibold ${
                                                     m.delta >= 0
                                                         ? 'bg-emerald-50 text-emerald-700'
                                                         : 'bg-rose-50 text-danger'
@@ -829,53 +1023,61 @@ export default function InventoryIndex() {
 
                             <div className="hidden overflow-x-auto md:block">
                                 <table className="w-full text-left text-xs">
-                            <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
-                                <tr>
-                                    <th className="py-2 pr-3">Waktu</th>
-                                    <th className="py-2 pr-3">Kode Produk</th>
-                                    <th className="py-2 pr-3 text-right">
-                                        Perubahan
-                                    </th>
-                                    <th className="py-2 pr-3 text-right">
-                                        Sisa Akhir
-                                    </th>
-                                    <th className="py-2 pr-3">Asal Kejadian</th>
-                                    <th className="py-2">Keterangan</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-border-subtle tabular-nums">
-                                {movements.map((m) => (
-                                    <tr key={m.id}>
-                                        <td className="py-2 pr-3 text-text-muted">
-                                            {formatDateTime(m.created_at)}
-                                        </td>
-                                        <td className="py-2 pr-3 font-mono font-semibold text-navy">
-                                            {m.sku}
-                                        </td>
-                                        <td
-                                            className={`py-2 pr-3 text-right font-bold ${
-                                                m.delta >= 0
-                                                    ? 'text-emerald-700'
-                                                    : 'text-danger'
-                                            }`}
-                                        >
-                                            {m.delta > 0
-                                                ? `+${m.delta}`
-                                                : m.delta}
-                                        </td>
-                                        <td className="py-2 pr-3 text-right font-semibold">
-                                            {m.stock_after}
-                                        </td>
-                                        <td className="py-2 pr-3 text-text-muted">
-                                            {m.source}
-                                        </td>
-                                        <td className="py-2 text-text-muted">
-                                            {m.note ?? m.reference_id ?? '—'}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                    <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
+                                        <tr>
+                                            <th className="py-2 pr-3">Waktu</th>
+                                            <th className="py-2 pr-3">
+                                                Kode Produk
+                                            </th>
+                                            <th className="py-2 pr-3 text-right">
+                                                Perubahan
+                                            </th>
+                                            <th className="py-2 pr-3 text-right">
+                                                Sisa Akhir
+                                            </th>
+                                            <th className="py-2 pr-3">
+                                                Asal Kejadian
+                                            </th>
+                                            <th className="py-2">Keterangan</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-border-subtle tabular-nums">
+                                        {movements.map((m) => (
+                                            <tr key={m.id}>
+                                                <td className="py-2 pr-3 text-text-muted">
+                                                    {formatDateTime(
+                                                        m.created_at,
+                                                    )}
+                                                </td>
+                                                <td className="py-2 pr-3 font-mono font-semibold text-navy">
+                                                    {m.sku}
+                                                </td>
+                                                <td
+                                                    className={`py-2 pr-3 text-right font-semibold ${
+                                                        m.delta >= 0
+                                                            ? 'text-emerald-700'
+                                                            : 'text-danger'
+                                                    }`}
+                                                >
+                                                    {m.delta > 0
+                                                        ? `+${m.delta}`
+                                                        : m.delta}
+                                                </td>
+                                                <td className="py-2 pr-3 text-right font-semibold">
+                                                    {m.stock_after}
+                                                </td>
+                                                <td className="py-2 pr-3 text-text-muted">
+                                                    {m.source}
+                                                </td>
+                                                <td className="py-2 text-text-muted">
+                                                    {m.note ??
+                                                        m.reference_id ??
+                                                        '—'}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
                             </div>
                         </>
                     )}
@@ -901,6 +1103,15 @@ export default function InventoryIndex() {
                         sku={linking}
                         channels={channelOptions}
                         onClose={() => setLinking(null)}
+                    />
+                )}
+
+                {remapping && (
+                    <RemapListingModal
+                        listing={remapping.listing}
+                        currentSku={remapping.currentSku}
+                        skuOptions={allSkuOptions}
+                        onClose={() => setRemapping(null)}
                     />
                 )}
 
@@ -942,7 +1153,7 @@ function ImportAccurateCsvModal({ onClose }: { onClose: () => void }) {
                 className="w-full max-w-md space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
                 <div className="border-b border-border-subtle pb-3">
-                    <h2 className="text-base font-bold text-text-primary">
+                    <h2 className="text-base font-semibold text-text-primary">
                         Impor CSV Barang Accurate Online
                     </h2>
                     <p className="mt-1 text-xs text-text-muted">
@@ -986,7 +1197,7 @@ function ImportAccurateCsvModal({ onClose }: { onClose: () => void }) {
                     <button
                         type="submit"
                         disabled={form.processing}
-                        className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
                         {form.processing ? 'Mengimpor...' : 'Mulai Impor CSV'}
                     </button>
@@ -1065,7 +1276,7 @@ function EditSkuModal({
                 className="max-h-[90dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
                 <div className="border-b border-border-subtle pb-3">
-                    <h2 className="text-base font-bold text-text-primary">
+                    <h2 className="text-base font-semibold text-text-primary">
                         Edit Produk ({sku.sku})
                     </h2>
                     <p className="mt-0.5 text-[11px] text-text-muted">
@@ -1213,7 +1424,8 @@ function EditSkuModal({
                         }
                         className="accent-navy"
                     />
-                    Produk dijual di toko online (hapus centang jika bahan kemas atau stok internal)
+                    Produk dijual di toko online (hapus centang jika bahan kemas
+                    atau stok internal)
                 </label>
 
                 <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3 py-2 text-xs">
@@ -1232,13 +1444,13 @@ function EditSkuModal({
                 {form.data.is_bundle && (
                     <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
                         <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-text-primary">
+                            <span className="text-xs font-semibold text-text-primary">
                                 Komponen Paket
                             </span>
                             <button
                                 type="button"
                                 onClick={addComponent}
-                                className="text-xs font-bold text-navy hover:underline"
+                                className="text-xs font-semibold text-navy hover:underline"
                             >
                                 + Tambah Komponen
                             </button>
@@ -1248,7 +1460,9 @@ function EditSkuModal({
                                 <select
                                     value={item.component_sku_id}
                                     onChange={(e) => {
-                                        const next = [...form.data.bundle_items];
+                                        const next = [
+                                            ...form.data.bundle_items,
+                                        ];
                                         next[idx] = {
                                             ...next[idx],
                                             component_sku_id: Number(
@@ -1272,7 +1486,9 @@ function EditSkuModal({
                                     min={1}
                                     value={item.qty}
                                     onChange={(e) => {
-                                        const next = [...form.data.bundle_items];
+                                        const next = [
+                                            ...form.data.bundle_items,
+                                        ];
                                         next[idx] = {
                                             ...next[idx],
                                             qty: Number(e.target.value),
@@ -1323,7 +1539,7 @@ function EditSkuModal({
                     <button
                         type="submit"
                         disabled={form.processing}
-                        className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
                         {form.processing ? 'Menyimpan...' : 'Simpan Perubahan'}
                     </button>
@@ -1367,7 +1583,7 @@ function LinkListingModal({
                 className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
                 <div className="border-b border-border-subtle pb-3">
-                    <h2 className="text-base font-bold text-text-primary">
+                    <h2 className="text-base font-semibold text-text-primary">
                         Tautkan {sku.sku} ke Toko / Marketplace
                     </h2>
                     <p className="mt-0.5 text-xs text-text-muted">
@@ -1467,7 +1683,7 @@ function LinkListingModal({
                     <button
                         type="submit"
                         disabled={form.processing}
-                        className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
                         {form.processing ? 'Menyimpan...' : 'Simpan Tautan'}
                     </button>
@@ -1499,7 +1715,7 @@ function AdjustStockModal({
                 onSubmit={submit}
                 className="max-h-[90dvh] w-full max-w-sm space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
-                <h2 className="text-base font-bold text-text-primary">
+                <h2 className="text-base font-semibold text-text-primary">
                     Ubah Jumlah Stok ({sku.sku})
                 </h2>
                 <p className="text-xs leading-relaxed text-text-muted">
@@ -1544,7 +1760,7 @@ function AdjustStockModal({
                     <button
                         type="submit"
                         disabled={form.processing}
-                        className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover"
                     >
                         Simpan
                     </button>
@@ -1607,7 +1823,7 @@ function CreateSkuModal({
                 onSubmit={submit}
                 className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-6 shadow-xl"
             >
-                <h2 className="text-base font-bold text-text-primary">
+                <h2 className="text-base font-semibold text-text-primary">
                     Tambah Produk atau Paket Baru
                 </h2>
 
@@ -1711,13 +1927,13 @@ function CreateSkuModal({
                 {form.data.is_bundle && (
                     <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
                         <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-text-primary">
+                            <span className="text-xs font-semibold text-text-primary">
                                 Produk Isi Paket
                             </span>
                             <button
                                 type="button"
                                 onClick={addComponent}
-                                className="text-xs font-bold text-navy hover:underline"
+                                className="text-xs font-semibold text-navy hover:underline"
                             >
                                 + Tambah Isi Paket
                             </button>
@@ -1727,7 +1943,9 @@ function CreateSkuModal({
                                 <select
                                     value={item.component_sku_id}
                                     onChange={(e) => {
-                                        const next = [...form.data.bundle_items];
+                                        const next = [
+                                            ...form.data.bundle_items,
+                                        ];
                                         next[idx] = {
                                             ...next[idx],
                                             component_sku_id: Number(
@@ -1749,7 +1967,9 @@ function CreateSkuModal({
                                     min={1}
                                     value={item.qty}
                                     onChange={(e) => {
-                                        const next = [...form.data.bundle_items];
+                                        const next = [
+                                            ...form.data.bundle_items,
+                                        ];
                                         next[idx] = {
                                             ...next[idx],
                                             qty: Number(e.target.value),
@@ -1774,9 +1994,155 @@ function CreateSkuModal({
                     <button
                         type="submit"
                         disabled={form.processing}
-                        className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover"
                     >
                         Simpan Produk
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+}
+
+function RemapListingModal({
+    listing,
+    currentSku,
+    skuOptions,
+    onClose,
+}: {
+    listing: SkuRow['listings'][number];
+    currentSku: SkuRow;
+    skuOptions: Array<{
+        id: number;
+        sku: string;
+        name: string;
+        is_bundle: boolean;
+        stock_on_hand: number;
+    }>;
+    onClose: () => void;
+}) {
+    const [filterText, setFilterText] = useState('');
+    const form = useForm({
+        master_sku_id: currentSku.id,
+        relink_orders: true,
+    });
+
+    const filtered = skuOptions.filter((s) => {
+        const q = filterText.trim().toLowerCase();
+        if (!q) return true;
+        return (
+            s.sku.toLowerCase().includes(q) || s.name.toLowerCase().includes(q)
+        );
+    });
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        form.patch(`/inventory/listings/${listing.id}/remap`, {
+            preserveScroll: true,
+            onSuccess: () => onClose(),
+        });
+    };
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+            <form
+                onSubmit={submit}
+                className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl"
+            >
+                <div className="border-b border-border-subtle pb-3">
+                    <h2 className="text-base font-semibold text-text-primary">
+                        Pindahkan / Gabungkan SKU Toko Online
+                    </h2>
+                    <p className="mt-0.5 text-xs text-text-muted">
+                        Petakan listing marketplace ini ke Master SKU gudang
+                        yang benar agar stok &amp; laporan terhubung otomatis.
+                    </p>
+                </div>
+
+                <div className="rounded-xl border border-border-subtle bg-surface-muted/50 p-3 text-xs">
+                    <p className="font-semibold text-text-primary">
+                        {listing.channel_name} ·{' '}
+                        <span className="font-mono text-navy">
+                            {listing.external_sku || 'Tanpa Seller SKU'}
+                        </span>
+                    </p>
+                    {listing.external_name && (
+                        <p className="mt-0.5 text-[11px] text-text-muted">
+                            Nama di Toko: {listing.external_name}
+                        </p>
+                    )}
+                    <p className="mt-1 text-[11px] text-text-muted">
+                        Saat ini tertaut ke:{' '}
+                        <strong className="font-mono text-text-primary">
+                            {currentSku.sku}
+                        </strong>{' '}
+                        ({currentSku.name})
+                    </p>
+                </div>
+
+                <div>
+                    <label className="mb-1 block text-xs font-semibold text-text-primary">
+                        Cari Master SKU Tujuan
+                    </label>
+                    <input
+                        value={filterText}
+                        onChange={(e) => setFilterText(e.target.value)}
+                        placeholder="Ketik kode SKU atau nama produk..."
+                        className="mb-2 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                    />
+                    <select
+                        value={form.data.master_sku_id}
+                        onChange={(e) =>
+                            form.setData(
+                                'master_sku_id',
+                                Number(e.target.value),
+                            )
+                        }
+                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                    >
+                        {filtered.map((s) => (
+                            <option key={s.id} value={s.id}>
+                                {s.sku} — {s.name}{' '}
+                                {s.is_bundle ? '(Paket)' : `(Stok ${s.stock_on_hand})`}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                <label className="flex items-start gap-2 rounded-xl border border-border-subtle bg-surface-muted/40 px-3 py-2 text-[11px] text-text-primary">
+                    <input
+                        type="checkbox"
+                        checked={form.data.relink_orders}
+                        onChange={(e) =>
+                            form.setData('relink_orders', e.target.checked)
+                        }
+                        className="mt-0.5 accent-navy"
+                    />
+                    <span>
+                        Ikut tautkan riwayat item pesanan dengan SKU{' '}
+                        <code className="font-mono">
+                            {listing.external_sku || '-'}
+                        </code>{' '}
+                        ke Master SKU tujuan agar analitik &amp; HPP akurat.
+                    </span>
+                </label>
+
+                <div className="flex justify-end gap-2 pt-1">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="rounded-xl border border-border-subtle px-4 py-2 text-xs font-semibold text-text-muted hover:text-text-primary"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={form.processing}
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
+                    >
+                        {form.processing
+                            ? 'Memindahkan...'
+                            : 'Simpan Pemetaan SKU'}
                     </button>
                 </div>
             </form>

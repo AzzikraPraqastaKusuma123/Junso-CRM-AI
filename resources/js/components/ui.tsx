@@ -1,5 +1,13 @@
 import { Link } from '@inertiajs/react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+    CheckCircle2,
+    ChevronLeft,
+    ChevronRight,
+    HelpCircle,
+    Sparkles,
+    X,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { PaginatorLink } from '@/types';
 
 export function Pagination({
@@ -234,3 +242,317 @@ export const btn = {
     ghost: `${btnBase} text-text-muted hover:bg-surface-muted hover:text-text-primary`,
     danger: `${btnBase} border border-red-200 bg-surface text-red-700 shadow-xs hover:bg-red-50`,
 } as const;
+
+/**
+ * Pilihan periode / mode: kotak abu dengan satu pilihan aktif.
+ * Di HP bisa digeser horizontal bila tidak muat.
+ */
+export function Segmented<T extends string>({
+    options,
+    value,
+    onChange,
+    label,
+    stretch = false,
+}: {
+    options: ReadonlyArray<{ key: T; label: string }>;
+    value: T;
+    onChange: (next: T) => void;
+    label: string;
+    /** Penuh selebar layar di HP, tiap pilihan sama lebar. */
+    stretch?: boolean;
+}) {
+    return (
+        <div
+            role="radiogroup"
+            aria-label={label}
+            className={`no-scrollbar h-9 max-w-full overflow-x-auto rounded-lg border border-border-subtle bg-surface-muted/70 p-0.5 ${
+                stretch
+                    ? 'flex w-full *:flex-1 max-sm:*:px-1 max-sm:*:text-xs sm:inline-flex sm:w-auto sm:*:flex-none'
+                    : 'inline-flex'
+            }`}
+        >
+            {options.map((opt) => {
+                const active = opt.key === value;
+                return (
+                    <button
+                        key={opt.key}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => onChange(opt.key)}
+                        className={`shrink-0 rounded-md px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                            active
+                                ? 'bg-surface text-text-primary shadow-xs ring-1 ring-border-subtle'
+                                : 'text-text-muted hover:text-text-primary'
+                        }`}
+                    >
+                        {opt.label}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+/** Tab bagian halaman: garis bawah, bukan pil, agar beda dari filter. */
+export function Tabs<T extends string>({
+    tabs,
+    value,
+    onChange,
+    label,
+    className = '',
+}: {
+    tabs: ReadonlyArray<{ key: T; label: string; count?: number }>;
+    value: T;
+    onChange: (next: T) => void;
+    label: string;
+    className?: string;
+}) {
+    return (
+        <div
+            role="tablist"
+            aria-label={label}
+            className={`no-scrollbar -mx-3 flex gap-5 overflow-x-auto border-b border-border-subtle px-3 sm:mx-0 sm:px-0 ${className}`}
+        >
+            {tabs.map((tab) => {
+                const active = tab.key === value;
+                return (
+                    <button
+                        key={tab.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => onChange(tab.key)}
+                        className={`relative -mb-px inline-flex h-10 shrink-0 items-center gap-1.5 border-b-2 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                            active
+                                ? 'border-navy text-text-primary'
+                                : 'border-transparent text-text-muted hover:text-text-primary'
+                        }`}
+                    >
+                        {tab.label}
+                        {typeof tab.count === 'number' && (
+                            <span
+                                className={`rounded-md px-1.5 py-px text-[11px] tabular-nums ${
+                                    active
+                                        ? 'bg-navy/[0.07] text-navy'
+                                        : 'bg-surface-muted text-text-muted'
+                                }`}
+                            >
+                                {tab.count}
+                            </span>
+                        )}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+/**
+ * Tooltip bahasa sederhana yang ramah HP & desktop (klik/tap untuk buka/tutup,
+ * aman tidak terpotong di tepi layar).
+ */
+export function InfoTip({
+    text,
+    label = 'Penjelasan istilah',
+}: {
+    text: string;
+    label?: string;
+}) {
+    const [open, setOpen] = useState(false);
+    const wrapRef = useRef<HTMLSpanElement | null>(null);
+
+    useEffect(() => {
+        if (!open) return;
+        const onDown = (e: MouseEvent) => {
+            if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+                setOpen(false);
+            }
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setOpen(false);
+        };
+        document.addEventListener('mousedown', onDown);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onDown);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, [open]);
+
+    return (
+        <span ref={wrapRef} className="relative inline-flex items-center align-middle">
+            <button
+                type="button"
+                aria-label={label}
+                aria-expanded={open}
+                onClick={(e) => {
+                    e.stopPropagation();
+                    setOpen((v) => !v);
+                }}
+                className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-muted hover:text-navy"
+            >
+                <HelpCircle className="h-3.5 w-3.5" />
+            </button>
+            {open && (
+                <span
+                    role="tooltip"
+                    className="fixed inset-x-4 bottom-20 z-50 rounded-xl border border-border-subtle bg-slate-900 px-3.5 py-2.5 text-left text-xs leading-relaxed font-normal text-white shadow-xl sm:absolute sm:inset-x-auto sm:bottom-full sm:left-1/2 sm:mb-2 sm:w-64 sm:-translate-x-1/2 sm:px-3 sm:py-2 sm:text-[11px]"
+                >
+                    {text}
+                </span>
+            )}
+        </span>
+    );
+}
+
+const ROLE_CHECKLIST: Record<
+    'administrator' | 'owner' | 'karyawan',
+    {
+        heading: string;
+        subtitle: string;
+        items: Array<{ title: string; hint: string; href: string }>;
+    }
+> = {
+    administrator: {
+        heading: 'Panduan Cepat Administrator',
+        subtitle:
+            '3 langkah utama memastikan semua jalur API, token, dan backup selalu sehat.',
+        items: [
+            {
+                title: 'Uji Semua Jalur & Token AI',
+                hint: 'Jalankan diagnostik 1-klik, cek durasi token TikTok/Shopee, & backup DB.',
+                href: '/admin/tokens',
+            },
+            {
+                title: 'Cek Koneksi Toko Online',
+                hint: 'Pastikan Website junso.id, TikTok Shop, dan Shopee terhubung.',
+                href: '/channels',
+            },
+            {
+                title: 'Atur Alert Telegram & Kuota AI',
+                hint: 'Aktifkan notifikasi gangguan otomatis & batas token AI harian.',
+                href: '/settings',
+            },
+        ],
+    },
+    owner: {
+        heading: 'Panduan Cepat Owner',
+        subtitle:
+            'Maksimalkan laporan profit riil, prediksi restock, dan laporan eksekutif PDF.',
+        items: [
+            {
+                title: 'Lengkapi HPP & Rekonsiliasi TikTok',
+                hint: 'Isi modal SKU & tarik potongan asli statement TikTok Finance.',
+                href: '/finance',
+            },
+            {
+                title: 'Cek Prediksi Stok Habis (Restock)',
+                hint: 'Lihat saran PO maklon 45 hari berdasarkan kecepatan jual riil.',
+                href: '/warehouse',
+            },
+            {
+                title: 'Cetak Laporan Eksekutif PDF',
+                hint: 'Ringkasan omzet, laba bersih, top produk & stok siap rapat.',
+                href: '/reports/executive-print',
+            },
+        ],
+    },
+    karyawan: {
+        heading: 'Panduan Kerja Cepat Tim Operasional',
+        subtitle:
+            'Alur harian anti salah kirim & jaga repeat order pelanggan skincare.',
+        items: [
+            {
+                title: 'Cek Packing & Cetak Packing Slip',
+                hint: 'Gunakan scanner barcode/SKU sebelum buat resi pesanan siap kemas.',
+                href: '/orders?status=ready_to_ship',
+            },
+            {
+                title: 'Follow-Up Repeat Order via WA',
+                hint: 'Sapa pelanggan 30–90 hari terakhir dengan pesan otomatis 1 klik.',
+                href: '/customers?segment=repeat_due',
+            },
+            {
+                title: 'Pantau Tugas Harian (NOT)',
+                hint: 'Periksa instruksi Owner & kirim bukti kerja langsung di chat NOT.',
+                href: '/tasks',
+            },
+        ],
+    },
+};
+
+/** Kartu checklist panduan cepat per peran (bisa ditutup, tersimpan di browser). */
+export function RoleOnboardingChecklist({
+    role,
+}: {
+    role: 'administrator' | 'owner' | 'karyawan';
+}) {
+    const storageKey = `junso.onboarding.dismissed.${role}`;
+    const [dismissed, setDismissed] = useState(true);
+
+    useEffect(() => {
+        setDismissed(window.localStorage.getItem(storageKey) === '1');
+    }, [storageKey]);
+
+    if (dismissed) {
+        return null;
+    }
+
+    const cfg = ROLE_CHECKLIST[role];
+
+    return (
+        <section className="rounded-2xl border border-navy/15 bg-gradient-to-br from-navy/[0.03] via-surface to-surface p-4 shadow-xs">
+            <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-navy text-white">
+                        <Sparkles className="h-3.5 w-3.5" />
+                    </span>
+                    <div>
+                        <h2 className="text-sm font-semibold text-text-primary">
+                            {cfg.heading}
+                        </h2>
+                        <p className="text-xs text-text-muted">
+                            {cfg.subtitle} · Tekan{' '}
+                            <kbd className="rounded border border-border-subtle bg-surface px-1 py-0.5 font-mono text-[10px] font-semibold text-navy">
+                                Ctrl+K
+                            </kbd>{' '}
+                            kapan saja untuk loncat menu cepat.
+                        </p>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => {
+                        window.localStorage.setItem(storageKey, '1');
+                        setDismissed(true);
+                    }}
+                    title="Sembunyikan panduan ini"
+                    aria-label="Sembunyikan panduan"
+                    className="rounded-lg p-1 text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                >
+                    <X className="h-4 w-4" />
+                </button>
+            </div>
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {cfg.items.map((item, idx) => (
+                    <Link
+                        key={item.href}
+                        href={item.href}
+                        className="group flex items-start gap-2.5 rounded-xl border border-border-subtle bg-surface p-3 transition-colors hover:border-navy/40 hover:bg-surface-muted/40"
+                    >
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-navy/60 group-hover:text-navy" />
+                        <div className="min-w-0">
+                            <p className="text-xs font-semibold text-text-primary group-hover:text-navy">
+                                {idx + 1}. {item.title}
+                            </p>
+                            <p className="mt-0.5 text-[11px] leading-snug text-text-muted">
+                                {item.hint}
+                            </p>
+                        </div>
+                    </Link>
+                ))}
+            </div>
+        </section>
+    );
+}

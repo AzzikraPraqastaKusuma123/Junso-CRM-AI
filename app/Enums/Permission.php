@@ -1,0 +1,93 @@
+<?php
+
+namespace App\Enums;
+
+/**
+ * Izin "ubah data" per bagian. Melihat halaman tetap mengikuti peran;
+ * mengubah data butuh izin yang diberikan Administrator (Owner juga).
+ */
+enum Permission: string
+{
+    case ProductsEdit = 'products.edit';
+    case StockManage = 'stock.manage';
+    case OrdersManage = 'orders.manage';
+    case WarehouseManage = 'warehouse.manage';
+    case SalesManage = 'sales.manage';
+    case FinanceManage = 'finance.manage';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::ProductsEdit => 'Ubah produk & harga jual',
+            self::StockManage => 'Koreksi & kirim stok',
+            self::OrdersManage => 'Proses pesanan',
+            self::WarehouseManage => 'Gudang: PO & stok opname',
+            self::SalesManage => 'Live & konten',
+            self::FinanceManage => 'Keuangan: biaya & HPP',
+        };
+    }
+
+    public function description(): string
+    {
+        return match ($this) {
+            self::ProductsEdit => 'Tambah/ubah produk, harga jual, stok minimum, dan tautan toko online.',
+            self::StockManage => 'Koreksi stok manual dan kirim stok ke website/marketplace.',
+            self::OrdersManage => 'Kirim pesanan, sinkron pesanan, input & impor pesanan manual.',
+            self::WarehouseManage => 'Buat/terima/batalkan PO dan jalankan stok opname.',
+            self::SalesManage => 'Catat, ubah, impor, dan hapus data Live & konten.',
+            self::FinanceManage => 'Catat/hapus biaya operasional dan ubah HPP produk.',
+        };
+    }
+
+    /** Peran yang boleh diberi izin ini. */
+    public function eligibleRoles(): array
+    {
+        return match ($this) {
+            self::ProductsEdit => [UserRole::Owner, UserRole::Karyawan, UserRole::Administrator],
+            self::FinanceManage => [UserRole::Owner],
+            default => [UserRole::Owner, UserRole::Karyawan],
+        };
+    }
+
+    public function eligibleFor(UserRole $role): bool
+    {
+        return in_array($role, $this->eligibleRoles(), true);
+    }
+
+    /** @return list<self> */
+    public static function forRole(UserRole $role): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $p): bool => $p->eligibleFor($role)));
+    }
+
+    /**
+     * Izin awal saat fitur dipasang, sama dengan hak sebelumnya agar
+     * pekerjaan tidak terhenti. Administrator bisa mencabutnya kapan saja.
+     *
+     * @return list<self>
+     */
+    public static function legacyDefaults(UserRole $role): array
+    {
+        return match ($role) {
+            UserRole::Owner => self::forRole(UserRole::Owner),
+            UserRole::Karyawan => [self::StockManage, self::OrdersManage, self::WarehouseManage, self::SalesManage],
+            UserRole::Administrator => [],
+        };
+    }
+
+    /** Cari izin dari kata-kata bebas (untuk chat asisten). */
+    public static function guess(string $text): ?self
+    {
+        $t = mb_strtolower($text);
+
+        return match (true) {
+            (bool) preg_match('/\b(harga|produk|sku|katalog)\b/u', $t) => self::ProductsEdit,
+            (bool) preg_match('/\b(keuangan|biaya|hpp|modal)\b/u', $t) => self::FinanceManage,
+            (bool) preg_match('/\b(po|opname|gudang|purchase)\b/u', $t) => self::WarehouseManage,
+            (bool) preg_match('/\b(pesanan|order|kirim paket|resi)\b/u', $t) => self::OrdersManage,
+            (bool) preg_match('/\b(live|konten|video)\b/u', $t) => self::SalesManage,
+            (bool) preg_match('/\b(stok|stock)\b/u', $t) => self::StockManage,
+            default => null,
+        };
+    }
+}

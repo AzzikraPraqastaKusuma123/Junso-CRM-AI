@@ -1,5 +1,6 @@
 import { Head, Link, router } from "@inertiajs/react";
 import {
+    CalendarRange,
     AlertTriangle,
     ArrowDownRight,
     ArrowUpRight,
@@ -10,11 +11,12 @@ import {
     Info,
     Pencil,
     Radio,
+    RefreshCw,
     Search,
     Trash2,
     Video,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
     confirmDelete,
     ContentPostModal,
@@ -28,7 +30,7 @@ import type {
     PillarOption,
     SkuOption,
 } from "@/components/sales-analytics-forms";
-import { PageHeader, SectionCard } from "@/components/ui";
+import { btn, PageHeader, SectionCard, Segmented, Tabs } from "@/components/ui";
 import {
     channelColorHex,
     formatGrowth,
@@ -155,11 +157,20 @@ type Props = {
             minutes: number;
             units: number;
             orders: number;
+            buyers: number;
+            views_total: number;
+            unique_viewers: number;
             viewers: number;
+            peak_viewers: number;
+            new_followers: number;
+            likes: number;
+            comments: number;
+            shares: number;
             clicks: number;
             units_per_hour: number;
             conversion: number;
             gmv: number | null;
+            gpm: number | null;
             ad_spend: number | null;
             roas: number | null;
         };
@@ -184,13 +195,20 @@ type Props = {
         pillars: PillarRow[];
     };
     insights: Insight[];
+    realtimeStatus?: {
+        tiktok_connected: boolean;
+        tiktok_mode: string;
+        tiktok_last_synced_at: string | null;
+        auto_sync_analytics: boolean;
+        server_time: string;
+    };
     filters: { period: string; from: string; to: string; tab: Tab };
     canViewFinancials: boolean;
     canCreateTask: boolean;
     skuOptions: SkuOption[];
     pillars: PillarOption[];
     assignees: Array<{ id: number; name: string }>;
-    feeRatePct: number;
+    feeRatePct: number | null;
 };
 
 type Tab = "produk" | "live" | "konten" | "evaluasi";
@@ -202,22 +220,31 @@ const CHANNELS: Array<{ code: ChannelCode; label: string }> = [
 ];
 
 const PERIODS = [
-    { key: "7d", label: "7 Hari" },
-    { key: "30d", label: "30 Hari" },
-    { key: "month", label: "Bulan Ini" },
-    { key: "90d", label: "90 Hari" },
+    { key: "7d", label: "7 hari" },
+    { key: "30d", label: "30 hari" },
+    { key: "month", label: "Bulan ini" },
+    { key: "90d", label: "90 hari" },
+    { key: "all", label: "Semua" },
 ];
 
 const nf = (n: number | null | undefined) =>
     Number(n ?? 0).toLocaleString("id-ID");
 
 const fmtDate = (iso: string) =>
-    new Date(iso).toLocaleString("id-ID", {
+    `${new Date(iso).toLocaleString("id-ID", {
         timeZone: "Asia/Jakarta",
         day: "2-digit",
         month: "short",
+        year: "numeric",
         hour: "2-digit",
         minute: "2-digit",
+    })} WIB`;
+
+const fmtDay = (ymd: string) =>
+    new Date(`${ymd}T00:00:00`).toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
     });
 
 const fmtMinutes = (m: number) =>
@@ -234,6 +261,7 @@ export default function SalesAnalyticsIndex(props: Props) {
         live,
         content,
         insights,
+        realtimeStatus,
         filters,
         canViewFinancials,
         canCreateTask,
@@ -253,11 +281,59 @@ export default function SalesAnalyticsIndex(props: Props) {
         ContentPostRow | "new" | null
     >(null);
     const [importOpen, setImportOpen] = useState(false);
+    const [autoRefresh, setAutoRefresh] = useState(true);
+    const [syncingRealtime, setSyncingRealtime] = useState(false);
     const [taskDraft, setTaskDraft] = useState<{
         title: string;
         description: string;
         area: string;
     } | null>(null);
+
+    // Auto-refresh data real-time tiap 30 detik (saat tab aktif & tidak ada modal terbuka).
+    useEffect(() => {
+        if (!autoRefresh || typeof window === "undefined") {
+            return;
+        }
+
+        const timer = window.setInterval(() => {
+            if (
+                document.visibilityState !== "visible" ||
+                liveModal !== null ||
+                contentModal !== null ||
+                importOpen ||
+                taskDraft !== null
+            ) {
+                return;
+            }
+            router.reload({
+                only: [
+                    "summary",
+                    "products",
+                    "trend",
+                    "unmapped",
+                    "slowMovers",
+                    "live",
+                    "content",
+                    "insights",
+                    "realtimeStatus",
+                ],
+            });
+        }, 30_000);
+
+        return () => window.clearInterval(timer);
+    }, [autoRefresh, liveModal, contentModal, importOpen, taskDraft]);
+
+    const handleSyncRealtime = () => {
+        router.post(
+            "/sales-analytics/sync-live",
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setSyncingRealtime(true),
+                onFinish: () => setSyncingRealtime(false),
+            },
+        );
+    };
 
     const go = (params: Record<string, string>) =>
         router.get(
@@ -281,7 +357,6 @@ export default function SalesAnalyticsIndex(props: Props) {
 
             <div className="space-y-3.5">
                 <PageHeader
-                    context="Penjualan"
                     title="Analisis Penjualan"
                     description={
                         canViewFinancials
@@ -292,123 +367,155 @@ export default function SalesAnalyticsIndex(props: Props) {
                         <>
                             <button
                                 type="button"
-                                onClick={() => setImportOpen(true)}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-text-primary hover:border-navy"
+                                disabled={syncingRealtime}
+                                onClick={handleSyncRealtime}
+                                className={btn.primary}
                             >
-                                <FileSpreadsheet className="h-3.5 w-3.5" />
-                                Impor CSV
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setContentModal("new")}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-text-primary hover:border-navy"
-                            >
-                                <Video className="h-3.5 w-3.5" />
-                                Catat Konten
+                                <RefreshCw
+                                    className={
+                                        syncingRealtime ? "animate-spin" : ""
+                                    }
+                                />
+                                {syncingRealtime
+                                    ? "Menyinkronkan…"
+                                    : "Sinkron Real-Time"}
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setLiveModal("new")}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3.5 py-2 text-xs font-bold text-white hover:bg-navy-hover"
+                                className={btn.secondary}
                             >
-                                <Radio className="h-3.5 w-3.5" />
+                                <Radio />
                                 Catat Live
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setContentModal("new")}
+                                className={btn.secondary}
+                            >
+                                <Video />
+                                Catat konten
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setImportOpen(true)}
+                                className={btn.secondary}
+                            >
+                                <FileSpreadsheet />
+                                Impor CSV
                             </button>
                         </>
                     }
                 />
 
-                {/* Filter periode + tab */}
-                <div className="flex flex-col gap-2 rounded-2xl border border-border-subtle bg-surface p-3 shadow-xs lg:flex-row lg:items-center lg:justify-between">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        {PERIODS.map((p) => (
-                            <button
-                                key={p.key}
-                                type="button"
-                                onClick={() => go({ period: p.key })}
-                                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                                    filters.period === p.key
-                                        ? "border-navy bg-navy text-white"
-                                        : "border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary"
+                {realtimeStatus && (
+                    <div
+                        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs ${
+                            realtimeStatus.tiktok_connected
+                                ? "border-emerald-200 bg-emerald-50/70 text-emerald-950"
+                                : "border-border-subtle bg-surface text-text-muted"
+                        }`}
+                    >
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span
+                                className={`h-2 w-2 rounded-full ${
+                                    realtimeStatus.tiktok_connected
+                                        ? "animate-pulse bg-emerald-500"
+                                        : "bg-amber-400"
                                 }`}
-                            >
-                                {p.label}
-                            </button>
-                        ))}
-                        <div className="flex items-center gap-1">
-                            <input
-                                type="date"
-                                value={customFrom}
-                                onChange={(e) => setCustomFrom(e.target.value)}
-                                className="rounded-lg border border-border-subtle px-2 py-1 text-xs"
-                                aria-label="Dari tanggal"
                             />
-                            <span className="text-xs text-text-muted">–</span>
-                            <input
-                                type="date"
-                                value={customTo}
-                                onChange={(e) => setCustomTo(e.target.value)}
-                                className="rounded-lg border border-border-subtle px-2 py-1 text-xs"
-                                aria-label="Sampai tanggal"
-                            />
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    go({
-                                        period: "custom",
-                                        from: customFrom,
-                                        to: customTo,
-                                    })
-                                }
-                                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
-                                    filters.period === "custom"
-                                        ? "border-navy bg-navy text-white"
-                                        : "border-border-subtle text-text-muted hover:text-text-primary"
-                                }`}
-                            >
-                                Terapkan
-                            </button>
+                            <span className="font-semibold text-text-primary">
+                                {realtimeStatus.tiktok_connected
+                                    ? "TikTok Shop API Live · Sinkron otomatis produk, order, Live & video"
+                                    : "TikTok Shop API belum terhubung"}
+                            </span>
+                            {realtimeStatus.tiktok_last_synced_at && (
+                                <span className="text-[11px] opacity-80">
+                                    · Terakhir sinkron{" "}
+                                    {fmtDate(
+                                        realtimeStatus.tiktok_last_synced_at,
+                                    )}
+                                </span>
+                            )}
                         </div>
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-text-primary">
+                            <input
+                                type="checkbox"
+                                checked={autoRefresh}
+                                onChange={(e) =>
+                                    setAutoRefresh(e.target.checked)
+                                }
+                                className="accent-navy"
+                            />
+                            Auto-refresh layar 30 dtk
+                        </label>
                     </div>
+                )}
 
-                    <div className="flex flex-wrap gap-1.5">
-                        {(
-                            [
-                                { key: "produk", label: "Penjualan Produk" },
-                                {
-                                    key: "live",
-                                    label: `Live (${live.summary.sessions})`,
-                                },
-                                {
-                                    key: "konten",
-                                    label: `Konten (${content.summary.posts})`,
-                                },
-                                {
-                                    key: "evaluasi",
-                                    label: `Evaluasi (${insights.length})`,
-                                },
-                            ] as Array<{ key: Tab; label: string }>
-                        ).map((t) => (
-                            <button
-                                key={t.key}
-                                type="button"
-                                onClick={() => switchTab(t.key)}
-                                className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
-                                    tab === t.key
-                                        ? "border-indigo-300 bg-indigo-50 text-navy"
-                                        : "border-border-subtle text-text-muted hover:text-text-primary"
-                                }`}
-                            >
-                                {t.label}
-                            </button>
-                        ))}
+                {/* Periode: preset + rentang tanggal sendiri */}
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                    <Segmented
+                        label="Periode"
+                        value={filters.period === "custom" ? ("" as string) : filters.period}
+                        onChange={(key) => go({ period: key })}
+                        options={PERIODS}
+                        stretch
+                    />
+                    <div
+                        className={`flex h-9 items-center gap-1 rounded-lg border bg-surface pr-0.5 pl-2 shadow-xs ${
+                            filters.period === "custom"
+                                ? "border-navy ring-1 ring-navy"
+                                : "border-border-subtle"
+                        }`}
+                    >
+                        <CalendarRange className="h-4 w-4 shrink-0 text-text-muted" />
+                        <input
+                            type="date"
+                            value={customFrom}
+                            onChange={(e) => setCustomFrom(e.target.value)}
+                            className="h-8 min-w-0 flex-1 bg-transparent px-1 text-[13px] text-text-primary outline-none sm:w-[8.5rem] sm:flex-none"
+                            aria-label="Dari tanggal"
+                        />
+                        <span className="text-xs text-text-muted">–</span>
+                        <input
+                            type="date"
+                            value={customTo}
+                            onChange={(e) => setCustomTo(e.target.value)}
+                            className="h-8 min-w-0 flex-1 bg-transparent px-1 text-[13px] text-text-primary outline-none sm:w-[8.5rem] sm:flex-none"
+                            aria-label="Sampai tanggal"
+                        />
+                        <button
+                            type="button"
+                            onClick={() =>
+                                go({
+                                    period: "custom",
+                                    from: customFrom,
+                                    to: customTo,
+                                })
+                            }
+                            className="h-8 shrink-0 rounded-md bg-surface-muted px-2.5 text-xs font-medium text-text-primary hover:bg-border-subtle"
+                        >
+                            Terapkan
+                        </button>
                     </div>
                 </div>
 
+                <Tabs
+                    label="Bagian analisis"
+                    value={tab}
+                    onChange={switchTab}
+                    tabs={[
+                        { key: "produk", label: "Penjualan produk" },
+                        { key: "live", label: "Live", count: live.summary.sessions },
+                        { key: "konten", label: "Konten", count: content.summary.posts },
+                        { key: "evaluasi", label: "Evaluasi", count: insights.length },
+                    ]}
+                />
+
                 <p className="text-xs text-text-muted">
-                    Periode {range.start} s/d {range.end} ({range.days} hari),
-                    dibandingkan dengan {range.prev_start} s/d {range.prev_end}.
-                    Hanya pesanan yang sudah dibayar yang dihitung.
+                    {fmtDay(range.start)} – {fmtDay(range.end)} ({range.days}{" "}
+                    hari), dibanding {fmtDay(range.prev_start)} –{" "}
+                    {fmtDay(range.prev_end)}. Hanya pesanan lunas yang dihitung.
                 </p>
 
                 {tab === "produk" && (
@@ -513,12 +620,16 @@ function Kpi({
 }) {
     return (
         <div className="bg-surface p-4">
-            <p className="text-[12px] text-text-muted">{label}</p>
+            <p className="text-[13px] text-text-muted">{label}</p>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
                 <p className="text-lg font-semibold tracking-tight text-text-primary tabular-nums sm:text-xl">
                     {value}
                 </p>
-                {growth !== undefined && <Growth value={growth} />}
+                {/* "baru" hanya bermakna bila periode ini memang ada isinya */}
+                {growth !== undefined &&
+                    !(growth === null && /^(Rps?)?0(s|$)/.test(value)) && (
+                        <Growth value={growth} />
+                    )}
             </div>
             {hint && (
                 <p className="mt-0.5 truncate text-[11px] text-text-muted">
@@ -688,7 +799,7 @@ function ProductTab({
                 )}
             </KpiGrid>
 
-            <div className="grid gap-3.5 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-3">
                 <SectionCard
                     title="Tren pcs terjual per hari"
                     subtitle="Ditumpuk per kanal penjualan"
@@ -766,7 +877,7 @@ function ProductTab({
                         <div className="hidden overflow-x-auto md:block">
                             <table className="w-full min-w-[860px] text-xs">
                                 <thead>
-                                    <tr className="border-b border-border-subtle text-left text-[11px] text-text-muted uppercase">
+                                    <tr className="border-b border-border-subtle text-left text-[11px] text-text-muted">
                                         <th className="py-2 pr-3 font-semibold">
                                             Produk
                                         </th>
@@ -820,7 +931,7 @@ function ProductTab({
                                                 <p className="text-[11px] text-text-muted">
                                                     {p.sku}
                                                     {p.is_bundle && (
-                                                        <span className="ml-1.5 rounded bg-indigo-50 px-1 text-[10px] font-semibold text-navy">
+                                                        <span className="ml-1.5 rounded bg-indigo-50 px-1 text-[11px] font-semibold text-navy">
                                                             Paket
                                                         </span>
                                                     )}
@@ -845,7 +956,7 @@ function ProductTab({
                                                     {nf(p.total_out)}
                                                 </span>
                                                 {p.via_bundle > 0 && (
-                                                    <p className="text-[10px] text-text-muted">
+                                                    <p className="text-[11px] text-text-muted">
                                                         +{nf(p.via_bundle)} dari
                                                         paket
                                                     </p>
@@ -901,7 +1012,7 @@ function ProductTab({
                                                                 </span>
                                                                 {p.margin_pct !==
                                                                     null && (
-                                                                    <p className="text-[10px] text-text-muted">
+                                                                    <p className="text-[11px] text-text-muted">
                                                                         {
                                                                             p.margin_pct
                                                                         }
@@ -954,7 +1065,7 @@ function ProductTab({
                                                 key={c.code}
                                                 className="rounded-lg bg-surface-muted/60 py-1"
                                             >
-                                                <p className="text-[10px] text-text-muted">
+                                                <p className="text-[11px] text-text-muted">
                                                     {c.code === "web_junso"
                                                         ? "Web"
                                                         : c.label}
@@ -991,7 +1102,7 @@ function ProductTab({
                 )}
             </SectionCard>
 
-            <div className="grid gap-3.5 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
                 <SectionCard
                     title="Belum terjual di periode ini"
                     subtitle="Produk aktif yang punya stok tapi belum keluar"
@@ -1142,7 +1253,7 @@ function TrendBars({ rows }: { rows: TrendRow[] }) {
                 {data.map((r, i) => (
                     <div
                         key={r.date}
-                        className="min-w-0 flex-1 text-center text-[10px] text-text-muted"
+                        className="min-w-0 flex-1 text-center text-[11px] text-text-muted"
                     >
                         {i % labelEvery === 0 ? r.label : ""}
                     </div>
@@ -1179,7 +1290,7 @@ function LiveTab({
 }: {
     live: Props["live"];
     canViewFinancials: boolean;
-    feeRatePct: number;
+    feeRatePct: number | null;
     onEdit: (s: LiveSessionRow) => void;
 }) {
     const s = live.summary;
@@ -1201,25 +1312,25 @@ function LiveTab({
         <div className="space-y-3.5">
             <KpiGrid>
                 <Kpi
-                    label="Sesi Live"
-                    value={nf(s.sessions)}
-                    hint={`Total ${fmtMinutes(s.minutes)}`}
+                    label="Views Live & Penonton"
+                    value={nf(s.views_total)}
+                    hint={`${nf(s.unique_viewers)} unik (UV) · puncak ${nf(s.peak_viewers)}`}
                 />
                 <Kpi
                     label="Pcs terjual dari Live"
                     value={`${nf(s.units)} pcs`}
-                    hint={`${nf(s.orders)} pesanan`}
+                    hint={`${nf(s.orders)} order${s.buyers > 0 ? ` · ${nf(s.buyers)} pembeli` : ""} · ${s.units_per_hour.toLocaleString("id-ID")} pcs/jam`}
                 />
                 <Kpi
-                    label="Pcs per jam Live"
-                    value={s.units_per_hour.toLocaleString("id-ID")}
-                    hint={`${nf(s.viewers)} penonton total`}
+                    label="Sesi & Interaksi Live"
+                    value={`${nf(s.sessions)} sesi`}
+                    hint={`${fmtMinutes(s.minutes)} · ${nf(s.likes)} likes · +${nf(s.new_followers)} follower`}
                 />
                 {canViewFinancials ? (
                     <Kpi
                         label="GMV Live"
                         value={formatRupiahCompact(s.gmv)}
-                        hint={`Iklan ${formatRupiahCompact(s.ad_spend)}${s.roas !== null ? ` · ROAS ${s.roas}x` : ""}`}
+                        hint={`${s.gpm !== null ? `GPM ${formatRupiahCompact(s.gpm)}/1rb views · ` : ""}Iklan ${formatRupiahCompact(s.ad_spend)}${s.roas !== null ? ` · ROAS ${s.roas}x` : ""}`}
                     />
                 ) : (
                     <Kpi
@@ -1230,7 +1341,7 @@ function LiveTab({
                 )}
             </KpiGrid>
 
-            <div className="grid gap-3.5 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
                 <SectionCard
                     title="Jam Live terbaik"
                     subtitle="Diurutkan dari pcs per jam tertinggi"
@@ -1309,7 +1420,9 @@ function LiveTab({
                 title="Riwayat sesi Live"
                 subtitle={
                     canViewFinancials
-                        ? `Estimasi laba = GMV − potongan platform ±${feeRatePct}% − HPP produk − iklan (perlu pcs per produk).`
+                        ? feeRatePct !== null
+                            ? `Estimasi laba = GMV − potongan TikTok ${feeRatePct}% (rata-rata nyata dari pesanan yang sudah cair) − HPP produk − iklan (perlu pcs per produk).`
+                            : "Estimasi laba muncul setelah TikTok mencairkan pesanan (potongan resmi dari Finance API, bukan tebakan persen)."
                         : "Anda dapat mengubah sesi yang Anda catat sendiri."
                 }
             >
@@ -1334,6 +1447,11 @@ function LiveTab({
                                         {fmtDate(r.started_at)} ·{" "}
                                         {fmtMinutes(r.duration_minutes)} ·{" "}
                                         {r.platform}
+                                        {r.source === "api" && (
+                                            <span className="ml-1.5 rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700">
+                                                Sinkron API
+                                            </span>
+                                        )}
                                         {r.source === "csv" && " · impor CSV"}
                                         {r.creator_name &&
                                             ` · dicatat ${r.creator_name}`}
@@ -1346,14 +1464,22 @@ function LiveTab({
                                     label="sesi Live ini"
                                 />
                             </div>
-                            <div className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                            <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-8">
                                 <Stat
-                                    label="Penonton"
-                                    value={nf(r.viewers_total)}
+                                    label="Views Live"
+                                    value={nf(r.views_total)}
+                                />
+                                <Stat
+                                    label="Penonton (UV)"
+                                    value={nf(r.unique_viewers)}
                                 />
                                 <Stat
                                     label="Puncak"
                                     value={nf(r.peak_viewers)}
+                                />
+                                <Stat
+                                    label="Rata tonton"
+                                    value={`${nf(r.avg_watch_seconds)} dtk`}
                                 />
                                 <Stat
                                     label="Klik produk"
@@ -1363,18 +1489,32 @@ function LiveTab({
                                     label="Pesanan"
                                     value={`${nf(r.orders_count)} (${r.conversion}%)`}
                                 />
-                                <Stat label="Pcs" value={nf(r.units_sold)} />
                                 <Stat
-                                    label="Pcs/jam"
-                                    value={r.units_per_hour.toLocaleString(
-                                        "id-ID",
-                                    )}
+                                    label="Pembeli"
+                                    value={nf(r.buyers_count)}
+                                />
+                                <Stat
+                                    label="Pcs (pcs/jam)"
+                                    value={`${nf(r.units_sold)} (${r.units_per_hour.toLocaleString("id-ID")})`}
                                 />
                             </div>
+                            {(r.likes_count > 0 ||
+                                r.comments_count > 0 ||
+                                r.shares_count > 0 ||
+                                r.new_followers > 0) && (
+                                <p className="mt-1.5 text-[11px] text-text-muted">
+                                    Interaksi: {nf(r.likes_count)} likes ·{" "}
+                                    {nf(r.comments_count)} komentar ·{" "}
+                                    {nf(r.shares_count)} share · +
+                                    {nf(r.new_followers)} follower baru
+                                </p>
+                            )}
                             {canViewFinancials && (
                                 <p className="mt-2 text-[11px] text-text-muted">
-                                    GMV {formatRupiah(r.gmv)} · Iklan{" "}
-                                    {formatRupiah(r.ad_spend)}
+                                    GMV {formatRupiah(r.gmv)}
+                                    {r.gpm !== null &&
+                                        ` · GPM ${formatRupiah(r.gpm)}/1rb views`}{" "}
+                                    · Iklan {formatRupiah(r.ad_spend)}
                                     {r.roas !== null && ` · ROAS ${r.roas}x`}
                                     {" · "}
                                     {r.est_profit !== null ? (
@@ -1421,7 +1561,7 @@ function LiveTab({
 function Stat({ label, value }: { label: string; value: string }) {
     return (
         <div className="rounded-lg bg-surface-muted/60 px-2 py-1">
-            <p className="text-[10px] text-text-muted">{label}</p>
+            <p className="text-[11px] text-text-muted">{label}</p>
             <p className="font-semibold text-text-primary tabular-nums">
                 {value}
             </p>
@@ -1443,7 +1583,7 @@ function SimpleTable({
         <div className="overflow-x-auto">
             <table className="w-full min-w-[420px] text-xs">
                 <thead>
-                    <tr className="border-b border-border-subtle text-[11px] text-text-muted uppercase">
+                    <tr className="border-b border-border-subtle text-[11px] text-text-muted">
                         {head.map((h, i) => (
                             <th
                                 key={h}
@@ -1631,6 +1771,11 @@ function ContentTab({
                                         <p className="text-[11px] text-text-muted">
                                             {fmtDate(p.posted_at)} ·{" "}
                                             {p.pillar_label} · {p.platform}
+                                            {p.source === "api" && (
+                                                <span className="ml-1.5 rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700">
+                                                    Sinkron API
+                                                </span>
+                                            )}
                                             {p.source === "csv" &&
                                                 " · impor CSV"}
                                             {p.creator_name &&
@@ -1771,7 +1916,7 @@ function InsightsTab({
                                 <div className="min-w-0 flex-1">
                                     <p className="text-[13px] font-semibold text-text-primary">
                                         {i.title}
-                                        <span className="ml-2 rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold text-text-muted uppercase">
+                                        <span className="ml-2 rounded bg-surface-muted px-1.5 py-0.5 text-[11px] font-semibold text-text-muted">
                                             {AREA_LABEL[i.area]}
                                         </span>
                                     </p>

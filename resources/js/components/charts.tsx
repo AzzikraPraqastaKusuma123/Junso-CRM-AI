@@ -406,7 +406,7 @@ export function DualTrendAreaChart({
             </div>
 
             {activeRow && (
-                <div className="grid gap-4 border-t border-border-subtle pt-4 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 border-t border-border-subtle pt-4 sm:grid-cols-3">
                     <div>
                         <p className="text-xs text-text-muted">
                             Periode dipilih
@@ -514,7 +514,7 @@ export function ChannelShareDonut({
                 {slices.map((s) => (
                     <div key={s.id} className="flex items-center gap-2 text-xs">
                         <span
-                            className="font-bold"
+                            className="font-semibold"
                             style={{ color: s.color }}
                         >
                             →
@@ -522,7 +522,7 @@ export function ChannelShareDonut({
                         <span className="truncate font-medium text-text-muted">
                             {s.name === 'Website junso.id' ? 'Website' : s.name}:
                         </span>
-                        <span className="tabular-nums font-bold text-text-primary">
+                        <span className="tabular-nums font-semibold text-text-primary">
                             {formatRupiahCompact(s.gross_amount)}
                         </span>
                     </div>
@@ -558,7 +558,7 @@ export function ChannelShareDonut({
                         )}
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                    <span className="tabular-nums text-sm font-extrabold text-text-primary">
+                    <span className="tabular-nums text-sm font-semibold text-text-primary">
                         {topPct}%
                     </span>
                     <span className="text-[11px] font-medium text-text-muted">

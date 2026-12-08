@@ -53,7 +53,7 @@ export default function OwnerAudit() {
                             </Link>
                             <Link
                                 href="/account/security"
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3.5 py-2 text-xs font-bold text-white"
+                                className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white"
                             >
                                 <KeyRound className="h-3.5 w-3.5" />
                                 Profil Saya
@@ -82,7 +82,7 @@ export default function OwnerAudit() {
                                             size="sm"
                                         />
                                         <div className="min-w-0">
-                                            <p className="truncate font-bold text-text-primary">
+                                            <p className="truncate font-semibold text-text-primary">
                                                 {u.name}
                                             </p>
                                             <p className="truncate text-[11px] text-text-muted">
@@ -91,7 +91,7 @@ export default function OwnerAudit() {
                                         </div>
                                     </div>
                                     <span
-                                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                        className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                                             u.is_active
                                                 ? 'bg-emerald-50 text-emerald-700'
                                                 : 'bg-rose-50 text-rose-700'
@@ -101,7 +101,7 @@ export default function OwnerAudit() {
                                     </span>
                                 </div>
                                 <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 border-t border-border-subtle pt-2 text-[11px] text-text-muted">
-                                    <span className="rounded-md border border-border-subtle bg-surface px-2 py-0.5 text-[10px] font-bold text-text-primary uppercase">
+                                    <span className="rounded-md border border-border-subtle bg-surface px-2 py-0.5 text-[11px] font-semibold text-text-primary">
                                         {u.role_label}
                                     </span>
                                     <span className="tabular-nums">
@@ -141,7 +141,7 @@ export default function OwnerAudit() {
                                                     size="sm"
                                                 />
                                                 <div>
-                                                    <p className="font-bold text-text-primary">
+                                                    <p className="font-semibold text-text-primary">
                                                         {u.name}
                                                     </p>
                                                     <p className="text-[11px] text-text-muted">
@@ -151,13 +151,13 @@ export default function OwnerAudit() {
                                             </div>
                                         </td>
                                         <td className="px-2 py-2.5">
-                                            <span className="rounded-md border border-border-subtle bg-surface-muted px-2 py-0.5 text-[10px] font-bold uppercase">
+                                            <span className="rounded-md border border-border-subtle bg-surface-muted px-2 py-0.5 text-[11px] font-semibold">
                                                 {u.role_label}
                                             </span>
                                         </td>
                                         <td className="px-2 py-2.5">
                                             <span
-                                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                                                     u.is_active
                                                         ? 'bg-emerald-50 text-emerald-700'
                                                         : 'bg-rose-50 text-rose-700'
@@ -203,7 +203,7 @@ export default function OwnerAudit() {
                                         className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs"
                                     >
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className="font-bold text-navy uppercase">
+                                            <span className="font-semibold text-navy uppercase">
                                                 {log.event}
                                             </span>
                                             <span className="tabular-nums text-[11px] text-text-muted">
@@ -245,7 +245,7 @@ export default function OwnerAudit() {
                                                 <td className="px-2 py-2.5 font-semibold">
                                                     {log.email}
                                                 </td>
-                                                <td className="px-2 py-2.5 uppercase font-bold text-navy">
+                                                <td className="px-2 py-2.5 uppercase font-semibold text-navy">
                                                     {log.event}
                                                 </td>
                                                 <td className="px-2 py-2.5 font-mono text-[11px] text-text-muted">

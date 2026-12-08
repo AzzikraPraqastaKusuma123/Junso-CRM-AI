@@ -1,0 +1,157 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\AffiliateForm;
+use App\Models\AffiliateSubmission;
+use App\Services\AffiliateFormService;
+use App\Services\TikTokAffiliateSyncService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Throwable;
+
+/**
+ * Halaman publik terisolasi penuh untuk pengisian data anggota Affiliate JUNSO (`/f/{slug}`).
+ * Tidak terhubung ke halaman login maupun dashboard CRM dan dilengkapi anti-spam + kode akses opsional.
+ */
+class PublicAffiliateFormController extends Controller
+{
+    public function show(string $slug, AffiliateFormService $service): Response
+    {
+        if ($slug === 'affiliate-junso') {
+            $service->ensureDefaultForm();
+        }
+
+        $form = AffiliateForm::query()->where('slug', $slug)->firstOrFail();
+
+        return response()
+            ->view('public-affiliate-form', [
+                'form' => $form,
+            ])
+            ->header('X-Robots-Tag', 'noindex, nofollow, noarchive')
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    }
+
+    public function submit(
+        Request $request,
+        string $slug,
+        AffiliateFormService $service,
+        TikTokAffiliateSyncService $affiliateSync,
+    ): RedirectResponse {
+        $form = AffiliateForm::query()->where('slug', $slug)->firstOrFail();
+
+        if (! $form->is_active) {
+            return back()->with('error', 'Maaf, formulir pendaftaran ini sedang ditutup sementara oleh tim JUNSO.');
+        }
+
+        // Honeypot anti-bot: jika kolom jebakan tersembunyi terisi, tolak diam-diam tanpa simpan spam.
+        if (trim((string) $request->input('website_url', '')) !== '') {
+            return back()->with('success', $form->thank_you_message ?: 'Terima kasih! Data Kakak berhasil dikirim.');
+        }
+
+        // Verifikasi Kode Undangan Khusus Anggota Affiliate (bila diaktifkan Owner/Admin).
+        if ($form->require_access_code && trim((string) $form->access_code) !== '') {
+            $provided = strtolower(trim((string) $request->input('access_code', '')));
+            $expected = strtolower(trim((string) $form->access_code));
+            if ($provided === '' || ! hash_equals($expected, $provided)) {
+                return back()
+                    ->withErrors(['access_code' => 'Kode undangan anggota affiliate tidak valid. Hubungi tim JUNSO untuk kode resmi.'])
+                    ->withInput($request->except('access_code'));
+            }
+        }
+
+        $fields = is_array($form->fields) ? $form->fields : [];
+        $rules = [];
+        $messages = [];
+
+        foreach ($fields as $field) {
+            $key = (string) ($field['key'] ?? '');
+            if ($key === '') {
+                continue;
+            }
+            $label = (string) ($field['label'] ?? $key);
+            $type = (string) ($field['type'] ?? 'text');
+            $required = (bool) ($field['required'] ?? false);
+            $fieldPath = 'answers.'.$key;
+
+            if ($type === 'checkbox') {
+                $rules[$fieldPath] = $required ? ['accepted'] : ['nullable', 'boolean'];
+                $messages[$fieldPath.'.accepted'] = "Kolom \"{$label}\" wajib dicentang.";
+            } elseif ($type === 'number') {
+                $isAge = (($field['system_map'] ?? null) === 'age') || in_array($key, ['age', 'umur'], true);
+                $rules[$fieldPath] = [
+                    $required ? 'required' : 'nullable',
+                    'integer',
+                    $isAge ? 'min:12' : 'min:0',
+                    $isAge ? 'max:100' : 'max:999999999',
+                ];
+                $messages[$fieldPath.'.required'] = "Kolom \"{$label}\" wajib diisi.";
+                $messages[$fieldPath.'.integer'] = "Kolom \"{$label}\" harus berupa angka.";
+            } elseif ($type === 'select') {
+                $options = is_array($field['options'] ?? null) ? $field['options'] : [];
+                $rules[$fieldPath] = array_values(array_filter([
+                    $required ? 'required' : 'nullable',
+                    'string',
+                    'max:200',
+                    $options !== [] ? 'in:'.implode(',', array_map(fn ($o) => str_replace(',', '', (string) $o), $options)) : null,
+                ]));
+                $messages[$fieldPath.'.required'] = "Silakan pilih salah satu opsi pada \"{$label}\".";
+            } elseif ($type === 'textarea') {
+                $rules[$fieldPath] = [$required ? 'required' : 'nullable', 'string', 'max:1500'];
+                $messages[$fieldPath.'.required'] = "Kolom \"{$label}\" wajib diisi.";
+            } else {
+                $rules[$fieldPath] = [$required ? 'required' : 'nullable', 'string', 'max:200'];
+                $messages[$fieldPath.'.required'] = "Kolom \"{$label}\" wajib diisi.";
+            }
+        }
+
+        $validated = $request->validate($rules, $messages);
+        $rawAnswers = is_array($validated['answers'] ?? null) ? $validated['answers'] : [];
+
+        // Simpan hanya jawaban milik field resmi form ini agar payload bersih dari field injeksi.
+        $cleanAnswers = [];
+        foreach ($fields as $field) {
+            $key = (string) ($field['key'] ?? '');
+            if ($key === '' || ! array_key_exists($key, $rawAnswers)) {
+                continue;
+            }
+            $val = $rawAnswers[$key];
+            if (($field['type'] ?? '') === 'checkbox') {
+                $cleanAnswers[$key] = filter_var($val, FILTER_VALIDATE_BOOL);
+            } elseif (($field['type'] ?? '') === 'number') {
+                $cleanAnswers[$key] = $val !== null && $val !== '' ? (int) $val : null;
+            } else {
+                $cleanAnswers[$key] = is_string($val) ? trim($val) : $val;
+            }
+        }
+
+        $structured = $service->extractStructuredColumns($form, $cleanAnswers);
+
+        $submission = AffiliateSubmission::query()->create([
+            'affiliate_form_id' => $form->id,
+            ...$structured,
+            'answers' => $cleanAnswers,
+            'status' => 'baru',
+            'submitted_ip' => $request->ip(),
+            'submitted_at' => now(),
+        ]);
+
+        // Otomatis tautkan transaksi TikTok Affiliate yang sudah ada bila username TikTok cocok.
+        $affiliateSync->relinkSubmission($submission);
+
+        // Cek otomatis akun TikTok (validitas, followers, viewers) jika Creator Marketplace aktif.
+        if (! app()->runningUnitTests() && ! $affiliateSync->statusSummary()['marketplace_scope_missing']) {
+            try {
+                $affiliateSync->verifySubmissionCreator($submission, true);
+            } catch (Throwable) {
+                // Jangan blokir pengiriman form bila API TikTok sedang lambat; scheduler akan memverifikasi ulang.
+            }
+        }
+
+        return back()->with(
+            'success',
+            $form->thank_you_message ?: 'Terima kasih! Data akun affiliate Kakak berhasil disimpan.'
+        );
+    }
+}

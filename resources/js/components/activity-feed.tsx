@@ -1,0 +1,364 @@
+import { Link, router, usePage } from "@inertiajs/react";
+import { KeyRound, Loader2, ShieldCheck, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ActivityFeedData, PermissionCode, SharedProps } from "@/types";
+
+/* ------------------------------------------------------------------ */
+/* Izin ubah data                                                      */
+/* ------------------------------------------------------------------ */
+
+const REQUEST_EVENT = "junso:request-access";
+
+/** Buka dialog "Minta akses" dari halaman mana pun. */
+export function requestAccess(permission: PermissionCode) {
+    window.dispatchEvent(
+        new CustomEvent(REQUEST_EVENT, { detail: { permission } }),
+    );
+}
+
+/**
+ * `can(p)` = punya izin ubah data. `guard(p, fn)` menjalankan fn bila punya
+ * izin, bila tidak membuka dialog "Minta akses".
+ */
+export function useAccess() {
+    const { props } = usePage<SharedProps>();
+    const granted = props.auth.user?.permissions ?? [];
+    const can = (p: PermissionCode) => granted.includes(p);
+    const guard = (p: PermissionCode, fn: () => void) =>
+        can(p) ? fn() : requestAccess(p);
+
+    return { can, guard };
+}
+
+function readXsrf(): string {
+    const m = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : "";
+}
+
+/** Dialog minta akses: dipicu tombol tanpa izin atau penolakan dari server. */
+export function AccessRequestDialog() {
+    const { props } = usePage<SharedProps>();
+    const options = props.auth.user?.permission_options ?? [];
+    const [permission, setPermission] = useState<PermissionCode | null>(null);
+    const [reason, setReason] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [done, setDone] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+
+    const open = useCallback((p: PermissionCode) => {
+        setPermission(p);
+        setReason("");
+        setDone(null);
+        setError(null);
+    }, []);
+
+    useEffect(() => {
+        const onEvent = (e: Event) =>
+            open((e as CustomEvent<{ permission: PermissionCode }>).detail.permission);
+        window.addEventListener(REQUEST_EVENT, onEvent);
+        return () => window.removeEventListener(REQUEST_EVENT, onEvent);
+    }, [open]);
+
+    // Server menolak perubahan karena belum punya izin → tawarkan minta akses.
+    const required = props.flash.access_required ?? null;
+    useEffect(() => {
+        if (required) open(required);
+    }, [required, open]);
+
+    if (permission === null) return null;
+    const option = options.find((o) => o.value === permission);
+
+    const submit = async () => {
+        setBusy(true);
+        setError(null);
+        try {
+            const res = await fetch("/access-requests", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                    "X-Requested-With": "XMLHttpRequest",
+                    "X-XSRF-TOKEN": readXsrf(),
+                },
+                body: JSON.stringify({ permission, reason }),
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok) {
+                setError(
+                    data?.message ??
+                        (res.status === 429
+                            ? "Terlalu sering. Tunggu sebentar."
+                            : "Permintaan gagal dikirim."),
+                );
+                return;
+            }
+            setDone(data?.message ?? "Permintaan terkirim.");
+        } catch {
+            setError("Koneksi terputus. Coba lagi.");
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div
+            className="fixed inset-0 z-[70] flex items-end justify-center bg-black/30 p-3 sm:items-center"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Minta akses"
+            onClick={(e) => e.target === e.currentTarget && setPermission(null)}
+        >
+            <div className="w-full max-w-md rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl">
+                <div className="flex items-start gap-3">
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                        <KeyRound className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                        <p className="text-[15px] font-semibold text-text-primary">
+                            {done ? "Permintaan terkirim" : "Perlu izin dari Administrator"}
+                        </p>
+                        <p className="mt-0.5 text-[13px] text-text-muted">
+                            {done ??
+                                `Anda bisa melihat data ini, tetapi untuk mengubahnya perlu izin "${option?.label ?? permission}".`}
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setPermission(null)}
+                        aria-label="Tutup"
+                        className="rounded-md p-1 text-text-muted hover:bg-surface-muted"
+                    >
+                        <X className="h-4 w-4" />
+                    </button>
+                </div>
+
+                {!done && (
+                    <>
+                        {option?.description && (
+                            <p className="mt-3 rounded-lg bg-surface-muted/70 px-3 py-2 text-xs text-text-muted">
+                                Izin ini mencakup: {option.description}
+                            </p>
+                        )}
+                        <label className="mt-3 block">
+                            <span className="mb-1 block text-xs font-medium text-text-muted">
+                                Alasan (opsional)
+                            </span>
+                            <textarea
+                                value={reason}
+                                onChange={(e) => setReason(e.target.value)}
+                                rows={2}
+                                maxLength={500}
+                                placeholder="Contoh: perlu update harga promo akhir bulan."
+                                className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[13px] focus:border-navy focus:outline-none"
+                            />
+                        </label>
+                        {error && (
+                            <p className="mt-2 text-xs text-red-700">{error}</p>
+                        )}
+                        <p className="mt-2 text-[11px] text-text-muted">
+                            Bisa juga lewat chat asisten: ketik “minta akses …”.
+                        </p>
+                    </>
+                )}
+
+                <div className="mt-4 flex justify-end gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setPermission(null)}
+                        className="h-9 rounded-lg px-3.5 text-[13px] font-medium text-text-muted hover:bg-surface-muted"
+                    >
+                        {done ? "Tutup" : "Batal"}
+                    </button>
+                    {!done && (
+                        <button
+                            type="button"
+                            onClick={() => void submit()}
+                            disabled={busy}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-50"
+                        >
+                            {busy ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                                <ShieldCheck className="h-4 w-4" />
+                            )}
+                            Minta akses ke Admin
+                        </button>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/* ------------------------------------------------------------------ */
+/* Notifikasi perubahan data                                           */
+/* ------------------------------------------------------------------ */
+
+const POLL_MS = 45_000;
+
+/** Daftar perubahan + jumlah belum dibaca, diperbarui berkala. */
+export function useActivityFeed(initial: ActivityFeedData | undefined) {
+    const [feed, setFeed] = useState<ActivityFeedData>(
+        initial ?? { unread: 0, items: [] },
+    );
+    const [toast, setToast] = useState<ActivityFeedData["items"][number] | null>(null);
+    const lastTop = useRef<number>(initial?.items[0]?.id ?? 0);
+
+    // Props baru dari navigasi Inertia.
+    useEffect(() => {
+        if (initial) setFeed(initial);
+    }, [initial]);
+
+    const apply = useCallback((next: ActivityFeedData) => {
+        const top = next.items[0];
+        if (top && top.id > lastTop.current && top.unread) {
+            setToast(top);
+            window.setTimeout(() => setToast(null), 6000);
+        }
+        lastTop.current = Math.max(lastTop.current, top?.id ?? 0);
+        setFeed(next);
+    }, []);
+
+    useEffect(() => {
+        const tick = () => {
+            if (document.visibilityState !== "visible") return;
+            fetch("/activity", { headers: { Accept: "application/json" } })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((d: ActivityFeedData | null) => d && apply(d))
+                .catch(() => undefined);
+        };
+        const id = window.setInterval(tick, POLL_MS);
+        return () => window.clearInterval(id);
+    }, [apply]);
+
+    const markRead = useCallback(() => {
+        setFeed((f) =>
+            f.unread === 0
+                ? f
+                : { unread: 0, items: f.items.map((i) => ({ ...i, unread: false })) },
+        );
+        fetch("/activity/read", {
+            method: "POST",
+            headers: {
+                Accept: "application/json",
+                "X-Requested-With": "XMLHttpRequest",
+                "X-XSRF-TOKEN": readXsrf(),
+            },
+        }).catch(() => undefined);
+    }, []);
+
+    return { feed, markRead, toast, dismissToast: () => setToast(null) };
+}
+
+function timeAgo(iso: string | null): string {
+    if (!iso) return "";
+    const diff = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    if (diff < 60) return "baru saja";
+    if (diff < 3600) return `${Math.floor(diff / 60)} mnt lalu`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)} jam lalu`;
+    return new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+}
+
+/** Bagian "Perubahan terbaru" di dropdown lonceng. */
+export function ActivityFeedList({
+    feed,
+    onNavigate,
+}: {
+    feed: ActivityFeedData;
+    onNavigate: () => void;
+}) {
+    return (
+        <div className="mt-2 border-t border-border-subtle pt-2">
+            <p className="px-2 pb-1 text-[11px] font-semibold text-text-muted">
+                Perubahan terbaru
+            </p>
+            {feed.items.length === 0 ? (
+                <p className="px-2 py-3 text-center text-xs text-text-muted">
+                    Belum ada perubahan data.
+                </p>
+            ) : (
+                <ul className="max-h-80 space-y-0.5 overflow-y-auto">
+                    {feed.items.map((item) => {
+                        const body = (
+                            <>
+                                <span
+                                    className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${item.unread ? "bg-accent" : "bg-transparent"}`}
+                                />
+                                <span className="min-w-0 flex-1">
+                                    <span className="block text-[12px] leading-snug text-text-primary">
+                                        <strong className="font-semibold">{item.actor}</strong>{" "}
+                                        <span className="text-text-muted">· {item.module}</span>
+                                    </span>
+                                    <span className="mt-0.5 block text-[12px] leading-snug text-text-primary">
+                                        {item.message}
+                                    </span>
+                                    <span className="mt-0.5 block text-[11px] text-text-muted">
+                                        {timeAgo(item.created_at)}
+                                    </span>
+                                </span>
+                            </>
+                        );
+                        const cls = `flex gap-2 rounded-lg px-2 py-2 ${item.unread ? "bg-navy/[0.04]" : ""}`;
+                        return (
+                            <li key={item.id}>
+                                {item.link ? (
+                                    <Link
+                                        href={item.link}
+                                        onClick={onNavigate}
+                                        className={`${cls} hover:bg-surface-muted`}
+                                    >
+                                        {body}
+                                    </Link>
+                                ) : (
+                                    <div className={cls}>{body}</div>
+                                )}
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+        </div>
+    );
+}
+
+/** Notifikasi kecil saat ada perubahan baru masuk. */
+export function ActivityToast({
+    item,
+    onClose,
+}: {
+    item: ActivityFeedData["items"][number] | null;
+    onClose: () => void;
+}) {
+    if (!item) return null;
+    return (
+        <div
+            role="status"
+            className="fixed top-16 right-3 z-[65] w-[min(360px,calc(100vw-1.5rem))] rounded-xl border border-border-subtle bg-surface p-3 shadow-xl"
+        >
+            <div className="flex gap-2.5">
+                <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-accent" />
+                <button
+                    type="button"
+                    onClick={() => {
+                        onClose();
+                        if (item.link) router.visit(item.link);
+                    }}
+                    className="min-w-0 flex-1 text-left"
+                >
+                    <p className="text-[12px] font-semibold text-text-primary">
+                        {item.actor} · {item.module}
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-text-primary">{item.message}</p>
+                </button>
+                <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Tutup notifikasi"
+                    className="h-6 w-6 shrink-0 rounded text-text-muted hover:bg-surface-muted"
+                >
+                    <X className="mx-auto h-3.5 w-3.5" />
+                </button>
+            </div>
+        </div>
+    );
+}

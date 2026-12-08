@@ -1,8 +1,13 @@
 <?php
 
+use App\Http\Middleware\EnforcePublicFormHostIsolation;
+use App\Http\Middleware\EnsureUserHasPermission;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\LockAffiliateFormVisitor;
+use App\Http\Middleware\RecordActivity;
 use App\Http\Middleware\SecurityHeaders;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -15,19 +20,35 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trustProxies(at: '*');
+
         $middleware->validateCsrfTokens(except: [
             'webhooks/junso',
             'webhooks/shopee',
             'webhooks/tiktok',
         ]);
 
+        $middleware->web(prepend: [
+            EnforcePublicFormHostIsolation::class,
+        ]);
+
         $middleware->web(append: [
+            LockAffiliateFormVisitor::class,
             SecurityHeaders::class,
             HandleInertiaRequests::class,
+            RecordActivity::class,
         ]);
+
+        // Pastikan kunci pengunjung form affiliate berjalan sebelum middleware auth
+        // agar tamu yang mencoba membuka /owner atau /admin langsung dikembalikan ke form tanpa melihat redirect /login.
+        $middleware->prependToPriorityList(
+            AuthenticatesRequests::class,
+            LockAffiliateFormVisitor::class,
+        );
 
         $middleware->alias([
             'role' => EnsureUserHasRole::class,
+            'permission' => EnsureUserHasPermission::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

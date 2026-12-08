@@ -195,7 +195,7 @@ class WebsiteJunsoAdapter implements MarketplaceChannelInterface
             return false;
         }
 
-        $res = $this->signedRequest('POST', '/api/bridge/variants/'.urlencode($sku).'/stock', [], [
+        $res = $this->signedRequest('POST', '/api/bridge/variants/'.rawurlencode($sku).'/stock', [], [
             'stock' => max(0, $availableStock),
         ]);
 
@@ -209,7 +209,7 @@ class WebsiteJunsoAdapter implements MarketplaceChannelInterface
     public function shipOrder(Channel $channel, OmnichannelOrder $order, array $options = []): array
     {
         try {
-            $res = $this->signedRequest('POST', '/api/bridge/orders/'.urlencode((string) $order->external_order_id).'/ship', [], []);
+            $res = $this->signedRequest('POST', '/api/bridge/orders/'.rawurlencode((string) $order->external_order_id).'/ship', [], []);
         } catch (Throwable $e) {
             return [
                 'ok' => false,

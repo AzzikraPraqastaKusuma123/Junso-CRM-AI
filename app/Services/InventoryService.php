@@ -8,6 +8,7 @@ use App\Models\InventoryMovement;
 use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\SyncLog;
+use App\Models\SystemAlert;
 use App\Services\Channels\ChannelRegistry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -22,6 +23,7 @@ class InventoryService
     public function __construct(
         private readonly ChannelRegistry $registry,
         private readonly CrmSettingsService $settings,
+        private readonly SystemAlertService $alerts,
     ) {}
 
     /**
@@ -43,6 +45,12 @@ class InventoryService
         }
 
         $updated = DB::transaction(function () use ($sku, $delta, $source, $referenceId, $note, $idempotent): ?MasterSku {
+            // Kunci baris SKU dulu, baru cek idempoten: dua proses yang memotong
+            // stok untuk pesanan yang sama (webhook + sinkron terjadwal) antre di
+            // sini, sehingga stok tidak terpotong dua kali.
+            /** @var MasterSku $locked */
+            $locked = MasterSku::query()->whereKey($sku->id)->lockForUpdate()->firstOrFail();
+
             if ($idempotent && $referenceId !== null) {
                 $alreadyExists = InventoryMovement::query()
                     ->where('master_sku_id', $sku->id)
@@ -55,8 +63,6 @@ class InventoryService
                 }
             }
 
-            /** @var MasterSku $locked */
-            $locked = MasterSku::query()->whereKey($sku->id)->lockForUpdate()->firstOrFail();
             $before = $locked->stock_on_hand;
             $after = max(0, $before + $delta);
             $actualDelta = $after - $before;
@@ -222,7 +228,19 @@ class InventoryService
                 continue;
             }
 
+            // Abaikan listing placeholder dummy lama (TIKTOK-1..8 / SHOPEE-1..8 tanpa ID varian asli)
+            // agar tidak mendorong ID palsu ke API toko asli.
+            if (
+                trim((string) $listing->external_variant_id) === ''
+                && preg_match('/^(TIKTOK|SHOPEE)-\d+$/i', (string) $listing->external_product_id) === 1
+            ) {
+                continue;
+            }
+
             $adapter = $this->registry->resolve($channel->code);
+            if (method_exists($adapter, 'isConfigured') && ! $adapter->isConfigured($channel)) {
+                continue;
+            }
             $ok = false;
             $message = null;
 
@@ -236,14 +254,27 @@ class InventoryService
                 $message = "Gagal push stok {$sku->sku} ke {$channel->code->label()}: {$e->getMessage()}";
             }
 
+            $alertCode = mb_substr($channel->code->value.'.stock_push_failed.'.strtolower($sku->sku), 0, 80);
+
             if ($ok) {
                 $listing->update([
                     'last_synced_stock' => $available,
                     'last_synced_at' => now(),
                 ]);
                 $pushed++;
+                $this->alerts->resolveByCode($alertCode, $channel, "Push stok {$sku->sku} kembali berhasil.");
             } else {
                 $failed++;
+                $this->alerts->report(
+                    code: $alertCode,
+                    title: "Gagal update stok {$sku->sku} ke {$channel->code->label()}",
+                    message: (string) $message,
+                    channel: $channel,
+                    severity: SystemAlert::SEVERITY_CRITICAL,
+                    actionHint: "Periksa koneksi {$channel->code->label()} dan pastikan SKU {$sku->sku} masih aktif di toko.",
+                    actionUrl: '/channels',
+                    context: ['sku' => $sku->sku, 'available_stock' => $available],
+                );
             }
 
             SyncLog::query()->create([

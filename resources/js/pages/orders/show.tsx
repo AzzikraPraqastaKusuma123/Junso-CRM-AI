@@ -86,12 +86,12 @@ export default function OrderShow() {
                     actions={
                         <>
                             <span
-                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold uppercase ${channelBadgeClass(order.channel_code)}`}
+                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${channelBadgeClass(order.channel_code)}`}
                             >
                                 {order.channel_name}
                             </span>
                             <span
-                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold uppercase ${statusBadgeClass(order.status_unified)}`}
+                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${statusBadgeClass(order.status_unified)}`}
                             >
                                 {order.status_label}
                             </span>
@@ -100,7 +100,7 @@ export default function OrderShow() {
                                     type="button"
                                     disabled={shipping}
                                     onClick={handleShip}
-                                    className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                    className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                                 >
                                     <Truck className="h-4 w-4" />
                                     {shipping ? "Memproses..." : "Buat Resi"}
@@ -113,7 +113,7 @@ export default function OrderShow() {
                                         href={order.web_order_url}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-bold text-navy hover:bg-navy hover:text-white"
+                                        className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 h-9 text-[13px] font-medium text-navy hover:bg-navy hover:text-white"
                                     >
                                         <ExternalLink className="h-4 w-4" />
                                         Buka di Web
@@ -123,7 +123,7 @@ export default function OrderShow() {
                     }
                 />
 
-                <div className="grid gap-3.5 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-3">
                     <SectionCard
                         title="Barang yang Dipesan"
                         className="lg:col-span-2"
@@ -136,7 +136,7 @@ export default function OrderShow() {
                                 >
                                     <div className="flex items-start justify-between gap-2">
                                         <div className="min-w-0">
-                                            <p className="font-mono text-[11px] font-bold text-navy">
+                                            <p className="font-mono text-[11px] font-semibold text-navy">
                                                 {item.sku}
                                             </p>
                                             <p className="mt-0.5 font-semibold text-text-primary">
@@ -148,7 +148,7 @@ export default function OrderShow() {
                                                 )}
                                             </p>
                                         </div>
-                                        <span className="tabular-nums shrink-0 rounded-lg bg-surface px-2 py-0.5 font-bold text-text-primary">
+                                        <span className="tabular-nums shrink-0 rounded-lg bg-surface px-2 py-0.5 font-semibold text-text-primary">
                                             {item.qty} pcs
                                         </span>
                                     </div>
@@ -163,7 +163,7 @@ export default function OrderShow() {
                                                           )
                                                         : "—"}
                                                 </span>
-                                                <span className="font-bold text-text-primary">
+                                                <span className="font-semibold text-text-primary">
                                                     {formatRupiah(
                                                         item.line_total,
                                                     )}
@@ -218,7 +218,7 @@ export default function OrderShow() {
                                                       )
                                                     : "—"}
                                             </td>
-                                            <td className="py-2.5 text-right font-bold">
+                                            <td className="py-2.5 text-right font-semibold">
                                                 {canViewReports &&
                                                 item.line_total !== null
                                                     ? formatRupiah(
@@ -276,7 +276,7 @@ export default function OrderShow() {
                                     <dt className="text-text-muted">
                                         Nama Pembeli
                                     </dt>
-                                    <dd className="font-bold text-text-primary">
+                                    <dd className="font-semibold text-text-primary">
                                         {order.buyer_name}
                                     </dd>
                                 </div>
@@ -356,7 +356,7 @@ function Row({
 }) {
     return (
         <div
-            className={`flex justify-between ${bold ? "font-bold text-text-primary" : "text-text-muted"}`}
+            className={`flex justify-between ${bold ? "font-semibold text-text-primary" : "text-text-muted"}`}
         >
             <span>{label}</span>
             <span>{value}</span>

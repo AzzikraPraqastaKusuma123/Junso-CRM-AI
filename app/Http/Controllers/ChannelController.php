@@ -5,12 +5,16 @@ namespace App\Http\Controllers;
 use App\Enums\ChannelCode;
 use App\Models\Channel;
 use App\Models\SyncLog;
+use App\Models\SystemAlert;
 use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\CrmSettingsService;
 use App\Services\OmnichannelSyncService;
+use App\Services\SystemAlertService;
+use App\Services\TikTokAffiliateSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -37,6 +41,7 @@ class ChannelController extends Controller
         }
 
         $channels = Channel::query()
+            ->where('code', '!=', ChannelCode::OfflineEvent->value)
             ->withCount(['listings', 'orders'])
             ->orderBy('id')
             ->get()
@@ -45,6 +50,7 @@ class ChannelController extends Controller
                     ChannelCode::WebJunso => $ch->is_active && (string) $settings->get('junso_bridge_secret') !== '',
                     ChannelCode::Shopee => $shopee->isConfigured($ch),
                     ChannelCode::TikTok => $tiktok->isConfigured($ch),
+                    ChannelCode::OfflineEvent => $ch->is_active,
                 };
 
                 $oauthUrl = match ($ch->code) {
@@ -57,6 +63,7 @@ class ChannelController extends Controller
                     ChannelCode::WebJunso => (string) $settings->get('junso_bridge_secret') !== '',
                     ChannelCode::Shopee => (string) $settings->get('shopee_partner_id') !== '' && (string) $settings->get('shopee_partner_key') !== '',
                     ChannelCode::TikTok => (string) $settings->get('tiktok_app_key') !== '' && (string) $settings->get('tiktok_app_secret') !== '',
+                    ChannelCode::OfflineEvent => true,
                 };
 
                 $env = match ($ch->code) {
@@ -102,7 +109,7 @@ class ChannelController extends Controller
         $validated = $request->validate([
             'shop_name' => ['nullable', 'string', 'max:120'],
             'external_shop_id' => ['nullable', 'string', 'max:100'],
-            'mode' => ['required', 'in:live,sandbox'],
+            'mode' => ['nullable', 'in:live'],
             'is_active' => ['required', 'boolean'],
             'access_token' => ['nullable', 'string', 'max:500'],
             'shop_cipher' => ['nullable', 'string', 'max:255'],
@@ -116,7 +123,7 @@ class ChannelController extends Controller
         $payload = [
             'shop_name' => $validated['shop_name'],
             'external_shop_id' => $validated['external_shop_id'],
-            'mode' => $validated['mode'],
+            'mode' => 'live',
             'is_active' => (bool) $validated['is_active'],
             'credentials' => $credentials,
         ];
@@ -170,11 +177,18 @@ class ChannelController extends Controller
         }
     }
 
-    public function simulateOrder(Channel $channel, OmnichannelSyncService $sync): RedirectResponse
+    public function syncAnalytics(Channel $channel, OmnichannelSyncService $sync): RedirectResponse
     {
-        $order = $sync->simulateSandboxOrder($channel);
+        try {
+            $res = $sync->syncTikTokAnalytics($channel, 14);
+            if ($res['skipped']) {
+                return back()->with('error', 'TikTok Shop belum terhubung ke Live API. Isi kredensial di Setelan API dan klik Sambungkan Akun TikTok Shop dulu.');
+            }
 
-        return back()->with('success', "Simulasi pesanan {$order->order_number} berhasil dibuat dan stok otomatis disinkronkan.");
+            return back()->with('success', "Berhasil menarik {$res['live_synced']} sesi TikTok Live & {$res['video_synced']} konten video via API.");
+        } catch (Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
     }
 
     public function pushStock(Channel $channel, OmnichannelSyncService $sync): RedirectResponse
@@ -191,15 +205,27 @@ class ChannelController extends Controller
         }
     }
 
-    public function syncAll(OmnichannelSyncService $sync): RedirectResponse
-    {
+    public function syncAll(
+        OmnichannelSyncService $sync,
+        CrmSettingsService $settings,
+        TikTokShopAdapter $tiktok,
+        SystemAlertService $alerts,
+        TikTokAffiliateSyncService $affiliateSync,
+    ): RedirectResponse {
         $sync->ensureDefaultChannels();
         $totalProducts = 0;
         $totalOrders = 0;
+        $totalLive = 0;
+        $totalVideos = 0;
         $errors = [];
 
         foreach (Channel::query()->where('is_active', true)->get() as $channel) {
+            if (! $channel->code->isOnlineApi()) {
+                continue;
+            }
             try {
+                $alerts->checkTokenHealth($channel);
+
                 $prodRes = $sync->syncProducts($channel);
                 $totalProducts += $prodRes['synced'];
 
@@ -209,6 +235,22 @@ class ChannelController extends Controller
 
                 $ordRes = $sync->syncOrders($channel);
                 $totalOrders += $ordRes['synced'];
+
+                if (
+                    $channel->code === ChannelCode::TikTok
+                    && $tiktok->isConfigured($channel)
+                    && (bool) $settings->get('tiktok_auto_sync_analytics')
+                ) {
+                    $analytics = $sync->syncTikTokAnalytics($channel, 7);
+                    $totalLive += $analytics['live_synced'];
+                    $totalVideos += $analytics['video_synced'];
+
+                    try {
+                        $affiliateSync->sync(30, false);
+                    } catch (Throwable) {
+                        // Status affiliate dicatat terpisah oleh TikTokAffiliateSyncService.
+                    }
+                }
             } catch (Throwable $e) {
                 $errors[] = "{$channel->name}: {$e->getMessage()}";
                 SyncLog::query()->create([
@@ -228,11 +270,17 @@ class ChannelController extends Controller
             return back()->with('error', 'Sinkron 3 kanal selesai dengan kendala: '.implode(' | ', $errors));
         }
 
-        return back()->with('success', "Sinkron 3 kanal selesai: {$totalProducts} produk & {$totalOrders} pesanan diperbarui.");
+        $extra = ($totalLive > 0 || $totalVideos > 0) ? ", {$totalLive} sesi Live & {$totalVideos} video" : '';
+
+        return back()->with('success', "Sinkron 3 kanal selesai: {$totalProducts} produk, {$totalOrders} pesanan{$extra} diperbarui.");
     }
 
-    public function refreshToken(Channel $channel, ShopeeAdapter $shopee, TikTokShopAdapter $tiktok): RedirectResponse
-    {
+    public function refreshToken(
+        Channel $channel,
+        ShopeeAdapter $shopee,
+        TikTokShopAdapter $tiktok,
+        SystemAlertService $alerts,
+    ): RedirectResponse {
         $res = match ($channel->code) {
             ChannelCode::Shopee => $shopee->refreshAccessToken($channel),
             ChannelCode::TikTok => $tiktok->refreshAccessToken($channel),
@@ -250,11 +298,32 @@ class ChannelController extends Controller
             'created_at' => now(),
         ]);
 
+        $prefix = $channel->code->value;
+        if ($res['ok']) {
+            $channel->refresh();
+            $alerts->resolveByCode("{$prefix}.token_refresh_failed", $channel);
+            $alerts->checkTokenHealth($channel);
+        } else {
+            $alerts->report(
+                code: "{$prefix}.token_refresh_failed",
+                title: "Gagal memperbarui token {$channel->name}",
+                message: $res['message'],
+                channel: $channel,
+                severity: SystemAlert::SEVERITY_CRITICAL,
+                actionHint: "Klik Sambungkan Ulang Akun {$channel->name} di halaman Toko Online.",
+                actionUrl: '/channels',
+            );
+        }
+
         return back()->with($res['ok'] ? 'success' : 'error', $res['message']);
     }
 
-    public function shopeeCallback(Request $request, OmnichannelSyncService $sync, ShopeeAdapter $shopee): RedirectResponse
-    {
+    public function shopeeCallback(
+        Request $request,
+        OmnichannelSyncService $sync,
+        ShopeeAdapter $shopee,
+        SystemAlertService $alerts,
+    ): RedirectResponse {
         $sync->ensureDefaultChannels();
         $code = trim((string) $request->query('code', ''));
         $shopId = trim((string) $request->query('shop_id', ''));
@@ -265,12 +334,23 @@ class ChannelController extends Controller
 
         $channel = Channel::query()->where('code', ChannelCode::Shopee->value)->firstOrFail();
         $res = $shopee->exchangeAuthCode($channel, $code, $shopId);
+        if ($res['ok']) {
+            $channel->refresh();
+            $alerts->resolveByCode('shopee.token_refresh_failed', $channel);
+            $alerts->resolveByCode('shopee.connection_failed', $channel);
+            $alerts->checkTokenHealth($channel);
+        }
 
         return redirect()->route('channels.index')->with($res['ok'] ? 'success' : 'error', $res['message']);
     }
 
-    public function tiktokCallback(Request $request, OmnichannelSyncService $sync, TikTokShopAdapter $tiktok): RedirectResponse
-    {
+    public function tiktokCallback(
+        Request $request,
+        OmnichannelSyncService $sync,
+        TikTokShopAdapter $tiktok,
+        SystemAlertService $alerts,
+        TikTokAffiliateSyncService $affiliateSync,
+    ): RedirectResponse {
         $sync->ensureDefaultChannels();
         $code = trim((string) $request->query('code', ''));
         $expectedState = (string) $request->session()->pull(self::TIKTOK_STATE_KEY, '');
@@ -286,6 +366,27 @@ class ChannelController extends Controller
 
         $channel = Channel::query()->where('code', ChannelCode::TikTok->value)->firstOrFail();
         $res = $tiktok->exchangeAuthCode($channel, $code);
+        if ($res['ok']) {
+            $channel->refresh();
+            $alerts->resolveByCode('tiktok.token_refresh_failed', $channel);
+            $alerts->resolveByCode('tiktok.authorization_alert', $channel);
+            $alerts->resolveByCode('tiktok.connection_failed', $channel);
+            $alerts->checkTokenHealth($channel);
+
+            // Reset cache status scope affiliate lama & langsung uji tarik data dengan token baru.
+            Cache::forget('junso.tiktok_affiliate.recent');
+            \App\Models\CrmSetting::set(TikTokAffiliateSyncService::SETTING_SCOPE_MISSING, '0');
+            \App\Models\CrmSetting::set(TikTokAffiliateSyncService::SETTING_SYNC_STATUS, 'pending');
+            \App\Models\CrmSetting::set(TikTokAffiliateSyncService::SETTING_SYNC_MESSAGE, '');
+            \App\Models\CrmSetting::set(TikTokAffiliateSyncService::SETTING_MARKETPLACE_SCOPE_MISSING, '0');
+            \App\Models\CrmSetting::set(TikTokAffiliateSyncService::SETTING_MARKETPLACE_MESSAGE, '');
+
+            try {
+                $affiliateSync->sync(30, true);
+            } catch (\Throwable) {
+                // Status & pesan otomatis dicatat oleh TikTokAffiliateSyncService.
+            }
+        }
 
         return redirect()->route('channels.index')->with($res['ok'] ? 'success' : 'error', $res['message']);
     }

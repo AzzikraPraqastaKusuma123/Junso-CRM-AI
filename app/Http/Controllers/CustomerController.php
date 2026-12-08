@@ -22,8 +22,15 @@ class CustomerController extends Controller
         $segment = (string) $request->query('segment', 'all');
         $search = trim((string) $request->query('search', ''));
 
+        $repeatFrom = now('Asia/Jakarta')->subDays(90)->startOfDay()->utc();
+        $repeatTo = now('Asia/Jakarta')->subDays(30)->endOfDay()->utc();
+
         $customers = CrmCustomer::query()
-            ->when($segment !== 'all', fn ($q) => $q->where('rfm_segment', $segment))
+            ->when($segment === 'repeat_due', function ($q) use ($repeatFrom, $repeatTo): void {
+                $q->whereNotNull('last_order_at')
+                    ->whereBetween('last_order_at', [$repeatFrom, $repeatTo]);
+            })
+            ->when($segment !== 'all' && $segment !== 'repeat_due', fn ($q) => $q->where('rfm_segment', $segment))
             ->when($search !== '', function ($q) use ($search): void {
                 $q->where(function ($sub) use ($search): void {
                     $sub->where('name', 'like', "%{$search}%")
@@ -40,6 +47,7 @@ class CustomerController extends Controller
                 'name' => $c->name,
                 'email' => $c->email,
                 'phone_normalized' => $c->phone_normalized,
+                'wa_url' => $this->buildWaUrl($c->phone_normalized, $c->name),
                 'city' => $c->city,
                 'skin_type' => $c->skin_type,
                 'member_no' => $c->member_no,
@@ -52,6 +60,40 @@ class CustomerController extends Controller
                 'rfm_label' => $c->rfm_segment->label(),
             ]);
 
+        $repeatDueQuery = CrmCustomer::query()
+            ->with(['orders' => fn ($q) => $q->with('items:id,omnichannel_order_id,product_name,qty')->latest('ordered_at')->limit(1)])
+            ->whereNotNull('last_order_at')
+            ->whereBetween('last_order_at', [$repeatFrom, $repeatTo])
+            ->orderBy('last_order_at');
+
+        $repeatDueCount = (clone $repeatDueQuery)->count();
+        $repeatOrderQueue = (clone $repeatDueQuery)
+            ->limit(12)
+            ->get()
+            ->map(function (CrmCustomer $c): array {
+                $daysSince = $c->last_order_at !== null
+                    ? (int) $c->last_order_at->diffInDays(now())
+                    : 30;
+                $lastOrder = $c->orders->first();
+                $lastProduct = $lastOrder?->items?->first()?->product_name ?? 'produk Junso';
+                $msg = "Halo Kak {$c->name}, sudah sekitar {$daysSince} hari sejak pembelian {$lastProduct} di Junso Official. Stok skincare-nya masih aman atau mau restock sekalian konsultasi kondisi kulitnya? 😊";
+
+                return [
+                    'id' => $c->id,
+                    'name' => $c->name,
+                    'phone_normalized' => $c->phone_normalized,
+                    'city' => $c->city,
+                    'skin_type' => $c->skin_type,
+                    'orders_count' => $c->orders_count,
+                    'days_since_last_order' => $daysSince,
+                    'last_product' => $lastProduct,
+                    'last_order_at' => $c->last_order_at?->toIso8601String(),
+                    'wa_url' => $this->buildWaUrl($c->phone_normalized, $c->name, $msg),
+                ];
+            })
+            ->values()
+            ->all();
+
         $counts = CrmCustomer::query()
             ->selectRaw('rfm_segment, count(*) as total')
             ->groupBy('rfm_segment')
@@ -62,6 +104,8 @@ class CustomerController extends Controller
 
         return Inertia::render('customers/index', [
             'customers' => $customers,
+            'repeatOrderQueue' => $repeatOrderQueue,
+            'repeatDueCount' => $repeatDueCount,
             'customerSummary' => [
                 'total_customers' => CrmCustomer::query()->count(),
                 'web_customers' => $webOverview['synced_customers_count'],
@@ -80,6 +124,26 @@ class CustomerController extends Controller
                 'count' => (int) ($counts[$s->value] ?? 0),
             ], RfmSegment::cases()),
         ]);
+    }
+
+    private function buildWaUrl(?string $phone, string $name, ?string $customMessage = null): ?string
+    {
+        if ($phone === null || trim($phone) === '') {
+            return null;
+        }
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+        if ($digits === '' || strlen($digits) < 9) {
+            return null;
+        }
+        if (str_starts_with($digits, '0')) {
+            $digits = '62'.substr($digits, 1);
+        } elseif (! str_starts_with($digits, '62')) {
+            $digits = '62'.$digits;
+        }
+
+        $text = $customMessage ?? "Halo Kak {$name}, terima kasih sudah berbelanja di Junso Official. Ada yang bisa kami bantu untuk rutinitas skincare-nya?";
+
+        return 'https://wa.me/'.$digits.'?text='.rawurlencode($text);
     }
 
     public function show(Request $request, CrmCustomer $customer): Response

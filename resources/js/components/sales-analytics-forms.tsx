@@ -28,11 +28,18 @@ export type LiveSessionRow = {
     started_at: string;
     ended_at: string;
     duration_minutes: number;
+    views_total: number;
+    unique_viewers: number;
     viewers_total: number;
     peak_viewers: number;
     avg_watch_seconds: number;
+    new_followers: number;
+    likes_count: number;
+    comments_count: number;
+    shares_count: number;
     product_clicks: number;
     orders_count: number;
+    buyers_count: number;
     units_sold: number;
     units_per_hour: number;
     ctr: number;
@@ -43,6 +50,7 @@ export type LiveSessionRow = {
     creator_name: string | null;
     can_edit: boolean;
     gmv: number | null;
+    gpm: number | null;
     ad_spend: number | null;
     roas: number | null;
     est_profit: number | null;
@@ -124,7 +132,7 @@ function Modal({
                 <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-3">
                     <div className="flex items-center gap-2">
                         {icon}
-                        <h2 className="text-base font-bold text-text-primary">
+                        <h2 className="text-base font-semibold text-text-primary">
                             {title}
                         </h2>
                     </div>
@@ -301,7 +309,7 @@ function FormActions({
             <button
                 type="submit"
                 disabled={processing}
-                className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
             >
                 {processing ? "Menyimpan…" : label}
             </button>
@@ -338,11 +346,18 @@ export function LiveSessionModal({
                 new Date(now.getTime() - 2 * 3600_000).toISOString(),
         ),
         ended_at: toWibInput(session?.ended_at ?? now.toISOString()),
+        views_total: (session?.views_total ?? "") as number | "",
+        unique_viewers: (session?.unique_viewers ?? "") as number | "",
         viewers_total: (session?.viewers_total ?? "") as number | "",
         peak_viewers: (session?.peak_viewers ?? "") as number | "",
         avg_watch_seconds: (session?.avg_watch_seconds ?? "") as number | "",
+        new_followers: (session?.new_followers ?? "") as number | "",
+        likes_count: (session?.likes_count ?? "") as number | "",
+        comments_count: (session?.comments_count ?? "") as number | "",
+        shares_count: (session?.shares_count ?? "") as number | "",
         product_clicks: (session?.product_clicks ?? "") as number | "",
         orders_count: (session?.orders_count ?? "") as number | "",
+        buyers_count: (session?.buyers_count ?? "") as number | "",
         units_sold: (session?.units_sold ?? "") as number | "",
         gmv: (session?.gmv ?? "") as number | "",
         ad_spend: (session?.ad_spend ?? "") as number | "",
@@ -458,9 +473,17 @@ export function LiveSessionModal({
                     )}
                 </div>
                 <NumberField
-                    label="Total penonton"
-                    value={form.data.viewers_total}
-                    onChange={(v) => form.setData("viewers_total", v)}
+                    label="Total views Live"
+                    value={form.data.views_total}
+                    onChange={(v) => form.setData("views_total", v)}
+                />
+                <NumberField
+                    label="Penonton unik (UV)"
+                    value={form.data.unique_viewers}
+                    onChange={(v) => {
+                        form.setData("unique_viewers", v);
+                        form.setData("viewers_total", v);
+                    }}
                 />
                 <NumberField
                     label="Puncak penonton"
@@ -483,9 +506,34 @@ export function LiveSessionModal({
                     onChange={(v) => form.setData("orders_count", v)}
                 />
                 <NumberField
+                    label="Pembeli unik"
+                    value={form.data.buyers_count}
+                    onChange={(v) => form.setData("buyers_count", v)}
+                />
+                <NumberField
                     label="Unit terjual (pcs)"
                     value={form.data.units_sold}
                     onChange={(v) => form.setData("units_sold", v)}
+                />
+                <NumberField
+                    label="Follower baru"
+                    value={form.data.new_followers}
+                    onChange={(v) => form.setData("new_followers", v)}
+                />
+                <NumberField
+                    label="Likes Live"
+                    value={form.data.likes_count}
+                    onChange={(v) => form.setData("likes_count", v)}
+                />
+                <NumberField
+                    label="Komentar Live"
+                    value={form.data.comments_count}
+                    onChange={(v) => form.setData("comments_count", v)}
+                />
+                <NumberField
+                    label="Share Live"
+                    value={form.data.shares_count}
+                    onChange={(v) => form.setData("shares_count", v)}
                 />
                 {canViewFinancials && (
                     <>
@@ -785,7 +833,7 @@ export function ImportModal({
                         key={t.key}
                         type="button"
                         onClick={() => form.setData("type", t.key)}
-                        className={`rounded-xl border px-3 py-2 text-xs font-bold ${
+                        className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
                             form.data.type === t.key
                                 ? "border-navy bg-navy text-white"
                                 : "border-border-subtle text-text-muted hover:text-text-primary"

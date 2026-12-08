@@ -1,6 +1,8 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
+    Archive,
     ArrowLeft,
+    CalendarRange,
     Camera,
     CheckCheck,
     CheckCircle2,
@@ -9,6 +11,7 @@ import {
     CopyPlus,
     Download,
     ExternalLink,
+    Flag,
     FileText,
     MapPin,
     MessageCircle,
@@ -26,6 +29,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { LiveCameraModal } from '@/components/live-camera-modal';
+import { WeeklyRecapModal } from '@/components/weekly-recap';
+import type { WeeklyRecapRow } from '@/components/weekly-recap';
 import {
     AssigneePicker,
     isStaffNavigablePath,
@@ -56,6 +61,9 @@ type TaskMessageRow = {
     attachment_is_image: boolean;
     is_proof: boolean;
     is_daily_note: boolean;
+    is_decision?: boolean;
+    decision_marked_by?: string | null;
+    decision_marked_at?: string | null;
     created_at: string | null;
 };
 
@@ -87,7 +95,12 @@ type TaskRow = {
     created_at: string | null;
     attachments_count: number;
     proof_count: number;
+    decisions_count?: number;
     unread_count: number;
+    /** Boleh mengubah status / menandai keputusan (Owner, pembuat, penerima, atau NOT tim). */
+    can_act: boolean;
+    /** Semua Owner & Karyawan bebas chat / balas / kirim lampiran di NOT mana pun. */
+    can_chat?: boolean;
     messages: TaskMessageRow[];
 };
 
@@ -95,9 +108,20 @@ type TasksPageProps = SharedProps & {
     tasks: TaskRow[];
     selectedTaskId: number | null;
     canAssign: boolean;
+    canCreateNote?: boolean;
     employees: QuickAssigneeOption[];
     todayDate: string;
-    filters: { date: string; status: string; assignee: string };
+    filters: {
+        date: string;
+        status: string;
+        assignee: string;
+        view?: 'active' | 'archive';
+        category?: string;
+    };
+    archiveDays?: number;
+    archivedCount?: number;
+    weeklyRecaps?: WeeklyRecapRow[];
+    selectedRecapId?: number | null;
     stats: {
         total_all: number;
         today_total: number;
@@ -185,6 +209,7 @@ export default function TasksIndex() {
         tasks,
         selectedTaskId,
         canAssign,
+        canCreateNote = true,
         employees,
         todayDate,
         filters,
@@ -192,6 +217,10 @@ export default function TasksIndex() {
         statuses,
         priorities,
         categories,
+        archiveDays = 7,
+        archivedCount = 0,
+        weeklyRecaps = [],
+        selectedRecapId = null,
         errors = {},
     } = usePage<TasksPageProps>().props;
 
@@ -207,13 +236,16 @@ export default function TasksIndex() {
         : 'bg-teal-50/75 border-l-[3px] border-l-teal-700';
 
     const [activeId, setActiveId] = useState<number | null>(
-        selectedTaskId ?? (tasks[0]?.id ?? null),
+        selectedTaskId ?? tasks[0]?.id ?? null,
     );
     const [mobileChatOpen, setMobileChatOpen] = useState<boolean>(
         Boolean(selectedTaskId),
     );
     const [searchText, setSearchText] = useState('');
     const [showCreateModal, setShowCreateModal] = useState(false);
+    const [showRecap, setShowRecap] = useState<boolean>(
+        selectedRecapId !== null,
+    );
     const [cameraOpen, setCameraOpen] = useState(false);
     const [drafts, setDrafts] = useState<Record<number, string>>({});
     const [draftFiles, setDraftFiles] = useState<Record<number, File | null>>(
@@ -291,18 +323,21 @@ export default function TasksIndex() {
             if (
                 document.visibilityState === 'visible' &&
                 !showCreateModal &&
+                !showRecap &&
                 !lightbox &&
                 !cameraOpen &&
                 !sendingRef.current
             ) {
                 router.reload({
-                    only: ['tasks', 'stats', 'pinnedNotes'],
+                    only: ['tasks', 'stats', 'pinnedNotes', 'navStats'],
+                    showProgress: false,
+                    async: true,
                 });
             }
         }, 8000);
 
         return () => window.clearInterval(timer);
-    }, [showCreateModal, lightbox, cameraOpen]);
+    }, [showCreateModal, lightbox, cameraOpen, showRecap]);
 
     const currentFile = activeTask ? (draftFiles[activeTask.id] ?? null) : null;
     const currentFilePreviewUrl = useMemo(() => {
@@ -419,6 +454,24 @@ export default function TasksIndex() {
         );
     };
 
+    // "Keputusan penting": tandai / batalkan, dan lompat ke pesannya.
+    const [showDecisions, setShowDecisions] = useState(true);
+    const [flashMsgId, setFlashMsgId] = useState<number | null>(null);
+    const toggleDecision = (taskId: number, messageId: number) => {
+        router.patch(
+            `/tasks/${taskId}/messages/${messageId}/decision`,
+            {},
+            { preserveScroll: true, preserveState: true },
+        );
+    };
+    const jumpToMessage = (messageId: number) => {
+        document
+            .getElementById(`msg-${messageId}`)
+            ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setFlashMsgId(messageId);
+        window.setTimeout(() => setFlashMsgId(null), 1600);
+    };
+
     const changeStatus = (
         nextStatus: TaskStatusCode,
         includeAttachment = false,
@@ -427,7 +480,9 @@ export default function TasksIndex() {
         const attachedNote =
             nextStatus === 'submitted' ? currentDraft.trim() : '';
         const attachedFile =
-            includeAttachment || nextStatus === 'submitted' ? currentFile : null;
+            includeAttachment || nextStatus === 'submitted'
+                ? currentFile
+                : null;
 
         setSending(true);
         sendingRef.current = true;
@@ -494,9 +549,7 @@ export default function TasksIndex() {
 
                     <div className="flex shrink-0 items-center gap-2 text-xs">
                         <span className="hidden rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs text-text-muted tabular-nums md:inline-block">
-                            {stats.pending +
-                                stats.in_progress +
-                                stats.revision}{' '}
+                            {stats.pending + stats.in_progress + stats.revision}{' '}
                             aktif · {stats.submitted} cek · {stats.completed}{' '}
                             selesai
                         </span>
@@ -513,21 +566,30 @@ export default function TasksIndex() {
                         >
                             <RefreshCw className="h-4 w-4" />
                         </button>
-                        {isOwner && (
+                        <button
+                            type="button"
+                            onClick={() => setShowRecap(true)}
+                            title="Ringkasan mingguan: selesai, tertunda, dan keputusan penting"
+                            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
+                        >
+                            <CalendarRange className="h-4 w-4 text-violet-600" />
+                            <span className="hidden sm:inline">Ringkasan</span>
+                        </button>
+                        {(isOwner || canCreateNote) && (
                             <button
                                 type="button"
                                 onClick={() => setShowCreateModal(true)}
                                 className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3 text-[13px] font-medium text-white shadow-xs hover:bg-navy-hover sm:px-3.5"
                             >
                                 <Plus className="h-4 w-4" />
-                                Buat tugas
+                                {isOwner ? 'Buat tugas' : 'Buat NOT'}
                             </button>
                         )}
                     </div>
                 </div>
 
                 {/* Split-Pane WhatsApp Layout */}
-                <div className="grid h-[calc(100dvh-12rem)] min-h-[420px] grid-cols-1 max-h-[680px] overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-[0_2px_10px_rgba(17,24,39,0.04)] sm:h-[calc(100dvh-11.5rem)] lg:h-[calc(100vh-11.5rem)] lg:min-h-[540px] lg:max-h-none lg:grid-cols-12">
+                <div className="grid h-[calc(100dvh-12rem)] min-h-[420px] grid-cols-1 max-h-[680px] overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs sm:h-[calc(100dvh-11.5rem)] lg:h-[calc(100vh-11.5rem)] lg:min-h-[540px] lg:max-h-none lg:grid-cols-12">
                     {/* PANEL KIRI: Daftar Obrolan Tugas */}
                     <aside
                         className={`min-h-0 min-w-0 flex-col border-border-subtle bg-surface lg:col-span-4 lg:flex lg:border-r ${
@@ -555,11 +617,13 @@ export default function TasksIndex() {
                                         navigateFilter({
                                             date: 'all',
                                             status: 'all',
+                                            view: 'active',
                                         })
                                     }
                                     className={`h-7 rounded-md px-2.5 text-xs font-medium ${
                                         filters.date === 'all' &&
-                                        filters.status === 'all'
+                                        filters.status === 'all' &&
+                                        filters.view !== 'archive'
                                             ? `${accentBg} text-white`
                                             : 'bg-surface-muted text-text-muted hover:text-text-primary'
                                     }`}
@@ -569,16 +633,64 @@ export default function TasksIndex() {
                                 <button
                                     type="button"
                                     onClick={() =>
-                                        navigateFilter({ date: 'today' })
+                                        navigateFilter({
+                                            date: 'today',
+                                            view: 'active',
+                                        })
                                     }
                                     className={`h-7 rounded-md px-2.5 text-xs font-medium ${
-                                        filters.date === 'today'
+                                        filters.date === 'today' &&
+                                        filters.view !== 'archive'
                                             ? `${accentBg} text-white`
                                             : 'bg-surface-muted text-text-muted hover:text-text-primary'
                                     }`}
                                 >
                                     Hari Ini
                                 </button>
+                                <button
+                                    type="button"
+                                    title={`NOT yang selesai lebih dari ${archiveDays} hari. Tidak dihapus, hanya dirapikan.`}
+                                    onClick={() =>
+                                        navigateFilter({
+                                            view:
+                                                filters.view === 'archive'
+                                                    ? 'active'
+                                                    : 'archive',
+                                            date: 'all',
+                                            status: 'all',
+                                        })
+                                    }
+                                    className={`inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium ${
+                                        filters.view === 'archive'
+                                            ? `${accentBg} text-white`
+                                            : 'bg-surface-muted text-text-muted hover:text-text-primary'
+                                    }`}
+                                >
+                                    <Archive className="h-3 w-3" />
+                                    Arsip
+                                    {archivedCount > 0 && (
+                                        <span className="tabular-nums opacity-80">
+                                            ({archivedCount})
+                                        </span>
+                                    )}
+                                </button>
+                                <select
+                                    value={filters.category ?? 'all'}
+                                    onChange={(e) =>
+                                        navigateFilter({
+                                            category: e.target.value,
+                                        })
+                                    }
+                                    aria-label="Filter label"
+                                    className="h-7 rounded-md border border-border-subtle bg-surface px-2 text-xs text-text-primary outline-none focus:border-navy"
+                                >
+                                    <option value="all">Semua Label</option>
+                                    {categories.map((c) => (
+                                        <option key={c.value} value={c.value}>
+                                            {c.label}
+                                        </option>
+                                    ))}
+                                </select>
                                 <select
                                     value={filters.status}
                                     onChange={(e) =>
@@ -595,7 +707,7 @@ export default function TasksIndex() {
                                         </option>
                                     ))}
                                 </select>
-                                {isOwner && (
+                                {employees.length > 0 && (
                                     <select
                                         value={filters.assignee}
                                         onChange={(e) =>
@@ -606,6 +718,11 @@ export default function TasksIndex() {
                                         className="h-7 rounded-md border border-border-subtle bg-surface px-2 text-xs text-text-primary outline-none focus:border-navy"
                                     >
                                         <option value="all">Semua Staf</option>
+                                        {!isOwner && (
+                                            <option value="mine">
+                                                NOT untuk saya
+                                            </option>
+                                        )}
                                         <option value="team">
                                             Semua Karyawan
                                         </option>
@@ -649,9 +766,7 @@ export default function TasksIndex() {
                                         ? 0
                                         : t.unread_count;
                                     const peerVariant:
-                                        | 'owner'
-                                        | 'karyawan'
-                                        | 'team' = isOwner
+                                        'owner' | 'karyawan' | 'team' = isOwner
                                         ? t.assigned_to === null
                                             ? 'team'
                                             : 'karyawan'
@@ -702,7 +817,7 @@ export default function TasksIndex() {
                                                     <p className="truncate text-[13px] font-semibold text-text-primary">
                                                         {t.title}
                                                     </p>
-                                                    <span className="tabular-nums shrink-0 text-[10px] text-text-muted">
+                                                    <span className="tabular-nums shrink-0 text-[11px] text-text-muted">
                                                         {lastTime}
                                                     </span>
                                                 </div>
@@ -724,11 +839,29 @@ export default function TasksIndex() {
                                                         >
                                                             {t.status_label}
                                                         </span>
+                                                        <span
+                                                            className="truncate rounded-md border border-border-subtle bg-surface-muted/70 px-1.5 py-0.5 text-[11px] whitespace-nowrap text-text-muted"
+                                                            title="Label NOT"
+                                                        >
+                                                            {t.category_label}
+                                                        </span>
                                                         {t.proof_count > 0 && (
-                                                            <span className="inline-flex items-center gap-0.5 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                                                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-emerald-700">
                                                                 <Paperclip className="h-2.5 w-2.5" />
                                                                 {t.proof_count}{' '}
                                                                 bukti
+                                                            </span>
+                                                        )}
+                                                        {(t.decisions_count ??
+                                                            0) > 0 && (
+                                                            <span
+                                                                className="inline-flex shrink-0 items-center gap-0.5 rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-violet-800"
+                                                                title="Keputusan penting"
+                                                            >
+                                                                <Flag className="h-2.5 w-2.5" />
+                                                                {
+                                                                    t.decisions_count
+                                                                }
                                                             </span>
                                                         )}
                                                         {t.is_pinned_note && (
@@ -739,7 +872,7 @@ export default function TasksIndex() {
                                                     {incomingUnread > 0 && (
                                                         <span
                                                             title={`${incomingUnread} chat masuk belum dibaca`}
-                                                            className={`tabular-nums inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white ${
+                                                            className={`tabular-nums inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-semibold text-white ${
                                                                 isOwner
                                                                     ? 'bg-navy'
                                                                     : 'bg-teal-700'
@@ -766,7 +899,11 @@ export default function TasksIndex() {
                             if (!draggingFile) setDraggingFile(true);
                         }}
                         onDragLeave={(e) => {
-                            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                            if (
+                                !e.currentTarget.contains(
+                                    e.relatedTarget as Node,
+                                )
+                            ) {
                                 setDraggingFile(false);
                             }
                         }}
@@ -785,18 +922,19 @@ export default function TasksIndex() {
                         {draggingFile && (
                             <div className="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-navy bg-indigo-50/90 text-center">
                                 <Paperclip className="mb-2 h-7 w-7 text-navy" />
-                                <p className="text-sm font-bold text-navy">
+                                <p className="text-sm font-semibold text-navy">
                                     Lepaskan file atau foto di sini
                                 </p>
                                 <p className="text-xs text-text-muted">
-                                    JPG, PNG, WEBP, PDF, Word, Excel (maks. 10 MB)
+                                    JPG, PNG, WEBP, PDF, Word, Excel (maks. 10
+                                    MB)
                                 </p>
                             </div>
                         )}
                         {!activeTask ? (
                             <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
                                 <MessageSquare className="mb-2 h-8 w-8 text-text-muted/50" />
-                                <p className="text-sm font-bold text-text-primary">
+                                <p className="text-sm font-semibold text-text-primary">
                                     Pilih tugas di sebelah kiri
                                 </p>
                                 <p className="mt-1 text-xs text-text-muted">
@@ -844,23 +982,24 @@ export default function TasksIndex() {
 
                                         <div className="min-w-0">
                                             <div className="flex flex-wrap items-center gap-1.5">
-                                                <h2 className="truncate text-sm font-bold text-text-primary">
+                                                <h2 className="truncate text-sm font-semibold text-text-primary">
                                                     {activeTask.title}
                                                 </h2>
                                                 <span
-                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-bold uppercase ${statusPillClass(activeTask.status)}`}
+                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${statusPillClass(activeTask.status)}`}
                                                 >
                                                     {activeTask.status_label}
                                                 </span>
                                             </div>
                                             <p className="truncate text-[11px] text-text-muted">
                                                 {isOwner
-                                                    ? `Owner → Untuk: ${activeTask.assignee_name}`
-                                                    : `Dari Owner (${activeTask.creator_name}) → ${activeTask.assignee_name}`}
+                                                    ? `${activeTask.creator_role_label} (${activeTask.creator_name}) → Untuk: ${activeTask.assignee_name}`
+                                                    : `Dari ${activeTask.creator_role_label} (${activeTask.creator_name}) → ${activeTask.assignee_name}`}
                                                 {activeTask.due_time
                                                     ? ` · Batas ${activeTask.due_time} WIB`
                                                     : ''}
-                                                {activeTask.attachments_count > 0
+                                                {activeTask.attachments_count >
+                                                0
                                                     ? ` · ${activeTask.attachments_count} lampiran`
                                                     : ''}
                                             </p>
@@ -890,7 +1029,12 @@ export default function TasksIndex() {
                                                 </Link>
                                             )}
 
-                                        {!isOwner ? (
+                                        {!isOwner && !activeTask.can_act ? (
+                                            <span className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800">
+                                                <MessageCircle className="h-3 w-3" />
+                                                Diskusi Tim
+                                            </span>
+                                        ) : !isOwner ? (
                                             <>
                                                 {activeTask.status !==
                                                     'in_progress' &&
@@ -903,7 +1047,7 @@ export default function TasksIndex() {
                                                                     'in_progress',
                                                                 )
                                                             }
-                                                            className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700 hover:bg-sky-100"
+                                                            className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
                                                         >
                                                             Kerjakan
                                                         </button>
@@ -920,7 +1064,7 @@ export default function TasksIndex() {
                                                                     true,
                                                                 )
                                                             }
-                                                            className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-teal-800"
+                                                            className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-800"
                                                         >
                                                             <CheckCircle2 className="h-3 w-3" />
                                                             {currentFile
@@ -955,7 +1099,7 @@ export default function TasksIndex() {
                                                             },
                                                         )
                                                     }
-                                                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold ${
+                                                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold ${
                                                         activeTask.is_pinned_note
                                                             ? 'border-indigo-200 bg-indigo-50 text-navy'
                                                             : 'border-border-subtle bg-surface text-text-muted hover:text-text-primary'
@@ -982,7 +1126,7 @@ export default function TasksIndex() {
                                                                 'completed',
                                                             )
                                                         }
-                                                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                                                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
                                                     >
                                                         <CheckCircle2 className="h-3 w-3" />
                                                         Setujui
@@ -997,7 +1141,7 @@ export default function TasksIndex() {
                                                                 'revision',
                                                             )
                                                         }
-                                                        className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
+                                                        className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
                                                     >
                                                         <RotateCcw className="h-3 w-3" />
                                                         Revisi
@@ -1039,7 +1183,7 @@ export default function TasksIndex() {
                                     }}
                                 >
                                     <div className="flex justify-center">
-                                        <span className="rounded-full border border-border-subtle bg-surface/95 px-3 py-1 text-[10px] font-semibold text-text-muted shadow-2xs">
+                                        <span className="rounded-full border border-border-subtle bg-surface/95 px-3 py-1 text-[11px] font-semibold text-text-muted shadow-2xs">
                                             {activeTask.task_date} ·{' '}
                                             {activeTask.category_label}
                                         </span>
@@ -1048,9 +1192,14 @@ export default function TasksIndex() {
                                     {/* Kartu Instruksi Awal */}
                                     <div className="mx-auto max-w-xl rounded-2xl border border-indigo-200/70 bg-surface p-3.5 shadow-2xs">
                                         <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <span className="inline-flex items-center gap-2 text-[11px] font-bold text-navy">
+                                            <span className="inline-flex items-center gap-2 text-[11px] font-semibold text-navy">
                                                 <RolePersonAvatar
-                                                    variant="owner"
+                                                    variant={
+                                                        activeTask.creator_role_label ===
+                                                        'Owner'
+                                                            ? 'owner'
+                                                            : 'karyawan'
+                                                    }
                                                     avatarUrl={
                                                         activeTask.creator_avatar_url
                                                     }
@@ -1063,12 +1212,12 @@ export default function TasksIndex() {
                                                 {activeTask.creator_name}
                                             </span>
                                             <span
-                                                className={`rounded border px-1.5 py-0.5 text-[11px] font-bold uppercase ${priorityPillClass(activeTask.priority)}`}
+                                                className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${priorityPillClass(activeTask.priority)}`}
                                             >
                                                 {activeTask.priority_label}
                                             </span>
                                         </div>
-                                        <p className="mt-1 text-xs font-bold text-text-primary">
+                                        <p className="mt-1 text-xs font-semibold text-text-primary">
                                             {activeTask.title}
                                         </p>
                                         {activeTask.description && (
@@ -1077,6 +1226,78 @@ export default function TasksIndex() {
                                             </p>
                                         )}
                                     </div>
+
+                                    {/* Ringkasan Keputusan Penting */}
+                                    {activeTask.messages.some(
+                                        (m) => m.is_decision,
+                                    ) && (
+                                        <div className="sticky top-0 z-10 rounded-xl border border-violet-200 bg-violet-50/95 p-2.5 text-xs shadow-2xs backdrop-blur">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setShowDecisions((v) => !v)
+                                                }
+                                                className="flex w-full items-center justify-between gap-2 font-semibold text-violet-900"
+                                            >
+                                                <span className="inline-flex items-center gap-1.5">
+                                                    <Flag className="h-3.5 w-3.5" />
+                                                    Keputusan penting (
+                                                    {
+                                                        activeTask.messages.filter(
+                                                            (m) =>
+                                                                m.is_decision,
+                                                        ).length
+                                                    }
+                                                    )
+                                                </span>
+                                                {showDecisions ? (
+                                                    <ChevronUp className="h-3.5 w-3.5" />
+                                                ) : (
+                                                    <ChevronDown className="h-3.5 w-3.5" />
+                                                )}
+                                            </button>
+                                            {showDecisions && (
+                                                <ul className="mt-1.5 space-y-1">
+                                                    {activeTask.messages
+                                                        .filter(
+                                                            (m) =>
+                                                                m.is_decision,
+                                                        )
+                                                        .map((m) => (
+                                                            <li key={m.id}>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        jumpToMessage(
+                                                                            m.id,
+                                                                        )
+                                                                    }
+                                                                    className="w-full rounded-lg px-2 py-1 text-left hover:bg-violet-100"
+                                                                >
+                                                                    <span className="line-clamp-2 text-text-primary">
+                                                                        {m.message ||
+                                                                            m.attachment_name ||
+                                                                            'Lampiran'}
+                                                                    </span>
+                                                                    <span className="text-[11px] text-violet-800/80">
+                                                                        {
+                                                                            m.sender_name
+                                                                        }{' '}
+                                                                        ·{' '}
+                                                                        {formatClock(
+                                                                            m.created_at,
+                                                                        )}
+                                                                        {m.decision_marked_by
+                                                                            ? ` · ditandai ${m.decision_marked_by}`
+                                                                            : ''}
+                                                                    </span>
+                                                                </button>
+                                                            </li>
+                                                        ))}
+                                                </ul>
+                                            )}
+                                        </div>
+                                    )}
 
                                     {/* Pesan & Lampiran */}
                                     {activeTask.messages.length === 0 ? (
@@ -1087,8 +1308,7 @@ export default function TasksIndex() {
                                     ) : (
                                         activeTask.messages.map((msg) => {
                                             const senderVariant:
-                                                | 'owner'
-                                                | 'karyawan' =
+                                                'owner' | 'karyawan' =
                                                 msg.sender_role === 'owner'
                                                     ? 'owner'
                                                     : 'karyawan';
@@ -1103,7 +1323,7 @@ export default function TasksIndex() {
                                                         className="flex justify-center"
                                                     >
                                                         <div className="max-w-md rounded-2xl border border-emerald-200/80 bg-emerald-50/95 px-3.5 py-2.5 text-center text-xs text-emerald-950 shadow-2xs">
-                                                            <div className="flex items-center justify-center gap-1.5 text-[10px] font-bold text-emerald-800">
+                                                            <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-emerald-800">
                                                                 <RolePersonAvatar
                                                                     variant={
                                                                         senderVariant
@@ -1120,14 +1340,17 @@ export default function TasksIndex() {
                                                                     {
                                                                         msg.sender_name
                                                                     }{' '}
-                                                                    ({msg.sender_role_label})
-                                                                    ·{' '}
+                                                                    (
+                                                                    {
+                                                                        msg.sender_role_label
+                                                                    }
+                                                                    ) ·{' '}
                                                                     {formatClock(
                                                                         msg.created_at,
                                                                     )}
                                                                 </span>
                                                                 {msg.is_proof && (
-                                                                    <span className="rounded bg-emerald-700 px-1.5 py-0.5 text-[11px] text-white uppercase">
+                                                                    <span className="rounded bg-emerald-700 px-1.5 py-0.5 text-[11px] text-white">
                                                                         Bukti
                                                                     </span>
                                                                 )}
@@ -1138,8 +1361,12 @@ export default function TasksIndex() {
                                                             {msg.attachment_url && (
                                                                 <div className="mt-2">
                                                                     <AttachmentBlock
-                                                                        msg={msg}
-                                                                        mine={false}
+                                                                        msg={
+                                                                            msg
+                                                                        }
+                                                                        mine={
+                                                                            false
+                                                                        }
                                                                         onZoom={(
                                                                             url,
                                                                             name,
@@ -1162,10 +1389,15 @@ export default function TasksIndex() {
                                             return (
                                                 <div
                                                     key={msg.id}
-                                                    className={`flex items-end gap-2 ${
+                                                    id={`msg-${msg.id}`}
+                                                    className={`group flex scroll-mt-24 items-end gap-2 rounded-2xl transition-colors ${
                                                         msg.is_mine
                                                             ? 'justify-end'
                                                             : 'justify-start'
+                                                    } ${
+                                                        flashMsgId === msg.id
+                                                            ? 'bg-violet-200/50'
+                                                            : ''
                                                     }`}
                                                 >
                                                     {!msg.is_mine && (
@@ -1189,17 +1421,20 @@ export default function TasksIndex() {
                                                                 ? `${bubbleMine} rounded-br-sm`
                                                                 : 'rounded-bl-sm border border-border-subtle bg-surface text-text-primary'
                                                         } ${
-                                                            msg.is_daily_note
-                                                                ? 'ring-2 ring-amber-400/70'
-                                                                : ''
+                                                            msg.is_decision
+                                                                ? 'ring-2 ring-violet-400/80'
+                                                                : msg.is_daily_note
+                                                                  ? 'ring-2 ring-amber-400/70'
+                                                                  : ''
                                                         }`}
                                                     >
                                                         {(!msg.is_mine ||
                                                             msg.is_daily_note ||
+                                                            msg.is_decision ||
                                                             msg.is_proof) && (
                                                             <div className="mb-1 flex flex-wrap items-center gap-1.5">
                                                                 {!msg.is_mine && (
-                                                                    <span className="text-[11px] font-bold text-navy">
+                                                                    <span className="text-[11px] font-semibold text-navy">
                                                                         {
                                                                             msg.sender_name
                                                                         }{' '}
@@ -1214,7 +1449,7 @@ export default function TasksIndex() {
                                                                 )}
                                                                 {msg.is_daily_note && (
                                                                     <span
-                                                                        className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-bold uppercase ${
+                                                                        className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-semibold ${
                                                                             msg.is_mine
                                                                                 ? 'bg-amber-300 text-slate-900'
                                                                                 : 'bg-amber-100 text-amber-900'
@@ -1224,9 +1459,26 @@ export default function TasksIndex() {
                                                                         Note
                                                                     </span>
                                                                 )}
+                                                                {msg.is_decision && (
+                                                                    <span
+                                                                        title={
+                                                                            msg.decision_marked_by
+                                                                                ? `Ditandai oleh ${msg.decision_marked_by}`
+                                                                                : undefined
+                                                                        }
+                                                                        className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                                                                            msg.is_mine
+                                                                                ? 'bg-violet-300 text-slate-900'
+                                                                                : 'bg-violet-100 text-violet-900'
+                                                                        }`}
+                                                                    >
+                                                                        <Flag className="h-2.5 w-2.5" />
+                                                                        Keputusan
+                                                                    </span>
+                                                                )}
                                                                 {msg.is_proof && (
                                                                     <span
-                                                                        className={`rounded px-1.5 py-0.5 text-[11px] font-bold uppercase ${
+                                                                        className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
                                                                             msg.is_mine
                                                                                 ? 'bg-emerald-400/25 text-white'
                                                                                 : 'bg-emerald-100 text-emerald-800'
@@ -1266,12 +1518,47 @@ export default function TasksIndex() {
                                                         </p>
 
                                                         <div
-                                                            className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
+                                                            className={`mt-1 flex items-center justify-end gap-1 text-[11px] ${
                                                                 msg.is_mine
                                                                     ? 'text-white/75'
                                                                     : 'text-text-muted'
                                                             }`}
                                                         >
+                                                            {activeTask.can_act && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        toggleDecision(
+                                                                            activeTask.id,
+                                                                            msg.id,
+                                                                        )
+                                                                    }
+                                                                    title={
+                                                                        msg.is_decision
+                                                                            ? 'Batalkan tanda keputusan'
+                                                                            : 'Tandai sebagai keputusan penting'
+                                                                    }
+                                                                    aria-label={
+                                                                        msg.is_decision
+                                                                            ? 'Batalkan tanda keputusan'
+                                                                            : 'Tandai sebagai keputusan penting'
+                                                                    }
+                                                                    className={`mr-auto inline-flex items-center gap-0.5 rounded px-1 py-0.5 transition-opacity ${
+                                                                        msg.is_decision
+                                                                            ? 'opacity-100'
+                                                                            : 'opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100'
+                                                                    } hover:bg-black/10`}
+                                                                >
+                                                                    <Flag
+                                                                        className={`h-3 w-3 ${msg.is_decision ? 'fill-current' : ''}`}
+                                                                    />
+                                                                    <span>
+                                                                        {msg.is_decision
+                                                                            ? 'Keputusan'
+                                                                            : 'Tandai'}
+                                                                    </span>
+                                                                </button>
+                                                            )}
                                                             <span className="tabular-nums">
                                                                 {formatClock(
                                                                     msg.created_at,
@@ -1327,10 +1614,10 @@ export default function TasksIndex() {
                                                 </span>
                                             )}
                                             <div className="min-w-0">
-                                                <p className="truncate text-xs font-bold text-text-primary">
+                                                <p className="truncate text-xs font-semibold text-text-primary">
                                                     {currentFile.name}
                                                 </p>
-                                                <p className="text-[10px] text-text-muted">
+                                                <p className="text-[11px] text-text-muted">
                                                     {formatBytes(
                                                         currentFile.size,
                                                     )}
@@ -1359,6 +1646,7 @@ export default function TasksIndex() {
                                             </label>
 
                                             {!isOwner &&
+                                                activeTask.can_act &&
                                                 activeTask.status !==
                                                     'completed' && (
                                                     <button
@@ -1370,7 +1658,7 @@ export default function TasksIndex() {
                                                                 true,
                                                             )
                                                         }
-                                                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                                                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
                                                     >
                                                         <CheckCircle2 className="h-3 w-3" />
                                                         Kirim Selesai
@@ -1391,123 +1679,130 @@ export default function TasksIndex() {
                                     </div>
                                 )}
 
-                                {/* Composer WhatsApp (Kamera Live, File, Note, Teks, Kirim) */}
+                                {/* Composer WhatsApp (Kamera Live, File, Note, Teks, Kirim) — terbuka untuk semua Owner & Karyawan */}
                                 <form
                                     onSubmit={sendChatMessage}
                                     className="flex flex-col gap-2 border-t border-border-subtle bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3"
                                 >
-                                    <input
-                                        ref={fileInputRef}
-                                        type="file"
-                                        accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,image/jpeg,image/png,image/webp"
-                                        className="hidden"
-                                        onChange={(e) =>
-                                            handlePickedFile(
-                                                e.target.files?.[0] ?? null,
-                                            )
-                                        }
-                                    />
-
-                                    <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
-                                        <button
-                                            type="button"
-                                            onClick={() => setCameraOpen(true)}
-                                            title="Buka Kamera Live"
-                                            aria-label="Kamera Live"
-                                            className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-teal-200 bg-teal-50/80 px-2.5 text-[11px] font-bold text-teal-800 hover:bg-teal-100 sm:h-[38px]"
-                                        >
-                                            <Camera className="h-3.5 w-3.5" />
-                                            <span>Kamera</span>
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                fileInputRef.current?.click()
+                                        <input
+                                            ref={fileInputRef}
+                                            type="file"
+                                            accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,image/jpeg,image/png,image/webp"
+                                            className="hidden"
+                                            onChange={(e) =>
+                                                handlePickedFile(
+                                                    e.target.files?.[0] ?? null,
+                                                )
                                             }
-                                            title="Lampirkan Dokumen atau Gambar (PDF, Word, Excel, JPG, PNG)"
-                                            aria-label="Lampirkan File"
-                                            className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
-                                        >
-                                            <Paperclip className="h-3.5 w-3.5" />
-                                            <span>File</span>
-                                        </button>
+                                        />
 
-                                        {isOwner && (
+                                        <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
                                             <button
                                                 type="button"
                                                 onClick={() =>
-                                                    setMarkAsDailyNote(
-                                                        (prev) => ({
-                                                            ...prev,
-                                                            [activeTask.id]:
-                                                                !isDailyNoteChecked,
-                                                        }),
+                                                    setCameraOpen(true)
+                                                }
+                                                title="Buka Kamera Live"
+                                                aria-label="Kamera Live"
+                                                className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-teal-200 bg-teal-50/80 px-2.5 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 sm:h-[38px]"
+                                            >
+                                                <Camera className="h-3.5 w-3.5" />
+                                                <span>Kamera</span>
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    fileInputRef.current?.click()
+                                                }
+                                                title="Lampirkan Dokumen atau Gambar (PDF, Word, Excel, JPG, PNG)"
+                                                aria-label="Lampirkan File"
+                                                className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
+                                            >
+                                                <Paperclip className="h-3.5 w-3.5" />
+                                                <span>File</span>
+                                            </button>
+
+                                            {isOwner && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setMarkAsDailyNote(
+                                                            (prev) => ({
+                                                                ...prev,
+                                                                [activeTask.id]:
+                                                                    !isDailyNoteChecked,
+                                                            }),
+                                                        )
+                                                    }
+                                                    title="Tandai pesan sebagai Note / Arahan"
+                                                    className={`inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold sm:h-[38px] ${
+                                                        isDailyNoteChecked
+                                                            ? 'border-amber-400 bg-amber-50 text-amber-900'
+                                                            : 'border-border-subtle bg-surface-muted/60 text-text-muted hover:text-text-primary'
+                                                    }`}
+                                                >
+                                                    <Pin className="h-3.5 w-3.5" />
+                                                    <span>Note</span>
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        <div className="flex min-w-0 flex-1 items-end gap-1.5">
+                                            <textarea
+                                                rows={1}
+                                                value={currentDraft}
+                                                onChange={(e) =>
+                                                    setCurrentDraft(
+                                                        e.target.value,
                                                     )
                                                 }
-                                                title="Tandai pesan sebagai Note / Arahan"
-                                                className={`inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold sm:h-[38px] ${
+                                                onPaste={(e) => {
+                                                    const img = Array.from(
+                                                        e.clipboardData
+                                                            ?.files ?? [],
+                                                    ).find((f) =>
+                                                        f.type.startsWith(
+                                                            'image/',
+                                                        ),
+                                                    );
+                                                    if (img) {
+                                                        e.preventDefault();
+                                                        handlePickedFile(img);
+                                                    }
+                                                }}
+                                                onKeyDown={(e) => {
+                                                    if (
+                                                        e.key === 'Enter' &&
+                                                        !e.shiftKey
+                                                    ) {
+                                                        e.preventDefault();
+                                                        sendChatMessage();
+                                                    }
+                                                }}
+                                                placeholder={
+                                                    isOwner &&
                                                     isDailyNoteChecked
-                                                        ? 'border-amber-400 bg-amber-50 text-amber-900'
-                                                        : 'border-border-subtle bg-surface-muted/60 text-text-muted hover:text-text-primary'
-                                                }`}
+                                                        ? 'Tulis arahan / note...'
+                                                        : 'Ketik pesan, paste foto, atau seret file...'
+                                                }
+                                                className="max-h-28 min-h-[38px] min-w-0 flex-1 resize-none rounded-2xl border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-xs text-text-primary outline-none focus:border-navy focus:bg-surface"
+                                            />
+
+                                            <button
+                                                type="submit"
+                                                disabled={
+                                                    sending ||
+                                                    (!currentDraft.trim() &&
+                                                        !currentFile)
+                                                }
+                                                className={`inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-2xl px-3.5 text-xs font-semibold text-white disabled:opacity-50 sm:px-4 ${accentBg}`}
                                             >
-                                                <Pin className="h-3.5 w-3.5" />
-                                                <span>Note</span>
+                                                <Send className="h-3.5 w-3.5" />
+                                                <span>Kirim</span>
                                             </button>
-                                        )}
-                                    </div>
-
-                                    <div className="flex min-w-0 flex-1 items-end gap-1.5">
-                                        <textarea
-                                            rows={1}
-                                            value={currentDraft}
-                                            onChange={(e) =>
-                                                setCurrentDraft(e.target.value)
-                                            }
-                                            onPaste={(e) => {
-                                                const img = Array.from(
-                                                    e.clipboardData?.files ??
-                                                        [],
-                                                ).find((f) =>
-                                                    f.type.startsWith('image/'),
-                                                );
-                                                if (img) {
-                                                    e.preventDefault();
-                                                    handlePickedFile(img);
-                                                }
-                                            }}
-                                            onKeyDown={(e) => {
-                                                if (
-                                                    e.key === 'Enter' &&
-                                                    !e.shiftKey
-                                                ) {
-                                                    e.preventDefault();
-                                                    sendChatMessage();
-                                                }
-                                            }}
-                                            placeholder={
-                                                isOwner && isDailyNoteChecked
-                                                    ? 'Tulis arahan / note...'
-                                                    : 'Ketik pesan, paste foto, atau seret file...'
-                                            }
-                                            className="max-h-28 min-h-[38px] min-w-0 flex-1 resize-none rounded-2xl border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-xs text-text-primary outline-none focus:border-navy focus:bg-surface"
-                                        />
-
-                                        <button
-                                            type="submit"
-                                            disabled={
-                                                sending ||
-                                                (!currentDraft.trim() &&
-                                                    !currentFile)
-                                            }
-                                            className={`inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-2xl px-3.5 text-xs font-bold text-white disabled:opacity-50 sm:px-4 ${accentBg}`}
-                                        >
-                                            <Send className="h-3.5 w-3.5" />
-                                            <span>Kirim</span>
-                                        </button>
-                                    </div>
-                                </form>
+                                        </div>
+                                    </form>
                             </>
                         )}
                     </section>
@@ -1530,7 +1825,7 @@ export default function TasksIndex() {
                         <div className="flex items-center gap-2">
                             <a
                                 href={`${lightbox.url}?download=1`}
-                                className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-bold hover:bg-white/25"
+                                className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold hover:bg-white/25"
                             >
                                 <Download className="h-3.5 w-3.5" />
                                 Unduh
@@ -1553,12 +1848,29 @@ export default function TasksIndex() {
                 </div>
             )}
 
-            {isOwner && showCreateModal && (
+            {showRecap && (
+                <WeeklyRecapModal
+                    recaps={weeklyRecaps}
+                    initialId={selectedRecapId}
+                    canRegenerate={isOwner}
+                    onClose={() => setShowRecap(false)}
+                    onOpenTask={(taskId) =>
+                        router.get(
+                            '/tasks',
+                            { task: taskId, view: 'active' },
+                            { preserveScroll: true },
+                        )
+                    }
+                />
+            )}
+
+            {(isOwner || canCreateNote) && showCreateModal && (
                 <CreateTaskModal
                     employees={employees}
                     categories={categories}
                     priorities={priorities}
                     todayDate={todayDate}
+                    canPin={isOwner}
                     onCreated={() => {
                         selectNewestRef.current = true;
                         setShowCreateModal(false);
@@ -1608,7 +1920,7 @@ function AttachmentBlock({
                     alt={displayName}
                     className="max-h-56 w-full max-w-[260px] object-cover transition-transform group-hover:scale-[1.02]"
                 />
-                <span className="absolute right-2 bottom-2 rounded bg-slate-950/65 px-2 py-0.5 text-[10px] font-semibold text-white">
+                <span className="absolute right-2 bottom-2 rounded bg-slate-950/65 px-2 py-0.5 text-[11px] font-semibold text-white">
                     Perbesar
                 </span>
             </button>
@@ -1637,7 +1949,7 @@ function AttachmentBlock({
                     <p className="truncate font-semibold">{displayName}</p>
                     {msg.attachment_size ? (
                         <p
-                            className={`text-[10px] ${
+                            className={`text-[11px] ${
                                 mine ? 'text-white/75' : 'text-text-muted'
                             }`}
                         >
@@ -1680,6 +1992,7 @@ function CreateTaskModal({
     categories,
     priorities,
     todayDate,
+    canPin = true,
     onCreated,
     onClose,
 }: {
@@ -1687,6 +2000,7 @@ function CreateTaskModal({
     categories: Array<{ value: string; label: string }>;
     priorities: Array<{ value: TaskPriorityCode; label: string }>;
     todayDate: string;
+    canPin?: boolean;
     onCreated: () => void;
     onClose: () => void;
 }) {
@@ -1698,7 +2012,7 @@ function CreateTaskModal({
         priority: 'normal' as TaskPriorityCode,
         task_date: todayDate,
         due_time: '17:00',
-        is_pinned_note: true,
+        is_pinned_note: canPin,
         source_path: '/tasks',
         source_label: 'Chat',
         attachment: null as File | null,
@@ -1743,7 +2057,7 @@ function CreateTaskModal({
             <div className="fixed inset-0" onClick={onClose} />
             <div className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-border-subtle bg-surface p-5 shadow-2xl sm:rounded-2xl sm:p-6">
                 <div className="mb-4 flex items-center justify-between">
-                    <h2 className="text-base font-bold text-text-primary">
+                    <h2 className="text-base font-semibold text-text-primary">
                         Buat Catatan Baru
                     </h2>
                     <button
@@ -1767,7 +2081,9 @@ function CreateTaskModal({
                             htmlFor="create-task-note"
                             className="mb-1 block text-xs font-semibold text-text-primary"
                         >
-                            Tulis Note / Tugas *
+                            {canPin
+                                ? 'Tulis Note / Tugas *'
+                                : 'Tulis Note / Chat *'}
                         </label>
                         <textarea
                             id="create-task-note"
@@ -1777,7 +2093,11 @@ function CreateTaskModal({
                             onChange={(e) =>
                                 form.setData('description', e.target.value)
                             }
-                            placeholder="Contoh: Packing order Shopee + kirim foto bukti resi..."
+                            placeholder={
+                                canPin
+                                    ? 'Contoh: Packing order Shopee + kirim foto bukti resi...'
+                                    : 'Contoh: Update packing selesai, kendala stok, atau koordinasi tim...'
+                            }
                             className="w-full rounded-xl border border-border-subtle px-3.5 py-2.5 text-xs outline-none focus:border-navy"
                         />
                         {noteError && (
@@ -1814,20 +2134,22 @@ function CreateTaskModal({
                             })}
                         </div>
 
-                        <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 px-2.5 py-1 text-[11px] font-semibold text-teal-900">
-                            <input
-                                type="checkbox"
-                                checked={form.data.is_pinned_note}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'is_pinned_note',
-                                        e.target.checked,
-                                    )
-                                }
-                                className="h-3.5 w-3.5 accent-teal-700"
-                            />
-                            Tempel di layar staf
-                        </label>
+                        {canPin && (
+                            <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 px-2.5 py-1 text-[11px] font-semibold text-teal-900">
+                                <input
+                                    type="checkbox"
+                                    checked={form.data.is_pinned_note}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'is_pinned_note',
+                                            e.target.checked,
+                                        )
+                                    }
+                                    className="h-3.5 w-3.5 accent-teal-700"
+                                />
+                                Tempel di layar staf
+                            </label>
+                        )}
                     </div>
 
                     <div>
@@ -1847,7 +2169,7 @@ function CreateTaskModal({
                             <button
                                 type="button"
                                 onClick={() => setCameraOpen(true)}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100"
                             >
                                 <Camera className="h-3.5 w-3.5" />
                                 Kamera Live
@@ -1922,7 +2244,7 @@ function CreateTaskModal({
                                         className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs outline-none focus:border-navy"
                                     />
                                 </div>
-                                <div className="grid gap-2 sm:grid-cols-3">
+                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                                     <div>
                                         <label className="mb-1 block text-[11px] font-semibold text-text-muted">
                                             Kategori
@@ -2000,7 +2322,7 @@ function CreateTaskModal({
                                     !form.data.title.trim() &&
                                     !form.data.attachment)
                             }
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                            className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                         >
                             <Send className="h-3.5 w-3.5" />
                             Kirim

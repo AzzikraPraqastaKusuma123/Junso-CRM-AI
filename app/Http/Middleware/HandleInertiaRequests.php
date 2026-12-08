@@ -2,18 +2,26 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\Permission;
 use App\Enums\TaskStatus;
 use App\Enums\UnifiedOrderStatus;
 use App\Enums\UserRole;
+use App\Models\AccessRequest;
+use App\Models\AssistantReport;
 use App\Models\Channel;
 use App\Models\CrmCustomer;
 use App\Models\DailyTask;
 use App\Models\LoginAuditLog;
-use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
+use App\Models\PasswordHelpRequest;
 use App\Models\SyncLog;
+use App\Models\SystemAlert;
 use App\Models\User;
+use App\Services\ActivityService;
+use App\Services\Assistant\GeminiAssistant;
+use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
+use App\Services\SystemAlertService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -35,6 +43,20 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        // Isolasi penuh untuk halaman publik formulir affiliate (/f/*):
+        // nol data auth, nol menu internal, nol notifikasi, nol link login CRM.
+        if ($request->is('f/*')) {
+            return [
+                ...parent::share($request),
+                'appName' => 'JUNSO Official',
+                'auth' => ['user' => null],
+                'flash' => [
+                    'success' => fn () => $request->session()->get('success'),
+                    'error' => fn () => $request->session()->get('error'),
+                ],
+            ];
+        }
+
         /** @var User|null $user */
         $user = $request->user();
         $role = $user?->userRole();
@@ -55,11 +77,25 @@ class HandleInertiaRequests extends Middleware
                     'can_view_reports' => $role?->canViewFinancialReports() ?? false,
                     'can_manage_users' => $role?->canManageUsers() ?? false,
                     'can_manage_settings' => $role?->canManageSettings() ?? false,
+                    // Izin ubah data yang dimiliki + yang bisa diminta untuk peran ini.
+                    'permissions' => $this->hasPermissionTables()
+                        ? array_map(fn (Permission $p): string => $p->value, $user->grantedPermissions())
+                        : [],
+                    'permission_options' => array_map(fn (Permission $p): array => [
+                        'value' => $p->value,
+                        'label' => $p->label(),
+                        'description' => $p->description(),
+                    ], $role !== null ? Permission::forRole($role) : []),
                 ],
             ],
+            'assistant' => fn (): array => $this->assistantProps(),
+            'activity' => fn (): array => $user !== null && $this->hasPermissionTables()
+                ? app(ActivityService::class)->feedFor($user, 12)
+                : ['unread' => 0, 'items' => []],
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
+                'access_required' => fn () => $request->session()->get('access_required'),
             ],
             'navStats' => function () use ($user, $role): array {
                 $empty = [
@@ -70,6 +106,10 @@ class HandleInertiaRequests extends Middleware
                     'pendingTasks' => 0,
                     'failedSyncs24h' => 0,
                     'failedLogins24h' => 0,
+                    'assistantReports' => 0,
+                    'accessRequests' => 0,
+                    'passwordHelp' => 0,
+                    'openSystemAlerts' => 0,
                 ];
 
                 if ($user === null || ! $this->hasAppTables()) {
@@ -84,6 +124,18 @@ class HandleInertiaRequests extends Middleware
                         'connectedChannels' => Channel::query()->where('is_active', true)->count(),
                         'failedSyncs24h' => SyncLog::query()->where('created_at', '>=', $since24h)->where('status', 'failed')->count(),
                         'failedLogins24h' => LoginAuditLog::query()->where('created_at', '>=', $since24h)->whereIn('event', ['captcha_failed', 'login_failed', 'locked_out'])->count(),
+                        'assistantReports' => Schema::hasTable('assistant_reports')
+                            ? AssistantReport::query()->where('status', 'open')->count()
+                            : 0,
+                        'accessRequests' => $this->hasPermissionTables()
+                            ? AccessRequest::query()->where('status', 'pending')->count()
+                            : 0,
+                        'passwordHelp' => Schema::hasTable('password_help_requests')
+                            ? PasswordHelpRequest::query()->where('status', 'pending')->count()
+                            : 0,
+                        'openSystemAlerts' => Schema::hasTable('system_alerts')
+                            ? SystemAlert::query()->open()->count()
+                            : 0,
                     ];
                 }
 
@@ -132,12 +184,20 @@ class HandleInertiaRequests extends Middleware
                 }
 
                 $pendingTasks = DailyTask::query()
-                    ->where(fn ($q) => $q->where('assigned_to', $user->id)->orWhereNull('assigned_to'))
-                    ->where(function ($q) use ($hasUnreadIncoming): void {
-                        $q->whereIn('status', [
-                            TaskStatus::Pending->value,
-                            TaskStatus::Revision->value,
-                        ])->orWhere($hasUnreadIncoming);
+                    ->where(function ($q) use ($user): void {
+                        $q->where('assigned_to', $user->id)
+                            ->orWhere('created_by', $user->id)
+                            ->orWhereNull('assigned_to')
+                            ->orWhereHas('messages', fn ($mq) => $mq->where('user_id', $user->id));
+                    })
+                    ->where(function ($q) use ($hasUnreadIncoming, $user): void {
+                        $q->where(function ($sub) use ($user): void {
+                            $sub->where(fn ($inner) => $inner->where('assigned_to', $user->id)->orWhereNull('assigned_to'))
+                                ->whereIn('status', [
+                                    TaskStatus::Pending->value,
+                                    TaskStatus::Revision->value,
+                                ]);
+                        })->orWhere($hasUnreadIncoming);
                     })
                     ->count();
 
@@ -148,14 +208,27 @@ class HandleInertiaRequests extends Middleware
                     'pendingTasks' => $pendingTasks,
                 ];
             },
+            'adminAlerts' => function () use ($user, $role): ?array {
+                if ($user === null || $role !== UserRole::Administrator || ! $this->hasAppTables()) {
+                    return null;
+                }
+
+                return app(SystemAlertService::class)->summaryForAdmin(6);
+            },
             'quickTaskAssignees' => function () use ($user, $role): array {
-                if ($user === null || $role !== UserRole::Owner || ! $this->hasAppTables()) {
+                if ($user === null || ! in_array($role, [UserRole::Owner, UserRole::Karyawan], true) || ! $this->hasAppTables()) {
                     return [];
                 }
 
                 return User::query()
                     ->where('is_active', true)
-                    ->where('role', UserRole::Karyawan->value)
+                    ->whereIn(
+                        'role',
+                        $role === UserRole::Owner
+                            ? [UserRole::Karyawan->value]
+                            : [UserRole::Owner->value, UserRole::Karyawan->value]
+                    )
+                    ->orderByRaw("CASE WHEN role = 'owner' THEN 0 ELSE 1 END")
                     ->orderBy('name')
                     ->get(['id', 'name', 'email', 'role', 'avatar_path', 'avatar_preset', 'updated_at'])
                     ->map(fn (User $u): array => [
@@ -260,6 +333,34 @@ class HandleInertiaRequests extends Middleware
                     ->all();
             },
         ];
+    }
+
+    /**
+     * Identitas asisten chat (nama & avatar yang diatur Administrator).
+     *
+     * @return array{name: string, avatar_url: string|null, ai: bool}
+     */
+    private function assistantProps(): array
+    {
+        $settings = app(CrmSettingsService::class);
+        $avatar = (string) $settings->get('assistant_avatar_path');
+
+        return [
+            'name' => (string) $settings->get('assistant_name') ?: 'Asisten Junso',
+            'avatar_url' => $avatar !== '' ? route('assistant.avatar', ['v' => crc32($avatar)]) : null,
+            'ai' => app(GeminiAssistant::class)->isConfigured(),
+        ];
+    }
+
+    private static ?bool $permissionTablesReady = null;
+
+    private function hasPermissionTables(): bool
+    {
+        if (self::$permissionTablesReady !== null && ! app()->runningUnitTests()) {
+            return self::$permissionTablesReady;
+        }
+
+        return self::$permissionTablesReady = Schema::hasTable('user_permissions') && Schema::hasTable('activity_events');
     }
 
     private function hasAppTables(): bool

@@ -26,11 +26,18 @@ class MarketingImportService
         'started_at' => ['mulai', 'waktu mulai', 'start time', 'tanggal mulai', 'start', 'launched time', 'waktu tayang', 'tanggal'],
         'ended_at' => ['selesai', 'waktu selesai', 'end time', 'end', 'waktu berakhir'],
         'duration' => ['durasi', 'durasi menit', 'duration', 'duration min', 'duration minutes', 'live duration'],
-        'viewers_total' => ['penonton', 'total penonton', 'viewers', 'views', 'total viewers', 'tayangan'],
-        'peak_viewers' => ['puncak penonton', 'peak viewers', 'pcu', 'peak concurrent viewers', 'penonton tertinggi'],
+        'views_total' => ['views live', 'total views', 'views', 'live views', 'tayangan', 'jumlah tayangan', 'penayangan'],
+        'unique_viewers' => ['penonton unik', 'unique viewers', 'unique visitors', 'uv', 'room users'],
+        'viewers_total' => ['penonton', 'total penonton', 'viewers', 'total viewers'],
+        'peak_viewers' => ['puncak penonton', 'peak viewers', 'pcu', 'peak concurrent viewers', 'max concurrent viewers', 'penonton tertinggi'],
         'avg_watch_seconds' => ['rata rata durasi tonton', 'rata rata durasi tonton detik', 'avg watch time', 'average viewing duration', 'avg viewing duration', 'rata rata waktu tonton'],
+        'new_followers' => ['follower baru', 'pengikut baru', 'new followers', 'followers gained'],
+        'likes_count' => ['likes', 'suka', 'jumlah suka'],
+        'comments_count' => ['komentar', 'comments'],
+        'shares_count' => ['share', 'shares', 'dibagikan', 'bagikan'],
         'product_clicks' => ['klik produk', 'product clicks', 'klik keranjang', 'product click', 'klik keranjang kuning'],
         'orders_count' => ['pesanan', 'orders', 'sku orders', 'jumlah pesanan', 'order', 'pesanan dibuat', 'created orders'],
+        'buyers_count' => ['pembeli', 'pembeli unik', 'buyers', 'paying users', 'customers'],
         'units_sold' => ['unit terjual', 'items sold', 'pcs', 'terjual', 'pcs terjual', 'produk terjual', 'units sold'],
         'gmv' => ['gmv', 'omzet', 'revenue', 'gmv rp', 'penjualan'],
         'ad_spend' => ['biaya iklan', 'ad spend', 'cost', 'biaya iklan rp', 'ads cost'],
@@ -142,6 +149,13 @@ class MarketingImportService
         }
 
         DB::transaction(function () use ($get, $user, $isOwner, $products, $host, $start, $end): void {
+            $viewsRaw = $this->parseInt($get('views_total'));
+            $uniqueRaw = $this->parseInt($get('unique_viewers'));
+            $viewersRaw = $this->parseInt($get('viewers_total'));
+            $unique = $uniqueRaw > 0 ? $uniqueRaw : $viewersRaw;
+            $views = $viewsRaw > 0 ? $viewsRaw : ($viewersRaw > 0 ? $viewersRaw : $unique);
+            $viewers = $viewersRaw > 0 ? $viewersRaw : ($unique > 0 ? $unique : $views);
+
             $session = LiveSession::query()->create([
                 'created_by' => $user->id,
                 'platform' => 'tiktok',
@@ -149,11 +163,18 @@ class MarketingImportService
                 'title' => $get('title') !== '' ? mb_substr($get('title'), 0, 180) : null,
                 'started_at' => $start,
                 'ended_at' => $end,
-                'viewers_total' => $this->parseInt($get('viewers_total')),
+                'views_total' => $views,
+                'unique_viewers' => $unique,
+                'viewers_total' => $viewers,
                 'peak_viewers' => $this->parseInt($get('peak_viewers')),
                 'avg_watch_seconds' => $this->parseDurationSeconds($get('avg_watch_seconds')),
+                'new_followers' => $this->parseInt($get('new_followers')),
+                'likes_count' => $this->parseInt($get('likes_count')),
+                'comments_count' => $this->parseInt($get('comments_count')),
+                'shares_count' => $this->parseInt($get('shares_count')),
                 'product_clicks' => $this->parseInt($get('product_clicks')),
                 'orders_count' => $this->parseInt($get('orders_count')),
+                'buyers_count' => $this->parseInt($get('buyers_count')),
                 'units_sold' => $this->parseInt($get('units_sold')) ?: (int) array_sum(array_column($products, 'units_sold')),
                 'gmv' => $isOwner ? $this->parseInt($get('gmv')) : 0,
                 'ad_spend' => $isOwner ? $this->parseInt($get('ad_spend')) : 0,
@@ -225,8 +246,8 @@ class MarketingImportService
     public function template(string $type, bool $isOwner): array
     {
         if ($type === 'live') {
-            $header = ['Host', 'Judul', 'Mulai', 'Selesai', 'Penonton', 'Puncak Penonton', 'Rata-rata Durasi Tonton (detik)', 'Klik Produk', 'Pesanan', 'Unit Terjual'];
-            $sample = ['Rina', 'Live Malam Sunscreen', '2026-12-04 19:00', '2026-12-04 21:00', '3200', '180', '75', '410', '38', '45'];
+            $header = ['Host', 'Judul', 'Mulai', 'Selesai', 'Views Live', 'Penonton Unik', 'Puncak Penonton', 'Rata-rata Durasi Tonton (detik)', 'Follower Baru', 'Likes', 'Komentar', 'Share', 'Klik Produk', 'Pesanan', 'Pembeli Unik', 'Unit Terjual'];
+            $sample = ['Rina', 'Live Malam Sunscreen', '2026-12-04 19:00', '2026-12-04 21:00', '5400', '3200', '180', '75', '64', '1450', '128', '35', '410', '38', '34', '45'];
         } else {
             $header = ['Judul', 'URL', 'Pilar', 'Tanggal Tayang', 'Views', 'Likes', 'Komentar', 'Share', 'Klik Produk', 'Pesanan', 'Unit Terjual'];
             $sample = ['Cara pakai sunscreen yang benar', 'https://www.tiktok.com/@junso/video/123', 'edukasi', '2026-12-04 12:00', '15000', '900', '45', '30', '260', '21', '24'];

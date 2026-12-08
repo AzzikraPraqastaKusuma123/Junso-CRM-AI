@@ -1,14 +1,17 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
+    Info,
     Calculator,
     Plus,
+    Printer,
+    RefreshCw,
     Save,
     Trash2,
     TrendingUp,
 } from 'lucide-react';
 import { useState } from 'react';
-import { PageHeader, SectionCard, WorkflowStepsBar } from '@/components/ui';
+import { btn, InfoTip, PageHeader, SectionCard, Segmented, Tabs, WorkflowStepsBar } from '@/components/ui';
 import { channelBadgeClass, formatRupiah } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
@@ -25,6 +28,8 @@ type ChannelProfitRow = {
     packaging_total: number;
     direct_expenses: number;
     net_profit: number;
+    connected: boolean;
+    last_paid_at: string | null;
 };
 
 type SkuProfitRow = {
@@ -77,6 +82,13 @@ type FinanceProps = SharedProps & {
         missing_cogs_skus: number;
     };
     channelProfitability: ChannelProfitRow[];
+    tiktokReconciliation?: {
+        connected: boolean;
+        total_paid_orders: number;
+        reconciled_orders: number;
+        pending_orders: number;
+    };
+    lastPaidOrderAt: string | null;
     skuProfitability: SkuProfitRow[];
     expenseBreakdown: Array<{ category: string; label: string; total: number }>;
     expenses: ExpenseRow[];
@@ -84,12 +96,20 @@ type FinanceProps = SharedProps & {
     channels: Array<{ id: number; code: string; name: string }>;
 };
 
+const formatDay = (iso: string) =>
+    new Date(iso).toLocaleDateString('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    });
+
 const PERIODS = [
-    { key: 'today', label: 'Hari Ini' },
-    { key: '7d', label: '7 Hari' },
-    { key: '30d', label: '30 Hari' },
-    { key: 'this_month', label: 'Bulan Ini' },
-    { key: '90d', label: '90 Hari' },
+    { key: 'today', label: 'Hari ini' },
+    { key: '7d', label: '7 hari' },
+    { key: '30d', label: '30 hari' },
+    { key: 'this_month', label: 'Bulan ini' },
+    { key: '90d', label: '90 hari' },
     { key: 'all', label: 'Semua' },
 ];
 
@@ -98,6 +118,8 @@ export default function FinanceErpIndex() {
         period,
         kpis,
         channelProfitability,
+        tiktokReconciliation,
+        lastPaidOrderAt,
         skuProfitability,
         expenseBreakdown,
         expenses,
@@ -124,6 +146,19 @@ export default function FinanceErpIndex() {
         ),
     );
     const [savingCosts, setSavingCosts] = useState(false);
+    const [reconcilingTikTok, setReconcilingTikTok] = useState(false);
+
+    const reconcileTikTokFinance = () => {
+        router.post(
+            '/finance/reconcile-tiktok',
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setReconcilingTikTok(true),
+                onFinish: () => setReconcilingTikTok(false),
+            },
+        );
+    };
 
     const switchPeriod = (nextPeriod: string) => {
         router.get(
@@ -160,63 +195,85 @@ export default function FinanceErpIndex() {
                     title="Laporan Keuangan"
                     description="Perhitungan laba bersih riil dari Website junso.id, Shopee, dan TikTok Shop setelah biaya kanal, HPP, kemasan, serta iklan."
                     actions={
-                        <button
-                            type="button"
-                            onClick={() => setShowExpenseModal(true)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
-                        >
-                            <Plus className="h-3.5 w-3.5" />
-                            Catat Biaya / Iklan
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                            {tiktokReconciliation?.connected && (
+                                <button
+                                    type="button"
+                                    disabled={reconcilingTikTok}
+                                    onClick={reconcileTikTokFinance}
+                                    className={btn.secondary}
+                                >
+                                    <RefreshCw
+                                        className={`h-3.5 w-3.5 ${reconcilingTikTok ? 'animate-spin' : ''}`}
+                                    />
+                                    {reconcilingTikTok
+                                        ? 'Rekonsiliasi...'
+                                        : 'Rekonsiliasi TikTok'}
+                                </button>
+                            )}
+                            <Link
+                                href={`/reports/executive-print?period=${period === '7d' || period === '90d' ? '30d' : period}`}
+                                className={btn.secondary}
+                            >
+                                <Printer className="h-3.5 w-3.5" />
+                                Cetak PDF
+                            </Link>
+                            <button
+                                type="button"
+                                onClick={() => setShowExpenseModal(true)}
+                                className={btn.primary}
+                            >
+                                <Plus />
+                                Catat biaya / iklan
+                            </button>
+                        </div>
                     }
                 />
 
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border-subtle bg-surface p-3 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
-                    <div className="flex flex-wrap gap-1.5">
-                        {PERIODS.map((p) => (
-                            <button
-                                key={p.key}
-                                type="button"
-                                onClick={() => switchPeriod(p.key)}
-                                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                                    period === p.key
-                                        ? 'border-navy bg-navy text-white'
-                                        : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary'
-                                }`}
-                            >
-                                {p.label}
-                            </button>
-                        ))}
-                    </div>
+                <Segmented
+                    options={PERIODS}
+                    value={period}
+                    onChange={switchPeriod}
+                    label="Periode"
+                    stretch
+                />
 
-                    <div className="flex flex-wrap gap-1.5">
-                        {[
-                            { key: 'overview', label: 'Laba Per Kanal' },
-                            { key: 'cogs', label: 'HPP Produk' },
-                            { key: 'expenses', label: 'Biaya Operasional' },
-                        ].map((tab) => (
+                <Tabs
+                    label="Bagian laporan"
+                    value={activeTab}
+                    onChange={setActiveTab}
+                    tabs={[
+                        { key: 'overview', label: 'Laba per kanal' },
+                        { key: 'cogs', label: 'HPP produk' },
+                        { key: 'expenses', label: 'Biaya operasional' },
+                    ]}
+                />
+
+                {kpis.orders_count === 0 && period !== 'all' && (
+                    <div className="flex flex-col gap-3 rounded-xl border border-border-subtle bg-surface px-4 py-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-start gap-2.5 text-[13px]">
+                            <Info className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" />
+                            <p className="text-text-primary">
+                                Belum ada pesanan lunas di periode ini, jadi angkanya Rp 0.
+                                {lastPaidOrderAt && (
+                                    <span className="text-text-muted">
+                                        {' '}Pesanan lunas terakhir:{' '}
+                                        {formatDay(lastPaidOrderAt)}.
+                                    </span>
+                                )}
+                            </p>
+                        </div>
+                        {lastPaidOrderAt && (
                             <button
-                                key={tab.key}
                                 type="button"
-                                onClick={() =>
-                                    setActiveTab(
-                                        tab.key as
-                                            | 'overview'
-                                            | 'cogs'
-                                            | 'expenses',
-                                    )
-                                }
-                                className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors ${
-                                    activeTab === tab.key
-                                        ? 'border-indigo-300 bg-indigo-50 text-navy'
-                                        : 'border-border-subtle text-text-muted hover:text-text-primary'
-                                }`}
+                                onClick={() => switchPeriod('all')}
+                                className={`${btn.secondary} shrink-0`}
                             >
-                                {tab.label}
+                                Lihat semua periode
                             </button>
-                        ))}
+                        )}
                     </div>
-                </div>
+                )}
 
                 {kpis.missing_cogs_skus > 0 && (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
@@ -234,7 +291,7 @@ export default function FinanceErpIndex() {
                         <button
                             type="button"
                             onClick={() => setActiveTab('cogs')}
-                            className="rounded-lg bg-amber-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-700"
+                            className="rounded-lg bg-amber-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-700"
                         >
                             Isi HPP Sekarang
                         </button>
@@ -247,10 +304,10 @@ export default function FinanceErpIndex() {
                         <p className="text-[11px] font-medium text-text-muted">
                             Omzet Bruto ({kpis.orders_count} order)
                         </p>
-                        <p className="tabular-nums mt-1 text-lg font-extrabold text-text-primary sm:text-xl">
+                        <p className="tabular-nums mt-1 text-lg font-semibold text-text-primary sm:text-xl">
                             {formatRupiah(kpis.gross_revenue)}
                         </p>
-                        <p className="mt-0.5 text-[10px] text-text-muted">
+                        <p className="mt-0.5 text-[11px] text-text-muted">
                             Potongan Fee: -{formatRupiah(kpis.platform_fees)}
                         </p>
                     </div>
@@ -258,11 +315,12 @@ export default function FinanceErpIndex() {
                     <div className="rounded-2xl border border-border-subtle bg-surface p-4">
                         <p className="text-[11px] font-medium text-text-muted">
                             Net Payout Kanal
+                            <InfoTip text="Dana bersih yang cair ke rekening toko setelah dipotong komisi & biaya admin marketplace. Klik Rekonsiliasi TikTok untuk angka asli dari statement TikTok." />
                         </p>
-                        <p className="tabular-nums mt-1 text-lg font-extrabold text-navy sm:text-xl">
+                        <p className="tabular-nums mt-1 text-lg font-semibold text-navy sm:text-xl">
                             {formatRupiah(kpis.net_payout)}
                         </p>
-                        <p className="mt-0.5 text-[10px] text-text-muted">
+                        <p className="mt-0.5 text-[11px] text-text-muted">
                             Dana bersih dari 3 toko
                         </p>
                     </div>
@@ -270,13 +328,14 @@ export default function FinanceErpIndex() {
                     <div className="rounded-2xl border border-border-subtle bg-surface p-4">
                         <p className="text-[11px] font-medium text-text-muted">
                             HPP Modal + Kemasan
+                            <InfoTip text="Harga Pokok Penjualan (modal maklon/produk) ditambah biaya box, bubble wrap, dan kartu packing per unit terjual." />
                         </p>
-                        <p className="tabular-nums mt-1 text-lg font-extrabold text-rose-700 sm:text-xl">
+                        <p className="tabular-nums mt-1 text-lg font-semibold text-rose-700 sm:text-xl">
                             {formatRupiah(
                                 kpis.cogs_total + kpis.packaging_total,
                             )}
                         </p>
-                        <p className="mt-0.5 text-[10px] text-text-muted">
+                        <p className="mt-0.5 text-[11px] text-text-muted">
                             Kemasan: {formatRupiah(kpis.packaging_total)}
                         </p>
                     </div>
@@ -285,7 +344,7 @@ export default function FinanceErpIndex() {
                         <p className="text-xs font-medium text-text-muted">
                             Biaya Operasional
                         </p>
-                        <p className="tabular-nums mt-1 text-lg font-extrabold text-amber-700 sm:text-xl">
+                        <p className="tabular-nums mt-1 text-lg font-semibold text-amber-700 sm:text-xl">
                             {formatRupiah(kpis.expenses_total)}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
@@ -298,7 +357,7 @@ export default function FinanceErpIndex() {
                             <span>Laba Bersih Riil</span>
                             <TrendingUp className="h-3.5 w-3.5" />
                         </div>
-                        <p className="tabular-nums mt-1 text-xl font-extrabold sm:text-2xl">
+                        <p className="tabular-nums mt-1 text-xl font-semibold sm:text-2xl">
                             {formatRupiah(kpis.net_profit)}
                         </p>
                         <p className="mt-0.5 text-[11px] font-semibold text-white/90">
@@ -308,9 +367,9 @@ export default function FinanceErpIndex() {
                 </div>
 
                 {/* Strip Penjualan Lunas/Belum Lunas & Pembelian PO (selaras Dashboard Accurate) */}
-                <div className="grid gap-4 lg:grid-cols-2">
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
-                        <div className="flex items-center justify-between text-xs font-bold text-text-primary">
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
+                        <div className="flex items-center justify-between text-xs font-semibold text-text-primary">
                             <span>Penjualan</span>
                             <span className="text-[11px] font-medium text-text-muted">
                                 Lunas vs Belum Lunas
@@ -321,7 +380,7 @@ export default function FinanceErpIndex() {
                                 <p className="text-[11px] text-text-muted">
                                     Faktur Lunas ({kpis.orders_count} order)
                                 </p>
-                                <p className="tabular-nums mt-0.5 text-sm font-bold text-emerald-700">
+                                <p className="tabular-nums mt-0.5 text-sm font-semibold text-emerald-700">
                                     {formatRupiah(kpis.gross_revenue)}
                                 </p>
                             </div>
@@ -330,7 +389,7 @@ export default function FinanceErpIndex() {
                                     Belum Lunas ({kpis.unpaid_sales_count ?? 0}{' '}
                                     order)
                                 </p>
-                                <p className="tabular-nums mt-0.5 text-sm font-bold text-rose-700">
+                                <p className="tabular-nums mt-0.5 text-sm font-semibold text-rose-700">
                                     {formatRupiah(kpis.unpaid_sales_amount ?? 0)}
                                 </p>
                             </div>
@@ -359,8 +418,8 @@ export default function FinanceErpIndex() {
                         </div>
                     </div>
 
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
-                        <div className="flex items-center justify-between text-xs font-bold text-text-primary">
+                    <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
+                        <div className="flex items-center justify-between text-xs font-semibold text-text-primary">
                             <span>Pembelian Gudang Maklon</span>
                             <span className="text-[11px] font-medium text-text-muted">
                                 PO Diterima vs Berjalan
@@ -371,7 +430,7 @@ export default function FinanceErpIndex() {
                                 <p className="text-[11px] text-text-muted">
                                     PO Diterima
                                 </p>
-                                <p className="tabular-nums mt-0.5 text-sm font-bold text-emerald-700">
+                                <p className="tabular-nums mt-0.5 text-sm font-semibold text-emerald-700">
                                     {formatRupiah(kpis.received_po_total ?? 0)}
                                 </p>
                             </div>
@@ -379,7 +438,7 @@ export default function FinanceErpIndex() {
                                 <p className="text-[11px] text-text-muted">
                                     PO Menunggu Kirim
                                 </p>
-                                <p className="tabular-nums mt-0.5 text-sm font-bold text-amber-700">
+                                <p className="tabular-nums mt-0.5 text-sm font-semibold text-amber-700">
                                     {formatRupiah(kpis.open_po_total ?? 0)}
                                 </p>
                             </div>
@@ -412,7 +471,7 @@ export default function FinanceErpIndex() {
                 {activeTab === 'overview' && (
                     <div className="space-y-3.5">
                         <SectionCard title="Profitabilitas per Kanal Penjualan">
-                            <div className="grid gap-4 lg:grid-cols-3">
+                            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                                 {channelProfitability.map((ch) => (
                                     <div
                                         key={ch.channel_id}
@@ -420,7 +479,7 @@ export default function FinanceErpIndex() {
                                     >
                                         <div className="flex items-center justify-between gap-2">
                                             <span
-                                                className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${channelBadgeClass(ch.channel_code)}`}
+                                                className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${channelBadgeClass(ch.channel_code)}`}
                                             >
                                                 {ch.channel_name}
                                             </span>
@@ -429,6 +488,37 @@ export default function FinanceErpIndex() {
                                                 {ch.units_sold} pcs
                                             </span>
                                         </div>
+                                        <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-text-muted">
+                                            <span
+                                                className={`h-1.5 w-1.5 shrink-0 rounded-full ${ch.connected ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                                            />
+                                            {!ch.connected
+                                                ? 'Belum terhubung, belum ada data'
+                                                : ch.last_paid_at
+                                                  ? `Terhubung · pesanan lunas terakhir ${formatDay(ch.last_paid_at)}`
+                                                  : 'Terhubung · belum ada pesanan lunas'}
+                                        </p>
+                                        {ch.channel_code === 'tiktok' &&
+                                            tiktokReconciliation &&
+                                            tiktokReconciliation.total_paid_orders >
+                                                0 && (
+                                                <p className="mt-1 text-[11px] font-medium text-navy">
+                                                    Fee TikTok:{' '}
+                                                    {
+                                                        tiktokReconciliation.reconciled_orders
+                                                    }
+                                                    /
+                                                    {
+                                                        tiktokReconciliation.total_paid_orders
+                                                    }{' '}
+                                                    pesanan memakai angka resmi
+                                                    TikTok
+                                                    {tiktokReconciliation.pending_orders >
+                                                    0
+                                                        ? ` · ${tiktokReconciliation.pending_orders} menunggu data TikTok (potongan belum dihitung)`
+                                                        : ''}
+                                                </p>
+                                            )}
 
                                         <div className="mt-3 space-y-1.5 text-xs tabular-nums">
                                             <LineRow
@@ -460,11 +550,11 @@ export default function FinanceErpIndex() {
                                                 tone="muted"
                                             />
                                             <div className="flex items-center justify-between border-t border-border-subtle pt-2">
-                                                <span className="font-bold text-text-primary">
+                                                <span className="font-semibold text-text-primary">
                                                     Profit Kanal
                                                 </span>
                                                 <span
-                                                    className={`text-sm font-extrabold ${ch.net_profit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}
+                                                    className={`text-sm font-semibold ${ch.net_profit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}
                                                 >
                                                     {formatRupiah(
                                                         ch.net_profit,
@@ -488,7 +578,7 @@ export default function FinanceErpIndex() {
                                 type="button"
                                 disabled={savingCosts}
                                 onClick={saveAllCosts}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                             >
                                 <Save className="h-3.5 w-3.5" />
                                 {savingCosts ? 'Menyimpan...' : 'Simpan Semua HPP'}
@@ -503,10 +593,10 @@ export default function FinanceErpIndex() {
                                 >
                                     <div className="flex items-start justify-between gap-2">
                                         <div>
-                                            <span className="font-mono font-bold text-navy">
+                                            <span className="font-mono font-semibold text-navy">
                                                 {s.sku}
                                             </span>
-                                            <p className="font-bold text-text-primary">
+                                            <p className="font-semibold text-text-primary">
                                                 {s.name}
                                             </p>
                                             <p className="text-[11px] text-text-muted">
@@ -514,13 +604,13 @@ export default function FinanceErpIndex() {
                                                 {s.units_sold} pcs terjual
                                             </p>
                                         </div>
-                                        <span className="tabular-nums font-bold text-emerald-700">
+                                        <span className="tabular-nums font-semibold text-emerald-700">
                                             {formatRupiah(s.estimated_profit)}
                                         </span>
                                     </div>
                                     <div className="mt-2.5 grid grid-cols-2 gap-2">
                                         <div>
-                                            <label className="mb-1 block text-[10px] font-semibold text-text-muted">
+                                            <label className="mb-1 block text-[11px] font-semibold text-text-muted">
                                                 HPP Modal (Rp)
                                             </label>
                                             <input
@@ -551,7 +641,7 @@ export default function FinanceErpIndex() {
                                             />
                                         </div>
                                         <div>
-                                            <label className="mb-1 block text-[10px] font-semibold text-text-muted">
+                                            <label className="mb-1 block text-[11px] font-semibold text-text-muted">
                                                 Kemasan/Box (Rp)
                                             </label>
                                             <input
@@ -612,11 +702,11 @@ export default function FinanceErpIndex() {
                                         <tr key={s.id}>
                                             <td className="py-2.5 pr-3">
                                                 <div className="flex items-center gap-1.5">
-                                                    <span className="font-mono font-bold text-navy">
+                                                    <span className="font-mono font-semibold text-navy">
                                                         {s.sku}
                                                     </span>
                                                     {s.is_bundle && (
-                                                        <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-bold text-navy uppercase">
+                                                        <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-navy">
                                                             Bundle
                                                         </span>
                                                     )}
@@ -701,7 +791,7 @@ export default function FinanceErpIndex() {
                                                 {s.units_sold} pcs
                                             </td>
                                             <td
-                                                className={`py-2.5 pl-2 text-right font-bold ${s.estimated_profit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}
+                                                className={`py-2.5 pl-2 text-right font-semibold ${s.estimated_profit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}
                                             >
                                                 {formatRupiah(
                                                     s.estimated_profit,
@@ -716,7 +806,7 @@ export default function FinanceErpIndex() {
                 )}
 
                 {activeTab === 'expenses' && (
-                    <div className="grid gap-3.5 lg:grid-cols-12">
+                    <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
                         <SectionCard
                             title="Ringkasan per Kategori"
                             className="lg:col-span-4"
@@ -735,7 +825,7 @@ export default function FinanceErpIndex() {
                                             <span className="font-semibold text-text-primary">
                                                 {b.label}
                                             </span>
-                                            <span className="tabular-nums font-bold text-rose-700">
+                                            <span className="tabular-nums font-semibold text-rose-700">
                                                 {formatRupiah(b.total)}
                                             </span>
                                         </div>
@@ -763,17 +853,17 @@ export default function FinanceErpIndex() {
                                         >
                                             <div className="min-w-0">
                                                 <div className="flex flex-wrap items-center gap-1.5">
-                                                    <span className="font-mono text-[11px] font-bold text-text-muted">
+                                                    <span className="font-mono text-[11px] font-semibold text-text-muted">
                                                         {exp.expense_date}
                                                     </span>
-                                                    <span className="rounded border border-border-subtle bg-surface-muted px-2 py-0.5 text-[10px] font-semibold">
+                                                    <span className="rounded border border-border-subtle bg-surface-muted px-2 py-0.5 text-[11px] font-semibold">
                                                         {exp.category_label}
                                                     </span>
-                                                    <span className="text-[10px] font-semibold text-navy">
+                                                    <span className="text-[11px] font-semibold text-navy">
                                                         {exp.channel_name}
                                                     </span>
                                                 </div>
-                                                <p className="mt-1 font-bold text-text-primary">
+                                                <p className="mt-1 font-semibold text-text-primary">
                                                     {exp.title}
                                                 </p>
                                                 {exp.note && (
@@ -783,7 +873,7 @@ export default function FinanceErpIndex() {
                                                 )}
                                             </div>
                                             <div className="flex items-center gap-3">
-                                                <span className="tabular-nums text-sm font-bold text-rose-700">
+                                                <span className="tabular-nums text-sm font-semibold text-rose-700">
                                                     -{formatRupiah(exp.amount)}
                                                 </span>
                                                 <button
@@ -845,7 +935,7 @@ function LineRow({
                 {label}
             </span>
             <span
-                className={`${bold ? 'font-bold text-navy' : tone === 'muted' ? 'text-text-muted' : 'font-semibold text-text-primary'}`}
+                className={`${bold ? 'font-semibold text-navy' : tone === 'muted' ? 'text-text-muted' : 'font-semibold text-text-primary'}`}
             >
                 {value}
             </span>
@@ -891,7 +981,7 @@ function AddExpenseModal({
             >
                 <div className="flex items-center gap-2 border-b border-border-subtle pb-3">
                     <Calculator className="h-4 w-4 text-navy" />
-                    <h2 className="text-base font-bold text-text-primary">
+                    <h2 className="text-base font-semibold text-text-primary">
                         Catat Biaya / Iklan ERP
                     </h2>
                 </div>
@@ -1004,7 +1094,7 @@ function AddExpenseModal({
                     <button
                         type="submit"
                         disabled={form.processing}
-                        className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
                         {form.processing ? 'Menyimpan...' : 'Simpan Biaya'}
                     </button>

@@ -17,6 +17,7 @@ export type SalesSnapshotProduct = {
 
 export type SalesSnapshot = {
     days: number;
+    is_all_time?: boolean;
     total_units: number;
     units_growth: number | null;
     top: SalesSnapshotProduct[];
@@ -47,8 +48,11 @@ export function SalesSnapshotBody({ snapshot }: { snapshot: SalesSnapshot }) {
                     {nf(snapshot.total_units)} pcs
                 </p>
                 <span className="text-xs text-text-muted">
-                    {snapshot.days} hari terakhir
-                    {snapshot.units_growth !== null &&
+                    {snapshot.is_all_time
+                        ? "Semua periode tercatat"
+                        : `${snapshot.days} hari terakhir`}
+                    {!snapshot.is_all_time &&
+                        snapshot.units_growth !== null &&
                         ` · ${formatGrowth(snapshot.units_growth)} vs sebelumnya`}
                 </span>
                 {(snapshot.live_units > 0 || snapshot.content_units > 0) && (

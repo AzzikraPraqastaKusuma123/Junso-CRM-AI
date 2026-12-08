@@ -25,7 +25,6 @@ use App\Models\User;
 use App\Services\CaptchaService;
 use App\Services\Channels\WebsiteJunsoAdapter;
 use App\Services\CrmSettingsService;
-use App\Services\InventoryService;
 use App\Services\OmnichannelSyncService;
 use App\Services\RfmAnalyzerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -33,6 +32,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
 class OmnichannelHubTest extends TestCase
@@ -86,10 +86,10 @@ class OmnichannelHubTest extends TestCase
                                 'price' => 279000,
                                 'qty' => 2,
                                 'line_total' => 558000,
-                            ]
+                            ],
                         ],
                         'created_at' => now()->toIso8601String(),
-                    ]
+                    ],
                 ],
                 'meta' => ['current_page' => 1, 'last_page' => 1, 'total' => 1],
             ], 200),
@@ -101,7 +101,7 @@ class OmnichannelHubTest extends TestCase
         ], JSON_UNESCAPED_SLASHES) ?: '{}';
 
         $timestamp = (string) time();
-        $signature = hash_hmac('sha256', $timestamp . '.POST./webhooks/junso.' . $body, 'test-secret-123');
+        $signature = hash_hmac('sha256', $timestamp.'.POST./webhooks/junso.'.$body, 'test-secret-123');
 
         // Reject invalid signature
         $this->withHeaders([
@@ -193,7 +193,7 @@ class OmnichannelHubTest extends TestCase
                     'qty' => 1,
                     'unit_price' => 620000,
                     'line_total' => 620000,
-                ]
+                ],
             ],
         ]);
 
@@ -238,8 +238,8 @@ class OmnichannelHubTest extends TestCase
             OmnichannelOrder::query()->create([
                 'channel_id' => $shopee->id,
                 'crm_customer_id' => $customer->id,
-                'external_order_id' => 'SHP-' . $i,
-                'order_number' => 'SHP-' . $i,
+                'external_order_id' => 'SHP-'.$i,
+                'order_number' => 'SHP-'.$i,
                 'status_unified' => $i === 4 ? UnifiedOrderStatus::ReadyToShip : UnifiedOrderStatus::Completed,
                 'status_raw' => 'READY_TO_SHIP',
                 'subtotal' => 450000,
@@ -269,13 +269,45 @@ class OmnichannelHubTest extends TestCase
         $this->assertNotNull($customer->fresh()->ai_notes);
 
         $readyOrder = OmnichannelOrder::query()->where('order_number', 'SHP-4')->firstOrFail();
+
+        // Tanpa koneksi API resmi Shopee, pengiriman harus ditolak jujur (tidak boleh membuat resi sandbox palsu).
         $this->actingAs($user)
             ->post("/orders/{$readyOrder->id}/ship")
-            ->assertRedirect();
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $readyOrder->refresh();
+        $this->assertSame(UnifiedOrderStatus::ReadyToShip, $readyOrder->status_unified);
+        $this->assertNull($readyOrder->airwaybill_number);
+
+        // Setelah kredensial API resmi terpasang, pengiriman memakai API Shopee Production dan menyimpan resi asli.
+        app(CrmSettingsService::class)->update([
+            'shopee_partner_id' => '998877',
+            'shopee_partner_key' => 'shopee-live-secret',
+            'shopee_env' => 'production',
+        ]);
+        $shopee->update([
+            'external_shop_id' => '556677',
+            'access_token' => 'live-access-token',
+            'token_expires_at' => now()->addHours(3),
+        ]);
+
+        Http::fake([
+            'https://partner.shopeemobile.com/api/v2/logistics/ship_order*' => Http::response(['error' => '']),
+            'https://partner.shopeemobile.com/api/v2/logistics/get_tracking_number*' => Http::response([
+                'error' => '',
+                'response' => ['tracking_number' => 'SPXID0699887766'],
+            ]),
+        ]);
+
+        $this->actingAs($user)
+            ->post("/orders/{$readyOrder->id}/ship")
+            ->assertRedirect()
+            ->assertSessionHas('success');
 
         $readyOrder->refresh();
         $this->assertSame(UnifiedOrderStatus::Shipped, $readyOrder->status_unified);
-        $this->assertStringStartsWith('SHP-JNS-', (string) $readyOrder->airwaybill_number);
+        $this->assertSame('SPXID0699887766', $readyOrder->airwaybill_number);
     }
 
     public function test_manual_stock_adjustment_pushes_effective_stock_minus_buffer_to_web_bridge(): void
@@ -326,7 +358,7 @@ class OmnichannelHubTest extends TestCase
         // 15 stock - 2 buffer = 13 pushed
         $this->assertSame(13, $listing->fresh()->last_synced_stock);
 
-        Http::assertSent(fn($request) => str_contains($request->url(), '/api/bridge/variants/JUNSOSS/stock')
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/api/bridge/variants/JUNSOSS/stock')
             && $request['stock'] === 13);
     }
 
@@ -426,9 +458,9 @@ class OmnichannelHubTest extends TestCase
                                 'weight_grams' => 100,
                                 'stock' => 85,
                                 'is_active' => true,
-                            ]
+                            ],
                         ],
-                    ]
+                    ],
                 ],
             ], 200),
             '127.0.0.1:8000/api/bridge/orders*' => Http::response([
@@ -451,10 +483,10 @@ class OmnichannelHubTest extends TestCase
                                 'price' => 279000,
                                 'qty' => 5,
                                 'line_total' => 1395000,
-                            ]
+                            ],
                         ],
                         'created_at' => now()->subMonths(3)->toIso8601String(),
-                    ]
+                    ],
                 ],
                 'meta' => ['current_page' => 1, 'last_page' => 1, 'total' => 1],
             ], 200),
@@ -699,7 +731,8 @@ class OmnichannelHubTest extends TestCase
         $this->actingAs($karyawan)
             ->get('/inventory')
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->where('skus.0.price', null));
+            // Harga jual boleh dilihat karyawan; modal tetap khusus Owner.
+            ->assertInertia(fn ($page) => $page->where('skus.0.price', 279000)->where('skus.0.cost_price', null));
 
         $this->actingAs($karyawan)->post('/inventory/skus', [
             'sku' => 'BARU-ILEGAL',
@@ -708,14 +741,16 @@ class OmnichannelHubTest extends TestCase
             'stock_on_hand' => 5,
             'safety_buffer' => 2,
             'is_bundle' => false,
-        ])->assertForbidden();
+        ])->assertRedirect()->assertSessionHas('access_required', 'products.edit');
+        $this->assertDatabaseMissing('master_skus', ['sku' => 'BARU-ILEGAL']);
 
         $this->actingAs($karyawan)->put("/inventory/skus/{$skuRbac->id}", [
             'name' => 'Ubah Ilegal',
             'price' => 1,
             'safety_buffer' => 1,
             'is_active' => true,
-        ])->assertForbidden();
+        ])->assertRedirect()->assertSessionHas('access_required', 'products.edit');
+        $this->assertDatabaseMissing('master_skus', ['name' => 'Ubah Ilegal']);
 
         // Karyawan masih boleh menyesuaikan stok gudang
         $this->actingAs($karyawan)->post("/inventory/skus/{$skuRbac->id}/adjust", [
@@ -795,7 +830,8 @@ class OmnichannelHubTest extends TestCase
         $this->actingAs($admin)->get('/reports/export')->assertForbidden();
         $this->actingAs($admin)->get('/tasks')->assertForbidden();
         $this->actingAs($admin)->get('/orders')->assertForbidden();
-        $this->actingAs($admin)->get('/inventory')->assertForbidden();
+        // Produk & harga jual boleh dilihat Administrator (mengubah butuh izin).
+        $this->actingAs($admin)->get('/inventory')->assertOk();
         $this->actingAs($admin)->get('/customers')->assertForbidden();
         $this->actingAs($admin)->post('/users', [
             'name' => 'CS Baru',
@@ -830,13 +866,18 @@ class OmnichannelHubTest extends TestCase
             'password' => 'StaffB123',
         ]);
 
-        // Karyawan tidak boleh membuat tugas baru
+        // Karyawan dapat membuat NOT/chat baru (tanpa bisa pin ke layar semua staf)
         $this->actingAs($karyawanA)->post('/tasks', [
-            'title' => 'Ilegal',
+            'title' => 'Koordinasi stok bubble wrap',
             'category' => 'operasional',
             'priority' => 'normal',
             'task_date' => '2026-12-02',
-        ])->assertForbidden();
+            'is_pinned_note' => true,
+        ])->assertRedirect();
+
+        $staffNote = DailyTask::query()->where('title', 'Koordinasi stok bubble wrap')->firstOrFail();
+        $this->assertFalse((bool) $staffNote->is_pinned_note);
+        $staffNote->delete();
 
         // Owner membuat tugas harian untuk Karyawan A
         $this->actingAs($owner)->post('/tasks', [
@@ -852,13 +893,14 @@ class OmnichannelHubTest extends TestCase
         $task = DailyTask::query()->firstOrFail();
         $this->assertSame(TaskStatus::Pending, $task->status);
 
-        // Karyawan B tidak boleh mengutak-atik tugas milik Karyawan A
+        // Karyawan B tidak boleh mengubah status tugas milik Karyawan A,
+        // namun boleh ikut berdiskusi/chat di thread NOT mana pun seperti Owner.
         $this->actingAs($karyawanB)
             ->patch("/tasks/{$task->id}/status", ['status' => 'in_progress'])
             ->assertForbidden();
         $this->actingAs($karyawanB)
-            ->post("/tasks/{$task->id}/messages", ['message' => 'Menyelinap'])
-            ->assertForbidden();
+            ->post("/tasks/{$task->id}/messages", ['message' => 'Siap bantu cek stok bubble wrap juga'])
+            ->assertRedirect();
 
         // Karyawan A melihat tugas (termasuk deep-link ?task=id untuk UI chat) & mengirim feedback
         $this->actingAs($karyawanA)
@@ -904,7 +946,7 @@ class OmnichannelHubTest extends TestCase
         $task->refresh();
         $this->assertSame(TaskStatus::Completed, $task->status);
         $this->assertNotNull($task->completed_at);
-        $this->assertSame(3, DailyTaskMessage::query()->where('daily_task_id', $task->id)->count());
+        $this->assertSame(4, DailyTaskMessage::query()->where('daily_task_id', $task->id)->count());
     }
 
     public function test_owner_pins_page_note_with_source_context_visible_across_karyawan_pages(): void
@@ -1098,12 +1140,23 @@ class OmnichannelHubTest extends TestCase
         $this->assertNotNull($proofMsg->attachment_path);
         Storage::disk('local')->assertExists($proofMsg->attachment_path);
 
-        // Hak akses lampiran: Owner & Karyawan A boleh buka; Karyawan B & Admin ditolak 403
+        // Hak akses lampiran: semua Owner & karyawan boleh melihat; Admin ditolak 403
         $attachUrl = "/tasks/{$task->id}/messages/{$proofMsg->id}/attachment";
         $this->actingAs($owner)->get($attachUrl)->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->actingAs($karyawanA)->get($attachUrl)->assertOk();
-        $this->actingAs($karyawanB)->get($attachUrl)->assertForbidden();
+        $this->actingAs($karyawanB)->get($attachUrl)->assertOk();
         $this->actingAs($admin)->get($attachUrl)->assertForbidden();
+
+        // Karyawan B melihat NOT milik A (can_act=false untuk status, tapi can_chat=true untuk berdiskusi)
+        $this->actingAs($karyawanB)
+            ->get('/tasks')
+            ->assertInertia(fn ($page) => $page
+                ->where('tasks', fn ($tasks) => collect($tasks)->contains(fn ($t) => $t['id'] === $task->id && $t['can_act'] === false && $t['can_chat'] === true && $t['unread_count'] === 0)));
+        $this->actingAs($karyawanB)->post("/tasks/{$task->id}/messages", ['message' => 'ikut balas'])->assertRedirect();
+        $this->actingAs($karyawanB)->patch("/tasks/{$task->id}/status", ['status' => 'in_progress'])->assertForbidden();
+        $this->actingAs($karyawanA)
+            ->get('/tasks?assignee=mine')
+            ->assertInertia(fn ($page) => $page->where('tasks', fn ($tasks) => collect($tasks)->contains(fn ($t) => $t['id'] === $task->id && $t['can_act'] === true)));
 
         // Owner & Karyawan melihat properti bukti dan lampiran pada halaman chat /tasks
         $this->actingAs($owner)
@@ -1181,7 +1234,7 @@ class OmnichannelHubTest extends TestCase
         $this->actingAs($karyawanA)
             ->get('/karyawan')
             ->assertOk()
-            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+            ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('pinnedNotes', function ($notes) use ($karyawanA) {
                     $found = collect($notes)->firstWhere('title', 'Note Packing & Foto Resi Harian');
 
@@ -1203,7 +1256,7 @@ class OmnichannelHubTest extends TestCase
         $this->actingAs($owner)
             ->get('/tasks')
             ->assertOk()
-            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+            ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('tasks', function ($items) use ($pinnedWithFile) {
                     $row = collect($items)->firstWhere('id', $pinnedWithFile->id);
 
@@ -1214,7 +1267,7 @@ class OmnichannelHubTest extends TestCase
         $this->actingAs($karyawanA)
             ->get('/tasks')
             ->assertOk()
-            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+            ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('tasks', function ($items) use ($pinnedWithFile) {
                     $row = collect($items)->firstWhere('id', $pinnedWithFile->id);
 
@@ -1229,7 +1282,7 @@ class OmnichannelHubTest extends TestCase
         $this->actingAs($karyawanA)
             ->get('/tasks')
             ->assertOk()
-            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+            ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('tasks', function ($items) use ($pinnedWithFile) {
                     $row = collect($items)->firstWhere('id', $pinnedWithFile->id);
 
@@ -1247,7 +1300,7 @@ class OmnichannelHubTest extends TestCase
         $this->actingAs($owner)
             ->get('/tasks')
             ->assertOk()
-            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+            ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('tasks.0.id', $task->id)
                 ->where('pinnedNotes.0.id', $task->id));
 
@@ -1260,7 +1313,7 @@ class OmnichannelHubTest extends TestCase
         $this->actingAs($owner)
             ->get('/tasks')
             ->assertOk()
-            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+            ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('navStats.pendingTasks', fn ($n) => (int) $n >= 1)
                 ->where('tasks.0.id', $pinnedWithFile->id)
                 ->where('tasks', function ($items) use ($pinnedWithFile) {
@@ -1279,7 +1332,7 @@ class OmnichannelHubTest extends TestCase
         $this->actingAs($karyawanA)
             ->get('/tasks')
             ->assertOk()
-            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+            ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('tasks.0.id', $task->id)
                 ->where('pinnedNotes.0.id', $task->id));
 
@@ -1992,7 +2045,9 @@ class OmnichannelHubTest extends TestCase
 
         $shopeeOrder = OmnichannelOrder::query()->where('channel_id', $shopee->id)->firstOrFail();
         $this->assertSame(558000, $shopeeOrder->gross_amount);
-        $this->assertSame((int) round(558000 * 0.065), $shopeeOrder->platform_fee);
+        // Tanpa angka potongan resmi, potongan tidak ditebak: 0 dan ditandai menunggu data.
+        $this->assertSame(0, $shopeeOrder->platform_fee);
+        $this->assertSame('pending', $shopeeOrder->fee_source);
         $this->assertSame(UnifiedOrderStatus::ReadyToShip, $shopeeOrder->status_unified);
 
         // Owner mengimpor CSV TikTok Shop Seller Center (3 pcs dalam 1 pesanan)

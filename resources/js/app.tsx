@@ -1,7 +1,60 @@
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, router } from '@inertiajs/react';
 import CrmLayout from '@/layouts/crm-layout';
 
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+// Layar muat saat pindah halaman / menyimpan data. Muncul hanya bila proses
+// lebih dari 200 ms supaya perpindahan cepat tidak berkedip. Pembaruan latar
+// (partial reload, prefetch, async) tidak memunculkan layar muat.
+if (typeof window !== 'undefined') {
+    let timer: number | undefined;
+    const loader = () => document.getElementById('junso-loader');
+
+    router.on('start', (event) => {
+        const visit = event.detail.visit;
+        if (
+            visit.only.length > 0 ||
+            visit.async ||
+            visit.prefetch ||
+            !visit.showProgress
+        ) {
+            return;
+        }
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => {
+            const el = loader();
+            if (el) {
+                el.querySelector('.jl-text')!.textContent =
+                    visit.method === 'get' ? 'Memuat halaman…' : 'Menyimpan…';
+                el.classList.add('is-nav');
+                el.classList.remove('is-hidden');
+            }
+        }, 200);
+    });
+
+    // File yang dijatuhkan di luar area unggah diabaikan, supaya browser tidak
+    // mencoba membuka file lokal (file:///) dan memunculkan Security Error.
+    // Area unggah (tugas, avatar) menangani drop-nya sendiri lebih dulu.
+    const ignoreStrayFileDrop = (e: DragEvent) => {
+        if (
+            e.dataTransfer &&
+            Array.from(e.dataTransfer.types).includes('Files')
+        ) {
+            e.preventDefault();
+        }
+    };
+    window.addEventListener('dragover', ignoreStrayFileDrop);
+    window.addEventListener('drop', ignoreStrayFileDrop);
+
+    router.on('finish', () => {
+        window.clearTimeout(timer);
+        loader()?.classList.add('is-hidden');
+    });
+}
+
+if (
+    typeof window !== 'undefined' &&
+    'serviceWorker' in navigator &&
+    !window.location.pathname.startsWith('/f/')
+) {
     window.addEventListener('load', () => {
         navigator.serviceWorker
             .register('/sw.js')
@@ -35,8 +88,15 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
 }
 
 createInertiaApp({
-    title: (title) => (title ? `${title} — Junso CRM` : 'Junso CRM'),
-    layout: (name) => (name.startsWith('auth/') ? undefined : CrmLayout),
+    title: (title) => {
+        if (!title) return 'Junso CRM';
+        if (title.includes('JUNSO Official')) return title;
+        return `${title} — Junso CRM`;
+    },
+    layout: (name) =>
+        name.startsWith('auth/') || name.startsWith('public/')
+            ? undefined
+            : CrmLayout,
     progress: {
         color: '#2C3B7E',
     },

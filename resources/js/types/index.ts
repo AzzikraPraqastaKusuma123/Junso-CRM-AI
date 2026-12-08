@@ -71,7 +71,7 @@ export type PinnedNoteItem = {
     latest_attachment_name?: string | null;
 };
 
-export type ChannelCode = 'web_junso' | 'shopee' | 'tiktok';
+export type ChannelCode = 'web_junso' | 'shopee' | 'tiktok' | 'offline_event';
 
 export type UnifiedOrderStatus =
     | 'unpaid'
@@ -133,7 +133,65 @@ export type PeriodComparison = {
     yearly: PeriodComparisonBucket;
 };
 
+export type SystemAlertItem = {
+    id: number;
+    code: string;
+    severity: 'critical' | 'warning' | 'info';
+    title: string;
+    message: string;
+    action_hint: string | null;
+    action_url: string | null;
+    status: 'open' | 'resolved';
+    occurrences: number;
+    channel_id: number | null;
+    channel_code: string | null;
+    channel_name: string;
+    first_occurred_at: string | null;
+    last_occurred_at: string | null;
+    notified_at: string | null;
+    resolved_at: string | null;
+    resolver_name: string | null;
+    resolution_note: string | null;
+};
+
+export type AdminAlertsSummary = {
+    open_count: number;
+    critical_count: number;
+    warning_count: number;
+    checked_at: string;
+    alerts: SystemAlertItem[];
+};
+
+export type PermissionCode =
+    | "products.edit"
+    | "stock.manage"
+    | "orders.manage"
+    | "warehouse.manage"
+    | "sales.manage"
+    | "finance.manage";
+
+export type PermissionOption = {
+    value: PermissionCode;
+    label: string;
+    description: string;
+};
+
+export type ActivityItem = {
+    id: number;
+    module: string;
+    message: string;
+    actor: string;
+    actor_role: string | null;
+    link: string | null;
+    unread: boolean;
+    created_at: string | null;
+};
+
+export type ActivityFeedData = { unread: number; items: ActivityItem[] };
+
 export type SharedProps = {
+    /** Notifikasi perubahan data oleh pengguna lain. */
+    activity?: ActivityFeedData;
     appName: string;
     auth: {
         user: {
@@ -148,11 +206,23 @@ export type SharedProps = {
             can_view_reports: boolean;
             can_manage_users: boolean;
             can_manage_settings: boolean;
+            /** Izin ubah data yang dimiliki (diberikan Administrator). */
+            permissions?: PermissionCode[];
+            /** Izin yang bisa diminta untuk peran ini. */
+            permission_options?: PermissionOption[];
         } | null;
     };
     flash: {
         success: string | null;
         error: string | null;
+        /** Perubahan ditolak karena belum punya izin ini. */
+        access_required?: PermissionCode | null;
+    };
+    /** Identitas asisten chat, diatur Administrator di Setelan API. */
+    assistant?: {
+        name: string;
+        avatar_url: string | null;
+        ai: boolean;
     };
     navStats: {
         readyToShip: number;
@@ -162,7 +232,12 @@ export type SharedProps = {
         pendingTasks?: number;
         failedSyncs24h?: number;
         failedLogins24h?: number;
+        assistantReports?: number;
+        accessRequests?: number;
+        passwordHelp?: number;
+        openSystemAlerts?: number;
     };
+    adminAlerts?: AdminAlertsSummary | null;
     quickTaskAssignees?: QuickAssigneeOption[];
     pinnedNotes?: PinnedNoteItem[];
     [key: string]: unknown;

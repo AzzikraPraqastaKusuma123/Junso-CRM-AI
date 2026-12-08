@@ -67,7 +67,10 @@ export default function SyncLogsIndex() {
             <Head title="Riwayat Sinkronisasi" />
 
             <div className="space-y-3.5">
-                <PageHeader title="Log Sinkronisasi" />
+                <PageHeader
+                    title="Log Sinkronisasi"
+                    description="Log berhasil disimpan 30 hari, log gagal 90 hari, lalu dibersihkan otomatis setiap pukul 03.00 WIB. Pesanan, stok, dan keuangan tidak ikut terhapus."
+                />
 
                 {syncSummary && (
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
@@ -75,7 +78,7 @@ export default function SyncLogsIndex() {
                             <p className="text-[11px] font-semibold text-text-muted">
                                 Sinkron Berhasil (24 Jam)
                             </p>
-                            <p className="tabular-nums mt-1 text-lg font-extrabold text-emerald-700">
+                            <p className="tabular-nums mt-1 text-lg font-semibold text-emerald-700">
                                 {syncSummary.success_24h} log
                             </p>
                         </div>
@@ -83,7 +86,7 @@ export default function SyncLogsIndex() {
                             <p className="text-[11px] font-semibold text-text-muted">
                                 Kendala Sinkron (24 Jam)
                             </p>
-                            <p className="tabular-nums mt-1 text-lg font-extrabold text-rose-700">
+                            <p className="tabular-nums mt-1 text-lg font-semibold text-rose-700">
                                 {syncSummary.failed_24h} log
                             </p>
                         </div>
@@ -91,14 +94,14 @@ export default function SyncLogsIndex() {
                             <p className="text-[11px] font-semibold text-text-muted">
                                 Bridge Web ({syncSummary.web_source_url})
                             </p>
-                            <p className="mt-1 text-sm font-bold text-text-primary">
+                            <p className="mt-1 text-sm font-semibold text-text-primary">
                                 {formatDateTime(syncSummary.web_last_synced_at)}
                             </p>
                         </div>
                     </div>
                 )}
 
-                <div className="flex flex-wrap gap-3 rounded-2xl border border-border-subtle bg-surface p-3 text-xs shadow-[0_1px_3px_rgba(17,24,39,0.03)]">
+                <div className="flex flex-wrap gap-3 rounded-2xl border border-border-subtle bg-surface p-3 text-xs shadow-xs">
                     <select
                         value={filters.channel_id}
                         onChange={(e) =>
@@ -155,7 +158,7 @@ export default function SyncLogsIndex() {
                         </div>
                         <button
                             type="submit"
-                            className="rounded-xl border border-navy px-3 py-1.5 font-bold text-navy hover:bg-navy hover:text-white"
+                            className="rounded-xl border border-border-subtle px-3 py-1.5 font-semibold bg-surface text-text-primary shadow-xs hover:bg-surface-muted"
                         >
                             Cari
                         </button>
@@ -163,7 +166,7 @@ export default function SyncLogsIndex() {
                 </div>
 
                 {/* Tabel Desktop */}
-                <div className="hidden overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-[0_1px_3px_rgba(17,24,39,0.03)] md:block">
+                <div className="hidden overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-xs md:block">
                     <table className="w-full text-left text-xs">
                         <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11px] font-semibold text-text-muted">
                             <tr>
@@ -208,7 +211,7 @@ export default function SyncLogsIndex() {
                                         </td>
                                         <td className="px-4 py-3">
                                             <span
-                                                className={`inline-block rounded-md border px-2 py-0.5 text-[10px] font-bold ${statusBadgeClass(log.status)}`}
+                                                className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(log.status)}`}
                                             >
                                                 {humanStatus(log.status)}
                                             </span>
@@ -231,12 +234,12 @@ export default function SyncLogsIndex() {
                             className="rounded-2xl border border-border-subtle bg-surface p-4 text-xs"
                         >
                             <div className="flex items-center justify-between gap-2">
-                                <span className="font-bold text-text-primary">
+                                <span className="font-semibold text-text-primary">
                                     {log.channel_name} ·{' '}
                                     {humanDirection(log.direction)}
                                 </span>
                                 <span
-                                    className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${statusBadgeClass(log.status)}`}
+                                    className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(log.status)}`}
                                 >
                                     {humanStatus(log.status)}
                                 </span>

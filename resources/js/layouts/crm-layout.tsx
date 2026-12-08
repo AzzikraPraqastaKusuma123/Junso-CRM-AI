@@ -1,8 +1,10 @@
 import { Link, router, usePage } from "@inertiajs/react";
 import {
     Activity,
+    AlertTriangle,
     BarChart3,
     Bell,
+    ChevronsUpDown,
     Boxes,
     Calculator,
     ClipboardCheck,
@@ -13,6 +15,8 @@ import {
     LayoutGrid,
     LogOut,
     Menu,
+    PanelLeftClose,
+    PanelLeftOpen,
     Plus,
     Radio,
     RefreshCw,
@@ -21,16 +25,31 @@ import {
     ShieldCheck,
     ShoppingBag,
     StickyNote,
+    UserPlus,
     Users,
+    Video,
+    Volume2,
+    VolumeX,
     X,
+    LifeBuoy,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     OwnerQuickNoteModal,
     PinnedNotesBanner,
     RolePersonAvatar,
 } from "@/components/owner-note-widgets";
-import type { SharedProps } from "@/types";
+import {
+    AccessRequestDialog,
+    ActivityFeedList,
+    ActivityToast,
+    useActivityFeed,
+} from "@/components/activity-feed";
+import { AssistantWidget } from "@/components/assistant-widget";
+import { CommandPalette } from "@/components/command-palette";
+import { SearchResults, useGlobalSearch } from "@/components/global-search";
+import { useLiveSync } from "@/hooks/use-live-sync";
+import type { AdminAlertsSummary, SharedProps } from "@/types";
 
 type NavItem = {
     label: string;
@@ -38,19 +57,125 @@ type NavItem = {
     href: string;
     icon: React.ComponentType<{ className?: string }>;
     badge?: number;
+    /** Badge merah: butuh perhatian (stok minimum, sync/login gagal). */
+    alert?: boolean;
 };
+
+type NavGroup = { title?: string; items: NavItem[] };
+
+const COLLAPSE_KEY = "junso.sidebar.collapsed";
+const SOUND_KEY = "junso.sound.enabled";
+
+function playAlertChime() {
+    try {
+        const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext?: typeof AudioContext })
+                .webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        [587.33, 880].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0.05, now + i * 0.09);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.14);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + i * 0.09);
+            osc.stop(now + i * 0.09 + 0.15);
+        });
+    } catch {
+        // Browser menahan audio sebelum interaksi pengguna.
+    }
+}
 
 export default function CrmLayout({ children }: { children: React.ReactNode }) {
     const { url, props } = usePage<SharedProps>();
     const [mobileOpen, setMobileOpen] = useState(false);
     const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+    const [paletteOpen, setPaletteOpen] = useState(false);
+    const [soundEnabled, setSoundEnabled] = useState(true);
     const [quickSheetOpen, setQuickSheetOpen] = useState(false);
     const [quickNoteModalOpen, setQuickNoteModalOpen] = useState(false);
     const [notifOpen, setNotifOpen] = useState(false);
+    const liveSync = useLiveSync(url);
+    const activity = useActivityFeed(props.activity);
+    const { markRead: markActivityRead } = activity;
+    // Membuka lonceng = perubahan dianggap sudah dibaca (sorotan tetap tampil sampai ditutup).
+    useEffect(() => {
+        if (notifOpen) {
+            const id = window.setTimeout(markActivityRead, 1500);
+            return () => window.clearTimeout(id);
+        }
+    }, [notifOpen, markActivityRead]);
+    const [userMenuOpen, setUserMenuOpen] = useState(false);
+    const [collapsed, setCollapsed] = useState(false);
+    const [isDesktop, setIsDesktop] = useState(true);
+    const [tabletExpanded, setTabletExpanded] = useState(false);
+
+    // Dibaca setelah mount agar markup awal sama dengan server (tanpa hydration mismatch).
+    useEffect(() => {
+        setCollapsed(window.localStorage.getItem(COLLAPSE_KEY) === "1");
+        setSoundEnabled(window.localStorage.getItem(SOUND_KEY) !== "0");
+
+        const mq = window.matchMedia("(min-width: 1024px)");
+        const syncBreakpoint = () => {
+            setIsDesktop(mq.matches);
+            if (mq.matches) {
+                setTabletExpanded(false);
+            }
+        };
+        syncBreakpoint();
+        mq.addEventListener("change", syncBreakpoint);
+        return () => mq.removeEventListener("change", syncBreakpoint);
+    }, []);
+
+    const isSidebarCompact = isDesktop ? collapsed : !tabletExpanded;
+
+    const toggleSidebar = () => {
+        if (!isDesktop) {
+            setTabletExpanded((prev) => !prev);
+            return;
+        }
+        setCollapsed((prev) => {
+            window.localStorage.setItem(COLLAPSE_KEY, prev ? "0" : "1");
+            return !prev;
+        });
+    };
+    const toggleSound = () =>
+        setSoundEnabled((prev) => {
+            const next = !prev;
+            window.localStorage.setItem(SOUND_KEY, next ? "1" : "0");
+            if (next) playAlertChime();
+            return next;
+        });
+
+    // Pintasan keyboard global Ctrl+K / Cmd+K untuk Command Palette.
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+                e.preventDefault();
+                setPaletteOpen((v) => !v);
+            }
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, []);
     const [dismissedFlashKey, setDismissedFlashKey] = useState<string | null>(
         null,
     );
     const [searchTerm, setSearchTerm] = useState("");
+    // Pencarian gabungan: hasil muncul saat mengetik (NOT, chat, pesanan, pelanggan, produk).
+    const [searchFocused, setSearchFocused] = useState(false);
+    const globalSearch = useGlobalSearch(searchFocused ? searchTerm : "");
+    const closeSearch = () => {
+        setSearchFocused(false);
+        setSearchTerm("");
+        setMobileSearchOpen(false);
+    };
     const [isOnline, setIsOnline] = useState(
         typeof window === "undefined" ? true : window.navigator.onLine,
     );
@@ -60,6 +185,71 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
     const user = props.auth.user;
     const role = user?.role ?? "karyawan";
     const homePath = user?.home_path ?? "/karyawan";
+    const [liveAdminAlerts, setLiveAdminAlerts] =
+        useState<AdminAlertsSummary | null>(props.adminAlerts ?? null);
+
+    useEffect(() => {
+        setLiveAdminAlerts(props.adminAlerts ?? null);
+    }, [props.adminAlerts]);
+
+    // Polling real-time khusus Administrator setiap 30 detik (hanya saat tab aktif)
+    // agar gangguan API, Webhook, atau Token langsung muncul tanpa perlu refresh halaman.
+    useEffect(() => {
+        if (role !== "administrator" || typeof window === "undefined") {
+            return;
+        }
+
+        let cancelled = false;
+        const poll = async () => {
+            if (document.visibilityState !== "visible") {
+                return;
+            }
+            try {
+                const res = await fetch("/admin/alerts/live", {
+                    headers: { Accept: "application/json" },
+                    credentials: "same-origin",
+                });
+                if (!res.ok || cancelled) {
+                    return;
+                }
+                const data = (await res.json()) as AdminAlertsSummary;
+                if (!cancelled && typeof data?.open_count === "number") {
+                    setLiveAdminAlerts(data);
+                }
+            } catch {
+                // Abaikan error jaringan sesaat; polling berikutnya akan mencoba lagi.
+            }
+        };
+
+        const timer = window.setInterval(poll, 30_000);
+        return () => {
+            cancelled = true;
+            window.clearInterval(timer);
+        };
+    }, [role]);
+
+    const openSystemAlertsCount =
+        liveAdminAlerts?.open_count ?? props.navStats?.openSystemAlerts ?? 0;
+
+    // Bunyikan nada halus saat jumlah notifikasi baru / alert sistem bertambah secara real-time.
+    const prevSignalRef = useRef<{ unread: number; sysAlerts: number } | null>(
+        null,
+    );
+    useEffect(() => {
+        const current = {
+            unread: activity.feed.unread,
+            sysAlerts: openSystemAlertsCount,
+        };
+        if (prevSignalRef.current !== null && soundEnabled) {
+            if (
+                current.unread > prevSignalRef.current.unread ||
+                current.sysAlerts > prevSignalRef.current.sysAlerts
+            ) {
+                playAlertChime();
+            }
+        }
+        prevSignalRef.current = current;
+    }, [activity.feed.unread, openSystemAlertsCount, soundEnabled]);
 
     useEffect(() => {
         if (!props.flash.error && !props.flash.success) {
@@ -119,218 +309,224 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
         router.get("/orders", { search: q });
     };
 
-    const { primaryItems, groupTitle, groupItems, mobileSlots } = (() => {
+    const { groups, mobileSlots } = ((): {
+        groups: NavGroup[];
+        mobileSlots: NavItem[];
+    } => {
+        const stats = props.navStats;
+        const beranda = (href: string): NavItem => ({
+            label: "Beranda",
+            shortLabel: "Beranda",
+            href,
+            icon: LayoutGrid,
+        });
+        const not: NavItem = {
+            label: "NOT",
+            shortLabel: "NOT",
+            href: "/tasks",
+            icon: ClipboardCheck,
+            badge: stats?.pendingTasks,
+        };
+        const pesanan: NavItem = {
+            label: "Pesanan",
+            shortLabel: "Pesanan",
+            href: "/orders",
+            icon: ShoppingBag,
+            badge: stats?.readyToShip,
+        };
+        const analisis: NavItem = {
+            label: "Analisis Penjualan",
+            shortLabel: "Analisis",
+            href: "/sales-analytics",
+            icon: BarChart3,
+        };
+        const live: NavItem = {
+            label: "LIVE & Konten",
+            shortLabel: "LIVE",
+            href: "/live",
+            icon: Video,
+        };
+        const pelanggan: NavItem = {
+            label: "Pelanggan",
+            shortLabel: "Pembeli",
+            href: "/customers",
+            icon: Users,
+        };
+        const affiliate: NavItem = {
+            label: "Affiliate",
+            shortLabel: "Affiliate",
+            href: "/affiliates",
+            icon: UserPlus,
+        };
+        const affiliateForms: NavItem = {
+            label: "Form Affiliate",
+            shortLabel: "Form",
+            href: "/affiliates/forms",
+            icon: FileSpreadsheet,
+        };
+        const stok: NavItem = {
+            label: "Stok Gudang",
+            shortLabel: "Stok",
+            href: "/inventory",
+            icon: Boxes,
+            badge: stats?.lowStock,
+            alert: true,
+        };
+        const gudang: NavItem = {
+            label: "Gudang Maklon",
+            shortLabel: "Gudang",
+            href: "/warehouse",
+            icon: ClipboardList,
+        };
+
         if (role === "administrator") {
-            const adminPrimary: NavItem[] = [
-                {
-                    label: "Beranda",
-                    shortLabel: "Beranda",
-                    href: "/admin",
-                    icon: LayoutGrid,
-                },
-                {
-                    label: "Toko Online",
-                    shortLabel: "Toko",
-                    href: "/channels",
-                    icon: Radio,
-                    badge: props.navStats?.connectedChannels,
-                },
-            ];
-            const adminGroup: NavItem[] = [
-                {
-                    label: "Akun Tim",
-                    shortLabel: "Akun",
-                    href: "/users",
-                    icon: Users,
-                    badge: props.navStats?.failedLogins24h,
-                },
-                {
-                    label: "Log Sinkron",
-                    shortLabel: "Log",
-                    href: "/sync-logs",
-                    icon: Activity,
-                    badge: props.navStats?.failedSyncs24h,
-                },
-                {
-                    label: "Setelan API",
-                    shortLabel: "Setelan",
-                    href: "/settings",
-                    icon: Settings,
-                },
-                {
-                    label: "Profil",
-                    shortLabel: "Profil",
-                    href: "/account/security",
-                    icon: KeyRound,
-                },
-            ];
+            const alertsItem: NavItem = {
+                label: "Alert Sistem",
+                shortLabel: "Alert",
+                href: "/admin/alerts",
+                icon: AlertTriangle,
+                badge: openSystemAlertsCount,
+                alert: true,
+            };
+            const tokensItem: NavItem = {
+                label: "Monitor Token & AI",
+                shortLabel: "Token",
+                href: "/admin/tokens",
+                icon: KeyRound,
+            };
+            const toko: NavItem = {
+                label: "Toko Online",
+                shortLabel: "Toko",
+                href: "/channels",
+                icon: Radio,
+            };
+            const akun: NavItem = {
+                label: "Akun Tim",
+                shortLabel: "Akun",
+                href: "/users",
+                icon: Users,
+                badge:
+                    (stats?.failedLogins24h ?? 0) +
+                    (stats?.accessRequests ?? 0) +
+                    (stats?.passwordHelp ?? 0),
+                alert: true,
+            };
+            const produkAdmin: NavItem = {
+                label: "Produk & Stok",
+                shortLabel: "Produk",
+                href: "/inventory",
+                icon: Boxes,
+            };
+            const log: NavItem = {
+                label: "Log Sinkron",
+                shortLabel: "Log",
+                href: "/sync-logs",
+                icon: Activity,
+                badge: stats?.failedSyncs24h,
+                alert: true,
+            };
+            const laporanAi: NavItem = {
+                label: "Laporan Asisten",
+                shortLabel: "Laporan",
+                href: "/admin/assistant-reports",
+                icon: LifeBuoy,
+                badge: stats?.assistantReports,
+                alert: true,
+            };
+            const setelan: NavItem = {
+                label: "Setelan API",
+                shortLabel: "Setelan",
+                href: "/settings",
+                icon: Settings,
+            };
 
             return {
-                primaryItems: adminPrimary,
-                groupTitle: "Sistem",
-                groupItems: adminGroup,
-                mobileSlots: [
-                    adminPrimary[0],
-                    adminPrimary[1],
-                    adminGroup[0],
-                    adminGroup[2],
+                groups: [
+                    { items: [beranda("/admin"), alertsItem, tokensItem] },
+                    {
+                        title: "Sistem",
+                        items: [
+                            toko,
+                            live,
+                            affiliate,
+                            affiliateForms,
+                            produkAdmin,
+                            akun,
+                            log,
+                            laporanAi,
+                            setelan,
+                        ],
+                    },
                 ],
+                mobileSlots: [beranda("/admin"), alertsItem, tokensItem, toko],
             };
         }
 
         if (role === "owner") {
-            const ownerPrimary: NavItem[] = [
-                {
-                    label: "Beranda",
-                    shortLabel: "Beranda",
-                    href: "/owner",
-                    icon: LayoutGrid,
-                },
-                {
-                    label: "NOT",
-                    shortLabel: "NOT",
-                    href: "/tasks",
-                    icon: ClipboardCheck,
-                    badge: props.navStats?.pendingTasks,
-                },
-            ];
-            const ownerGroup: NavItem[] = [
-                {
-                    label: "Pesanan",
-                    shortLabel: "Pesanan",
-                    href: "/orders",
-                    icon: ShoppingBag,
-                    badge: props.navStats?.readyToShip,
-                },
-                {
-                    label: "Analisis Penjualan",
-                    shortLabel: "Analisis",
-                    href: "/sales-analytics",
-                    icon: BarChart3,
-                },
-                {
-                    label: "Stok Gudang",
-                    shortLabel: "Stok",
-                    href: "/inventory",
-                    icon: Boxes,
-                    badge: props.navStats?.lowStock,
-                },
-                {
-                    label: "Gudang",
-                    shortLabel: "Gudang",
-                    href: "/warehouse",
-                    icon: ClipboardList,
-                },
-                {
-                    label: "Keuangan",
-                    shortLabel: "Profit",
-                    href: "/finance",
-                    icon: Calculator,
-                },
-                {
-                    label: "Pelanggan",
-                    shortLabel: "Pembeli",
-                    href: "/customers",
-                    icon: Users,
-                },
-                {
-                    label: "Audit Login",
-                    shortLabel: "Audit",
-                    href: "/owner/audit",
-                    icon: ShieldCheck,
-                },
-                {
-                    label: "Profil",
-                    shortLabel: "Profil",
-                    href: "/account/security",
-                    icon: KeyRound,
-                },
-            ];
-
             return {
-                primaryItems: ownerPrimary,
-                groupTitle: "Toko",
-                groupItems: ownerGroup,
-                mobileSlots: [
-                    ownerPrimary[0],
-                    ownerPrimary[1],
-                    ownerGroup[0],
-                    ownerGroup[2],
+                groups: [
+                    { items: [beranda("/owner"), not] },
+                    {
+                        title: "Penjualan",
+                        items: [
+                            pesanan,
+                            analisis,
+                            live,
+                            pelanggan,
+                            affiliate,
+                            affiliateForms,
+                        ],
+                    },
+                    { title: "Gudang", items: [stok, gudang] },
+                    {
+                        title: "Bisnis",
+                        items: [
+                            {
+                                label: "Keuangan",
+                                shortLabel: "Profit",
+                                href: "/finance",
+                                icon: Calculator,
+                            },
+                            {
+                                label: "Audit Login",
+                                shortLabel: "Audit",
+                                href: "/owner/audit",
+                                icon: ShieldCheck,
+                            },
+                        ],
+                    },
                 ],
+                mobileSlots: [beranda("/owner"), not, pesanan, stok],
             };
         }
 
-        const staffPrimary: NavItem[] = [
-            {
-                label: "Beranda",
-                shortLabel: "Beranda",
-                href: "/karyawan",
-                icon: LayoutGrid,
-            },
-            {
-                label: "NOT",
-                shortLabel: "NOT",
-                href: "/tasks",
-                icon: ClipboardCheck,
-                badge: props.navStats?.pendingTasks,
-            },
-        ];
-        const staffGroup: NavItem[] = [
-            {
-                label: "Pesanan",
-                shortLabel: "Pesanan",
-                href: "/orders",
-                icon: ShoppingBag,
-                badge: props.navStats?.readyToShip,
-            },
-            {
-                label: "Analisis Penjualan",
-                shortLabel: "Analisis",
-                href: "/sales-analytics",
-                icon: BarChart3,
-            },
-            {
-                label: "Stok Gudang",
-                shortLabel: "Stok",
-                href: "/inventory",
-                icon: Boxes,
-                badge: props.navStats?.lowStock,
-            },
-            {
-                label: "Gudang",
-                shortLabel: "Gudang",
-                href: "/warehouse",
-                icon: ClipboardList,
-            },
-            {
-                label: "Pelanggan",
-                shortLabel: "Pembeli",
-                href: "/customers",
-                icon: Users,
-            },
-            {
-                label: "Profil",
-                shortLabel: "Profil",
-                href: "/account/security",
-                icon: KeyRound,
-            },
-        ];
-
         return {
-            primaryItems: staffPrimary,
-            groupTitle: "Kerja",
-            groupItems: staffGroup,
-            mobileSlots: [
-                staffPrimary[0],
-                staffPrimary[1],
-                staffGroup[0],
-                staffGroup[1],
+            groups: [
+                { items: [beranda("/karyawan"), not] },
+                {
+                    title: "Penjualan",
+                    items: [
+                        pesanan,
+                        analisis,
+                        live,
+                        pelanggan,
+                        affiliate,
+                        affiliateForms,
+                    ],
+                },
+                { title: "Gudang", items: [stok, gudang] },
             ],
+            mobileSlots: [beranda("/karyawan"), not, pesanan, analisis],
         };
     })();
 
     const isActive = (href: string): boolean => {
-        if (href === "/admin" || href === "/owner" || href === "/karyawan") {
+        if (
+            href === "/admin" ||
+            href === "/owner" ||
+            href === "/karyawan" ||
+            href === "/affiliates"
+        ) {
             return url === href || url.startsWith(`${href}?`);
         }
 
@@ -338,16 +534,21 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
     };
 
     const alertCount =
-        role === "administrator"
-            ? (props.navStats?.failedSyncs24h ?? 0) +
-              (props.navStats?.failedLogins24h ?? 0)
+        activity.feed.unread +
+        (role === "administrator"
+            ? openSystemAlertsCount +
+              (props.navStats?.failedSyncs24h ?? 0) +
+              (props.navStats?.failedLogins24h ?? 0) +
+              (props.navStats?.assistantReports ?? 0) +
+              (props.navStats?.accessRequests ?? 0) +
+              (props.navStats?.passwordHelp ?? 0)
             : role === "owner"
               ? (props.navStats?.pendingTasks ?? 0) +
                 (props.navStats?.readyToShip ?? 0) +
                 (props.navStats?.pendingVips ?? 0)
               : (props.navStats?.pendingTasks ?? 0) +
                 (props.navStats?.readyToShip ?? 0) +
-                (props.navStats?.lowStock ?? 0);
+                (props.navStats?.lowStock ?? 0));
 
     const initials = (user?.name ?? "User")
         .split(" ")
@@ -363,12 +564,10 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
               ? "admin_ops"
               : "staff_casual");
 
-    // rail = sidebar ikon di tablet (md..lg): label disembunyikan, badge jadi titik angka.
-    const R = (rail: boolean, cls: string) => (rail ? cls : "");
-
-    const renderNavItem = (item: NavItem, alertBadge: boolean, rail: boolean) => {
+    const renderNavItem = (item: NavItem) => {
         const Icon = item.icon;
         const active = isActive(item.href);
+        const hasBadge = typeof item.badge === "number" && item.badge > 0;
 
         return (
             <Link
@@ -376,34 +575,29 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
                 aria-current={active ? "page" : undefined}
-                title={rail ? item.label : undefined}
-                className={`group relative flex h-9 items-center justify-between rounded-lg px-3 text-[13px] transition-colors ${R(rail, "md:max-lg:h-10 md:max-lg:justify-center md:max-lg:px-0")} ${
+                title={item.label}
+                className={`group relative flex h-9 items-center gap-3 rounded-md px-2.5 text-[13px] transition-colors rail:mx-auto rail:h-10 rail:w-10 rail:justify-center rail:px-0 ${
                     active
-                        ? "bg-navy/[0.06] font-semibold text-navy"
-                        : "font-medium text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                        ? "bg-white/[0.11] font-medium text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]"
+                        : "text-white/65 hover:bg-white/[0.06] hover:text-white"
                 }`}
             >
-                {active && (
-                    <span className={`absolute top-2 bottom-2 -left-3 w-[3px] rounded-r-full bg-navy ${R(rail, "md:max-lg:-left-2")}`} />
-                )}
-                <span className="flex items-center gap-2.5">
-                    <Icon
-                        className={`h-[17px] w-[17px] shrink-0 ${
-                            active
-                                ? "text-navy"
-                                : "text-text-muted/80 group-hover:text-text-primary"
-                        }`}
-                    />
-                    <span className={R(rail, "md:max-lg:sr-only")}>
-                        {item.label}
-                    </span>
+                <Icon
+                    className={`h-[18px] w-[18px] shrink-0 ${
+                        active
+                            ? "text-white"
+                            : "text-white/55 group-hover:text-white/90"
+                    }`}
+                />
+                <span className="flex-1 truncate rail:sr-only">
+                    {item.label}
                 </span>
-                {typeof item.badge === "number" && item.badge > 0 && (
+                {hasBadge && (
                     <span
-                        className={`inline-flex h-5 min-w-5 items-center justify-center rounded-md px-1.5 text-[11px] font-semibold tabular-nums ${R(rail, "md:max-lg:absolute md:max-lg:top-0.5 md:max-lg:right-1.5 md:max-lg:h-4 md:max-lg:min-w-4 md:max-lg:rounded-full md:max-lg:px-1 md:max-lg:text-[10px]")} ${
-                            alertBadge
-                                ? "bg-red-50 text-red-700 ring-1 ring-red-100"
-                                : "bg-surface-muted text-text-muted ring-1 ring-border-subtle"
+                        className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] font-medium tabular-nums rail:absolute rail:top-1 rail:right-1 rail:h-4 rail:min-w-4 rail:px-1 rail:text-[10px] ${
+                            item.alert
+                                ? "bg-accent text-white"
+                                : "bg-white/[0.12] text-white/85"
                         }`}
                     >
                         {item.badge}
@@ -413,112 +607,186 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
         );
     };
 
-    const renderSidebar = (rail: boolean) => (
-        <div className="flex h-full flex-col bg-surface">
-            <div className={`flex h-14 shrink-0 items-center border-b border-border-subtle px-4 ${R(rail, "md:max-lg:justify-center md:max-lg:px-0")}`}>
+    /** mode: full = drawer HP / tablet terbuka, auto = ikon di tablet & penuh di desktop, rail = diciutkan */
+    const renderSidebar = (
+        mode: "full" | "auto" | "rail",
+        showCollapseToggle = false,
+    ) => (
+        <div
+            data-sidebar={mode}
+            className="flex h-full flex-col bg-navy text-white"
+        >
+            <div className="relative flex h-14 shrink-0 items-center gap-2.5 px-4 rail:justify-center rail:px-0">
                 <Link
                     href={homePath}
                     onClick={() => setMobileOpen(false)}
-                    className="flex items-center gap-2.5"
+                    className="flex min-w-0 items-center gap-2.5"
+                    title="Junso CRM"
                 >
                     <img
                         src="/icons/junso-app-icon.svg"
                         alt=""
-                        className="h-8 w-8 rounded-lg"
+                        className="h-8 w-8 shrink-0 rounded-lg ring-1 ring-white/15"
                     />
-                    <div className={`leading-tight ${R(rail, "md:max-lg:hidden")}`}>
-                        <span className="block text-[13px] font-bold tracking-[0.16em] text-navy">
-                            JUNSO
+                    <span className="min-w-0 leading-tight rail:hidden">
+                        <span className="block text-[14px] font-semibold tracking-tight">
+                            Junso
                         </span>
-                        <span className="block text-[11px] font-medium text-text-muted">
+                        <span className="block truncate text-[11px] text-white/50">
                             Omnichannel CRM
                         </span>
-                    </div>
+                    </span>
                 </Link>
-            </div>
-
-            <div className={`flex-1 space-y-5 overflow-y-auto px-3 py-4 ${R(rail, "md:max-lg:space-y-3 md:max-lg:px-2")}`}>
-                <nav aria-label="Menu utama" className="space-y-0.5">
-                    {primaryItems.map((item) => renderNavItem(item, false, rail))}
-                </nav>
-
-                <div>
-                    <p className={`px-3 pb-1.5 text-[11px] font-semibold tracking-[0.08em] text-text-muted/80 uppercase ${R(rail, "md:max-lg:sr-only")}`}>
-                        {groupTitle}
-                    </p>
-                    {rail && (
-                        <div className="mx-2 mb-3 hidden border-t border-border-subtle md:max-lg:block" />
-                    )}
-                    <nav aria-label={groupTitle} className="space-y-0.5">
-                        {groupItems.map((item) => renderNavItem(item, true, rail))}
-                    </nav>
-                </div>
-            </div>
-
-            <div className={`shrink-0 space-y-2 border-t border-border-subtle p-3 ${R(rail, "md:max-lg:px-2")}`}>
-                {role === "owner" && (
-                    <a
-                        href="/reports/export?mode=monthly"
-                        title="Unduh Laporan Bulanan"
-                        className={`flex h-9 w-full items-center gap-2 rounded-lg px-3 text-[13px] font-medium text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary ${R(rail, "md:max-lg:justify-center md:max-lg:px-0")}`}
-                    >
-                        <Download className="h-4 w-4 shrink-0" />
-                        <span className={R(rail, "md:max-lg:sr-only")}>Unduh Laporan Bulanan</span>
-                    </a>
-                )}
-
-                {role === "karyawan" && (
-                    <Link
-                        href="/tasks"
-                        onClick={() => setMobileOpen(false)}
-                        title="Buka NOT"
-                        className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-navy px-3 text-[13px] font-semibold text-white transition-colors hover:bg-navy-hover"
-                    >
-                        <ClipboardCheck className="h-4 w-4 shrink-0" />
-                        <span className={R(rail, "md:max-lg:sr-only")}>Buka NOT</span>
-                    </Link>
-                )}
-
-                <div className={`flex items-center gap-2.5 rounded-lg border border-border-subtle p-2 ${R(rail, "md:max-lg:flex-col md:max-lg:gap-1 md:max-lg:border-0 md:max-lg:p-0")}`}>
-                    <Link
-                        href="/account/security"
-                        onClick={() => setMobileOpen(false)}
-                        className={`flex min-w-0 flex-1 items-center gap-2.5 ${R(rail, "md:max-lg:flex-none")}`}
-                        title="Profil saya"
-                    >
-                        <RolePersonAvatar
-                            variant={role === "owner" ? "owner" : "karyawan"}
-                            avatarUrl={user?.avatar_url}
-                            preset={avatarPreset}
-                            size="sm"
-                        />
-                        <div className={`min-w-0 ${R(rail, "md:max-lg:hidden")}`}>
-                            <p className="truncate text-[13px] font-semibold text-text-primary">
-                                {user?.name ?? "User"}
-                            </p>
-                            <p className="truncate text-[11px] text-text-muted">
-                                {user?.role_label}
-                            </p>
-                        </div>
-                    </Link>
+                {showCollapseToggle && (
                     <button
                         type="button"
-                        onClick={() => router.post("/logout")}
-                        title="Keluar"
-                        aria-label="Keluar"
-                        className="shrink-0 rounded-md p-1.5 text-text-muted transition-colors hover:bg-red-50 hover:text-red-700"
+                        onClick={toggleSidebar}
+                        title={
+                            isSidebarCompact ? "Lebarkan menu" : "Ciutkan menu"
+                        }
+                        aria-label={
+                            isSidebarCompact ? "Lebarkan menu" : "Ciutkan menu"
+                        }
+                        aria-expanded={!isSidebarCompact}
+                        className="absolute top-1/2 -right-[15px] z-40 hidden h-[30px] w-[30px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-border-subtle bg-surface text-navy shadow-[0_2px_8px_rgb(9_16_58/0.16)] transition-all duration-200 hover:scale-105 hover:border-navy hover:bg-navy hover:text-white active:scale-95 md:inline-flex"
                     >
-                        <LogOut className="h-4 w-4" />
+                        <PanelLeftClose className="h-4 w-4 rail:hidden" />
+                        <PanelLeftOpen className="hidden h-4 w-4 rail:block" />
                     </button>
-                </div>
+                )}
+            </div>
+
+            <nav
+                aria-label="Menu utama"
+                className="no-scrollbar flex-1 overflow-y-auto px-3 pt-2 pb-4 rail:px-2"
+            >
+                {groups.map((group, i) => (
+                    <div
+                        key={group.title ?? `g${i}`}
+                        className={
+                            i > 0
+                                ? "mt-5 rail:mt-3 rail:border-t rail:border-white/10 rail:pt-3"
+                                : ""
+                        }
+                    >
+                        {group.title && (
+                            <p className="mb-1 px-2.5 text-[11px] font-medium text-white/40 rail:sr-only">
+                                {group.title}
+                            </p>
+                        )}
+                        <div className="space-y-0.5">
+                            {group.items.map((item) => renderNavItem(item))}
+                        </div>
+                    </div>
+                ))}
+            </nav>
+
+            <div className="relative shrink-0 border-t border-white/10 p-2.5">
+                {userMenuOpen && (
+                    <>
+                        <button
+                            type="button"
+                            aria-hidden
+                            tabIndex={-1}
+                            className="fixed inset-0 z-10 cursor-default"
+                            onClick={() => setUserMenuOpen(false)}
+                        />
+                        <div
+                            role="menu"
+                            className="absolute bottom-full left-2.5 z-20 mb-2 w-56 rounded-lg border border-border-subtle bg-surface p-1 text-text-primary shadow-xl"
+                        >
+                            <div className="border-b border-border-subtle px-2.5 pt-1.5 pb-2">
+                                <p className="truncate text-[13px] font-medium">
+                                    {user?.name ?? "User"}
+                                </p>
+                                <p className="truncate text-xs text-text-muted">
+                                    {user?.email}
+                                </p>
+                            </div>
+                            <div className="py-1">
+                                <Link
+                                    href="/account/security"
+                                    role="menuitem"
+                                    onClick={() => {
+                                        setUserMenuOpen(false);
+                                        setMobileOpen(false);
+                                    }}
+                                    className="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] hover:bg-surface-muted"
+                                >
+                                    <KeyRound className="h-4 w-4 text-text-muted" />
+                                    Profil & keamanan
+                                </Link>
+                                {role === "owner" && (
+                                    <a
+                                        href="/reports/export?mode=monthly"
+                                        role="menuitem"
+                                        onClick={() => setUserMenuOpen(false)}
+                                        className="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] hover:bg-surface-muted"
+                                    >
+                                        <Download className="h-4 w-4 text-text-muted" />
+                                        Unduh laporan bulanan
+                                    </a>
+                                )}
+                            </div>
+                            <div className="border-t border-border-subtle pt-1">
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => router.post("/logout")}
+                                    className="flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-[13px] text-red-700 hover:bg-red-50"
+                                >
+                                    <LogOut className="h-4 w-4" />
+                                    Keluar
+                                </button>
+                            </div>
+                        </div>
+                    </>
+                )}
+                <button
+                    type="button"
+                    onClick={() => setUserMenuOpen((v) => !v)}
+                    aria-haspopup="menu"
+                    aria-expanded={userMenuOpen}
+                    title={user?.name ?? "Akun"}
+                    className="flex w-full items-center gap-2.5 rounded-md p-1.5 text-left transition-colors hover:bg-white/[0.06] rail:justify-center"
+                >
+                    <RolePersonAvatar
+                        variant={role === "owner" ? "owner" : "karyawan"}
+                        avatarUrl={user?.avatar_url}
+                        preset={avatarPreset}
+                        size="sm"
+                    />
+                    <span className="min-w-0 flex-1 rail:hidden">
+                        <span className="block truncate text-[13px] font-medium text-white">
+                            {user?.name ?? "User"}
+                        </span>
+                        <span className="block truncate text-[11px] text-white/50">
+                            {user?.role_label}
+                        </span>
+                    </span>
+                    <ChevronsUpDown className="h-4 w-4 shrink-0 text-white/40 rail:hidden" />
+                </button>
             </div>
         </div>
     );
 
     return (
         <div className="flex min-h-screen overflow-x-clip bg-surface-muted text-text-primary">
-            <aside className="hidden shrink-0 border-r border-border-subtle bg-surface md:block md:w-[72px] lg:w-64">
-                <div className="sticky top-0 h-screen">{renderSidebar(true)}</div>
+            <aside
+                className={`relative z-40 hidden shrink-0 bg-navy transition-[width] duration-200 md:block ${
+                    tabletExpanded
+                        ? "md:w-[248px]"
+                        : collapsed
+                          ? "md:w-[72px]"
+                          : "md:w-[72px] lg:w-[248px]"
+                }`}
+            >
+                <div className="sticky top-0 h-screen">
+                    {renderSidebar(
+                        tabletExpanded ? "full" : collapsed ? "rail" : "auto",
+                        true,
+                    )}
+                </div>
             </aside>
 
             {mobileOpen && (
@@ -527,23 +795,23 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         className="fixed inset-0 bg-slate-950/40 backdrop-blur-[2px]"
                         onClick={() => setMobileOpen(false)}
                     />
-                    <aside className="relative z-10 w-72 max-w-[84vw] bg-surface shadow-2xl">
+                    <aside className="relative z-10 w-72 max-w-[84vw] bg-navy shadow-2xl">
                         <button
                             type="button"
                             onClick={() => setMobileOpen(false)}
-                            className="absolute top-4 right-4 z-20 rounded-xl p-1.5 text-text-muted hover:bg-surface-muted"
+                            className="absolute top-3.5 right-3 z-20 rounded-md p-1.5 text-white/55 hover:bg-white/10 hover:text-white"
                             aria-label="Tutup menu"
                         >
                             <X className="h-5 w-5" />
                         </button>
-                        {renderSidebar(false)}
+                        {renderSidebar("full")}
                     </aside>
                 </div>
             )}
 
             <div className="flex min-w-0 flex-1 flex-col">
                 <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface/90 backdrop-blur-md">
-                    <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5 lg:px-6">
+                    <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5 md:pl-7 lg:px-6 lg:pl-7">
                         <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
                             <button
                                 type="button"
@@ -563,7 +831,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                     alt="Junso"
                                     className="h-7 w-7 shrink-0 rounded-lg"
                                 />
-                                <span className="text-[13px] font-bold tracking-[0.16em] text-navy">
+                                <span className="text-[13px] font-semibold tracking-[0.16em] text-navy">
                                     JUNSO
                                 </span>
                             </Link>
@@ -581,29 +849,86 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         setSearchTerm(e.target.value)
                                     }
                                     aria-label="Cari"
+                                    onFocus={() => setSearchFocused(true)}
+                                    onBlur={() => setSearchFocused(false)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Escape") {
+                                            closeSearch();
+                                            e.currentTarget.blur();
+                                        }
+                                    }}
                                     placeholder={
                                         role === "administrator"
-                                            ? "Cari catatan sinkronisasi toko"
-                                            : "Cari no. pesanan, pembeli, atau kode produk"
+                                            ? "Cari produk atau catatan sinkronisasi"
+                                            : "Cari NOT, chat, pesanan, pelanggan, produk…"
                                     }
-                                    className="h-9 w-full rounded-lg border border-border-subtle bg-surface-muted/60 pr-3 pl-9 text-[13px] text-text-primary transition-colors placeholder:text-text-muted/80 focus:border-navy/40 focus:bg-surface"
+                                    className="h-9 w-full rounded-lg border border-border-subtle bg-surface-muted/60 pr-16 pl-9 text-[13px] text-text-primary transition-colors placeholder:text-text-muted/80 focus:border-navy/40 focus:bg-surface"
                                 />
+                                <button
+                                    type="button"
+                                    onClick={() => setPaletteOpen(true)}
+                                    title="Buka Navigasi & Pencarian Cepat (Ctrl+K)"
+                                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded border border-border-subtle bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-text-muted hover:border-navy hover:text-navy"
+                                >
+                                    Ctrl+K
+                                </button>
+                                {searchFocused && (
+                                    <SearchResults
+                                        term={searchTerm}
+                                        {...globalSearch}
+                                        onPick={closeSearch}
+                                    />
+                                )}
                             </form>
                         </div>
 
                         <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2">
+                            <span
+                                title={`Data terhubung otomatis (terakhir ${liveSync.lastSyncedAt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Asia/Jakarta" })} WIB)`}
+                                className="hidden items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/90 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 sm:inline-flex"
+                            >
+                                <span
+                                    className={`h-2 w-2 rounded-full bg-emerald-500 ${
+                                        liveSync.isSyncing
+                                            ? "animate-ping"
+                                            : "animate-pulse"
+                                    }`}
+                                />
+                                Live
+                            </span>
+
                             <button
                                 type="button"
-                                onClick={() =>
-                                    setMobileSearchOpen((prev) => !prev)
-                                }
+                                onClick={() => setPaletteOpen(true)}
                                 className="rounded-lg p-2 text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary md:hidden"
-                                aria-label="Cari cepat"
+                                aria-label="Cari & loncat menu cepat"
                             >
                                 <Search className="h-[18px] w-[18px]" />
                             </button>
 
-                            {role === "owner" && (
+                            <button
+                                type="button"
+                                onClick={toggleSound}
+                                title={
+                                    soundEnabled
+                                        ? "Suara notifikasi aktif (klik untuk bisukan)"
+                                        : "Suara notifikasi dibisukan (klik untuk aktifkan)"
+                                }
+                                aria-label={
+                                    soundEnabled
+                                        ? "Bisukan suara notifikasi"
+                                        : "Aktifkan suara notifikasi"
+                                }
+                                className="rounded-lg p-2 text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary"
+                            >
+                                {soundEnabled ? (
+                                    <Volume2 className="h-[18px] w-[18px]" />
+                                ) : (
+                                    <VolumeX className="h-[18px] w-[18px] opacity-60" />
+                                )}
+                            </button>
+
+                            {(role === "owner" || role === "karyawan") && (
                                 <button
                                     type="button"
                                     onClick={() => setQuickNoteModalOpen(true)}
@@ -611,7 +936,9 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                     className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-2.5 text-[13px] font-semibold text-white shadow-xs transition-colors hover:bg-navy-hover sm:px-3"
                                 >
                                     <StickyNote className="h-4 w-4" />
-                                    <span className="hidden sm:inline">Buat Note</span>
+                                    <span className="hidden sm:inline">
+                                        Buat Note
+                                    </span>
                                 </button>
                             )}
 
@@ -624,7 +951,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             >
                                 <Bell className="h-[18px] w-[18px]" />
                                 {alertCount > 0 && (
-                                    <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold text-white ring-2 ring-surface tabular-nums">
+                                    <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-semibold text-white ring-2 ring-surface tabular-nums">
                                         {alertCount > 99 ? "99+" : alertCount}
                                     </span>
                                 )}
@@ -648,6 +975,43 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         {role === "administrator" ? (
                                             <>
                                                 <Link
+                                                    href="/admin/alerts"
+                                                    onClick={() =>
+                                                        setNotifOpen(false)
+                                                    }
+                                                    className="flex items-center justify-between rounded-lg bg-rose-50/70 px-2.5 py-2 text-[13px] font-semibold text-rose-900 transition-colors hover:bg-rose-100/80"
+                                                >
+                                                    <span>
+                                                        Alert gangguan API /
+                                                        Webhook
+                                                    </span>
+                                                    <span className="tabular-nums font-bold text-rose-600">
+                                                        {openSystemAlertsCount}
+                                                    </span>
+                                                </Link>
+                                                {(liveAdminAlerts?.alerts ?? [])
+                                                    .slice(0, 2)
+                                                    .map((item) => (
+                                                        <Link
+                                                            key={item.id}
+                                                            href="/admin/alerts"
+                                                            onClick={() =>
+                                                                setNotifOpen(
+                                                                    false,
+                                                                )
+                                                            }
+                                                            className="block rounded-lg border border-rose-200/70 bg-surface-muted/40 px-2.5 py-1.5 text-[11px] hover:bg-surface-muted"
+                                                        >
+                                                            <p className="truncate font-semibold text-text-primary">
+                                                                {item.title}
+                                                            </p>
+                                                            <p className="truncate text-text-muted">
+                                                                {item.channel_name}{" "}
+                                                                · {item.message}
+                                                            </p>
+                                                        </Link>
+                                                    ))}
+                                                <Link
                                                     href="/sync-logs?status=failed"
                                                     onClick={() =>
                                                         setNotifOpen(false)
@@ -657,7 +1021,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                                     <span>
                                                         Sync gagal (24 jam)
                                                     </span>
-                                                    <span className="tabular-nums font-bold text-rose-600">
+                                                    <span className="tabular-nums font-semibold text-rose-600">
                                                         {props.navStats
                                                             ?.failedSyncs24h ??
                                                             0}
@@ -673,9 +1037,25 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                                     <span>
                                                         Login gagal / terblokir
                                                     </span>
-                                                    <span className="tabular-nums font-bold text-amber-600">
+                                                    <span className="tabular-nums font-semibold text-amber-600">
                                                         {props.navStats
                                                             ?.failedLogins24h ??
+                                                            0}
+                                                    </span>
+                                                </Link>
+                                                <Link
+                                                    href="/admin/assistant-reports"
+                                                    onClick={() =>
+                                                        setNotifOpen(false)
+                                                    }
+                                                    className="flex items-center justify-between rounded-lg px-2.5 py-2 text-[13px] text-text-primary transition-colors hover:bg-surface-muted"
+                                                >
+                                                    <span>
+                                                        Laporan masalah asisten
+                                                    </span>
+                                                    <span className="tabular-nums font-semibold text-rose-600">
+                                                        {props.navStats
+                                                            ?.assistantReports ??
                                                             0}
                                                     </span>
                                                 </Link>
@@ -690,7 +1070,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                                     className="flex items-center justify-between rounded-lg px-2.5 py-2 text-[13px] text-text-primary transition-colors hover:bg-surface-muted"
                                                 >
                                                     <span>Pesan masuk</span>
-                                                    <span className="tabular-nums font-bold text-navy">
+                                                    <span className="tabular-nums font-semibold text-navy">
                                                         {props.navStats
                                                             ?.pendingTasks ?? 0}
                                                     </span>
@@ -705,7 +1085,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                                     <span>
                                                         Pesanan siap kirim
                                                     </span>
-                                                    <span className="tabular-nums font-bold text-navy">
+                                                    <span className="tabular-nums font-semibold text-navy">
                                                         {props.navStats
                                                             ?.readyToShip ?? 0}
                                                     </span>
@@ -720,7 +1100,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                                     <span>
                                                         SKU di batas buffer
                                                     </span>
-                                                    <span className="tabular-nums font-bold text-rose-600">
+                                                    <span className="tabular-nums font-semibold text-rose-600">
                                                         {props.navStats
                                                             ?.lowStock ?? 0}
                                                     </span>
@@ -728,6 +1108,10 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                             </>
                                         )}
                                     </div>
+                                    <ActivityFeedList
+                                        feed={activity.feed}
+                                        onNavigate={() => setNotifOpen(false)}
+                                    />
                                 </div>
                             )}
 
@@ -768,10 +1152,12 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         onChange={(e) =>
                                             setSearchTerm(e.target.value)
                                         }
+                                        onFocus={() => setSearchFocused(true)}
+                                        onBlur={() => setSearchFocused(false)}
                                         placeholder={
                                             role === "administrator"
-                                                ? "Cari catatan sinkronisasi..."
-                                                : "Cari no. pesanan, pembeli, atau SKU..."
+                                                ? "Cari produk / log sinkron..."
+                                                : "Cari NOT, pesanan, pelanggan..."
                                         }
                                         className="w-full rounded-xl border border-border-subtle bg-surface-muted/80 py-2 pr-9 pl-3.5 text-xs font-medium text-text-primary placeholder:text-text-muted focus:border-navy focus:bg-surface focus:outline-none"
                                     />
@@ -782,6 +1168,13 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                     >
                                         <Search className="h-4 w-4" />
                                     </button>
+                                    {searchFocused && (
+                                        <SearchResults
+                                            term={searchTerm}
+                                            {...globalSearch}
+                                            onPick={closeSearch}
+                                        />
+                                    )}
                                 </div>
                                 <button
                                     type="button"
@@ -847,7 +1240,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             <button
                                 type="button"
                                 onClick={() => window.location.reload()}
-                                className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
+                                className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
                             >
                                 Muat Ulang
                             </button>
@@ -865,13 +1258,74 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             <button
                                 type="button"
                                 onClick={handleApplySwUpdate}
-                                className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1 text-[11px] font-bold text-white hover:bg-navy-hover"
+                                className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-navy-hover"
                             >
                                 <RefreshCw className="h-3 w-3" />
                                 Perbarui Sekarang
                             </button>
                         </div>
                     )}
+                    {role === "administrator" &&
+                        openSystemAlertsCount > 0 &&
+                        !url.startsWith("/admin/alerts") &&
+                        liveAdminAlerts?.alerts[0] && (
+                            <div
+                                role="alert"
+                                className={`mb-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs ${
+                                    liveAdminAlerts.critical_count > 0
+                                        ? "border-rose-300 bg-rose-50 text-rose-950"
+                                        : "border-amber-300 bg-amber-50 text-amber-950"
+                                }`}
+                            >
+                                <div className="flex min-w-0 flex-1 items-start gap-2">
+                                    <AlertTriangle
+                                        className={`mt-0.5 h-4 w-4 shrink-0 ${
+                                            liveAdminAlerts.critical_count > 0
+                                                ? "text-rose-600"
+                                                : "text-amber-600"
+                                        }`}
+                                    />
+                                    <div className="min-w-0">
+                                        <p className="font-semibold">
+                                            {openSystemAlertsCount} gangguan API
+                                            aktif —{" "}
+                                            {liveAdminAlerts.alerts[0].title}
+                                        </p>
+                                        <p className="truncate text-[11px] opacity-90">
+                                            {
+                                                liveAdminAlerts.alerts[0]
+                                                    .channel_name
+                                            }
+                                            :{" "}
+                                            {liveAdminAlerts.alerts[0].message}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                    {liveAdminAlerts.alerts[0].action_url && (
+                                        <Link
+                                            href={
+                                                liveAdminAlerts.alerts[0]
+                                                    .action_url
+                                            }
+                                            className="rounded-lg border border-current/20 bg-white/80 px-2.5 py-1 text-[11px] font-semibold hover:bg-white"
+                                        >
+                                            Perbaiki
+                                        </Link>
+                                    )}
+                                    <Link
+                                        href="/admin/alerts"
+                                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white ${
+                                            liveAdminAlerts.critical_count > 0
+                                                ? "bg-rose-600 hover:bg-rose-700"
+                                                : "bg-amber-600 hover:bg-amber-700"
+                                        }`}
+                                    >
+                                        Lihat Semua Alert
+                                    </Link>
+                                </div>
+                            </div>
+                        )}
                     <PinnedNotesBanner
                         role={role}
                         pinnedNotes={props.pinnedNotes ?? []}
@@ -885,6 +1339,26 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     {children}
                 </main>
             </div>
+
+            {user && (
+                <>
+                    <AccessRequestDialog />
+                    <ActivityToast
+                        item={notifOpen ? null : activity.toast}
+                        onClose={activity.dismissToast}
+                    />
+                </>
+            )}
+            {user && (
+                <AssistantWidget
+                    userId={user.id}
+                    firstName={(user.name ?? "").split(" ")[0]}
+                    currentUrl={url}
+                    assistantName={props.assistant?.name}
+                    avatarUrl={props.assistant?.avatar_url ?? null}
+                    aiEnabled={props.assistant?.ai ?? false}
+                />
+            )}
 
             {/* Mobile Floating Bottom Navigation Bar disesuaikan per Role */}
             <nav
@@ -909,7 +1383,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 <Icon className="h-5 w-5" />
                                 {typeof item.badge === "number" &&
                                     item.badge > 0 && (
-                                        <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-white">
+                                        <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-semibold text-white">
                                             {item.badge}
                                         </span>
                                     )}
@@ -948,7 +1422,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 <Icon className="h-5 w-5" />
                                 {typeof item.badge === "number" &&
                                     item.badge > 0 && (
-                                        <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+                                        <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-semibold text-white">
                                             {item.badge}
                                         </span>
                                     )}
@@ -968,7 +1442,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     <div className="pb-safe relative z-10 w-full rounded-t-3xl bg-surface p-5 shadow-2xl">
                         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-slate-200" />
                         <div className="mb-3 flex items-center justify-between">
-                            <h3 className="text-sm font-bold text-text-primary">
+                            <h3 className="text-sm font-semibold text-text-primary">
                                 Menu Cepat ({user?.role_label})
                             </h3>
                             <button
@@ -1075,12 +1549,23 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 </>
                             ) : (
                                 <>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setQuickSheetOpen(false);
+                                            setQuickNoteModalOpen(true);
+                                        }}
+                                        className="flex items-center gap-2 rounded-lg bg-navy px-3.5 py-3 text-white"
+                                    >
+                                        <StickyNote className="h-4 w-4 shrink-0" />
+                                        Buat Note
+                                    </button>
                                     <Link
                                         href="/tasks"
                                         onClick={() => setQuickSheetOpen(false)}
-                                        className="flex items-center gap-2 rounded-lg bg-navy px-3.5 py-3 text-white"
+                                        className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                                     >
-                                        <ClipboardCheck className="h-4 w-4 shrink-0" />
+                                        <ClipboardCheck className="h-4 w-4 shrink-0 text-navy" />
                                         Catatan Tim
                                     </Link>
                                     <button
@@ -1126,14 +1611,21 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 </div>
             )}
 
-            {role === "owner" && (
+            {(role === "owner" || role === "karyawan") && (
                 <OwnerQuickNoteModal
                     open={quickNoteModalOpen}
                     onClose={() => setQuickNoteModalOpen(false)}
                     currentUrl={url}
                     assignees={props.quickTaskAssignees ?? []}
+                    canPin={role === "owner"}
                 />
             )}
+
+            <CommandPalette
+                open={paletteOpen}
+                role={role}
+                onClose={() => setPaletteOpen(false)}
+            />
         </div>
     );
 }

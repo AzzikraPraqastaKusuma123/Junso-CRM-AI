@@ -2,15 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ChannelCode;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\UserRole;
+use App\Models\Channel;
 use App\Models\ContentPost;
 use App\Models\DailyTask;
 use App\Models\LiveSession;
 use App\Models\MasterSku;
+use App\Models\OmnichannelOrder;
 use App\Models\User;
+use App\Services\Channels\TikTokShopAdapter;
+use App\Services\CrmSettingsService;
 use App\Services\MarketingImportService;
+use App\Services\OmnichannelSyncService;
 use App\Services\SalesAnalyticsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,6 +26,7 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 /**
  * Analisis Penjualan: pcs per produk & kanal, tren, proyeksi stok, serta
@@ -33,19 +40,32 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class SalesAnalyticsController extends Controller
 {
-    private const PERIODS = ['7d' => 7, '30d' => 30, '90d' => 90];
+    private const PERIODS = ['7d' => 7, '30d' => 30, '90d' => 90, '365d' => 365];
 
-    public function index(Request $request, SalesAnalyticsService $analytics): Response
-    {
+    public function index(
+        Request $request,
+        SalesAnalyticsService $analytics,
+        TikTokShopAdapter $tiktok,
+        CrmSettingsService $settings,
+    ): Response {
         /** @var User $user */
         $user = $request->user();
         $isOwner = $user->canViewFinancialReports();
         [$period, $start, $end] = $this->resolveRange($request);
 
         $data = $analytics->build($start, $end, $isOwner, $user->id, $isOwner);
+        $tiktokChannel = Channel::query()->where('code', ChannelCode::TikTok->value)->first();
+        $tiktokConnected = $tiktokChannel !== null && $tiktok->isConfigured($tiktokChannel);
 
         return Inertia::render('sales-analytics/index', [
             ...$data,
+            'realtimeStatus' => [
+                'tiktok_connected' => $tiktokConnected,
+                'tiktok_mode' => $tiktokConnected ? 'live' : 'disconnected',
+                'tiktok_last_synced_at' => $tiktokChannel?->last_synced_at?->toIso8601String(),
+                'auto_sync_analytics' => (bool) $settings->get('tiktok_auto_sync_analytics'),
+                'server_time' => now()->toIso8601String(),
+            ],
             'filters' => [
                 'period' => $period,
                 'from' => $data['range']['start'],
@@ -65,7 +85,7 @@ class SalesAnalyticsController extends Controller
             'assignees' => $isOwner
                 ? User::query()->where('role', UserRole::Karyawan->value)->orderBy('name')->get(['id', 'name'])->map(fn (User $u): array => ['id' => $u->id, 'name' => $u->name])->all()
                 : [],
-            'feeRatePct' => SalesAnalyticsService::PLATFORM_FEE_RATE * 100,
+            'feeRatePct' => ($rate = $analytics->tiktokFeeRate()) !== null ? round($rate * 100, 1) : null,
         ]);
     }
 
@@ -85,6 +105,50 @@ class SalesAnalyticsController extends Controller
         });
 
         return back()->with('success', 'Sesi Live tersimpan.');
+    }
+
+    /**
+     * Tarik pembaruan real-time produk, pesanan, Live, dan konten TikTok langsung dari halaman Analisis Penjualan / LIVE.
+     */
+    public function syncRealtime(
+        Request $request,
+        OmnichannelSyncService $sync,
+        TikTokShopAdapter $tiktok,
+    ): RedirectResponse {
+        $sync->ensureDefaultChannels();
+        $tiktokChannel = Channel::query()->where('code', ChannelCode::TikTok->value)->first();
+        $days = max(1, min(29, (int) $request->input('days', 29)));
+
+        if ($tiktokChannel === null || ! $tiktok->isConfigured($tiktokChannel)) {
+            $webChannel = Channel::query()->where('code', ChannelCode::WebJunso->value)->first();
+            if ($webChannel !== null && $webChannel->is_active) {
+                try {
+                    $sync->syncOrders($webChannel);
+                } catch (Throwable) {
+                    // Alert otomatis sudah dicatat untuk Administrator oleh OmnichannelSyncService.
+                }
+            }
+
+            return back()->with('error', 'API TikTok Shop belum terhubung ke toko Live. Minta Administrator mengisi App Key/Secret/Service ID di Setelan API dan menghubungkan akun di Toko Online.');
+        }
+
+        try {
+            $prod = $sync->syncProducts($tiktokChannel);
+            $ord = $sync->syncOrders($tiktokChannel);
+            $analytics = $sync->syncTikTokAnalytics($tiktokChannel, $days);
+            $histNote = '';
+            if ($days >= 14) {
+                $officialHist = $sync->syncTikTokOfficialHistory($tiktokChannel, 360);
+                $histNote = " (riwayat akun resmi: {$officialHist['videos_synced']} video & {$officialHist['lives_synced']} LIVE sejak {$officialHist['oldest_date']})";
+            }
+
+            return back()->with(
+                'success',
+                "Sinkron langsung TikTok ({$days} hari) selesai: {$prod['synced']} produk, {$ord['synced']} pesanan, {$analytics['live_synced']} sesi LIVE & {$analytics['video_synced']} konten resmi diperbarui{$histNote}."
+            );
+        } catch (Throwable $e) {
+            return back()->with('error', 'Kendala sinkron API TikTok (Administrator telah diberi alert): '.$e->getMessage());
+        }
     }
 
     public function updateLive(Request $request, LiveSession $liveSession): RedirectResponse
@@ -233,8 +297,35 @@ class SalesAnalyticsController extends Controller
      */
     private function resolveRange(Request $request): array
     {
+        $hasExplicitPeriod = $request->filled('period');
         $period = (string) $request->query('period', '30d');
         $today = now(SalesAnalyticsService::TZ)->startOfDay();
+        $endTomorrow = $today->copy()->addDay()->utc();
+
+        if (! $hasExplicitPeriod) {
+            $thirtyStart = $today->copy()->subDays(29)->utc();
+            $hasRecentOrders = OmnichannelOrder::query()
+                ->where('status_unified', '!=', 'cancelled')
+                ->where('ordered_at', '>=', $thirtyStart)
+                ->exists();
+            if (! $hasRecentOrders && OmnichannelOrder::query()->where('status_unified', '!=', 'cancelled')->exists()) {
+                $period = 'all';
+            }
+        }
+
+        if ($period === 'all') {
+            $earliest = OmnichannelOrder::query()
+                ->where('status_unified', '!=', 'cancelled')
+                ->min('ordered_at');
+            $from = $earliest
+                ? Carbon::parse((string) $earliest)->timezone(SalesAnalyticsService::TZ)->startOfDay()
+                : $today->copy()->subDays(364);
+            if ($from->diffInDays($today) > 1095) {
+                $from = $today->copy()->subDays(1095);
+            }
+
+            return ['all', $from->utc(), $endTomorrow];
+        }
 
         if ($period === 'custom') {
             try {
@@ -243,24 +334,24 @@ class SalesAnalyticsController extends Controller
                 if ($to->lessThan($from)) {
                     [$from, $to] = [$to, $from];
                 }
-                if ($from->diffInDays($to) > 366) {
-                    $from = $to->copy()->subDays(366);
+                if ($from->diffInDays($to) > 1095) {
+                    $from = $to->copy()->subDays(1095);
                 }
 
                 return ['custom', $from->utc(), $to->addDay()->utc()];
-            } catch (\Throwable) {
+            } catch (Throwable) {
                 $period = '30d';
             }
         }
 
         if ($period === 'month') {
-            return ['month', $today->copy()->startOfMonth()->utc(), $today->copy()->addDay()->utc()];
+            return ['month', $today->copy()->startOfMonth()->utc(), $endTomorrow];
         }
 
         $days = self::PERIODS[$period] ?? 30;
         $period = array_search($days, self::PERIODS, true) ?: '30d';
 
-        return [$period, $today->copy()->subDays($days - 1)->utc(), $today->copy()->addDay()->utc()];
+        return [$period, $today->copy()->subDays($days - 1)->utc(), $endTomorrow];
     }
 
     private function authorizeRecord(User $user, ?int $createdBy): void
@@ -283,11 +374,18 @@ class SalesAnalyticsController extends Controller
             'platform' => ['nullable', Rule::in(['tiktok', 'shopee', 'instagram'])],
             'started_at' => ['required', 'date'],
             'ended_at' => ['required', 'date', 'after:started_at'],
+            'views_total' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
+            'unique_viewers' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'viewers_total' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'peak_viewers' => ['nullable', 'integer', 'min:0', 'max:10000000'],
             'avg_watch_seconds' => ['nullable', 'integer', 'min:0', 'max:86400'],
+            'new_followers' => ['nullable', 'integer', 'min:0', 'max:10000000'],
+            'likes_count' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
+            'comments_count' => ['nullable', 'integer', 'min:0', 'max:100000000'],
+            'shares_count' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'product_clicks' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'orders_count' => ['nullable', 'integer', 'min:0', 'max:10000000'],
+            'buyers_count' => ['nullable', 'integer', 'min:0', 'max:10000000'],
             'units_sold' => ['nullable', 'integer', 'min:0', 'max:10000000'],
             'gmv' => ['nullable', 'integer', 'min:0', 'max:100000000000'],
             'ad_spend' => ['nullable', 'integer', 'min:0', 'max:100000000000'],
@@ -347,6 +445,12 @@ class SalesAnalyticsController extends Controller
     private function liveAttributes(array $data, User $user, ?LiveSession $existing): array
     {
         $productUnits = (int) collect($data['products'] ?? [])->sum(fn (array $p): int => (int) ($p['units'] ?? 0));
+        $viewsInput = (int) ($data['views_total'] ?? 0);
+        $uniqueInput = (int) ($data['unique_viewers'] ?? 0);
+        $viewersInput = (int) ($data['viewers_total'] ?? 0);
+        $uniqueViewers = $uniqueInput > 0 ? $uniqueInput : $viewersInput;
+        $viewsTotal = $viewsInput > 0 ? $viewsInput : ($viewersInput > 0 ? $viewersInput : $uniqueViewers);
+        $viewersTotal = $viewersInput > 0 ? $viewersInput : ($uniqueViewers > 0 ? $uniqueViewers : $viewsTotal);
 
         return [
             'platform' => $data['platform'] ?? 'tiktok',
@@ -354,10 +458,19 @@ class SalesAnalyticsController extends Controller
             'title' => $data['title'] ?? null,
             'started_at' => Carbon::parse((string) $data['started_at'], SalesAnalyticsService::TZ)->utc(),
             'ended_at' => Carbon::parse((string) $data['ended_at'], SalesAnalyticsService::TZ)->utc(),
-            'viewers_total' => (int) ($data['viewers_total'] ?? 0),
+            'is_live' => false,
+            'views_total' => $viewsTotal,
+            'unique_viewers' => $uniqueViewers,
+            'viewers_total' => $viewersTotal,
             'peak_viewers' => (int) ($data['peak_viewers'] ?? 0),
             'avg_watch_seconds' => (int) ($data['avg_watch_seconds'] ?? 0),
+            'new_followers' => (int) ($data['new_followers'] ?? 0),
+            'likes_count' => (int) ($data['likes_count'] ?? 0),
+            'comments_count' => (int) ($data['comments_count'] ?? 0),
+            'shares_count' => (int) ($data['shares_count'] ?? 0),
             'product_clicks' => (int) ($data['product_clicks'] ?? 0),
+            'orders_count' => (int) ($data['orders_count'] ?? 0),
+            'buyers_count' => (int) ($data['buyers_count'] ?? 0),
             'orders_count' => (int) ($data['orders_count'] ?? 0),
             'units_sold' => (int) ($data['units_sold'] ?? 0) ?: $productUnits,
             'notes' => $data['notes'] ?? null,

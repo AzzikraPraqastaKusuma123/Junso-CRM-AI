@@ -10,6 +10,7 @@ use App\Models\StockOpname;
 use App\Models\StockOpnameItem;
 use App\Services\InventoryService;
 use App\Services\OmnichannelSyncService;
+use App\Services\RestockForecastService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,8 +19,11 @@ use Inertia\Response;
 
 class WarehouseErpController extends Controller
 {
-    public function index(Request $request, OmnichannelSyncService $sync): Response
-    {
+    public function index(
+        Request $request,
+        OmnichannelSyncService $sync,
+        RestockForecastService $forecast,
+    ): Response {
         $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
 
         $purchaseOrders = PurchaseOrder::query()
@@ -147,6 +151,7 @@ class WarehouseErpController extends Controller
             'stockBatches' => $stockBatches,
             'stockOpnames' => $stockOpnames,
             'skuOptions' => $skuOptions,
+            'restockRecommendations' => $forecast->restockRecommendations($canViewFinancials, 12),
         ]);
     }
 

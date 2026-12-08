@@ -9,6 +9,9 @@ use App\Models\DailyTask;
 use App\Models\DailyTaskMessage;
 use App\Models\DailyTaskRead;
 use App\Models\User;
+use App\Models\WeeklyRecap;
+use App\Services\ActivityService;
+use App\Services\WeeklyRecapService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -21,6 +24,9 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class DailyTaskController extends Controller
 {
+    /** NOT yang selesai lebih dari sekian hari masuk tab Arsip. */
+    public const ARCHIVE_DAYS = 7;
+
     private const CATEGORIES = [
         ['value' => 'operasional', 'label' => 'Operasional Harian'],
         ['value' => 'packing_order', 'label' => 'Packing & Kirim Order'],
@@ -30,7 +36,7 @@ class DailyTaskController extends Controller
         ['value' => 'lainnya', 'label' => 'Lainnya'],
     ];
 
-    public function index(Request $request): Response
+    public function index(Request $request, WeeklyRecapService $recaps): Response
     {
         /** @var User $user */
         $user = $request->user();
@@ -39,37 +45,50 @@ class DailyTaskController extends Controller
         $date = (string) $request->query('date', 'all');
         $status = (string) $request->query('status', 'all');
         $assignee = (string) $request->query('assignee', 'all');
+        // Arsip: NOT selesai > ARCHIVE_DAYS hari otomatis pindah dari daftar aktif (tidak dihapus).
+        $view = $request->query('view') === 'archive' ? 'archive' : 'active';
+        $category = (string) $request->query('category', 'all');
+        if ($category !== 'all' && ! in_array($category, array_column(self::CATEGORIES, 'value'), true)) {
+            $category = 'all';
+        }
+        $archiveCutoff = now()->subDays(self::ARCHIVE_DAYS);
+        $archived = function ($q) use ($archiveCutoff): void {
+            $q->where('status', TaskStatus::Completed->value)
+                ->whereNotNull('completed_at')
+                ->where('completed_at', '<', $archiveCutoff);
+        };
 
         $todayWib = now('Asia/Jakarta')->toDateString();
 
+        // Semua NOT & chat terbuka untuk Owner dan setiap Karyawan.
+        // Setiap Karyawan dapat membuat NOT/chat dan membalas di thread mana pun;
+        // perubahan status & tanda keputusan tetap untuk Owner, pembuat, penerima, atau NOT tim.
         $baseQuery = DailyTask::query()
             ->with([
                 'creator:id,name,role,avatar_path,avatar_preset,updated_at',
                 'assignee:id,name,role,avatar_path,avatar_preset,updated_at',
                 'messages.sender:id,name,role,avatar_path,avatar_preset,updated_at',
+                'messages.decisionMarker:id,name',
                 'reads' => fn ($q) => $q->where('user_id', $user->id),
-            ])
-            ->when(! $canAssign, function ($q) use ($user): void {
-                $q->where(function ($sub) use ($user): void {
-                    $sub->where('assigned_to', $user->id)
-                        ->orWhereNull('assigned_to');
-                });
+            ]);
+        $mine = function ($q) use ($user): void {
+            $q->where(function ($sub) use ($user): void {
+                $sub->where('assigned_to', $user->id)
+                    ->orWhere('created_by', $user->id)
+                    ->orWhereNull('assigned_to');
             });
+        };
 
         $selectedTaskId = $request->filled('task') ? (int) $request->query('task') : null;
         if ($selectedTaskId !== null) {
             $selectedTask = DailyTask::query()->find($selectedTaskId);
             if ($selectedTask !== null) {
-                $canAccessSelected = $canAssign
-                    || $selectedTask->assigned_to === null
-                    || $selectedTask->assigned_to === $user->id;
-                if ($canAccessSelected) {
-                    $this->markTaskReadForUser($selectedTask, $user->id);
-                }
+                $this->markTaskReadForUser($selectedTask, $user->id);
             }
         }
 
-        $statsTasks = (clone $baseQuery)->get(['id', 'status', 'task_date']);
+        // Angka ringkasan karyawan tetap menghitung NOT miliknya sendiri.
+        $statsTasks = (clone $baseQuery)->when(! $canAssign, $mine)->get(['id', 'status', 'task_date']);
         $todayStats = $statsTasks->filter(fn (DailyTask $t): bool => $t->task_date->toDateString() === $todayWib);
 
         $tasks = (clone $baseQuery)
@@ -78,7 +97,11 @@ class DailyTaskController extends Controller
                 $q->whereDate('task_date', $date);
             })
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
-            ->when($canAssign && $assignee !== 'all', function ($q) use ($assignee): void {
+            ->when($view === 'archive', $archived)
+            ->when($view === 'active', fn ($q) => $q->whereNot($archived))
+            ->when($category !== 'all', fn ($q) => $q->where('category', $category))
+            ->when($assignee === 'mine', $mine)
+            ->when(! in_array($assignee, ['all', 'mine'], true), function ($q) use ($assignee): void {
                 if ($assignee === 'team') {
                     $q->whereNull('assigned_to');
                 } else {
@@ -88,12 +111,16 @@ class DailyTaskController extends Controller
             ->orderByLatestActivity()
             ->get()
             ->map(function (DailyTask $task) use ($user): array {
+                $canAct = $this->canActOnTask($user, $task);
                 $lastReadId = (int) ($task->reads->first()?->last_read_message_id ?? 0);
                 $lastMineId = (int) ($task->messages->where('user_id', $user->id)->max('id') ?? 0);
                 $cutoffId = max($lastReadId, $lastMineId);
-                $unreadCount = $task->messages
-                    ->filter(fn (DailyTaskMessage $m): bool => $m->id > $cutoffId && $m->user_id !== $user->id)
-                    ->count();
+                // Badge "belum dibaca" muncul untuk NOT miliknya/tim atau thread yang pernah ia ikuti chat.
+                $unreadCount = ($canAct || $lastMineId > 0)
+                    ? $task->messages
+                        ->filter(fn (DailyTaskMessage $m): bool => $m->id > $cutoffId && $m->user_id !== $user->id)
+                        ->count()
+                    : 0;
 
                 return [
                     'id' => $task->id,
@@ -123,7 +150,10 @@ class DailyTaskController extends Controller
                     'created_at' => $task->created_at?->toIso8601String(),
                     'attachments_count' => $task->messages->whereNotNull('attachment_path')->count(),
                     'proof_count' => $task->messages->where('is_proof', true)->count(),
+                    'decisions_count' => $task->messages->where('is_decision', true)->count(),
                     'unread_count' => $unreadCount,
+                    'can_act' => $canAct,
+                    'can_chat' => true,
                     'messages' => $task->messages->map(fn (DailyTaskMessage $msg): array => [
                         'id' => $msg->id,
                         'user_id' => $msg->user_id,
@@ -144,6 +174,9 @@ class DailyTaskController extends Controller
                         'attachment_is_image' => $msg->isImageAttachment(),
                         'is_proof' => (bool) $msg->is_proof,
                         'is_daily_note' => (bool) $msg->is_daily_note,
+                        'is_decision' => (bool) $msg->is_decision,
+                        'decision_marked_by' => $msg->decisionMarker?->name,
+                        'decision_marked_at' => $msg->decision_marked_at?->toIso8601String(),
                         'created_at' => $msg->created_at?->toIso8601String(),
                     ])->values()->all(),
                 ];
@@ -151,10 +184,17 @@ class DailyTaskController extends Controller
             ->values()
             ->all();
 
-        $employees = $canAssign
+        // Daftar staf (dan Owner untuk Karyawan) untuk filter & pengiriman NOT/chat.
+        $employees = $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan)
             ? User::query()
                 ->where('is_active', true)
-                ->where('role', UserRole::Karyawan->value)
+                ->whereIn(
+                    'role',
+                    $canAssign
+                        ? [UserRole::Karyawan->value]
+                        : [UserRole::Owner->value, UserRole::Karyawan->value]
+                )
+                ->orderByRaw("CASE WHEN role = 'owner' THEN 0 ELSE 1 END")
                 ->orderBy('name')
                 ->get(['id', 'name', 'email', 'role', 'avatar_path', 'avatar_preset', 'updated_at'])
                 ->map(fn (User $u): array => [
@@ -172,13 +212,21 @@ class DailyTaskController extends Controller
             'tasks' => $tasks,
             'selectedTaskId' => $request->filled('task') ? (int) $request->query('task') : null,
             'canAssign' => $canAssign,
+            'canCreateNote' => true,
             'employees' => $employees,
             'todayDate' => $todayWib,
             'filters' => [
                 'date' => $date,
                 'status' => $status,
                 'assignee' => $assignee,
+                'view' => $view,
+                'category' => $category,
             ],
+            'weeklyRecaps' => WeeklyRecap::query()->orderByDesc('week_start')->limit(12)->get()
+                ->map(fn (WeeklyRecap $r): array => $recaps->present($r))->all(),
+            'selectedRecapId' => $request->filled('recap') ? (int) $request->query('recap') : null,
+            'archiveDays' => self::ARCHIVE_DAYS,
+            'archivedCount' => DailyTask::query()->where($archived)->count(),
             'stats' => [
                 'total_all' => $statsTasks->count(),
                 'today_total' => $todayStats->count(),
@@ -222,7 +270,9 @@ class DailyTaskController extends Controller
 
         /** @var User $user */
         $user = $request->user();
-        $isPinned = (bool) ($validated['is_pinned_note'] ?? false);
+        $isOwner = $user->canViewFinancialReports();
+        // Hanya Owner yang boleh menempelkan Note sebagai banner atas di layar staf.
+        $isPinned = $isOwner && (bool) ($validated['is_pinned_note'] ?? false);
         $sourcePath = $this->sanitizeSourcePath($validated['source_path'] ?? null);
         $sourceLabel = isset($validated['source_label']) && trim($validated['source_label']) !== ''
             ? mb_substr(trim($validated['source_label']), 0, 120)
@@ -276,8 +326,19 @@ class DailyTaskController extends Controller
             'success',
             $isPinned
                 ? "Note \"{$title}\" berhasil dikirim ke Karyawan."
-                : "Tugas \"{$title}\" berhasil dibuat."
+                : ($isOwner
+                    ? "Tugas \"{$title}\" berhasil dibuat."
+                    : "Note / chat \"{$title}\" berhasil dikirim.")
         );
+    }
+
+    /** Owner membuat ulang ringkasan minggu lalu (mis. setelah ada NOT yang telat ditutup). */
+    public function regenerateRecap(Request $request, WeeklyRecapService $recaps): RedirectResponse
+    {
+        $request->attributes->set('activity_skip', true);
+        $recap = $recaps->generate(null, true);
+
+        return redirect("/tasks?recap={$recap->id}")->with('success', "Ringkasan mingguan {$recap->label()} sudah diperbarui.");
     }
 
     public function togglePin(DailyTask $dailyTask): RedirectResponse
@@ -374,7 +435,7 @@ class DailyTaskController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $this->authorizeTaskAccess($user, $dailyTask);
+        abort_unless($user->hasAnyRole(UserRole::Owner, UserRole::Karyawan), 403, 'Hanya Owner dan Karyawan yang dapat mengirim chat di NOT.');
 
         $validated = $request->validate([
             'message' => ['nullable', 'string', 'required_without:attachment', 'max:2000'],
@@ -411,11 +472,47 @@ class DailyTaskController extends Controller
         return back()->with('success', $isProof ? 'Bukti kerja berhasil dikirim.' : 'Pesan berhasil dikirim.');
     }
 
-    public function markRead(Request $request, DailyTask $dailyTask): RedirectResponse
+    /**
+     * Tandai / batalkan pesan sebagai "Keputusan penting". Boleh oleh Owner
+     * dan orang yang terlibat di NOT ini (bukan yang hanya melihat).
+     */
+    public function toggleDecision(Request $request, DailyTask $dailyTask, DailyTaskMessage $message, ActivityService $activity): RedirectResponse
     {
         /** @var User $user */
         $user = $request->user();
         $this->authorizeTaskAccess($user, $dailyTask);
+        abort_if($message->daily_task_id !== $dailyTask->id, 404);
+        abort_if($message->message_type === 'status_update' && trim((string) $message->message) === '', 422);
+
+        $on = ! $message->is_decision;
+        // Tanpa updated_at/touch: menandai tidak boleh menggeser urutan chat.
+        $message->timestamps = false;
+        $message->forceFill([
+            'is_decision' => $on,
+            'decision_marked_by' => $on ? $user->id : null,
+            'decision_marked_at' => $on ? now() : null,
+        ])->saveQuietly();
+
+        $snippet = Str::limit((string) ($message->message ?: $message->attachment_name ?: 'lampiran'), 80);
+        $request->attributes->set('activity_skip', true);
+        if ($on) {
+            $activity->record(
+                actor: $user,
+                module: 'NOT',
+                message: "Menandai keputusan penting di \"{$dailyTask->title}\": {$snippet}",
+                link: "/tasks?task={$dailyTask->id}",
+                action: 'tasks.decision',
+            );
+        }
+
+        return back()->with('success', $on ? 'Ditandai sebagai keputusan penting.' : 'Tanda keputusan dibatalkan.');
+    }
+
+    public function markRead(Request $request, DailyTask $dailyTask): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        // Semua Owner & karyawan boleh membuka (melihat) NOT mana pun.
         $this->markTaskReadForUser($dailyTask, $user->id);
 
         return back();
@@ -443,7 +540,7 @@ class DailyTaskController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $this->authorizeTaskAccess($user, $dailyTask);
+        // Lampiran NOT bisa dilihat semua Owner & karyawan (rute sudah dibatasi peran).
 
         if ($message->daily_task_id !== $dailyTask->id || $message->attachment_path === null) {
             abort(404);
@@ -521,14 +618,19 @@ class DailyTaskController extends Controller
         ];
     }
 
+    /** Mengubah status / menandai keputusan: Owner, pembuat NOT, penerima NOT, atau NOT untuk semua karyawan. */
+    private function canActOnTask(User $user, DailyTask $task): bool
+    {
+        return $user->canViewFinancialReports()
+            || $task->created_by === $user->id
+            || $task->assigned_to === null
+            || $task->assigned_to === $user->id;
+    }
+
     private function authorizeTaskAccess(User $user, DailyTask $task): void
     {
-        if ($user->canViewFinancialReports()) {
-            return;
-        }
-
-        if ($task->assigned_to !== null && $task->assigned_to !== $user->id) {
-            abort(403, 'Anda tidak memiliki akses ke tugas karyawan lain.');
+        if (! $this->canActOnTask($user, $task)) {
+            abort(403, 'Anda tetap bisa berdiskusi lewat chat, namun perubahan status & keputusan hanya untuk Owner, pembuat, atau penerima NOT.');
         }
     }
 

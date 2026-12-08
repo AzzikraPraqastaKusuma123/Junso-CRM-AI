@@ -18,6 +18,9 @@ class SettingsController extends Controller
         return Inertia::render('settings/index', [
             'settings' => $display['settings'],
             'secretsSet' => $display['secrets_set'],
+            'assistant' => [
+                'avatar_url' => $display['settings']['assistant_avatar_path'] !== '' ? route('assistant.avatar', ['v' => crc32((string) $display['settings']['assistant_avatar_path'])]) : null,
+            ],
             'webOverview' => $sync->getWebBridgeOverview(),
             'webhookUrls' => [
                 'junso' => url('/webhooks/junso'),
@@ -39,10 +42,19 @@ class SettingsController extends Controller
             'tiktok_app_secret' => ['nullable', 'string', 'max:255'],
             'tiktok_env' => ['required', 'in:sandbox,production'],
             'tiktok_service_id' => ['nullable', 'string', 'max:64'],
+            'tiktok_auto_sync_analytics' => ['nullable', 'boolean'],
+            'alert_telegram_bot_token' => ['nullable', 'string', 'max:255'],
+            'alert_telegram_chat_id' => ['nullable', 'string', 'max:64'],
+            'alert_email_enabled' => ['nullable', 'boolean'],
+            'alert_email_recipients' => ['nullable', 'string', 'max:500'],
             'ai_provider' => ['required', 'in:local,gemini,openai'],
             'ai_api_key' => ['nullable', 'string', 'max:255'],
             'ai_model' => ['nullable', 'string', 'max:100'],
+            'ai_daily_token_limit' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
+            'ai_monthly_token_limit' => ['nullable', 'integer', 'min:0', 'max:2000000000'],
             'auto_sync_stock' => ['required', 'boolean'],
+            'assistant_name' => ['nullable', 'string', 'max:40'],
+            'assistant_briefing_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'clear_secrets' => ['nullable', 'array'],
             'clear_secrets.*' => ['string', 'in:'.implode(',', CrmSettingsService::SECRET_KEYS)],
         ]);
@@ -60,6 +72,9 @@ class SettingsController extends Controller
             }
         }
 
+        unset($validated['assistant_avatar_path']);
+        $validated['shopee_env'] = 'production';
+        $validated['tiktok_env'] = 'production';
         $settings->update($validated);
 
         return back()->with('success', 'Pengaturan Hub Omnichannel & AI berhasil disimpan.');

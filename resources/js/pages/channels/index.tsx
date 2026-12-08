@@ -3,10 +3,10 @@ import {
     CheckCircle2,
     Circle,
     ExternalLink,
-    FlaskConical,
     KeyRound,
     Link2,
     PackageCheck,
+    Radio,
     RefreshCw,
     ShoppingBag,
     Users,
@@ -23,7 +23,7 @@ type ChannelItem = {
     name: string;
     shop_name: string | null;
     external_shop_id: string | null;
-    mode: 'live' | 'sandbox';
+    mode: 'live';
     is_active: boolean;
     is_configured?: boolean;
     has_token: boolean;
@@ -101,23 +101,17 @@ function connectionState(ch: ChannelItem): ConnectionState {
     }
 
     if (ch.is_configured) {
-        return ch.api_env === 'production'
-            ? {
-                  label: 'Terhubung (Toko Asli)',
-                  tone: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-                  detail: 'Data ditarik langsung dari API marketplace.',
-              }
-            : {
-                  label: 'Terhubung (Sandbox)',
-                  tone: 'border-sky-200 bg-sky-50 text-sky-800',
-                  detail: 'Terhubung ke API uji coba marketplace, bukan toko asli.',
-              };
+        return {
+            label: 'Terhubung (Toko Asli)',
+            tone: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+            detail: 'Data ditarik langsung dari API marketplace.',
+        };
     }
 
     return {
         label: 'Belum Terhubung',
         tone: 'border-amber-200 bg-amber-50 text-amber-800',
-        detail: 'Masih mode simulasi: data tidak berasal dari toko asli.',
+        detail: 'Lengkapi kredensial di Setelan API lalu klik Sambungkan Akun untuk koneksi langsung ke toko asli.',
     };
 }
 
@@ -193,7 +187,7 @@ export default function ChannelsIndex() {
                             onClick={() =>
                                 runAction('sync-all', '/channels/sync-all')
                             }
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                            className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                         >
                             <RefreshCw
                                 className={`h-3.5 w-3.5 ${busyAction === 'sync-all' ? 'animate-spin' : ''}`}
@@ -228,21 +222,21 @@ export default function ChannelsIndex() {
                     ]}
                 />
 
-                <div className="grid gap-3.5 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-3">
                     {channels.map((ch) => (
                         <div
                             key={ch.id}
-                            className="flex flex-col justify-between rounded-2xl border border-border-subtle bg-surface p-5 shadow-[0_1px_3px_rgba(17,24,39,0.03)]"
+                            className="flex flex-col justify-between rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs"
                         >
                             <div>
                                 <div className="flex items-start justify-between gap-3">
                                     <div>
                                         <span
-                                            className={`inline-block rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${channelBadgeClass(ch.code)}`}
+                                            className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold ${channelBadgeClass(ch.code)}`}
                                         >
                                             {ch.label}
                                         </span>
-                                        <h2 className="mt-2 text-lg font-bold text-text-primary">
+                                        <h2 className="mt-2 text-lg font-semibold text-text-primary">
                                             {ch.shop_name || ch.name}
                                         </h2>
                                         <p className="text-xs text-text-muted">
@@ -250,15 +244,15 @@ export default function ChannelsIndex() {
                                             {ch.external_shop_id || 'Belum diisi'}{' '}
                                             ·{' '}
                                             <span className="font-semibold">
-                                                {ch.mode === 'live'
-                                                    ? 'Toko Asli'
-                                                    : 'Mode Simulasi'}
+                                                {ch.is_configured
+                                                    ? 'Toko Asli (Live)'
+                                                    : 'Belum Terhubung'}
                                             </span>
                                         </p>
                                     </div>
                                     <span
                                         title={connectionState(ch).detail}
-                                        className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${connectionState(ch).tone}`}
+                                        className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${connectionState(ch).tone}`}
                                     >
                                         {connectionState(ch).label}
                                     </span>
@@ -277,7 +271,7 @@ export default function ChannelsIndex() {
                                         <p className="text-text-muted">
                                             Produk Terhubung
                                         </p>
-                                        <p className="tabular-nums font-bold text-navy">
+                                        <p className="tabular-nums font-semibold text-navy">
                                             {ch.listings_count} produk
                                         </p>
                                     </div>
@@ -285,7 +279,7 @@ export default function ChannelsIndex() {
                                         <p className="text-text-muted">
                                             Total Pesanan
                                         </p>
-                                        <p className="tabular-nums font-bold text-navy">
+                                        <p className="tabular-nums font-semibold text-navy">
                                             {ch.orders_count} pesanan
                                         </p>
                                     </div>
@@ -295,7 +289,7 @@ export default function ChannelsIndex() {
                                                 <p className="text-text-muted">
                                                     Stok Web vs Gudang
                                                 </p>
-                                                <p className="tabular-nums font-bold text-text-primary">
+                                                <p className="tabular-nums font-semibold text-text-primary">
                                                     {webOverview.web_stock_total.toLocaleString('id-ID')}{' '}
                                                     web /{' '}
                                                     {webOverview.warehouse_sellable_stock.toLocaleString('id-ID')}{' '}
@@ -306,7 +300,7 @@ export default function ChannelsIndex() {
                                                 <p className="text-text-muted">
                                                     Pelanggan dan Member
                                                 </p>
-                                                <p className="tabular-nums font-bold text-text-primary">
+                                                <p className="tabular-nums font-semibold text-text-primary">
                                                     {webOverview.customers_count}{' '}
                                                     akun ·{' '}
                                                     {webOverview.active_members}{' '}
@@ -315,7 +309,7 @@ export default function ChannelsIndex() {
                                                     poin
                                                 </p>
                                             </div>
-                                            <div className="col-span-2 text-[10px] text-text-muted">
+                                            <div className="col-span-2 text-[11px] text-text-muted">
                                                 Sumber:{' '}
                                                 <span className="font-mono font-semibold text-navy">
                                                     {webOverview.source_url}
@@ -363,7 +357,7 @@ export default function ChannelsIndex() {
                                                 `/channels/${ch.id}/test`,
                                             )
                                         }
-                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-navy px-3 py-2 text-[11px] font-bold text-navy transition-colors hover:bg-navy hover:text-white disabled:opacity-60"
+                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border-subtle px-3 py-2 text-[11px] font-semibold bg-surface text-text-primary shadow-xs transition-colors hover:bg-surface-muted disabled:opacity-60"
                                     >
                                         <Link2 className="h-3.5 w-3.5" />
                                         {busyAction === `${ch.id}-test`
@@ -374,7 +368,7 @@ export default function ChannelsIndex() {
                                         type="button"
                                         disabled={busyAction !== null}
                                         onClick={() => setEditing(ch)}
-                                        className="rounded-xl border border-border-subtle px-3 py-2 text-[11px] font-bold text-text-primary hover:border-navy disabled:opacity-60"
+                                        className="rounded-xl border border-border-subtle px-3 py-2 text-[11px] font-semibold text-text-primary hover:border-navy disabled:opacity-60"
                                     >
                                         Atur Toko
                                     </button>
@@ -426,7 +420,7 @@ export default function ChannelsIndex() {
                                                     `/channels/${ch.id}/sync-customers`,
                                                 )
                                             }
-                                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-[11px] font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-[11px] font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                                         >
                                             <Users className="h-3.5 w-3.5" />
                                             {busyAction ===
@@ -443,7 +437,7 @@ export default function ChannelsIndex() {
                                                     `/channels/${ch.id}/push-stock`,
                                                 )
                                             }
-                                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-[11px] font-bold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
+                                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-[11px] font-semibold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
                                         >
                                             <RefreshCw
                                                 className={`h-3.5 w-3.5 ${busyAction === `${ch.id}-push` ? 'animate-spin' : ''}`}
@@ -455,6 +449,25 @@ export default function ChannelsIndex() {
                                     </div>
                                 ) : (
                                     <div className="space-y-2">
+                                        {ch.code === 'tiktok' && (
+                                            <button
+                                                type="button"
+                                                disabled={busyAction !== null}
+                                                onClick={() =>
+                                                    runAction(
+                                                        `${ch.id}-analytics`,
+                                                        `/channels/${ch.id}/sync-analytics`,
+                                                    )
+                                                }
+                                                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-surface-muted px-3 py-2 text-[11px] font-semibold text-text-primary hover:bg-border-subtle disabled:opacity-60"
+                                            >
+                                                <Radio className="h-3.5 w-3.5" />
+                                                {busyAction ===
+                                                `${ch.id}-analytics`
+                                                    ? 'Menarik Live & Video...'
+                                                    : 'Tarik Live & Konten (API)'}
+                                            </button>
+                                        )}
                                         <button
                                             type="button"
                                             disabled={busyAction !== null}
@@ -464,7 +477,7 @@ export default function ChannelsIndex() {
                                                     `/channels/${ch.id}/push-stock`,
                                                 )
                                             }
-                                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-[11px] font-bold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
+                                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-[11px] font-semibold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
                                         >
                                             <RefreshCw
                                                 className={`h-3.5 w-3.5 ${busyAction === `${ch.id}-push` ? 'animate-spin' : ''}`}
@@ -473,25 +486,6 @@ export default function ChannelsIndex() {
                                                 ? 'Mengirim Stok...'
                                                 : `Push Stok ke ${ch.label}`}
                                         </button>
-                                        {!ch.is_configured && (
-                                            <button
-                                                type="button"
-                                                disabled={busyAction !== null}
-                                                onClick={() =>
-                                                    runAction(
-                                                        `${ch.id}-simulate`,
-                                                        `/channels/${ch.id}/simulate-order`,
-                                                    )
-                                                }
-                                                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-navy/40 px-3 py-2 text-[11px] font-semibold text-navy hover:bg-surface-muted disabled:opacity-60"
-                                            >
-                                                <FlaskConical className="h-3.5 w-3.5" />
-                                                {busyAction ===
-                                                `${ch.id}-simulate`
-                                                    ? 'Membuat...'
-                                                    : 'Buat Order Simulasi (Uji Alur)'}
-                                            </button>
-                                        )}
                                         {ch.has_refresh_token && (
                                             <button
                                                 type="button"
@@ -514,7 +508,7 @@ export default function ChannelsIndex() {
                                         {ch.oauth_url ? (
                                             <a
                                                 href={ch.oauth_url}
-                                                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-[11px] font-bold text-white hover:bg-navy-hover"
+                                                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-[11px] font-semibold text-white hover:bg-navy-hover"
                                             >
                                                 {ch.has_token
                                                     ? `Sambungkan Ulang Akun ${ch.label}`
@@ -539,7 +533,7 @@ export default function ChannelsIndex() {
 
                 {callbackUrls && (
                     <div className="rounded-2xl border border-border-subtle bg-surface p-4 text-xs">
-                        <p className="font-bold text-text-primary">
+                        <p className="font-semibold text-text-primary">
                             Redirect URL OAuth Marketplace (Untuk Shopee Open
                             Platform dan TikTok Partner Portal)
                         </p>
@@ -592,7 +586,7 @@ function EditChannelModal({
     const form = useForm({
         shop_name: channel.shop_name ?? '',
         external_shop_id: channel.external_shop_id ?? '',
-        mode: channel.mode,
+        mode: 'live' as const,
         is_active: channel.is_active,
         access_token: '',
         shop_cipher: '',
@@ -612,7 +606,7 @@ function EditChannelModal({
                 className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
                 <div className="border-b border-border-subtle pb-3">
-                    <h2 className="text-base font-bold text-text-primary">
+                    <h2 className="text-base font-semibold text-text-primary">
                         Pengaturan {channel.name}
                     </h2>
                 </div>
@@ -630,39 +624,17 @@ function EditChannelModal({
                     />
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                        <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            ID Toko Marketplace
-                        </label>
-                        <input
-                            value={form.data.external_shop_id}
-                            onChange={(e) =>
-                                form.setData('external_shop_id', e.target.value)
-                            }
-                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
-                        />
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            Mode Koneksi
-                        </label>
-                        <select
-                            value={form.data.mode}
-                            onChange={(e) =>
-                                form.setData(
-                                    'mode',
-                                    e.target.value as 'live' | 'sandbox',
-                                )
-                            }
-                            className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
-                        >
-                            <option value="sandbox">
-                                Mode Simulasi (Uji Coba)
-                            </option>
-                            <option value="live">Toko Asli (Live)</option>
-                        </select>
-                    </div>
+                <div>
+                    <label className="mb-1 block text-xs font-semibold text-text-primary">
+                        ID Toko Marketplace
+                    </label>
+                    <input
+                        value={form.data.external_shop_id}
+                        onChange={(e) =>
+                            form.setData('external_shop_id', e.target.value)
+                        }
+                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                    />
                 </div>
 
                 {channel.code !== 'web_junso' && (
@@ -725,7 +697,7 @@ function EditChannelModal({
                     <button
                         type="submit"
                         disabled={form.processing}
-                        className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover"
                     >
                         Simpan
                     </button>

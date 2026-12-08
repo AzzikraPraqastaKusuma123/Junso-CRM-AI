@@ -9,8 +9,22 @@ import {
 import { useState } from 'react';
 import { RolePersonAvatar } from '@/components/owner-note-widgets';
 import { SectionCard } from '@/components/ui';
+import {
+    AccessRequestsCard,
+    PasswordHelpCard,
+    PermissionMatrixCard,
+} from '@/components/user-permissions';
+import type {
+    AccessRequestRow,
+    PasswordHelpRow,
+} from '@/components/user-permissions';
 import { formatDateTime } from '@/lib/format';
-import type { SharedProps, UserRoleCode } from '@/types';
+import type {
+    PermissionCode,
+    PermissionOption,
+    SharedProps,
+    UserRoleCode,
+} from '@/types';
 
 type UserRow = {
     id: number;
@@ -25,6 +39,8 @@ type UserRow = {
     last_login_ip: string | null;
     password_changed_at: string | null;
     created_at: string | null;
+    permissions?: PermissionCode[];
+    eligible_permissions?: PermissionCode[];
 };
 
 type AuditRow = {
@@ -43,11 +59,22 @@ type UsersPageProps = SharedProps & {
     auditLogs: AuditRow[];
     roleOptions: Array<{ value: UserRoleCode; label: string }>;
     currentUserId: number;
+    permissionOptions?: PermissionOption[];
+    accessRequests?: AccessRequestRow[];
+    passwordHelp?: PasswordHelpRow[];
 };
 
 export default function UsersIndex() {
-    const { auth, users, auditLogs, roleOptions, currentUserId } =
-        usePage<UsersPageProps>().props;
+    const {
+        auth,
+        users,
+        auditLogs,
+        roleOptions,
+        currentUserId,
+        permissionOptions = [],
+        accessRequests = [],
+        passwordHelp = [],
+    } = usePage<UsersPageProps>().props;
 
     const canManageUsers = Boolean(auth.user?.can_manage_users);
     const [resetTarget, setResetTarget] = useState<UserRow | null>(null);
@@ -119,13 +146,13 @@ export default function UsersIndex() {
             <div className="space-y-3.5">
                 <div className="flex flex-wrap items-end justify-between gap-4">
                     <div>
-                        <h1 className="text-xl font-bold tracking-tight text-text-primary sm:text-2xl">
+                        <h1 className="text-xl font-semibold tracking-tight text-text-primary sm:text-2xl">
                             Akun Tim
                         </h1>
                     </div>
                     <Link
                         href="/account/security"
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-navy hover:border-navy"
+                        className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 h-9 text-[13px] font-medium text-navy hover:border-navy"
                     >
                         <KeyRound className="h-3.5 w-3.5" />
                         Sandi Saya
@@ -133,9 +160,9 @@ export default function UsersIndex() {
                 </div>
 
                 {/* Hak Akses 3 Role */}
-                <div className="grid gap-3 md:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                     <div className="rounded-2xl border border-slate-300 bg-surface p-4">
-                        <span className="inline-block rounded-lg bg-slate-800 px-2.5 py-0.5 text-[10px] font-bold text-white uppercase">
+                        <span className="inline-block rounded-lg bg-slate-800 px-2.5 py-0.5 text-[11px] font-semibold text-white">
                             Administrator
                         </span>
                         <p className="mt-2 text-xs text-text-muted">
@@ -143,7 +170,7 @@ export default function UsersIndex() {
                         </p>
                     </div>
                     <div className="rounded-2xl border border-indigo-200 bg-surface p-4">
-                        <span className="inline-block rounded-lg bg-indigo-50 px-2.5 py-0.5 text-[10px] font-bold text-navy uppercase">
+                        <span className="inline-block rounded-lg bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-navy">
                             Owner
                         </span>
                         <p className="mt-2 text-xs text-text-muted">
@@ -151,7 +178,7 @@ export default function UsersIndex() {
                         </p>
                     </div>
                     <div className="rounded-2xl border border-teal-200 bg-surface p-4">
-                        <span className="inline-block rounded-lg bg-teal-50 px-2.5 py-0.5 text-[10px] font-bold text-teal-800 uppercase">
+                        <span className="inline-block rounded-lg bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-800">
                             Karyawan
                         </span>
                         <p className="mt-2 text-xs text-text-muted">
@@ -168,7 +195,7 @@ export default function UsersIndex() {
                     >
                         <form
                             onSubmit={submitCreate}
-                            className="grid gap-3 md:grid-cols-5"
+                            className="grid grid-cols-1 gap-3 md:grid-cols-5"
                         >
                             <div>
                                 <label className="mb-1 block text-xs font-semibold">
@@ -292,7 +319,7 @@ export default function UsersIndex() {
                                 <button
                                     type="submit"
                                     disabled={createForm.processing}
-                                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                                 >
                                     <UserPlus className="h-3.5 w-3.5" />
                                     Buat Akun
@@ -330,10 +357,10 @@ export default function UsersIndex() {
                                             size="sm"
                                         />
                                         <div className="min-w-0">
-                                            <p className="truncate font-bold text-text-primary">
+                                            <p className="truncate font-semibold text-text-primary">
                                                 {u.name}
                                                 {u.id === currentUserId && (
-                                                    <span className="ml-1.5 text-[10px] font-semibold text-navy">
+                                                    <span className="ml-1.5 text-[11px] font-semibold text-navy">
                                                         (Anda)
                                                     </span>
                                                 )}
@@ -344,7 +371,7 @@ export default function UsersIndex() {
                                         </div>
                                     </div>
                                     <span
-                                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                                             u.is_active
                                                 ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                                                 : 'border-rose-200 bg-rose-50 text-rose-700'
@@ -355,7 +382,8 @@ export default function UsersIndex() {
                                 </div>
 
                                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-muted">
-                                    {canManageUsers && u.id !== currentUserId ? (
+                                    {canManageUsers &&
+                                    u.id !== currentUserId ? (
                                         <select
                                             value={u.role}
                                             onChange={(e) =>
@@ -378,7 +406,7 @@ export default function UsersIndex() {
                                         </select>
                                     ) : (
                                         <span
-                                            className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold uppercase ${roleBadge(u.role)}`}
+                                            className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${roleBadge(u.role)}`}
                                         >
                                             {u.role_label}
                                         </span>
@@ -447,7 +475,9 @@ export default function UsersIndex() {
                         <table className="w-full text-left text-xs">
                             <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
                                 <tr>
-                                    <th className="py-2.5 pr-3">Nama Pengguna</th>
+                                    <th className="py-2.5 pr-3">
+                                        Nama Pengguna
+                                    </th>
                                     <th className="px-2 py-2.5">Role</th>
                                     <th className="px-2 py-2.5">Status</th>
                                     <th className="px-2 py-2.5">
@@ -476,11 +506,11 @@ export default function UsersIndex() {
                                                     size="sm"
                                                 />
                                                 <div className="min-w-0">
-                                                    <p className="font-bold text-text-primary">
+                                                    <p className="font-semibold text-text-primary">
                                                         {u.name}
                                                         {u.id ===
                                                             currentUserId && (
-                                                            <span className="ml-1.5 text-[10px] font-semibold text-navy">
+                                                            <span className="ml-1.5 text-[11px] font-semibold text-navy">
                                                                 (Anda)
                                                             </span>
                                                         )}
@@ -521,7 +551,7 @@ export default function UsersIndex() {
                                                 </select>
                                             ) : (
                                                 <span
-                                                    className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold uppercase ${roleBadge(u.role)}`}
+                                                    className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${roleBadge(u.role)}`}
                                                 >
                                                     {u.role_label}
                                                 </span>
@@ -529,7 +559,7 @@ export default function UsersIndex() {
                                         </td>
                                         <td className="px-2 py-3">
                                             <span
-                                                className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                                className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                                                     u.is_active
                                                         ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                                                         : 'border-rose-200 bg-rose-50 text-rose-700'
@@ -547,7 +577,7 @@ export default function UsersIndex() {
                                                 )}
                                             </p>
                                             {u.last_login_ip && (
-                                                <p className="font-mono text-[10px]">
+                                                <p className="font-mono text-[11px]">
                                                     IP {u.last_login_ip}
                                                 </p>
                                             )}
@@ -615,6 +645,31 @@ export default function UsersIndex() {
                     </div>
                 </SectionCard>
 
+                {/* Permintaan lupa kata sandi dari halaman login */}
+                {canManageUsers && (
+                    <PasswordHelpCard
+                        requests={passwordHelp}
+                        canManage={canManageUsers}
+                        onReset={(userId) => {
+                            const target = users.find((u) => u.id === userId);
+                            if (target) setResetTarget(target);
+                        }}
+                    />
+                )}
+
+                {/* Permintaan akses & izin ubah data */}
+                <AccessRequestsCard
+                    requests={accessRequests}
+                    canDecide={canManageUsers}
+                />
+                {permissionOptions.length > 0 && (
+                    <PermissionMatrixCard
+                        users={users}
+                        options={permissionOptions}
+                        canManage={canManageUsers}
+                    />
+                )}
+
                 {/* Audit Log Login & Percobaan Gagal */}
                 <SectionCard
                     title="Audit Log Keamanan Login"
@@ -640,7 +695,7 @@ export default function UsersIndex() {
                                     >
                                         <div className="flex items-center justify-between gap-2">
                                             <span
-                                                className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${eventBadge(log.event)}`}
+                                                className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${eventBadge(log.event)}`}
                                             >
                                                 {log.event}
                                             </span>
@@ -651,7 +706,7 @@ export default function UsersIndex() {
                                         <p className="mt-1.5 truncate font-semibold text-text-primary">
                                             {log.email}
                                             {log.role && (
-                                                <span className="ml-1.5 text-[10px] font-semibold text-navy uppercase">
+                                                <span className="ml-1.5 text-[11px] font-semibold text-navy">
                                                     ({log.role})
                                                 </span>
                                             )}
@@ -672,7 +727,9 @@ export default function UsersIndex() {
                                             <th className="px-2 py-2">
                                                 Akun dan Peran
                                             </th>
-                                            <th className="px-2 py-2">Status</th>
+                                            <th className="px-2 py-2">
+                                                Status
+                                            </th>
                                             <th className="px-2 py-2">
                                                 IP Address
                                             </th>
@@ -694,14 +751,14 @@ export default function UsersIndex() {
                                                         {log.email}
                                                     </span>
                                                     {log.role && (
-                                                        <span className="ml-1.5 text-[10px] font-semibold text-navy uppercase">
+                                                        <span className="ml-1.5 text-[11px] font-semibold text-navy">
                                                             ({log.role})
                                                         </span>
                                                     )}
                                                 </td>
                                                 <td className="px-2 py-2.5">
                                                     <span
-                                                        className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${eventBadge(log.event)}`}
+                                                        className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${eventBadge(log.event)}`}
                                                     >
                                                         {log.event}
                                                     </span>
@@ -731,7 +788,7 @@ export default function UsersIndex() {
                     >
                         <div className="flex items-center gap-2">
                             <ShieldAlert className="h-5 w-5 text-navy" />
-                            <h3 className="text-sm font-bold text-text-primary">
+                            <h3 className="text-sm font-semibold text-text-primary">
                                 Reset Kata Sandi: {resetTarget.name}
                             </h3>
                         </div>
@@ -769,9 +826,7 @@ export default function UsersIndex() {
                                 <input
                                     type="password"
                                     required
-                                    value={
-                                        resetForm.data.password_confirmation
-                                    }
+                                    value={resetForm.data.password_confirmation}
                                     onChange={(e) =>
                                         resetForm.setData(
                                             'password_confirmation',
@@ -797,7 +852,7 @@ export default function UsersIndex() {
                             <button
                                 type="submit"
                                 disabled={resetForm.processing}
-                                className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover"
+                                className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover"
                             >
                                 Simpan Sandi Baru
                             </button>

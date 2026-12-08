@@ -19,6 +19,8 @@ use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\ErpReportService;
 use App\Services\OmnichannelSyncService;
+use App\Services\LiveMonitorService;
+use App\Services\RestockForecastService;
 use App\Services\SalesAnalyticsService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -157,6 +159,7 @@ class DashboardController extends Controller
 
         return Inertia::render('owner/dashboard', [
             'salesSnapshot' => app(SalesAnalyticsService::class)->snapshot(7),
+            'liveMonitor' => app(LiveMonitorService::class)->dashboard($request->user()->canViewFinancialReports()),
             'period' => $period,
             'financialsRestricted' => false,
             'kpis' => $metrics['kpis'],
@@ -245,6 +248,43 @@ class DashboardController extends Controller
         $metrics = $this->collectMetrics($period, $this->resolvePeriodStart($period), $shopee, $tiktok);
 
         return response()->json($ai->generateExecutiveSummary($metrics['summary_input']));
+    }
+
+    /**
+     * Halaman Laporan Eksekutif Siap Cetak / Simpan PDF (khusus Owner).
+     */
+    public function executivePrint(
+        Request $request,
+        ShopeeAdapter $shopee,
+        TikTokShopAdapter $tiktok,
+        ErpReportService $erp,
+        SalesAnalyticsService $sales,
+        RestockForecastService $forecast,
+    ): Response {
+        $period = $this->normalizePeriod((string) $request->query('period', '30d'));
+        $rangeStart = $this->resolvePeriodStart($period);
+        $metrics = $this->collectMetrics($period, $rangeStart, $shopee, $tiktok);
+        $erpSummary = $erp->buildSummary($rangeStart);
+
+        $periodLabels = [
+            'today' => 'Hari Ini',
+            '30d' => '30 Hari Terakhir',
+            'this_month' => 'Bulan Ini',
+            'this_year' => 'Tahun Ini',
+            'all' => 'Sepanjang Waktu',
+        ];
+
+        return Inertia::render('reports/executive-print', [
+            'period' => $period,
+            'periodLabel' => $periodLabels[$period] ?? '30 Hari Terakhir',
+            'generatedAt' => now(self::REPORT_TZ)->format('d M Y, H.i').' WIB',
+            'kpis' => $metrics['kpis'],
+            'erpKpis' => $erpSummary['kpis'],
+            'channelProfitability' => $erpSummary['channelProfitability'],
+            'bestSellers' => $metrics['best_sellers'],
+            'salesSnapshot' => $sales->snapshot(30),
+            'restockAlerts' => $forecast->restockRecommendations(true, 10),
+        ]);
     }
 
     /**
@@ -467,6 +507,7 @@ class DashboardController extends Controller
                 ChannelCode::WebJunso => $ch->is_active && $ch->last_synced_at !== null,
                 ChannelCode::Shopee => $shopee->isConfigured($ch),
                 ChannelCode::TikTok => $tiktok->isConfigured($ch),
+                ChannelCode::OfflineEvent => $ch->is_active,
             };
 
             return [
@@ -716,6 +757,7 @@ class DashboardController extends Controller
                 ChannelCode::WebJunso->value => ['orders' => 0, 'gross' => 0, 'net' => 0],
                 ChannelCode::Shopee->value => ['orders' => 0, 'gross' => 0, 'net' => 0],
                 ChannelCode::TikTok->value => ['orders' => 0, 'gross' => 0, 'net' => 0],
+                ChannelCode::OfflineEvent->value => ['orders' => 0, 'gross' => 0, 'net' => 0],
             ],
         ];
     }

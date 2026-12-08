@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class OmnichannelOrder extends Model
 {
+    /** Sumber angka potongan yang berasal dari laporan resmi marketplace. */
+    public const OFFICIAL_FEE_SOURCES = ['tiktok_settled', 'tiktok_estimate'];
+
     protected $fillable = [
         'channel_id',
         'crm_customer_id',
@@ -22,6 +25,9 @@ class OmnichannelOrder extends Model
         'shipping_cost',
         'gross_amount',
         'net_payout',
+        'fee_source',
+        'fee_synced_at',
+        'is_sample',
         'voucher_code',
         'shipping_provider',
         'shipping_service',
@@ -46,6 +52,8 @@ class OmnichannelOrder extends Model
             'shipping_cost' => 'integer',
             'gross_amount' => 'integer',
             'net_payout' => 'integer',
+            'fee_synced_at' => 'datetime',
+            'is_sample' => 'boolean',
             'ordered_at' => 'datetime',
             'shipped_at' => 'datetime',
             'completed_at' => 'datetime',

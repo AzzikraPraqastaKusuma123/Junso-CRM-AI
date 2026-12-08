@@ -44,24 +44,37 @@ return [
     'shopee' => [
         'partner_id' => env('SHOPEE_PARTNER_ID'),
         'partner_key' => env('SHOPEE_PARTNER_KEY'),
-        'env' => env('SHOPEE_ENV', 'sandbox'),
-        'sandbox_url' => 'https://partner.test-stable.shopeemobile.com',
+        'env' => 'production',
         'production_url' => 'https://partner.shopeemobile.com',
     ],
 
     'tiktok' => [
         'app_key' => env('TIKTOK_APP_KEY'),
         'app_secret' => env('TIKTOK_APP_SECRET'),
-        'env' => env('TIKTOK_ENV', 'sandbox'),
+        'env' => 'production',
         'service_id' => env('TIKTOK_SERVICE_ID'),
-        'sandbox_url' => 'https://open-api-sandbox.tiktokglobalshop.com',
+        'auto_sync_analytics' => env('TIKTOK_AUTO_SYNC_ANALYTICS', true),
         'production_url' => 'https://open-api.tiktokglobalshop.com',
+    ],
+
+    'alerts' => [
+        'telegram_bot_token' => env('ALERT_TELEGRAM_BOT_TOKEN'),
+        'telegram_chat_id' => env('ALERT_TELEGRAM_CHAT_ID'),
+        'email_enabled' => env('ALERT_EMAIL_ENABLED', false),
+        'email_recipients' => env('ALERT_EMAIL_RECIPIENTS'),
     ],
 
     'ai' => [
         'provider' => env('AI_PROVIDER', 'local'),
         'api_key' => env('AI_API_KEY'),
         'model' => env('AI_MODEL', 'gemini-2.5-flash'),
+        'daily_token_limit' => (int) env('AI_DAILY_TOKEN_LIMIT', 0),
+        'monthly_token_limit' => (int) env('AI_MONTHLY_TOKEN_LIMIT', 0),
+    ],
+
+    'public_forms' => [
+        // Opsional: isi domain khusus form publik (mis. form.junso.id) agar seluruh rute login/CRM diblokir 404 di host tersebut.
+        'host' => env('PUBLIC_FORM_HOST', ''),
     ],
 
 ];

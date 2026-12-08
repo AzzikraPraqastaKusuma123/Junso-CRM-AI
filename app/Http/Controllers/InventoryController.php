@@ -7,12 +7,14 @@ use App\Models\Channel;
 use App\Models\ChannelListing;
 use App\Models\InventoryMovement;
 use App\Models\MasterSku;
+use App\Models\OmnichannelOrderItem;
 use App\Models\SkuBundleItem;
 use App\Services\AccurateInventoryService;
 use App\Services\Channels\WebsiteJunsoAdapter;
 use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
 use App\Services\OmnichannelSyncService;
+use App\Services\RestockForecastService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,11 +24,15 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class InventoryController extends Controller
 {
-    public function index(Request $request, OmnichannelSyncService $sync): Response
-    {
+    public function index(
+        Request $request,
+        OmnichannelSyncService $sync,
+        RestockForecastService $forecast,
+    ): Response {
         $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
         $search = trim((string) $request->query('search', ''));
         $filter = (string) $request->query('filter', 'all');
+        $forecastMap = $forecast->forecastMap($canViewFinancials);
 
         $skus = MasterSku::query()
             ->with(['listings.channel:id,code,name', 'bundleItems.component:id,sku,name,stock_on_hand'])
@@ -44,9 +50,10 @@ class InventoryController extends Controller
             ->orderByRaw('CASE WHEN is_sellable = 1 THEN 0 ELSE 1 END')
             ->orderBy('id')
             ->get()
-            ->map(function (MasterSku $sku) use ($canViewFinancials): array {
+            ->map(function (MasterSku $sku) use ($canViewFinancials, $forecastMap): array {
                 $effective = $sku->effectiveStock();
                 $available = max(0, $effective - $sku->safety_buffer);
+                $fc = $forecastMap[$sku->id] ?? null;
 
                 return [
                     'id' => $sku->id,
@@ -58,7 +65,8 @@ class InventoryController extends Controller
                     'category_name' => $sku->category_name,
                     'item_type' => $sku->item_type ?: 'INV',
                     'unit' => $sku->unit ?: ($sku->is_bundle ? 'Paket' : 'PCS'),
-                    'price' => $canViewFinancials ? $sku->price : null,
+                    // Harga jual boleh dilihat semua peran; modal & kemasan khusus Owner.
+                    'price' => $sku->price,
                     'cost_price' => $canViewFinancials ? $sku->effectiveCostPrice() : null,
                     'packaging_cost' => $canViewFinancials ? $sku->effectivePackagingCost() : null,
                     'weight_grams' => $sku->weight_grams,
@@ -70,6 +78,14 @@ class InventoryController extends Controller
                     'is_sellable' => $sku->is_sellable,
                     'is_active' => $sku->is_active,
                     'is_low' => $sku->isLowStock(),
+                    'forecast' => $fc ? [
+                        'sold_30d' => $fc['sold_30d'],
+                        'avg_daily_sales' => $fc['avg_daily_sales'],
+                        'days_of_inventory' => $fc['days_of_inventory'],
+                        'estimated_stockout_date' => $fc['estimated_stockout_date'],
+                        'suggested_po_qty' => $fc['suggested_po_qty'],
+                        'urgency' => $fc['urgency'],
+                    ] : null,
                     'bundle_items' => $sku->bundleItems->map(fn (SkuBundleItem $item): array => [
                         'component_sku_id' => $item->component_sku_id,
                         'component_sku' => $item->component?->sku,
@@ -80,7 +96,10 @@ class InventoryController extends Controller
                         'id' => $listing->id,
                         'channel_code' => $listing->channel?->code->value,
                         'channel_name' => $listing->channel?->name,
+                        'external_product_id' => $listing->external_product_id,
+                        'external_variant_id' => $listing->external_variant_id,
                         'external_sku' => $listing->external_sku,
+                        'external_name' => $listing->external_name,
                         'sync_stock' => $listing->sync_stock,
                         'last_synced_stock' => $listing->last_synced_stock,
                         'last_synced_at' => $listing->last_synced_at?->toIso8601String(),
@@ -136,11 +155,25 @@ class InventoryController extends Controller
             'web_listings_count' => $webOverview['listings_count'],
         ];
 
+        $allSkuOptions = MasterSku::query()
+            ->where('is_active', true)
+            ->orderBy('sku')
+            ->get(['id', 'sku', 'name', 'is_bundle', 'stock_on_hand'])
+            ->map(fn (MasterSku $s): array => [
+                'id' => $s->id,
+                'sku' => $s->sku,
+                'name' => $s->name,
+                'is_bundle' => $s->is_bundle,
+                'stock_on_hand' => $s->stock_on_hand,
+            ])
+            ->all();
+
         return Inertia::render('inventory/index', [
             'skus' => $skus,
             'summaryCounts' => $summaryCounts,
             'webOverview' => $webOverview,
             'componentOptions' => $componentOptions,
+            'allSkuOptions' => $allSkuOptions,
             'channelOptions' => Channel::query()->orderBy('id')->get(['id', 'code', 'name'])
                 ->map(fn (Channel $c): array => [
                     'id' => $c->id,
@@ -173,7 +206,10 @@ class InventoryController extends Controller
             'bundle_items.*.qty' => ['required_with:bundle_items', 'integer', 'min:1'],
         ]);
 
-        DB::transaction(function () use ($validated): void {
+        // Modal & biaya kemasan hanya boleh diisi Owner.
+        $canCost = $request->user()?->canViewFinancialReports() ?? false;
+
+        DB::transaction(function () use ($validated, $canCost): void {
             $skuCode = strtoupper(trim($validated['sku']));
             $accurateCode = isset($validated['accurate_code']) && trim($validated['accurate_code']) !== ''
                 ? trim($validated['accurate_code'])
@@ -188,8 +224,8 @@ class InventoryController extends Controller
                 'item_type' => 'INV',
                 'unit' => $validated['unit'] ?? ($validated['is_bundle'] ? 'Paket' : 'PCS'),
                 'price' => (int) $validated['price'],
-                'cost_price' => (int) ($validated['cost_price'] ?? 0),
-                'packaging_cost' => (int) ($validated['packaging_cost'] ?? 0),
+                'cost_price' => $canCost ? (int) ($validated['cost_price'] ?? 0) : 0,
+                'packaging_cost' => $canCost ? (int) ($validated['packaging_cost'] ?? 0) : 0,
                 'weight_grams' => (int) ($validated['weight_grams'] ?? 100),
                 'stock_on_hand' => $validated['is_bundle'] ? 0 : (int) $validated['stock_on_hand'],
                 'safety_buffer' => (int) $validated['safety_buffer'],
@@ -248,6 +284,11 @@ class InventoryController extends Controller
         ]);
 
         $originalBuffer = $masterSku->safety_buffer;
+        $before = $masterSku->only(['name', 'price', 'safety_buffer', 'is_active', 'cost_price', 'packaging_cost']);
+        $canCost = $request->user()?->canViewFinancialReports() ?? false;
+        if (! $canCost) {
+            unset($validated['cost_price'], $validated['packaging_cost']);
+        }
         $isBundle = array_key_exists('is_bundle', $validated)
             ? (bool) $validated['is_bundle']
             : $masterSku->is_bundle;
@@ -313,6 +354,36 @@ class InventoryController extends Controller
             $inventory->pushSkuAndParentBundles($masterSku);
         }
 
+        // Rincian untuk notifikasi: harga jual boleh dilihat semua, modal hanya Owner.
+        $rp = fn ($v): string => 'Rp '.number_format((int) $v, 0, ',', '.');
+        $changes = [];
+        if ((int) $before['price'] !== (int) $masterSku->price) {
+            $changes[] = "harga jual {$rp($before['price'])} → {$rp($masterSku->price)}";
+        }
+        if ($before['name'] !== $masterSku->name) {
+            $changes[] = "nama \"{$before['name']}\" → \"{$masterSku->name}\"";
+        }
+        if ((int) $before['safety_buffer'] !== (int) $masterSku->safety_buffer) {
+            $changes[] = "stok minimum {$before['safety_buffer']} → {$masterSku->safety_buffer}";
+        }
+        if ((bool) $before['is_active'] !== (bool) $masterSku->is_active) {
+            $changes[] = $masterSku->is_active ? 'diaktifkan' : 'dinonaktifkan';
+        }
+        $costChanges = [];
+        if ((int) $before['cost_price'] !== (int) $masterSku->cost_price) {
+            $costChanges[] = "modal {$rp($before['cost_price'])} → {$rp($masterSku->cost_price)}";
+        }
+        if ((int) $before['packaging_cost'] !== (int) $masterSku->packaging_cost) {
+            $costChanges[] = "biaya kemasan {$rp($before['packaging_cost'])} → {$rp($masterSku->packaging_cost)}";
+        }
+
+        $label = "Produk {$masterSku->sku} ({$masterSku->name})";
+        $public = $changes !== [] ? "{$label}: ".implode(', ', $changes).'.' : "{$label} diperbarui.";
+        $request->attributes->set('activity_public', $costChanges !== [] && $changes === [] ? "{$label}: data modal diperbarui." : $public);
+        $request->attributes->set('activity_message', $changes === [] && $costChanges === []
+            ? "{$label} diperbarui."
+            : "{$label}: ".implode(', ', [...$changes, ...$costChanges]).'.');
+
         return back()->with('success', "SKU {$masterSku->sku} berhasil diperbarui.");
     }
 
@@ -365,6 +436,17 @@ class InventoryController extends Controller
             note: $validated['note'] ?: 'Penyesuaian stok manual dari Inventori Hub',
         );
 
+        $delta = (int) $validated['delta'];
+        $request->attributes->set('activity_message', sprintf(
+            'Koreksi stok %s (%s): %s%d pcs, sekarang %d pcs%s.',
+            $masterSku->sku,
+            $masterSku->name,
+            $delta > 0 ? '+' : '',
+            $delta,
+            (int) $masterSku->fresh()?->stock_on_hand,
+            ! empty($validated['note']) ? ". Catatan: {$validated['note']}" : '',
+        ));
+
         return back()->with('success', "Stok {$masterSku->sku} berhasil disesuaikan.");
     }
 
@@ -399,6 +481,47 @@ class InventoryController extends Controller
         $listing->update(['sync_stock' => (bool) $validated['sync_stock']]);
 
         return back()->with('success', 'Status sinkronisasi listing diperbarui.');
+    }
+
+    /**
+     * Pindahkan / petakan ulang listing marketplace ke Master SKU lain secara visual dari CRM.
+     */
+    public function remapListing(
+        Request $request,
+        ChannelListing $listing,
+        InventoryService $inventory,
+        CrmSettingsService $settings,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'master_sku_id' => ['required', 'integer', 'exists:master_skus,id'],
+            'relink_orders' => ['nullable', 'boolean'],
+        ]);
+
+        $targetSku = MasterSku::query()->findOrFail((int) $validated['master_sku_id']);
+        $oldSkuCode = $listing->masterSku?->sku ?? '-';
+
+        $listing->update([
+            'master_sku_id' => $targetSku->id,
+        ]);
+
+        $relinkedCount = 0;
+        if (($validated['relink_orders'] ?? true) && trim((string) $listing->external_sku) !== '') {
+            $relinkedCount = OmnichannelOrderItem::query()
+                ->where('sku', $listing->external_sku)
+                ->where(function ($q) use ($targetSku): void {
+                    $q->whereNull('master_sku_id')->orWhere('master_sku_id', '!=', $targetSku->id);
+                })
+                ->update(['master_sku_id' => $targetSku->id]);
+        }
+
+        if ($listing->sync_stock && $settings->get('auto_sync_stock') && $listing->channel !== null) {
+            $inventory->pushSkuToChannels($targetSku, onlyChannel: $listing->channel);
+        }
+
+        $channelName = $listing->channel?->name ?? 'Toko';
+        $msg = "Listing {$channelName} ({$listing->external_sku}) dipindahkan dari {$oldSkuCode} ke {$targetSku->sku}".($relinkedCount > 0 ? " ({$relinkedCount} item pesanan ikut ditautkan)." : '.');
+
+        return back()->with('success', $msg);
     }
 
     public function exportAccurateCsv(AccurateInventoryService $accurate): StreamedResponse

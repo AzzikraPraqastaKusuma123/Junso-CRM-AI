@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
 use App\Services\OmnichannelSyncService;
+use App\Services\LiveMonitorService;
 use App\Services\SalesAnalyticsService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -90,6 +91,7 @@ class KaryawanDashboardController extends Controller
             ])
             ->where(function (Builder $q) use ($user): void {
                 $q->where('assigned_to', $user->id)
+                    ->orWhere('created_by', $user->id)
                     ->orWhereNull('assigned_to');
             });
 
@@ -168,6 +170,7 @@ class KaryawanDashboardController extends Controller
         return Inertia::render('karyawan/dashboard', [
             // Ringkasan pcs per produk 7 hari (tanpa rupiah) → kartu "Penjualan Produk".
             'salesSnapshot' => app(SalesAnalyticsService::class)->snapshot(7),
+            'liveMonitor' => app(LiveMonitorService::class)->dashboard($request->user()->canViewFinancialReports()),
             'opsKpis' => [
                 'ready_to_ship' => OmnichannelOrder::query()->where('status_unified', UnifiedOrderStatus::ReadyToShip->value)->count(),
                 'new_orders_today' => OmnichannelOrder::query()->where('ordered_at', '>=', $todayWibStart)->count(),

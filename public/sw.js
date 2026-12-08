@@ -1,4 +1,4 @@
-const CACHE_NAME = 'junso-crm-static-v2';
+const CACHE_NAME = 'junso-crm-static-v5';
 const OFFLINE_URL = '/offline.html';
 const STATIC_ASSETS = [
     OFFLINE_URL,
@@ -46,9 +46,13 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // Never intercept auth, Inertia partial requests, or CSV/API endpoints.
+    // Never intercept auth, public isolated forms, live polling, Inertia partial requests, or CSV/API endpoints.
     if (
         req.headers.has('X-Inertia') ||
+        url.pathname.startsWith('/f/') ||
+        url.pathname.startsWith('/t/') ||
+        url.pathname.startsWith('/affiliates/live') ||
+        url.pathname.startsWith('/affiliates/export') ||
         url.pathname.startsWith('/reports/') ||
         url.pathname.startsWith('/inventory/export') ||
         url.pathname.startsWith('/orders/template') ||

@@ -356,6 +356,34 @@ export function resolvePageContext(currentUrl: string): {
             defaultCategory: 'operasional',
         };
     }
+    if (pathname === '/karyawan') {
+        return {
+            path: rawPath,
+            label: 'Beranda Karyawan',
+            defaultCategory: 'operasional',
+        };
+    }
+    if (pathname.startsWith('/live')) {
+        return {
+            path: rawPath,
+            label: 'LIVE & Konten',
+            defaultCategory: 'konten_live',
+        };
+    }
+    if (pathname.startsWith('/sales-analytics')) {
+        return {
+            path: rawPath,
+            label: 'Analisis Penjualan',
+            defaultCategory: 'konten_live',
+        };
+    }
+    if (pathname.startsWith('/affiliates')) {
+        return {
+            path: rawPath,
+            label: 'Data Affiliate',
+            defaultCategory: 'operasional',
+        };
+    }
     if (pathname.startsWith('/account/security')) {
         return {
             path: rawPath,
@@ -366,7 +394,7 @@ export function resolvePageContext(currentUrl: string): {
 
     return {
         path: rawPath,
-        label: 'Halaman Owner',
+        label: 'Halaman Kerja',
         defaultCategory: 'operasional',
     };
 }
@@ -421,7 +449,7 @@ export function AssigneePicker({
                     Untuk siapa?
                 </p>
                 <span className="text-[11px] text-text-muted">
-                    {assignees.length} akun staf
+                    {assignees.length} akun
                 </span>
             </div>
 
@@ -433,7 +461,11 @@ export function AssigneePicker({
                 <span className="flex min-w-0 items-center gap-2.5">
                     {selected ? (
                         <RolePersonAvatar
-                            variant="karyawan"
+                            variant={
+                                selected.role_label === 'Owner'
+                                    ? 'owner'
+                                    : 'karyawan'
+                            }
                             avatarUrl={selected.avatar_url}
                             preset={selected.avatar_preset}
                             size="xs"
@@ -446,15 +478,14 @@ export function AssigneePicker({
                             <strong className="font-semibold">
                                 {selected.name}
                             </strong>
-                            {selected.email && (
-                                <span className="ml-1.5 text-[11px] text-text-muted">
-                                    {selected.email}
-                                </span>
-                            )}
+                            <span className="ml-1.5 text-[11px] text-text-muted">
+                                {selected.role_label}
+                                {selected.email ? ` · ${selected.email}` : ''}
+                            </span>
                         </span>
                     ) : (
                         <span className="truncate text-xs font-semibold text-text-primary">
-                            Semua Akun (Semua Karyawan)
+                            Semua Akun (Semua Tim)
                         </span>
                     )}
                 </span>
@@ -533,7 +564,11 @@ export function AssigneePicker({
                                     >
                                         <div className="flex min-w-0 items-center gap-2.5">
                                             <RolePersonAvatar
-                                                variant="karyawan"
+                                                variant={
+                                                    emp.role_label === 'Owner'
+                                                        ? 'owner'
+                                                        : 'karyawan'
+                                                }
                                                 avatarUrl={emp.avatar_url}
                                                 preset={emp.avatar_preset}
                                                 size="sm"
@@ -541,8 +576,14 @@ export function AssigneePicker({
                                             <div className="min-w-0">
                                                 <p className="truncate text-xs font-semibold">
                                                     {emp.name}
+                                                    {emp.role_label ===
+                                                        'Owner' && (
+                                                        <span className="ml-1.5 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-navy">
+                                                            Owner
+                                                        </span>
+                                                    )}
                                                 </p>
-                                                <p className="truncate text-[10px] text-text-muted">
+                                                <p className="truncate text-[11px] text-text-muted">
                                                     {emp.email || emp.role_label}
                                                 </p>
                                             </div>
@@ -566,11 +607,13 @@ export function OwnerQuickNoteModal({
     onClose,
     currentUrl,
     assignees,
+    canPin = true,
 }: {
     open: boolean;
     onClose: () => void;
     currentUrl: string;
     assignees: QuickAssigneeOption[];
+    canPin?: boolean;
 }) {
     const context = resolvePageContext(currentUrl);
 
@@ -579,10 +622,10 @@ export function OwnerQuickNoteModal({
         description: '',
         assigned_to: '',
         category: context.defaultCategory,
-        priority: 'high' as TaskPriorityCode,
+        priority: (canPin ? 'high' : 'normal') as TaskPriorityCode,
         task_date: getTodayWib(),
         due_time: '17:00',
-        is_pinned_note: true,
+        is_pinned_note: canPin,
         source_path: context.path,
         source_label: context.label,
         attachment: null as File | null,
@@ -665,7 +708,7 @@ export function OwnerQuickNoteModal({
                     <div>
                         <h2
                             id="owner-quick-note-title"
-                            className="text-base font-bold text-text-primary"
+                            className="text-base font-semibold text-text-primary"
                         >
                             Kirim Note
                         </h2>
@@ -705,7 +748,11 @@ export function OwnerQuickNoteModal({
                             onChange={(e) =>
                                 form.setData('description', e.target.value)
                             }
-                            placeholder="Contoh: Cek order Shopee & foto paket sebelum jam 3 sore..."
+                            placeholder={
+                                canPin
+                                    ? 'Contoh: Cek order Shopee & foto paket sebelum jam 3 sore...'
+                                    : 'Contoh: Laporan stok, koordinasi packing, atau pertanyaan ke Owner & tim...'
+                            }
                             className="w-full rounded-xl border border-border-subtle px-3.5 py-2.5 text-xs text-text-primary outline-none focus:border-navy"
                         />
                         {noteError && (
@@ -742,20 +789,22 @@ export function OwnerQuickNoteModal({
                             })}
                         </div>
 
-                        <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 px-2.5 py-1 text-[11px] font-semibold text-teal-900">
-                            <input
-                                type="checkbox"
-                                checked={form.data.is_pinned_note}
-                                onChange={(e) =>
-                                    form.setData(
-                                        'is_pinned_note',
-                                        e.target.checked,
-                                    )
-                                }
-                                className="h-3.5 w-3.5 accent-teal-700"
-                            />
-                            Tempel di layar staf
-                        </label>
+                        {canPin && (
+                            <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 px-2.5 py-1 text-[11px] font-semibold text-teal-900">
+                                <input
+                                    type="checkbox"
+                                    checked={form.data.is_pinned_note}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            'is_pinned_note',
+                                            e.target.checked,
+                                        )
+                                    }
+                                    className="h-3.5 w-3.5 accent-teal-700"
+                                />
+                                Tempel di layar staf
+                            </label>
+                        )}
                     </div>
 
                     <div>
@@ -775,7 +824,7 @@ export function OwnerQuickNoteModal({
                             <button
                                 type="button"
                                 onClick={() => setCameraOpen(true)}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100"
                             >
                                 <Camera className="h-3.5 w-3.5" />
                                 Kamera Live
@@ -850,7 +899,7 @@ export function OwnerQuickNoteModal({
                                         className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs outline-none focus:border-navy"
                                     />
                                 </div>
-                                <div className="grid gap-2 sm:grid-cols-3">
+                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                                     <div>
                                         <label className="mb-1 block text-[11px] font-semibold text-text-muted">
                                             Kategori
@@ -936,7 +985,7 @@ export function OwnerQuickNoteModal({
                                         !form.data.title.trim() &&
                                         !form.data.attachment)
                                 }
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white hover:bg-navy-hover disabled:opacity-60"
+                                className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                             >
                                 <Send className="h-3.5 w-3.5" />
                                 Kirim Note
@@ -1000,7 +1049,7 @@ function InlineNoteReplyBar({
                     <button
                         type="button"
                         onClick={onOpenCamera}
-                        className="inline-flex shrink-0 items-center justify-center gap-1 rounded-xl border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-[11px] font-bold text-teal-800 hover:bg-teal-100"
+                        className="inline-flex shrink-0 items-center justify-center gap-1 rounded-xl border border-teal-200 bg-teal-50 px-2.5 py-1.5 text-[11px] font-semibold text-teal-800 hover:bg-teal-100"
                     >
                         <Camera className="h-3.5 w-3.5" />
                         Kamera
@@ -1055,7 +1104,7 @@ function InlineNoteReplyBar({
                             submitting || (!replyText.trim() && !replyFile)
                         }
                         onClick={() => onSend(noteId, false)}
-                        className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-bold disabled:opacity-50 ${
+                        className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50 ${
                             isOwner
                                 ? 'bg-navy text-white hover:bg-navy-hover'
                                 : 'border border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100'
@@ -1069,7 +1118,7 @@ function InlineNoteReplyBar({
                             type="button"
                             disabled={submitting}
                             onClick={() => onSend(noteId, true)}
-                            className="inline-flex items-center gap-1 rounded-xl bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-xl bg-teal-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
                         >
                             <CheckCircle2 className="h-3 w-3" />
                             Selesai
@@ -1194,12 +1243,12 @@ function PinnedNoteRow({
                     />
                     <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <p className="text-xs font-bold text-text-primary sm:text-[13px]">
+                            <p className="text-xs font-semibold text-text-primary sm:text-[13px]">
                                 {note.title}
                             </p>
                             {statusBadge && (
                                 <span
-                                    className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${statusBadge.cls}`}
+                                    className={`rounded-md border px-1.5 py-0.5 text-[11px] font-semibold ${statusBadge.cls}`}
                                 >
                                     {statusBadge.label}
                                 </span>
@@ -1210,7 +1259,7 @@ function PinnedNoteRow({
                             <span className="inline-flex items-center gap-1.5">
                                 {isOwner ? (
                                     <>
-                                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-navy">
+                                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-navy">
                                             Owner →{' '}
                                             {note.is_team ? 'Tim' : 'Karyawan'}
                                         </span>
@@ -1223,7 +1272,7 @@ function PinnedNoteRow({
                                     </>
                                 ) : (
                                     <>
-                                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-navy">
+                                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-navy">
                                             Owner →{' '}
                                             {note.is_team
                                                 ? 'Semua Staf'
@@ -1329,7 +1378,7 @@ function PinnedNoteRow({
                         <MessageSquare className="h-3 w-3" />
                         <span>{isReplying ? 'Tutup' : 'Balas'}</span>
                         {noteUnread > 0 && !isReplying && (
-                            <span className="tabular-nums rounded-full bg-navy px-1.5 py-0.5 text-[10px] font-bold text-white">
+                            <span className="tabular-nums rounded-full bg-navy px-1.5 py-0.5 text-[11px] font-semibold text-white">
                                 {noteUnread}
                             </span>
                         )}
@@ -1512,7 +1561,7 @@ export function PinnedNotesBanner({
     return (
         <section
             aria-label="Catatan Tim"
-            className="mb-3.5 overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-[0_1px_3px_rgba(17,24,39,0.03)]"
+            className="mb-3.5 overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs"
         >
             <div
                 className={`flex items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5 ${
@@ -1543,7 +1592,7 @@ export function PinnedNotesBanner({
                     </span>
                     {totalUnreadNotes > 0 && (
                         <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-white ${
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white ${
                                 isOwner ? 'bg-navy' : 'bg-teal-700'
                             }`}
                         >

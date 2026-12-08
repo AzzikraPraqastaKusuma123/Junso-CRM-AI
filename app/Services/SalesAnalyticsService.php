@@ -20,8 +20,36 @@ class SalesAnalyticsService
 {
     public const TZ = 'Asia/Jakarta';
 
-    /** Estimasi potongan admin + affiliate marketplace (sama dengan adapter TikTok). */
-    public const PLATFORM_FEE_RATE = 0.08;
+    /** Tarif potongan nyata (fee resmi / omzet) dari pesanan TikTok yang sudah cair; dihitung sekali per request. */
+    private ?float $tiktokFeeRateCache = null;
+
+    private bool $tiktokFeeRateLoaded = false;
+
+    /**
+     * Tarif potongan TikTok yang NYATA: total potongan resmi ÷ omzet dari pesanan yang
+     * sudah cair (Finance API) 90 hari terakhir. Null bila belum ada data resmi,
+     * sehingga laba tidak pernah dihitung dari persentase tebakan.
+     */
+    public function tiktokFeeRate(): ?float
+    {
+        if ($this->tiktokFeeRateLoaded) {
+            return $this->tiktokFeeRateCache;
+        }
+        $this->tiktokFeeRateLoaded = true;
+
+        $row = OmnichannelOrder::query()
+            ->where('fee_source', 'tiktok_settled')
+            ->where('gross_amount', '>', 0)
+            ->where('ordered_at', '>=', now()->subDays(90))
+            ->selectRaw('SUM(platform_fee) as fee, SUM(gross_amount) as gross')
+            ->first();
+
+        $gross = (int) ($row?->gross ?? 0);
+
+        return $this->tiktokFeeRateCache = $gross > 0
+            ? round(((int) $row->fee) / $gross, 4)
+            : null;
+    }
 
     private const CHANNEL_CODES = ['web_junso', 'shopee', 'tiktok'];
 
@@ -101,7 +129,20 @@ class SalesAnalyticsService
     public function snapshot(int $days = 7): array
     {
         $today = now(self::TZ)->startOfDay();
-        $data = $this->build($today->copy()->subDays($days - 1)->utc(), $today->copy()->addDay()->utc(), false);
+        $endTomorrow = $today->copy()->addDay()->utc();
+        $data = $this->build($today->copy()->subDays($days - 1)->utc(), $endTomorrow, false);
+        $isAllTime = false;
+
+        if ((int) $data['summary']['total_units'] === 0) {
+            $earliest = OmnichannelOrder::query()
+                ->whereIn('status_unified', ErpReportService::PAID_STATUSES)
+                ->min('ordered_at');
+            if ($earliest !== null) {
+                $from = Carbon::parse((string) $earliest)->timezone(self::TZ)->startOfDay();
+                $data = $this->build($from->utc(), $endTomorrow, false);
+                $isAllTime = true;
+            }
+        }
 
         $pick = fn (array $p): array => [
             'id' => $p['id'],
@@ -116,8 +157,9 @@ class SalesAnalyticsService
 
         return [
             'days' => $days,
+            'is_all_time' => $isAllTime,
             'total_units' => $data['summary']['total_units'],
-            'units_growth' => $data['summary']['units_growth'],
+            'units_growth' => $isAllTime ? null : $data['summary']['units_growth'],
             'top' => collect($data['products'])->where('total_out', '>', 0)->take(5)->map($pick)->values()->all(),
             'stock_risks' => collect($data['products'])
                 ->filter(fn (array $p): bool => $p['is_active'] && $p['days_left'] !== null && $p['days_left'] <= 14)
@@ -314,6 +356,7 @@ class SalesAnalyticsService
     private function liveSummary(Carbon $start, Carbon $end, bool $financial, ?int $userId, bool $isOwner, Collection $skus): array
     {
         $sessions = LiveSession::query()
+            ->official()
             ->with(['products', 'creator:id,name'])
             ->where('started_at', '>=', $start)
             ->where('started_at', '<', $end)
@@ -342,8 +385,13 @@ class SalesAnalyticsService
                 return ['id' => $p->id, 'sku' => $p->sku, 'name' => $p->name, 'units' => $u];
             })->values()->all();
 
-            $netAfterFee = (int) round($s->gmv * (1 - self::PLATFORM_FEE_RATE));
-            $estProfit = $productUnits > 0 ? $netAfterFee - $cogs - $s->ad_spend : null;
+            $feeRate = $this->tiktokFeeRate();
+            $estProfit = $productUnits > 0 && $feeRate !== null
+                ? (int) round($s->gmv * (1 - $feeRate)) - $cogs - $s->ad_spend
+                : null;
+            $viewsTotal = $s->views_total > 0 ? $s->views_total : $s->viewers_total;
+            $uniqueViewers = $s->unique_viewers > 0 ? $s->unique_viewers : $s->viewers_total;
+            $ctrBase = $viewsTotal > 0 ? $viewsTotal : $uniqueViewers;
 
             $rows[] = [
                 'id' => $s->id,
@@ -351,16 +399,24 @@ class SalesAnalyticsService
                 'host_name' => $s->host_name,
                 'title' => $s->title,
                 'started_at' => $s->started_at->toIso8601String(),
-                'ended_at' => $s->ended_at->toIso8601String(),
+                'ended_at' => $s->ended_at?->toIso8601String(),
+                'is_live' => (bool) $s->is_live,
                 'duration_minutes' => $minutes,
+                'views_total' => $viewsTotal,
+                'unique_viewers' => $uniqueViewers,
                 'viewers_total' => $s->viewers_total,
                 'peak_viewers' => $s->peak_viewers,
                 'avg_watch_seconds' => $s->avg_watch_seconds,
+                'new_followers' => $s->new_followers,
+                'likes_count' => $s->likes_count,
+                'comments_count' => $s->comments_count,
+                'shares_count' => $s->shares_count,
                 'product_clicks' => $s->product_clicks,
                 'orders_count' => $s->orders_count,
+                'buyers_count' => $s->buyers_count,
                 'units_sold' => $s->units_sold,
                 'units_per_hour' => $hours > 0 ? round($s->units_sold / $hours, 1) : 0.0,
-                'ctr' => $this->pct($s->product_clicks, $s->viewers_total),
+                'ctr' => $this->pct($s->product_clicks, $ctrBase),
                 'conversion' => $this->pct($s->orders_count, $s->product_clicks),
                 'products' => $products,
                 'notes' => $s->notes,
@@ -368,6 +424,7 @@ class SalesAnalyticsService
                 'creator_name' => $s->creator?->name,
                 'can_edit' => $isOwner || ($userId !== null && $s->created_by === $userId),
                 'gmv' => $financial ? $s->gmv : null,
+                'gpm' => $financial && $viewsTotal > 0 ? (int) round($s->gmv / ($viewsTotal / 1000)) : null,
                 'ad_spend' => $financial ? $s->ad_spend : null,
                 'roas' => $financial && $s->ad_spend > 0 ? round($s->gmv / $s->ad_spend, 2) : null,
                 'est_profit' => $financial ? $estProfit : null,
@@ -433,6 +490,9 @@ class SalesAnalyticsService
 
         $totalMinutes = (int) $sessions->sum(fn (LiveSession $s): int => $s->durationMinutes());
         $totalUnits = (int) $sessions->sum('units_sold');
+        $totalViews = (int) $sessions->sum(fn (LiveSession $s): int => $s->views_total > 0 ? $s->views_total : $s->viewers_total);
+        $totalUniqueViewers = (int) $sessions->sum(fn (LiveSession $s): int => $s->unique_viewers > 0 ? $s->unique_viewers : $s->viewers_total);
+        $maxPeakViewers = (int) ($sessions->max('peak_viewers') ?? 0);
         $gmv = (int) $sessions->sum('gmv');
         $ad = (int) $sessions->sum('ad_spend');
 
@@ -442,11 +502,20 @@ class SalesAnalyticsService
                 'minutes' => $totalMinutes,
                 'units' => $totalUnits,
                 'orders' => (int) $sessions->sum('orders_count'),
+                'buyers' => (int) $sessions->sum('buyers_count'),
+                'views_total' => $totalViews,
+                'unique_viewers' => $totalUniqueViewers,
                 'viewers' => (int) $sessions->sum('viewers_total'),
+                'peak_viewers' => $maxPeakViewers,
+                'new_followers' => (int) $sessions->sum('new_followers'),
+                'likes' => (int) $sessions->sum('likes_count'),
+                'comments' => (int) $sessions->sum('comments_count'),
+                'shares' => (int) $sessions->sum('shares_count'),
                 'clicks' => (int) $sessions->sum('product_clicks'),
                 'units_per_hour' => $perHour($totalUnits, $totalMinutes),
                 'conversion' => $this->pct((int) $sessions->sum('orders_count'), (int) $sessions->sum('product_clicks')),
                 'gmv' => $financial ? $gmv : null,
+                'gpm' => $financial && $totalViews > 0 ? (int) round($gmv / ($totalViews / 1000)) : null,
                 'ad_spend' => $financial ? $ad : null,
                 'roas' => $financial && $ad > 0 ? round($gmv / $ad, 2) : null,
             ],
@@ -463,6 +532,7 @@ class SalesAnalyticsService
     private function contentSummary(Carbon $start, Carbon $end, bool $financial, ?int $userId, bool $isOwner): array
     {
         $posts = ContentPost::query()
+            ->official()
             ->with(['products', 'creator:id,name'])
             ->where('posted_at', '>=', $start)
             ->where('posted_at', '<', $end)

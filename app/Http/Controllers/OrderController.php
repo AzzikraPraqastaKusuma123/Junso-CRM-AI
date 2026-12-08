@@ -60,10 +60,19 @@ class OrderController extends Controller
                 'buyer_name' => $order->buyer_name,
                 'shipping_city' => $order->shipping_city,
                 'items_count' => $order->items->sum('qty'),
+                'items' => $order->items->map(fn (OmnichannelOrderItem $item): array => [
+                    'id' => $item->id,
+                    'sku' => $item->sku,
+                    'product_name' => $item->product_name,
+                    'variant_name' => $item->variant_name,
+                    'qty' => $item->qty,
+                ])->values()->all(),
                 'gross_amount' => $canViewFinancials ? $order->gross_amount : null,
                 'platform_fee' => $canViewFinancials ? $order->platform_fee : null,
                 'net_payout' => $canViewFinancials ? $order->net_payout : null,
                 'airwaybill_number' => $order->airwaybill_number,
+                'event_name' => is_array($order->raw_payload) ? ($order->raw_payload['event_name'] ?? null) : null,
+                'payment_method' => is_array($order->raw_payload) ? ($order->raw_payload['payment_method'] ?? null) : null,
                 'web_order_url' => $order->channel?->code === ChannelCode::WebJunso && $webBaseUrl !== ''
                     ? $webBaseUrl.'/admin/orders/'.$order->external_order_id
                     : null,
@@ -153,6 +162,80 @@ class OrderController extends Controller
         ]);
     }
 
+    /**
+     * Halaman Packing Slip & Pick List siap cetak (tanpa data rupiah agar aman untuk Karyawan gudang).
+     */
+    public function packingSlip(Request $request): Response
+    {
+        $idsRaw = trim((string) $request->query('ids', ''));
+        $ids = array_values(array_filter(
+            array_map('intval', $idsRaw !== '' ? explode(',', $idsRaw) : []),
+            fn (int $id): bool => $id > 0
+        ));
+
+        $status = (string) $request->query('status', UnifiedOrderStatus::ReadyToShip->value);
+
+        $orders = OmnichannelOrder::query()
+            ->with(['channel:id,code,name', 'items'])
+            ->when(
+                $ids !== [],
+                fn ($q) => $q->whereIn('id', array_slice($ids, 0, 50)),
+                fn ($q) => $q->when($status !== 'all', fn ($sub) => $sub->where('status_unified', $status))
+            )
+            ->orderBy('ordered_at')
+            ->limit(50)
+            ->get();
+
+        $pickList = [];
+        $mappedOrders = $orders->map(function (OmnichannelOrder $order) use (&$pickList): array {
+            $items = $order->items->map(function (OmnichannelOrderItem $item) use (&$pickList): array {
+                $key = strtoupper(trim($item->sku)) ?: 'TANPA-SKU';
+                if (! isset($pickList[$key])) {
+                    $pickList[$key] = [
+                        'sku' => $item->sku,
+                        'product_name' => $item->product_name,
+                        'total_qty' => 0,
+                    ];
+                }
+                $pickList[$key]['total_qty'] += $item->qty;
+
+                return [
+                    'id' => $item->id,
+                    'sku' => $item->sku,
+                    'product_name' => $item->product_name,
+                    'variant_name' => $item->variant_name,
+                    'qty' => $item->qty,
+                ];
+            })->values()->all();
+
+            return [
+                'id' => $order->id,
+                'order_number' => $order->order_number,
+                'channel_code' => $order->channel?->code->value,
+                'channel_name' => $order->channel?->name ?? 'Toko',
+                'status_label' => $order->status_unified->label(),
+                'buyer_name' => $order->buyer_name,
+                'buyer_phone' => $order->buyer_phone,
+                'shipping_city' => $order->shipping_city,
+                'shipping_provider' => $order->shipping_provider,
+                'shipping_service' => $order->shipping_service,
+                'airwaybill_number' => $order->airwaybill_number,
+                'ordered_at' => $order->ordered_at->timezone('Asia/Jakarta')->format('d M Y, H.i').' WIB',
+                'total_qty' => (int) $order->items->sum('qty'),
+                'items' => $items,
+            ];
+        })->values()->all();
+
+        usort($pickList, fn (array $a, array $b): int => $b['total_qty'] <=> $a['total_qty']);
+
+        return Inertia::render('orders/packing-slip', [
+            'generatedAt' => now('Asia/Jakarta')->format('d M Y, H.i').' WIB',
+            'orders' => $mappedOrders,
+            'pickList' => array_values($pickList),
+            'filterStatus' => $status,
+        ]);
+    }
+
     public function show(Request $request, OmnichannelOrder $order, CrmSettingsService $settings): Response
     {
         $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
@@ -222,6 +305,9 @@ class OrderController extends Controller
         $errors = [];
 
         foreach (Channel::query()->where('is_active', true)->get() as $channel) {
+            if (! $channel->code->isOnlineApi()) {
+                continue;
+            }
             try {
                 if ($channel->code === ChannelCode::WebJunso) {
                     $sync->syncProducts($channel);
@@ -258,9 +344,14 @@ class OrderController extends Controller
     ): RedirectResponse {
         $validated = $request->validate([
             'channel_id' => ['required', 'integer', 'exists:channels,id'],
-            'master_sku_id' => ['required', 'integer', 'exists:master_skus,id'],
-            'qty' => ['required', 'integer', 'min:1', 'max:999'],
+            'master_sku_id' => ['required_without:items', 'nullable', 'integer', 'exists:master_skus,id'],
+            'qty' => ['required_without:items', 'nullable', 'integer', 'min:1', 'max:999'],
             'unit_price' => ['nullable', 'integer', 'min:0'],
+            'items' => ['nullable', 'array', 'min:1', 'max:30'],
+            'items.*.master_sku_id' => ['required_with:items', 'integer', 'exists:master_skus,id'],
+            'items.*.qty' => ['required_with:items', 'integer', 'min:1', 'max:999'],
+            'items.*.unit_price' => ['nullable', 'integer', 'min:0'],
+            'discount_amount' => ['nullable', 'integer', 'min:0'],
             'platform_fee' => ['nullable', 'integer', 'min:0'],
             'order_number' => ['nullable', 'string', 'max:80'],
             'status' => ['required', Rule::enum(UnifiedOrderStatus::class)],
@@ -268,6 +359,9 @@ class OrderController extends Controller
             'buyer_phone' => ['nullable', 'string', 'max:40'],
             'shipping_city' => ['nullable', 'string', 'max:100'],
             'airwaybill_number' => ['nullable', 'string', 'max:80'],
+            'event_name' => ['nullable', 'string', 'max:120'],
+            'payment_method' => ['nullable', 'string', 'max:40'],
+            'notes' => ['nullable', 'string', 'max:400'],
         ]);
 
         /** @var Channel $channel */
@@ -300,13 +394,6 @@ class OrderController extends Controller
     public function exportOrderTemplate(MarketplaceOrderImportService $importer): StreamedResponse
     {
         return $importer->exportOrderTemplate();
-    }
-
-    public function simulateMarketplaceOrder(Channel $channel, OmnichannelSyncService $sync): RedirectResponse
-    {
-        $order = $sync->simulateSandboxOrder($channel);
-
-        return back()->with('success', "Order uji coba {$channel->code->label()} ({$order->order_number}) berhasil dibuat.");
     }
 
     public function linkChannelSkus(Channel $channel, MarketplaceOrderImportService $importer): RedirectResponse

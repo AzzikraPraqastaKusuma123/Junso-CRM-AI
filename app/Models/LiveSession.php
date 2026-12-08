@@ -2,29 +2,51 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class LiveSession extends Model
 {
     protected $fillable = [
         'created_by',
         'platform',
+        'external_id',
         'host_name',
         'title',
+        'live_url',
+        'current_viewers',
+        'metrics_updated_at',
+        'story_synced_at',
         'started_at',
         'ended_at',
+        'is_live',
+        'last_seen_at',
+        'views_total',
+        'unique_viewers',
         'viewers_total',
         'peak_viewers',
         'avg_watch_seconds',
+        'new_followers',
+        'likes_count',
+        'comments_count',
+        'shares_count',
         'product_clicks',
+        'product_impressions',
+        'products_pinned',
+        'ctr_pct',
+        'click_to_order_pct',
         'orders_count',
+        'buyers_count',
         'units_sold',
         'gmv',
+        'avg_price',
         'ad_spend',
         'notes',
         'source',
+        'account_type',
     ];
 
     protected function casts(): array
@@ -32,15 +54,38 @@ class LiveSession extends Model
         return [
             'started_at' => 'datetime',
             'ended_at' => 'datetime',
+            'is_live' => 'boolean',
+            'last_seen_at' => 'datetime',
+            'metrics_updated_at' => 'datetime',
+            'story_synced_at' => 'datetime',
+            'current_viewers' => 'integer',
+            'views_total' => 'integer',
+            'unique_viewers' => 'integer',
             'viewers_total' => 'integer',
             'peak_viewers' => 'integer',
             'avg_watch_seconds' => 'integer',
+            'new_followers' => 'integer',
+            'likes_count' => 'integer',
+            'comments_count' => 'integer',
+            'shares_count' => 'integer',
             'product_clicks' => 'integer',
+            'product_impressions' => 'integer',
+            'products_pinned' => 'integer',
+            'ctr_pct' => 'float',
+            'click_to_order_pct' => 'float',
             'orders_count' => 'integer',
+            'buyers_count' => 'integer',
             'units_sold' => 'integer',
             'gmv' => 'integer',
+            'avg_price' => 'integer',
             'ad_spend' => 'integer',
         ];
+    }
+
+    /** @return HasMany<LiveSessionSnapshot, $this> */
+    public function snapshots(): HasMany
+    {
+        return $this->hasMany(LiveSessionSnapshot::class);
     }
 
     /** @return BelongsTo<User, $this> */
@@ -55,12 +100,42 @@ class LiveSession extends Model
         return $this->belongsToMany(MasterSku::class, 'live_session_products')->withPivot('units_sold');
     }
 
+    /**
+     * Hanya sesi LIVE resmi milik akun toko JUNSO (termasuk jadwal/catatan manual tim) — mengecualikan LIVE kreator affiliate.
+     *
+     * @param  Builder<LiveSession>  $query
+     * @return Builder<LiveSession>
+     */
+    public function scopeOfficial(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q): void {
+            $q->whereNull('account_type')->orWhere('account_type', 'official');
+        });
+    }
+
+    /**
+     * Hanya sesi LIVE milik kreator affiliate eksternal.
+     *
+     * @param  Builder<LiveSession>  $query
+     * @return Builder<LiveSession>
+     */
+    public function scopeAffiliate(Builder $query): Builder
+    {
+        return $query->where('account_type', 'affiliate');
+    }
+
     public function durationMinutes(): int
     {
-        if ($this->started_at === null || $this->ended_at === null) {
+        if ($this->started_at === null) {
             return 0;
         }
 
-        return max(0, (int) $this->started_at->diffInMinutes($this->ended_at));
+        // Sesi yang masih berjalan dihitung sampai sekarang.
+        $end = $this->ended_at ?? ($this->is_live ? now() : null);
+        if ($end === null) {
+            return 0;
+        }
+
+        return max(0, (int) $this->started_at->diffInMinutes($end));
     }
 }

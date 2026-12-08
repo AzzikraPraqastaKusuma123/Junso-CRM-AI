@@ -9,13 +9,21 @@ import {
 import { useState } from "react";
 import { SalesSnapshotBody } from "@/components/sales-snapshot";
 import type { SalesSnapshot } from "@/components/sales-snapshot";
-import { PageHeader, SectionCard, WorkflowStepsBar } from "@/components/ui";
+import { LiveMonitorCard } from "@/components/live-monitor";
+import type { LiveMonitorData } from "@/components/live-monitor";
+import {
+    PageHeader,
+    RoleOnboardingChecklist,
+    SectionCard,
+    WorkflowStepsBar,
+} from "@/components/ui";
 import {
     isStaffNavigablePath,
     RolePersonAvatar,
 } from "@/components/owner-note-widgets";
 import {
     channelBadgeClass,
+    channelColorHex,
     formatDateTime,
     statusBadgeClass,
 } from "@/lib/format";
@@ -59,6 +67,7 @@ type KaryawanDashboardProps = SharedProps & {
         qty: number;
     }>;
     salesSnapshot?: SalesSnapshot;
+    liveMonitor?: LiveMonitorData;
     channelOpsSummary?: Array<{
         code: string;
         label: string;
@@ -97,6 +106,7 @@ export default function KaryawanDashboard() {
         lowStockItems,
         topUnitMovers,
         salesSnapshot,
+        liveMonitor,
     } = usePage<KaryawanDashboardProps>().props;
     const [syncingAll, setSyncingAll] = useState(false);
     const [shippingOrderId, setShippingOrderId] = useState<number | null>(null);
@@ -130,27 +140,29 @@ export default function KaryawanDashboard() {
             <Head title="Kerja Hari Ini (Staf)" />
 
             <div className="space-y-3.5">
+                <RoleOnboardingChecklist role="karyawan" />
                 <PageHeader
-                    title={`Halo, ${auth.user?.name}`}
+                    title={`Halo, ${(auth.user?.name ?? "").split(" ")[0] || "Tim"}`}
+                    description="Pesanan yang perlu dikemas, tugas dari Owner, dan stok yang perlu dicek."
                     actions={
                         <>
                             <Link
                                 href="/tasks"
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50/70 px-3.5 py-2 text-xs font-bold text-teal-800 hover:bg-teal-100/70"
+                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3.5 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
                             >
-                                <ClipboardCheck className="h-3.5 w-3.5" />
-                                Tugas Saya
+                                <ClipboardCheck className="h-4 w-4" />
+                                Tugas saya
                             </Link>
                             <button
                                 type="button"
                                 disabled={syncingAll}
                                 onClick={handleSyncAll}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-bold text-white hover:bg-teal-800 disabled:opacity-60"
+                                className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                             >
                                 <RefreshCw
                                     className={`h-3.5 w-3.5 ${syncingAll ? "animate-spin" : ""}`}
                                 />
-                                {syncingAll ? "Menyinkronkan..." : "Sync Order"}
+                                {syncingAll ? "Menyinkronkan…" : "Sinkron pesanan"}
                             </button>
                         </>
                     }
@@ -187,31 +199,34 @@ export default function KaryawanDashboard() {
 
                 {/* Ringkasan Jumlah Order dan Kemas Per Toko */}
                 {channelOpsSummary.length > 0 && (
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    <div className="grid grid-cols-1 divide-y divide-border-subtle overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xs sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                         {channelOpsSummary.map((ch) => (
                             <Link
                                 key={ch.code}
                                 href={`/orders?channel=${ch.code}`}
-                                className="flex items-center justify-between gap-2 rounded-2xl border border-border-subtle bg-surface p-3.5 transition-colors hover:border-teal-600/40"
+                                className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-surface-muted/60"
                             >
                                 <div className="min-w-0">
-                                    <span
-                                        className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${channelBadgeClass(ch.code)}`}
-                                    >
+                                    <p className="flex items-center gap-2 text-[13px] font-medium text-text-primary">
+                                        <span
+                                            className="h-2 w-2 shrink-0 rounded-full"
+                                            style={{ backgroundColor: channelColorHex(ch.code) }}
+                                        />
                                         {ch.label}
-                                    </span>
-                                    <p className="tabular-nums mt-1.5 text-base font-extrabold text-text-primary">
-                                        {ch.orders_count} order ·{" "}
-                                        {ch.units_count} pcs
+                                    </p>
+                                    <p className="mt-0.5 text-xs text-text-muted tabular-nums">
+                                        {ch.orders_count} pesanan · {ch.units_count} pcs
                                     </p>
                                 </div>
                                 <div className="shrink-0 text-right">
-                                    <span className="tabular-nums block text-lg font-extrabold text-teal-700">
+                                    <p
+                                        className={`text-lg leading-none font-semibold tabular-nums ${ch.ready_count > 0 ? "text-amber-700" : "text-text-primary"}`}
+                                    >
                                         {ch.ready_count}
-                                    </span>
-                                    <span className="text-[11px] font-semibold text-text-muted">
+                                    </p>
+                                    <p className="mt-1 text-[11px] text-text-muted">
                                         siap kemas
-                                    </span>
+                                    </p>
                                 </div>
                             </Link>
                         ))}
@@ -222,12 +237,12 @@ export default function KaryawanDashboard() {
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                     <Link
                         href="/tasks"
-                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-teal-600/40 sm:p-4"
+                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-navy/30 sm:p-4"
                     >
                         <p className="text-xs font-medium text-text-muted">
                             Tugas Aktif Saya
                         </p>
-                        <p className="tabular-nums mt-1 text-xl font-bold text-teal-700 sm:text-2xl">
+                        <p className="tabular-nums mt-1 text-xl font-semibold text-text-primary sm:text-2xl">
                             {opsKpis.tasks_active}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
@@ -238,12 +253,12 @@ export default function KaryawanDashboard() {
 
                     <Link
                         href="/orders?status=ready_to_ship"
-                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-teal-600/40 sm:p-4"
+                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-navy/30 sm:p-4"
                     >
                         <p className="text-xs font-medium text-text-muted">
                             Paket Siap Dikemas
                         </p>
-                        <p className="tabular-nums mt-1 text-xl font-bold text-text-primary sm:text-2xl">
+                        <p className="tabular-nums mt-1 text-xl font-semibold text-text-primary sm:text-2xl">
                             {opsKpis.ready_to_ship}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
@@ -253,12 +268,12 @@ export default function KaryawanDashboard() {
 
                     <Link
                         href="/inventory?filter=low_stock"
-                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-teal-600/40 sm:p-4"
+                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-navy/30 sm:p-4"
                     >
                         <p className="text-xs font-medium text-text-muted">
                             Barang Hampir Habis
                         </p>
-                        <p className="tabular-nums mt-1 text-xl font-bold text-rose-700 sm:text-2xl">
+                        <p className="tabular-nums mt-1 text-xl font-semibold text-rose-700 sm:text-2xl">
                             {opsKpis.low_stock_count}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
@@ -268,12 +283,12 @@ export default function KaryawanDashboard() {
 
                     <Link
                         href="/customers"
-                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-teal-600/40 sm:p-4"
+                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-navy/30 sm:p-4"
                     >
                         <p className="text-xs font-medium text-text-muted">
                             Data Pelanggan
                         </p>
-                        <p className="tabular-nums mt-1 text-xl font-bold text-text-primary sm:text-2xl">
+                        <p className="tabular-nums mt-1 text-xl font-semibold text-text-primary sm:text-2xl">
                             {opsKpis.total_customers}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
@@ -282,6 +297,8 @@ export default function KaryawanDashboard() {
                     </Link>
                 </div>
 
+                {liveMonitor && <LiveMonitorCard initial={liveMonitor} />}
+
                 {webOpsOverview && (
                     <SectionCard
                         title="Katalog dan Stok Live Website junso.id"
@@ -289,7 +306,7 @@ export default function KaryawanDashboard() {
                         action={
                             <Link
                                 href="/inventory"
-                                className="text-xs font-semibold text-teal-700 hover:underline"
+                                className="text-xs font-semibold text-navy hover:underline"
                             >
                                 Kelola Stok →
                             </Link>
@@ -302,10 +319,10 @@ export default function KaryawanDashboard() {
                                         <Link
                                             key={item.id}
                                             href={`/inventory?search=${encodeURIComponent(item.sku)}`}
-                                            className="rounded-xl border border-border-subtle bg-surface-muted/40 p-2.5 transition-colors hover:border-teal-600/40"
+                                            className="rounded-xl border border-border-subtle bg-surface-muted/40 p-2.5 transition-colors hover:border-navy/30"
                                         >
                                             <div className="flex items-center justify-between gap-1">
-                                                <span className="font-mono text-[11px] font-bold text-teal-800">
+                                                <span className="font-mono text-[11px] font-semibold text-navy">
                                                     {item.sku}
                                                 </span>
                                                 <span className="tabular-nums text-[11px] font-semibold text-text-muted">
@@ -330,14 +347,14 @@ export default function KaryawanDashboard() {
                     </SectionCard>
                 )}
 
-                <div className="grid gap-3.5 lg:grid-cols-12">
+                <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
                     <SectionCard
                         title="Tugas dari Owner"
                         className="lg:col-span-6"
                         action={
                             <Link
                                 href="/tasks"
-                                className="text-xs font-semibold text-teal-700 hover:underline"
+                                className="text-xs font-semibold text-navy hover:underline"
                             >
                                 Semua →
                             </Link>
@@ -356,11 +373,11 @@ export default function KaryawanDashboard() {
                                     >
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div className="flex flex-wrap items-center gap-1.5">
-                                                <span className="rounded border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-800 uppercase">
+                                                <span className="rounded border border-border-subtle bg-surface px-2 py-0.5 text-[11px] font-semibold text-navy">
                                                     {t.status_label}
                                                 </span>
                                                 {t.is_pinned_note && (
-                                                    <span className="rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-navy uppercase">
+                                                    <span className="rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-navy">
                                                         Note Penting
                                                     </span>
                                                 )}
@@ -369,12 +386,12 @@ export default function KaryawanDashboard() {
                                                 {typeof t.proof_count ===
                                                     "number" &&
                                                     t.proof_count > 0 && (
-                                                        <span className="tabular-nums rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                                                        <span className="tabular-nums rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700">
                                                             {t.proof_count}{" "}
                                                             bukti
                                                         </span>
                                                     )}
-                                                <MessageSquare className="h-3 w-3 text-teal-700" />
+                                                <MessageSquare className="h-3 w-3 text-navy" />
                                                 {t.messages_count}
                                             </span>
                                         </div>
@@ -387,7 +404,7 @@ export default function KaryawanDashboard() {
                                                 title={`Dari ${t.creator_name}`}
                                             />
                                             <div className="min-w-0 flex-1">
-                                                <p className="text-xs font-bold text-text-primary">
+                                                <p className="text-xs font-semibold text-text-primary">
                                                     {t.title}
                                                 </p>
                                                 {t.description && (
@@ -418,7 +435,7 @@ export default function KaryawanDashboard() {
                                                                 },
                                                             )
                                                         }
-                                                        className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700"
+                                                        className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700"
                                                     >
                                                         Kerjakan
                                                     </button>
@@ -435,7 +452,7 @@ export default function KaryawanDashboard() {
                                                                 },
                                                             )
                                                         }
-                                                        className="rounded-lg bg-teal-700 px-3 py-1 text-[11px] font-bold text-white"
+                                                        className="rounded-lg bg-navy px-3 py-1 text-[11px] font-semibold text-white"
                                                     >
                                                         Selesai
                                                     </button>
@@ -447,7 +464,7 @@ export default function KaryawanDashboard() {
                                                 t.source_label && (
                                                     <Link
                                                         href={t.source_path}
-                                                        className="rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800"
+                                                        className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-navy"
                                                     >
                                                         {t.source_label}
                                                     </Link>
@@ -471,7 +488,7 @@ export default function KaryawanDashboard() {
                         action={
                             <Link
                                 href="/orders"
-                                className="text-xs font-semibold text-teal-700 hover:underline"
+                                className="text-xs font-semibold text-navy hover:underline"
                             >
                                 Semua →
                             </Link>
@@ -492,17 +509,17 @@ export default function KaryawanDashboard() {
                                             <div className="flex flex-wrap items-center gap-1.5">
                                                 <Link
                                                     href={`/orders/${order.id}`}
-                                                    className="font-mono text-xs font-bold text-teal-800 hover:underline"
+                                                    className="font-mono text-xs font-semibold text-navy hover:underline"
                                                 >
                                                     {order.order_number}
                                                 </Link>
                                                 <span
-                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${channelBadgeClass(order.channel_code)}`}
+                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${channelBadgeClass(order.channel_code)}`}
                                                 >
                                                     {order.channel_name}
                                                 </span>
                                                 <span
-                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${statusBadgeClass(order.status_unified)}`}
+                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${statusBadgeClass(order.status_unified)}`}
                                                 >
                                                     {order.status_label}
                                                 </span>
@@ -528,7 +545,7 @@ export default function KaryawanDashboard() {
                                                         }
                                                         target="_blank"
                                                         rel="noreferrer"
-                                                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-[11px] font-bold text-teal-800 hover:bg-teal-700 hover:text-white"
+                                                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-[11px] font-semibold text-navy hover:bg-surface-muted"
                                                     >
                                                         <ExternalLink className="h-3.5 w-3.5" />
                                                         Kirim di Web
@@ -553,7 +570,7 @@ export default function KaryawanDashboard() {
                                                             order.id,
                                                         )
                                                     }
-                                                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-teal-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-teal-800 disabled:opacity-60"
+                                                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-navy px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                                                 >
                                                     <Truck className="h-3.5 w-3.5" />
                                                     {shippingOrderId ===
@@ -569,13 +586,13 @@ export default function KaryawanDashboard() {
                     </SectionCard>
                 </div>
 
-                <div className="grid gap-3.5 lg:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
                     <SectionCard
                         title="Stok Hampir Habis"
                         action={
                             <Link
                                 href="/inventory"
-                                className="text-xs font-semibold text-teal-700 hover:underline"
+                                className="text-xs font-semibold text-navy hover:underline"
                             >
                                 Stok Gudang →
                             </Link>
@@ -595,7 +612,7 @@ export default function KaryawanDashboard() {
                                         <span className="truncate pr-2 font-semibold">
                                             {item.sku} — {item.name}
                                         </span>
-                                        <span className="tabular-nums font-bold text-rose-700">
+                                        <span className="tabular-nums font-semibold text-rose-700">
                                             Sisa {item.effective_stock} pcs
                                         </span>
                                     </div>
@@ -628,7 +645,7 @@ export default function KaryawanDashboard() {
                                         <span className="truncate pr-2 font-semibold text-text-primary">
                                             {m.product_name} ({m.sku})
                                         </span>
-                                        <span className="tabular-nums font-bold text-teal-700">
+                                        <span className="tabular-nums font-semibold text-navy">
                                             {m.qty} pcs keluar
                                         </span>
                                     </div>

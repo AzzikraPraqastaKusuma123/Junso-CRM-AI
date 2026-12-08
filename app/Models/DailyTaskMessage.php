@@ -21,6 +21,9 @@ class DailyTaskMessage extends Model
         'attachment_size',
         'is_proof',
         'is_daily_note',
+        'is_decision',
+        'decision_marked_by',
+        'decision_marked_at',
     ];
 
     protected function casts(): array
@@ -29,6 +32,8 @@ class DailyTaskMessage extends Model
             'attachment_size' => 'integer',
             'is_proof' => 'boolean',
             'is_daily_note' => 'boolean',
+            'is_decision' => 'boolean',
+            'decision_marked_at' => 'datetime',
         ];
     }
 
@@ -42,6 +47,12 @@ class DailyTaskMessage extends Model
     public function sender(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function decisionMarker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'decision_marked_by');
     }
 
     public function isImageAttachment(): bool
