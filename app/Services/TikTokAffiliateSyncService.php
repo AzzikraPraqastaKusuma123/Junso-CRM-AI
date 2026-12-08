@@ -430,6 +430,7 @@ class TikTokAffiliateSyncService
             $query->where(function ($q): void {
                 $q->whereIn('tiktok_verify_status', ['pending', 'error'])
                     ->orWhereNull('tiktok_verified_at')
+                    ->orWhereNull('tiktok_followers')
                     ->orWhere('tiktok_verified_at', '<', now()->subDay());
             });
         }
@@ -492,6 +493,17 @@ class TikTokAffiliateSyncService
         if ($res['status'] === 'scope_missing') {
             CrmSetting::set(self::SETTING_MARKETPLACE_SCOPE_MISSING, '1');
             CrmSetting::set(self::SETTING_MARKETPLACE_MESSAGE, mb_substr($res['message'], 0, 500));
+        } else {
+            SyncLog::query()->create([
+                'channel_id' => $channel->id,
+                'direction' => 'inbound',
+                'topic' => 'affiliate.marketplace_probe',
+                'external_id' => $sampleHandle,
+                'status' => 'failed',
+                'message' => mb_substr($res['message'], 0, 500),
+                'payload' => ['status' => $res['status'], 'handle' => $sampleHandle],
+                'created_at' => now(),
+            ]);
         }
 
         return ['ok' => false, 'status' => $res['status'], 'message' => $res['message']];
