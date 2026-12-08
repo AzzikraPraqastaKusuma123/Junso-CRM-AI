@@ -117,10 +117,26 @@ type ContentSummary = {
     avg_gpm?: number | null;
 };
 
+type ConnectionItem = {
+    key: string;
+    label: string;
+    platform: string;
+    status: 'connected' | 'pending' | 'disconnected' | 'error' | 'unconfigured';
+    detail: string;
+    last_synced_at: string | null;
+    action_url: string | null;
+};
+
 type PageProps = SharedProps & {
     tab: Tab;
     filters: { q: string; from: string | null; to: string | null };
     monitor: LiveMonitorData;
+    connections?: ConnectionItem[];
+    canCheckConnections?: boolean;
+    shopeeLiveStatus?: {
+        connected: boolean;
+        active_session_id: string | null;
+    };
     history: Paginated<SessionRow>;
     historySummary: {
         sessions: number;
@@ -196,8 +212,81 @@ export default function LivePage() {
         contentSummary,
         financial,
         filters,
+        connections: initialConnections = [],
+        canCheckConnections = false,
+        shopeeLiveStatus,
     } = props;
     const { can } = useAccess();
+    const [connections, setConnections] =
+        useState<ConnectionItem[]>(initialConnections);
+    const [checkingConn, setCheckingConn] = useState(false);
+    const [checkSummary, setCheckSummary] = useState<{
+        ok: boolean;
+        message: string;
+    } | null>(null);
+    const [shopeeSessionInput, setShopeeSessionInput] = useState(
+        shopeeLiveStatus?.active_session_id ?? '',
+    );
+    const [syncingShopeeLive, setSyncingShopeeLive] = useState(false);
+
+    useEffect(() => {
+        setConnections(initialConnections);
+    }, [initialConnections]);
+
+    const runConnectionCheck = async () => {
+        setCheckingConn(true);
+        setCheckSummary(null);
+        try {
+            const xsrf = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+            const res = await fetch('/live/check-connections', {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-XSRF-TOKEN': xsrf ? decodeURIComponent(xsrf[1]) : '',
+                },
+            });
+            if (res.ok) {
+                const payload = await res.json();
+                if (Array.isArray(payload.connections)) {
+                    setConnections(payload.connections);
+                }
+                setCheckSummary({
+                    ok: Boolean(payload.ok),
+                    message: String(payload.summary ?? 'Pemeriksaan selesai.'),
+                });
+            } else {
+                setCheckSummary({
+                    ok: false,
+                    message: 'Gagal memeriksa koneksi API (HTTP ' + res.status + ').',
+                });
+            }
+        } catch {
+            setCheckSummary({
+                ok: false,
+                message: 'Koneksi ke server CRM terputus saat menguji API.',
+            });
+        } finally {
+            setCheckingConn(false);
+        }
+    };
+
+    const submitShopeeLiveSession = (e: React.FormEvent) => {
+        e.preventDefault();
+        const sid = shopeeSessionInput.trim();
+        if (!/^\d+$/.test(sid)) {
+            return;
+        }
+        router.post(
+            '/live/shopee-session',
+            { session_id: Number(sid) },
+            {
+                preserveScroll: true,
+                onStart: () => setSyncingShopeeLive(true),
+                onFinish: () => setSyncingShopeeLive(false),
+            },
+        );
+    };
     const canManage = can('sales.manage');
     const { data: monitor, refresh, isLive } = useLiveMonitor(props.monitor);
 
@@ -272,7 +361,7 @@ export default function LivePage() {
             <div className="space-y-4">
                 <PageHeader
                     title="LIVE & Konten"
-                    description="Semua data masuk otomatis dari TikTok Shop: LIVE yang sedang berjalan, riwayat & story setiap LIVE, riwayat konten, dan analisis AI. Rupiah hanya terlihat oleh Owner."
+                    description="Data otomatis dari TikTok Shop, TikTok Organik (Display API), dan Shopee (Live & Video). Rupiah hanya terlihat oleh Owner."
                     actions={
                         canManage ? (
                             <div className="flex flex-wrap items-center gap-2">
@@ -397,6 +486,110 @@ export default function LivePage() {
                     </div>
                 )}
 
+                {connections.length > 0 && (
+                    <section className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-2xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <p className="text-xs font-semibold text-text-primary">
+                                    Status Koneksi API Konten &amp; LIVE (TikTok &amp; Shopee)
+                                </p>
+                                <p className="text-[11px] text-text-muted">
+                                    Pantau sambungan langsung tiap jalur konten &amp; live; gangguan otomatis memicu alert sistem.
+                                </p>
+                            </div>
+                            {canCheckConnections && (
+                                <button
+                                    type="button"
+                                    disabled={checkingConn}
+                                    onClick={() => void runConnectionCheck()}
+                                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-navy hover:border-navy disabled:opacity-60"
+                                >
+                                    <RefreshCw
+                                        className={`h-3.5 w-3.5 ${checkingConn ? 'animate-spin' : ''}`}
+                                    />
+                                    {checkingConn
+                                        ? 'Menguji API...'
+                                        : 'Cek Koneksi Sekarang'}
+                                </button>
+                            )}
+                        </div>
+                        {checkSummary && (
+                            <p
+                                className={`mt-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                                    checkSummary.ok
+                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                        : 'border-amber-200 bg-amber-50 text-amber-900'
+                                }`}
+                            >
+                                {checkSummary.message}
+                            </p>
+                        )}
+                        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                            {connections.map((conn) => {
+                                const dotCls =
+                                    conn.status === 'connected'
+                                        ? 'bg-emerald-500'
+                                        : conn.status === 'error'
+                                          ? 'bg-rose-500'
+                                          : conn.status === 'pending'
+                                            ? 'bg-amber-500'
+                                            : 'bg-slate-300';
+                                const badgeCls =
+                                    conn.status === 'connected'
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : conn.status === 'error'
+                                          ? 'bg-rose-50 text-rose-700'
+                                          : conn.status === 'pending'
+                                            ? 'bg-amber-50 text-amber-800'
+                                            : 'bg-surface-muted text-text-muted';
+                                const badgeLabel =
+                                    conn.status === 'connected'
+                                        ? 'Terhubung'
+                                        : conn.status === 'error'
+                                          ? 'Gangguan'
+                                          : conn.status === 'pending'
+                                            ? 'Perlu OAuth'
+                                            : 'Belum Diatur';
+
+                                return (
+                                    <div
+                                        key={conn.key}
+                                        className="flex flex-col justify-between gap-1.5 rounded-xl border border-border-subtle bg-surface-muted/30 p-2.5"
+                                    >
+                                        <div className="flex items-start justify-between gap-1.5">
+                                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-text-primary">
+                                                <span
+                                                    className={`h-2 w-2 shrink-0 rounded-full ${dotCls}`}
+                                                />
+                                                <span className="line-clamp-1">
+                                                    {conn.label}
+                                                </span>
+                                            </span>
+                                            <span
+                                                className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${badgeCls}`}
+                                            >
+                                                {badgeLabel}
+                                            </span>
+                                        </div>
+                                        <p className="line-clamp-2 text-[11px] text-text-muted">
+                                            {conn.detail}
+                                        </p>
+                                        {conn.action_url &&
+                                            conn.status !== 'connected' && (
+                                                <Link
+                                                    href={conn.action_url}
+                                                    className="text-[11px] font-semibold text-navy hover:underline"
+                                                >
+                                                    Atur koneksi →
+                                                </Link>
+                                            )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </section>
+                )}
+
                 <Tabs
                     tabs={tabs}
                     value={tab}
@@ -407,6 +600,41 @@ export default function LivePage() {
                 {tab === 'now' && (
                     <section className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs">
                         <TikTokSyncBanner data={monitor} />
+                        {shopeeLiveStatus?.connected && canCheckConnections && (
+                            <form
+                                onSubmit={submitShopeeLiveSession}
+                                className="flex flex-wrap items-center gap-2 border-b border-border-subtle bg-orange-50/40 px-4 py-2 text-xs"
+                            >
+                                <span className="font-semibold text-orange-900">
+                                    Pantau Shopee Live (Session ID):
+                                </span>
+                                <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    value={shopeeSessionInput}
+                                    onChange={(e) =>
+                                        setShopeeSessionInput(
+                                            e.target.value.replace(/\D/g, ''),
+                                        )
+                                    }
+                                    placeholder="Masukkan angka Session ID Shopee Live"
+                                    className="h-7 w-56 rounded-lg border border-orange-200 bg-white px-2.5 text-xs outline-none focus:border-navy"
+                                />
+                                <button
+                                    type="submit"
+                                    disabled={
+                                        syncingShopeeLive ||
+                                        shopeeSessionInput.trim() === ''
+                                    }
+                                    className="inline-flex h-7 items-center gap-1 rounded-lg bg-navy px-2.5 text-xs font-medium text-white hover:bg-navy-hover disabled:opacity-50"
+                                >
+                                    <RefreshCw
+                                        className={`h-3 w-3 ${syncingShopeeLive ? 'animate-spin' : ''}`}
+                                    />
+                                    Tarik Metrik Live
+                                </button>
+                            </form>
+                        )}
                         {scheduleOpen && canManage && (
                             <ScheduleLiveForm
                                 onDone={() => {

@@ -20,6 +20,10 @@ type SettingsProps = SharedProps & {
         shopee_partner_id: string;
         shopee_partner_key: string;
         shopee_env: "production";
+        shopee_video_partner_id: string;
+        shopee_video_partner_key: string;
+        shopee_live_partner_id: string;
+        shopee_live_partner_key: string;
         tiktok_app_key: string;
         tiktok_app_secret: string;
         tiktok_env: "production";
@@ -60,6 +64,27 @@ type SettingsProps = SharedProps & {
         last_error: string | null;
         redirect_uri: string;
     };
+    shopeeVideo?: {
+        configured: boolean;
+        connected: boolean;
+        account_id: string | null;
+        last_synced_at: string | null;
+        last_error: string | null;
+        redirect_uri: string;
+    };
+    shopeeLive?: {
+        configured: boolean;
+        connected: boolean;
+        user_id: string | null;
+        active_session_id: string | null;
+        last_synced_at: string | null;
+        last_error: string | null;
+        redirect_uri: string;
+    };
+    callbackUrls?: {
+        shopee: string;
+        tiktok: string;
+    };
     webhookUrls: {
         junso: string;
         shopee: string;
@@ -70,6 +95,8 @@ type SettingsProps = SharedProps & {
 type SecretKey =
     | "junso_bridge_secret"
     | "shopee_partner_key"
+    | "shopee_video_partner_key"
+    | "shopee_live_partner_key"
     | "tiktok_app_secret"
     | "tiktok_content_client_secret"
     | "ai_api_key"
@@ -79,8 +106,11 @@ export default function SettingsIndex() {
     const {
         settings,
         webhookUrls,
+        callbackUrls,
         webOverview,
         tiktokContent,
+        shopeeVideo,
+        shopeeLive,
         secretsSet = {},
         assistant,
     } = usePage<SettingsProps>().props;
@@ -90,6 +120,10 @@ export default function SettingsIndex() {
         ...editable,
         shopee_env: "production" as const,
         tiktok_env: "production" as const,
+        shopee_video_partner_id: settings.shopee_video_partner_id ?? "",
+        shopee_video_partner_key: "",
+        shopee_live_partner_id: settings.shopee_live_partner_id ?? "",
+        shopee_live_partner_key: "",
         assistant_name: settings.assistant_name ?? "",
         assistant_briefing_time: settings.assistant_briefing_time || "07:00",
         tiktok_service_id: settings.tiktok_service_id ?? "",
@@ -192,6 +226,14 @@ export default function SettingsIndex() {
                                     label="Partner Key Shopee"
                                     {...secretProps("shopee_partner_key")}
                                 />
+                                {callbackUrls?.shopee && (
+                                    <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
+                                        Redirect URL OAuth Shopee (Seller In-House System):{" "}
+                                        <span className="break-all font-mono text-navy">
+                                            {callbackUrls.shopee}
+                                        </span>
+                                    </p>
+                                )}
                                 <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
                                     Alamat Webhook Shopee:{" "}
                                     <span className="break-all font-mono text-navy">
@@ -299,6 +341,99 @@ export default function SettingsIndex() {
                                 </p>
                             </div>
                             <TikTokContentStatus status={tiktokContent} />
+                        </div>
+                    </SectionCard>
+
+                    <SectionCard title="Shopee Video &amp; Shopee Live (App Terpisah Shopee Open Platform)">
+                        <p className="mb-3 text-xs text-text-muted">
+                            Sesuai dokumentasi Shopee Open Platform v2, fitur{" "}
+                            <b>Shopee Video Management</b> (<code>v2.video</code>) dan{" "}
+                            <b>Livestream Management</b> (<code>v2.livestream</code>, User-type API) menggunakan App Type terpisah dari{" "}
+                            <i>Seller In-House System</i>. Isi jika Anda sudah membuat App-nya di{" "}
+                            <code>open.shopee.com</code>.
+                        </p>
+                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                            <div className="space-y-3 rounded-xl border border-border-subtle p-3.5">
+                                <p className="text-xs font-semibold text-text-primary">
+                                    1. Shopee Video (<code>v2.video.get_video_list</code>)
+                                </p>
+                                <Field
+                                    label="Partner ID Shopee Video"
+                                    value={form.data.shopee_video_partner_id}
+                                    onChange={(v) =>
+                                        form.setData(
+                                            "shopee_video_partner_id",
+                                            v,
+                                        )
+                                    }
+                                    error={form.errors.shopee_video_partner_id}
+                                />
+                                <SecretInput
+                                    label="Partner Key Shopee Video"
+                                    {...secretProps("shopee_video_partner_key")}
+                                />
+                                {shopeeVideo && (
+                                    <>
+                                        <p className="rounded-lg bg-surface-muted px-2.5 py-1.5 text-[11px] text-text-muted">
+                                            Redirect URL:{" "}
+                                            <span className="break-all font-mono text-navy">
+                                                {shopeeVideo.redirect_uri}
+                                            </span>
+                                        </p>
+                                        <ShopeeMediaStatus
+                                            kind="video"
+                                            configured={shopeeVideo.configured}
+                                            connected={shopeeVideo.connected}
+                                            accountLabel={shopeeVideo.account_id}
+                                            lastSyncedAt={shopeeVideo.last_synced_at}
+                                            lastError={shopeeVideo.last_error}
+                                        />
+                                    </>
+                                )}
+                            </div>
+
+                            <div className="space-y-3 rounded-xl border border-border-subtle p-3.5">
+                                <p className="text-xs font-semibold text-text-primary">
+                                    2. Shopee Live (<code>v2.livestream</code> · User OAuth)
+                                </p>
+                                <Field
+                                    label="Partner ID Shopee Live"
+                                    value={form.data.shopee_live_partner_id}
+                                    onChange={(v) =>
+                                        form.setData(
+                                            "shopee_live_partner_id",
+                                            v,
+                                        )
+                                    }
+                                    error={form.errors.shopee_live_partner_id}
+                                />
+                                <SecretInput
+                                    label="Partner Key Shopee Live"
+                                    {...secretProps("shopee_live_partner_key")}
+                                />
+                                {shopeeLive && (
+                                    <>
+                                        <p className="rounded-lg bg-surface-muted px-2.5 py-1.5 text-[11px] text-text-muted">
+                                            Redirect URL:{" "}
+                                            <span className="break-all font-mono text-navy">
+                                                {shopeeLive.redirect_uri}
+                                            </span>
+                                        </p>
+                                        <ShopeeMediaStatus
+                                            kind="live"
+                                            configured={shopeeLive.configured}
+                                            connected={shopeeLive.connected}
+                                            accountLabel={
+                                                shopeeLive.user_id
+                                                    ? `User #${shopeeLive.user_id}`
+                                                    : null
+                                            }
+                                            lastSyncedAt={shopeeLive.last_synced_at}
+                                            lastError={shopeeLive.last_error}
+                                        />
+                                    </>
+                                )}
+                            </div>
                         </div>
                     </SectionCard>
 
@@ -957,6 +1092,102 @@ function TikTokContentStatus({
                             Putuskan
                         </button>
                     </>
+                )}
+            </div>
+        </div>
+    );
+}
+
+function ShopeeMediaStatus({
+    kind,
+    configured,
+    connected,
+    accountLabel,
+    lastSyncedAt,
+    lastError,
+}: {
+    kind: "video" | "live";
+    configured: boolean;
+    connected: boolean;
+    accountLabel: string | null;
+    lastSyncedAt: string | null;
+    lastError: string | null;
+}) {
+    const [busy, setBusy] = useState(false);
+    const label = kind === "video" ? "Shopee Video" : "Shopee Live";
+    const base =
+        kind === "video" ? "/settings/shopee-video" : "/settings/shopee-live";
+
+    if (!configured) {
+        return (
+            <p className="rounded-lg bg-surface-muted/60 px-2.5 py-2 text-[11px] text-text-muted">
+                Isi Partner ID &amp; Key {label} lalu klik{" "}
+                <b>Simpan Pengaturan</b> untuk memunculkan tombol sambungkan.
+            </p>
+        );
+    }
+
+    return (
+        <div className="space-y-2 rounded-lg border border-border-subtle bg-surface-muted/30 p-2.5 text-xs">
+            <p className="font-semibold text-text-primary">
+                {connected
+                    ? `Tersambung${accountLabel ? ` · ${accountLabel}` : ""}`
+                    : "Belum tersambung"}
+            </p>
+            {connected && (
+                <p className="text-[11px] text-text-muted">
+                    Sinkron terakhir:{" "}
+                    {lastSyncedAt
+                        ? formatDateTime(lastSyncedAt)
+                        : "belum pernah"}
+                </p>
+            )}
+            {lastError && (
+                <p className="rounded-md bg-red-50 px-2 py-1 text-[11px] text-red-700">
+                    {lastError}
+                </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+                <a
+                    href={`${base}/connect`}
+                    className={connected ? btn.secondary : btn.primary}
+                >
+                    <PlugZap className="h-3.5 w-3.5" />
+                    {connected ? "Sambungkan Ulang" : `Sambungkan ${label}`}
+                </a>
+                {connected && kind === "video" && (
+                    <button
+                        type="button"
+                        disabled={busy}
+                        className={btn.secondary}
+                        onClick={() =>
+                            router.post(
+                                `${base}/sync`,
+                                {},
+                                {
+                                    preserveScroll: true,
+                                    onStart: () => setBusy(true),
+                                    onFinish: () => setBusy(false),
+                                },
+                            )
+                        }
+                    >
+                        <RefreshCw
+                            className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`}
+                        />
+                        Tarik Video
+                    </button>
+                )}
+                {connected && (
+                    <button
+                        type="button"
+                        className={btn.ghost}
+                        onClick={() =>
+                            router.delete(base, { preserveScroll: true })
+                        }
+                    >
+                        Putuskan
+                    </button>
                 )}
             </div>
         </div>

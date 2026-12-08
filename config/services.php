@@ -46,6 +46,11 @@ return [
         'partner_key' => env('SHOPEE_PARTNER_KEY'),
         'env' => 'production',
         'production_url' => 'https://partner.shopeemobile.com',
+        // App terpisah Shopee Open Platform untuk Shopee Video Management & Livestream Management.
+        'video_partner_id' => env('SHOPEE_VIDEO_PARTNER_ID'),
+        'video_partner_key' => env('SHOPEE_VIDEO_PARTNER_KEY'),
+        'live_partner_id' => env('SHOPEE_LIVE_PARTNER_ID'),
+        'live_partner_key' => env('SHOPEE_LIVE_PARTNER_KEY'),
     ],
 
     'tiktok' => [

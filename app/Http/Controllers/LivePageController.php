@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\UserRole;
 use App\Models\ContentPost;
 use App\Models\LiveSession;
 use App\Models\LiveSessionSnapshot;
 use App\Models\User;
+use App\Services\LiveContentHealthService;
 use App\Services\LiveInsightService;
 use App\Services\LiveMonitorService;
+use App\Services\ShopeeContentLiveService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,9 +29,14 @@ class LivePageController extends Controller
 
     private const TABS = ['now', 'history', 'content', 'ai'];
 
-    public function index(Request $request, LiveMonitorService $monitor): Response
-    {
+    public function index(
+        Request $request,
+        LiveMonitorService $monitor,
+        LiveContentHealthService $health,
+        ShopeeContentLiveService $shopeeMedia,
+    ): Response {
         $user = $this->user($request);
+        $role = $user->userRole();
         $financial = $user->canViewFinancialReports();
         $tab = in_array($request->query('tab'), self::TABS, true) ? (string) $request->query('tab') : 'now';
 
@@ -38,16 +46,35 @@ class LivePageController extends Controller
             'to' => $this->dateOrNull($request->query('to')),
         ];
 
+        $shopeeLive = $shopeeMedia->liveStatus();
+
         return Inertia::render('live/index', [
             'tab' => $tab,
             'filters' => $filters,
             'monitor' => $monitor->dashboard($financial),
+            'connections' => $health->snapshot($role === UserRole::Administrator),
+            'canCheckConnections' => in_array($role, [UserRole::Administrator, UserRole::Owner], true),
+            'shopeeLiveStatus' => [
+                'connected' => (bool) $shopeeLive['connected'],
+                'active_session_id' => $shopeeLive['active_session_id'],
+            ],
             'history' => $this->history($filters, $financial),
             'historySummary' => $this->historySummary($filters, $financial),
             'contents' => $this->contents($filters, $financial),
             'contentSummary' => $this->contentSummary($filters, $financial),
             'financial' => $financial,
         ]);
+    }
+
+    /**
+     * Uji koneksi langsung semua API Konten & LIVE (TikTok & Shopee) secara real-time.
+     * Hanya untuk Owner & Administrator (route middleware role:owner,administrator).
+     */
+    public function checkConnections(Request $request, LiveContentHealthService $health): JsonResponse
+    {
+        $isAdmin = $this->user($request)->userRole() === UserRole::Administrator;
+
+        return response()->json($health->probeAll($isAdmin));
     }
 
     /** Detail satu LIVE: angka akhir + "story" (potret angka dari menit ke menit). */

@@ -96,6 +96,12 @@ type FinanceProps = SharedProps & {
         reconciled_orders: number;
         pending_orders: number;
     };
+    shopeeReconciliation?: {
+        connected: boolean;
+        total_paid_orders: number;
+        reconciled_orders: number;
+        pending_orders: number;
+    };
     lastPaidOrderAt: string | null;
     skuProfitability: SkuProfitRow[];
     expenseBreakdown: Array<{ category: string; label: string; total: number }>;
@@ -127,6 +133,7 @@ export default function FinanceErpIndex() {
         kpis,
         channelProfitability,
         tiktokReconciliation,
+        shopeeReconciliation,
         lastPaidOrderAt,
         skuProfitability,
         expenseBreakdown,
@@ -155,6 +162,7 @@ export default function FinanceErpIndex() {
     );
     const [savingCosts, setSavingCosts] = useState(false);
     const [reconcilingTikTok, setReconcilingTikTok] = useState(false);
+    const [reconcilingShopee, setReconcilingShopee] = useState(false);
 
     const reconcileTikTokFinance = () => {
         router.post(
@@ -164,6 +172,18 @@ export default function FinanceErpIndex() {
                 preserveScroll: true,
                 onStart: () => setReconcilingTikTok(true),
                 onFinish: () => setReconcilingTikTok(false),
+            },
+        );
+    };
+
+    const reconcileShopeeFinance = () => {
+        router.post(
+            '/finance/reconcile-shopee',
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setReconcilingShopee(true),
+                onFinish: () => setReconcilingShopee(false),
             },
         );
     };
@@ -217,6 +237,21 @@ export default function FinanceErpIndex() {
                                     {reconcilingTikTok
                                         ? 'Rekonsiliasi...'
                                         : 'Rekonsiliasi TikTok'}
+                                </button>
+                            )}
+                            {shopeeReconciliation?.connected && (
+                                <button
+                                    type="button"
+                                    disabled={reconcilingShopee}
+                                    onClick={reconcileShopeeFinance}
+                                    className={btn.secondary}
+                                >
+                                    <RefreshCw
+                                        className={`h-3.5 w-3.5 ${reconcilingShopee ? 'animate-spin' : ''}`}
+                                    />
+                                    {reconcilingShopee
+                                        ? 'Rekonsiliasi...'
+                                        : 'Rekonsiliasi Shopee'}
                                 </button>
                             )}
                             <Link
@@ -528,6 +563,27 @@ export default function FinanceErpIndex() {
                                                     {tiktokReconciliation.pending_orders >
                                                     0
                                                         ? ` · ${tiktokReconciliation.pending_orders} menunggu data TikTok (potongan belum dihitung)`
+                                                        : ''}
+                                                </p>
+                                            )}
+                                        {ch.channel_code === 'shopee' &&
+                                            shopeeReconciliation &&
+                                            shopeeReconciliation.total_paid_orders >
+                                                0 && (
+                                                <p className="mt-1 text-[11px] font-medium text-navy">
+                                                    Escrow Shopee:{' '}
+                                                    {
+                                                        shopeeReconciliation.reconciled_orders
+                                                    }
+                                                    /
+                                                    {
+                                                        shopeeReconciliation.total_paid_orders
+                                                    }{' '}
+                                                    pesanan memakai angka escrow
+                                                    resmi
+                                                    {shopeeReconciliation.pending_orders >
+                                                    0
+                                                        ? ` · ${shopeeReconciliation.pending_orders} menunggu escrow`
                                                         : ''}
                                                 </p>
                                             )}

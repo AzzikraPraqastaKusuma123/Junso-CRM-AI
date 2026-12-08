@@ -10,6 +10,9 @@ use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\CrmSettingsService;
 use App\Services\OmnichannelSyncService;
+use App\Services\ShopeeContentLiveService;
+use App\Services\ShopeeFinanceSyncService;
+use App\Services\ShopeeHealthMonitorService;
 use App\Services\SystemAlertService;
 use App\Services\TikTokAffiliateSyncService;
 use App\Services\TikTokContentService;
@@ -214,6 +217,9 @@ class ChannelController extends Controller
         SystemAlertService $alerts,
         TikTokAffiliateSyncService $affiliateSync,
         TikTokContentService $tiktokContent,
+        ShopeeFinanceSyncService $shopeeFinance,
+        ShopeeHealthMonitorService $shopeeHealth,
+        ShopeeContentLiveService $shopeeMedia,
     ): RedirectResponse {
         $sync->ensureDefaultChannels();
         $totalProducts = 0;
@@ -256,6 +262,15 @@ class ChannelController extends Controller
                 $ordRes = $sync->syncOrders($channel);
                 $totalOrders += $ordRes['synced'];
                 $syncedChannels[] = $channel->code->label();
+
+                if ($channel->code === ChannelCode::Shopee && $shopee->isConfigured($channel)) {
+                    try {
+                        $shopeeFinance->sync(90, 100);
+                        $shopeeHealth->sync($channel);
+                    } catch (Throwable) {
+                        // Status escrow & kesehatan Shopee dicatat terpisah oleh servicenya.
+                    }
+                }
 
                 if (
                     $channel->code === ChannelCode::TikTok
@@ -302,6 +317,19 @@ class ChannelController extends Controller
                 }
             } catch (Throwable $e) {
                 $errors[] = 'Konten TikTok: '.$e->getMessage();
+            }
+        }
+
+        if ($shopeeMedia->isVideoConnected()) {
+            try {
+                $spVidRes = $shopeeMedia->syncVideos(15);
+                if ($spVidRes['ok']) {
+                    $totalVideos += (int) $spVidRes['synced'];
+                } else {
+                    $errors[] = 'Shopee Video: '.(string) ($spVidRes['message'] ?? 'Sinkron gagal.');
+                }
+            } catch (Throwable $e) {
+                $errors[] = 'Shopee Video: '.$e->getMessage();
             }
         }
 

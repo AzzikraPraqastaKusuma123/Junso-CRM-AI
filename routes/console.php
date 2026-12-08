@@ -15,6 +15,9 @@ use App\Services\DataRetentionService;
 use App\Services\LiveMonitorService;
 use App\Services\OmnichannelSyncService;
 use App\Services\RfmAnalyzerService;
+use App\Services\ShopeeContentLiveService;
+use App\Services\ShopeeFinanceSyncService;
+use App\Services\ShopeeHealthMonitorService;
 use App\Services\SystemAlertService;
 use App\Services\TikTokAffiliateSyncService;
 use App\Services\TikTokContentService;
@@ -139,6 +142,7 @@ Artisan::command('crm:refresh-marketplace-tokens', function (
     ShopeeAdapter $shopee,
     TikTokShopAdapter $tiktok,
     TikTokContentService $tiktokContent,
+    ShopeeContentLiveService $shopeeMedia,
     SystemAlertService $alerts,
 ): void {
     $channels = Channel::query()
@@ -195,6 +199,7 @@ Artisan::command('crm:refresh-marketplace-tokens', function (
     }
 
     $tiktokContent->checkTokenHealth();
+    $shopeeMedia->checkTokenHealth();
 })->purpose('Perbarui access token Shopee & TikTok Shop sebelum kedaluwarsa serta laporkan error ke Administrator');
 
 Artisan::command('crm:sync-tiktok-affiliates {--days=30 : Rentang hari ke belakang}', function (
@@ -246,6 +251,58 @@ Artisan::command('crm:sync-tiktok-finance {--days=60 : Rentang hari pesanan ke b
     $res = $finance->sync(max(1, (int) $this->option('days')), max(1, (int) $this->option('limit')));
     $this->info('[tiktok.finance] '.$res['message']);
 })->purpose('Isi potongan & dana cair pesanan TikTok dengan angka resmi Finance API (bukan estimasi persen)');
+
+Artisan::command('crm:sync-shopee-finance {--days=90 : Rentang hari pesanan ke belakang} {--limit=100 : Maksimal pesanan per putaran}', function (
+    ShopeeFinanceSyncService $finance,
+): void {
+    $res = $finance->sync(max(1, (int) $this->option('days')), max(1, (int) $this->option('limit')));
+    $this->info('[shopee.finance] '.$res['message']);
+})->purpose('Isi potongan & dana cair pesanan Shopee dengan angka resmi Escrow API (v2.payment.get_escrow_detail)');
+
+Artisan::command('crm:sync-shopee-orders-history {--days=90 : Rentang hari ke belakang (otomatis dipotong per 14 hari)}', function (
+    OmnichannelSyncService $sync,
+    ShopeeAdapter $shopee,
+    ShopeeFinanceSyncService $finance,
+): void {
+    $sync->ensureDefaultChannels();
+    $channel = Channel::query()->where('code', ChannelCode::Shopee->value)->where('is_active', true)->first();
+    if ($channel === null || ! $shopee->isConfigured($channel)) {
+        $this->info('[shopee.orders_history] dilewati: Shopee belum terhubung ke Production API.');
+
+        return;
+    }
+
+    $days = max(1, min(180, (int) $this->option('days')));
+    $res = $sync->syncOrders($channel, now()->subDays($days));
+    $fin = $finance->sync($days, 200);
+    $this->info("[shopee.orders_history] synced={$res['synced']} orders ({$days} hari) · {$fin['message']}");
+})->purpose('Tarik riwayat pesanan Shopee hingga 180 hari (chunk 14 hari) beserta potongan escrow resminya');
+
+Artisan::command('crm:sync-shopee-health', function (
+    ShopeeHealthMonitorService $health,
+): void {
+    $res = $health->sync();
+    $this->info('[shopee.health] '.$res['message']);
+})->purpose('Periksa kesehatan akun toko Shopee & daftar pengajuan retur aktif');
+
+Artisan::command('crm:sync-shopee-media', function (
+    ShopeeContentLiveService $media,
+): void {
+    $media->checkTokenHealth();
+
+    if ($media->isVideoConnected()) {
+        $vRes = $media->syncVideos(15);
+        $this->info('[shopee.video] '.$vRes['message']);
+    } else {
+        $this->info('[shopee.video] dilewati: Shopee Video API belum disambungkan.');
+    }
+
+    $activeSessionId = (int) (CrmSetting::get('shopee_live_active_session_id') ?? 0);
+    if ($media->isLiveConnected() && $activeSessionId > 0) {
+        $lRes = $media->syncLiveSession($activeSessionId, true);
+        $this->info('[shopee.live] '.$lRes['message']);
+    }
+})->purpose('Tarik konten Shopee Video & pantau sesi Shopee Live aktif via Shopee Open Platform v2');
 
 Artisan::command('crm:tiktok-webhooks {--register : Daftarkan semua topik ke alamat --url} {--url= : Alamat HTTPS publik /webhooks/tiktok}', function (
     TikTokShopAdapter $tiktok,
@@ -316,6 +373,9 @@ Schedule::command('crm:sync-tiktok-official-history --days=360')->everySixHours(
 Schedule::command('crm:sync-tiktok-affiliate-history --days=360')->everySixHours()->withoutOverlapping();
 Schedule::command('crm:sync-all')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-tiktok-finance')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('crm:sync-shopee-finance')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('crm:sync-shopee-health')->everyThirtyMinutes()->withoutOverlapping();
+Schedule::command('crm:sync-shopee-media')->everyThirtyMinutes()->withoutOverlapping();
 Schedule::command('crm:recalculate-rfm')->dailyAt('02:00');
 
 Artisan::command('crm:assistant-briefing {--force : Buat ulang walau sudah ada}', function (BriefingService $briefings): void {

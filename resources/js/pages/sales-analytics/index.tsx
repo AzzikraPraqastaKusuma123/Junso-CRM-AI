@@ -206,6 +206,10 @@ type Props = {
         auto_sync_analytics: boolean;
         tiktok_content_connected?: boolean;
         tiktok_content_synced_at?: string | null;
+        shopee_connected?: boolean;
+        shopee_last_synced_at?: string | null;
+        shopee_live_connected?: boolean;
+        shopee_video_connected?: boolean;
         server_time: string;
     };
     filters: { period: string; from: string; to: string; tab: Tab };
@@ -419,7 +423,8 @@ export default function SalesAnalyticsIndex(props: Props) {
                     <div
                         className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs ${
                             realtimeStatus.tiktok_connected ||
-                            realtimeStatus.web_connected
+                            realtimeStatus.web_connected ||
+                            realtimeStatus.shopee_connected
                                 ? "border-emerald-200 bg-emerald-50/70 text-emerald-950"
                                 : "border-border-subtle bg-surface text-text-muted"
                         }`}
@@ -471,6 +476,49 @@ export default function SalesAnalyticsIndex(props: Props) {
                                         )}
                                     </span>
                                 )}
+                            </span>
+                            <span className="hidden text-emerald-300 sm:inline">
+                                |
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                                <span
+                                    className={`h-2 w-2 rounded-full ${
+                                        realtimeStatus.tiktok_content_connected
+                                            ? "bg-emerald-500"
+                                            : "bg-slate-300"
+                                    }`}
+                                />
+                                <span className="font-semibold text-text-primary">
+                                    {realtimeStatus.tiktok_content_connected
+                                        ? "TikTok Organik Aktif"
+                                        : "TikTok Organik belum aktif"}
+                                </span>
+                            </span>
+                            <span className="hidden text-emerald-300 sm:inline">
+                                |
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                                <span
+                                    className={`h-2 w-2 rounded-full ${
+                                        realtimeStatus.shopee_connected
+                                            ? "animate-pulse bg-emerald-500"
+                                            : "bg-slate-300"
+                                    }`}
+                                />
+                                <span className="font-semibold text-text-primary">
+                                    {realtimeStatus.shopee_connected
+                                        ? "Shopee API Live"
+                                        : "Shopee belum terhubung"}
+                                </span>
+                                {realtimeStatus.shopee_last_synced_at &&
+                                    realtimeStatus.shopee_connected && (
+                                        <span className="text-[11px] opacity-80">
+                                            ·{" "}
+                                            {fmtDate(
+                                                realtimeStatus.shopee_last_synced_at,
+                                            )}
+                                        </span>
+                                    )}
                             </span>
                         </div>
                         <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-text-primary">

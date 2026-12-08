@@ -13,11 +13,14 @@ use App\Models\LiveSession;
 use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\User;
+use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\CrmSettingsService;
 use App\Services\MarketingImportService;
 use App\Services\OmnichannelSyncService;
 use App\Services\SalesAnalyticsService;
+use App\Services\ShopeeContentLiveService;
+use App\Services\ShopeeFinanceSyncService;
 use App\Services\TikTokContentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -47,8 +50,10 @@ class SalesAnalyticsController extends Controller
         Request $request,
         SalesAnalyticsService $analytics,
         TikTokShopAdapter $tiktok,
+        ShopeeAdapter $shopee,
         CrmSettingsService $settings,
         TikTokContentService $tiktokContent,
+        ShopeeContentLiveService $shopeeMedia,
     ): Response {
         /** @var User $user */
         $user = $request->user();
@@ -58,6 +63,8 @@ class SalesAnalyticsController extends Controller
         $data = $analytics->build($start, $end, $isOwner, $user->id, $isOwner);
         $tiktokChannel = Channel::query()->where('code', ChannelCode::TikTok->value)->first();
         $tiktokConnected = $tiktokChannel !== null && $tiktok->isConfigured($tiktokChannel);
+        $shopeeChannel = Channel::query()->where('code', ChannelCode::Shopee->value)->first();
+        $shopeeConnected = $shopeeChannel !== null && $shopee->isConfigured($shopeeChannel);
         $webChannel = Channel::query()->where('code', ChannelCode::WebJunso->value)->first();
         $webUrl = rtrim((string) $settings->get('junso_web_base_url'), '/');
         $webSecret = trim((string) $settings->get('junso_bridge_secret'));
@@ -79,6 +86,10 @@ class SalesAnalyticsController extends Controller
                 'auto_sync_analytics' => (bool) $settings->get('tiktok_auto_sync_analytics'),
                 'tiktok_content_connected' => $tiktokContent->isConnected(),
                 'tiktok_content_synced_at' => $tiktokContent->status()['last_synced_at'],
+                'shopee_connected' => $shopeeConnected,
+                'shopee_last_synced_at' => $shopeeChannel?->last_synced_at?->toIso8601String(),
+                'shopee_live_connected' => $shopeeMedia->isLiveConnected(),
+                'shopee_video_connected' => $shopeeMedia->isVideoConnected(),
                 'server_time' => now()->toIso8601String(),
             ],
             'filters' => [
@@ -129,11 +140,15 @@ class SalesAnalyticsController extends Controller
         Request $request,
         OmnichannelSyncService $sync,
         TikTokShopAdapter $tiktok,
+        ShopeeAdapter $shopee,
         CrmSettingsService $settings,
+        ShopeeFinanceSyncService $shopeeFinance,
+        ShopeeContentLiveService $shopeeMedia,
     ): RedirectResponse {
         $sync->ensureDefaultChannels();
         $webChannel = Channel::query()->where('code', ChannelCode::WebJunso->value)->first();
         $tiktokChannel = Channel::query()->where('code', ChannelCode::TikTok->value)->first();
+        $shopeeChannel = Channel::query()->where('code', ChannelCode::Shopee->value)->first();
         $days = max(1, min(29, (int) $request->input('days', 29)));
 
         $summaries = [];
@@ -155,7 +170,8 @@ class SalesAnalyticsController extends Controller
             }
         }
 
-        if ($tiktokChannel !== null && $tiktok->isConfigured($tiktokChannel)) {
+        $tiktokConfigured = $tiktokChannel !== null && $tiktok->isConfigured($tiktokChannel);
+        if ($tiktokConfigured) {
             try {
                 $prod = $sync->syncProducts($tiktokChannel);
                 $ord = $sync->syncOrders($tiktokChannel);
@@ -169,8 +185,29 @@ class SalesAnalyticsController extends Controller
             } catch (Throwable $e) {
                 $errors[] = 'TikTok Shop: '.$e->getMessage();
             }
-        } elseif (! $webConfigured) {
-            return back()->with('error', 'Belum ada kanal API aktif (Website junso.id / TikTok Shop). Minta Administrator melengkapi kredensial di Setelan API dan menghubungkan akun di Toko Online.');
+        }
+
+        $shopeeConfigured = $shopeeChannel !== null && $shopee->isConfigured($shopeeChannel);
+        if ($shopeeConfigured) {
+            try {
+                $spProd = $sync->syncProducts($shopeeChannel);
+                $spOrd = $sync->syncOrders($shopeeChannel);
+                $shopeeFinance->sync(90, 100);
+                $spVidNote = '';
+                if ($shopeeMedia->isVideoConnected()) {
+                    $vRes = $shopeeMedia->syncVideos(10);
+                    if ($vRes['ok']) {
+                        $spVidNote = ", {$vRes['synced']} video";
+                    }
+                }
+                $summaries[] = "Shopee ({$spProd['synced']} produk, {$spOrd['synced']} pesanan{$spVidNote})";
+            } catch (Throwable $e) {
+                $errors[] = 'Shopee: '.$e->getMessage();
+            }
+        }
+
+        if (! $webConfigured && ! $tiktokConfigured && ! $shopeeConfigured) {
+            return back()->with('error', 'Belum ada kanal API aktif (Website junso.id / TikTok Shop / Shopee). Minta Administrator melengkapi kredensial di Setelan API dan menghubungkan akun di Toko Online.');
         }
 
         if ($summaries !== []) {

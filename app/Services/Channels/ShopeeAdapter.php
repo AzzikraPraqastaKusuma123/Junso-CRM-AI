@@ -102,6 +102,15 @@ class ShopeeAdapter implements MarketplaceChannelInterface
                 'is_active' => true,
             ]);
 
+            try {
+                $shopInfo = $this->callShopApi($channel->fresh(), 'GET', '/api/v2/shop/get_shop_info');
+                if (empty($shopInfo['error']) && ! empty($shopInfo['shop_name'])) {
+                    $channel->update(['shop_name' => mb_substr((string) $shopInfo['shop_name'], 0, 120)]);
+                }
+            } catch (Throwable) {
+                // Nama toko hanya pelengkap tampilan.
+            }
+
             return ['ok' => true, 'message' => "Akun Shopee (Shop ID {$shopId}) berhasil terhubung."];
         } catch (Throwable $e) {
             return ['ok' => false, 'message' => 'Gagal menghubungi server OAuth Shopee: '.$e->getMessage()];
@@ -192,6 +201,10 @@ class ShopeeAdapter implements MarketplaceChannelInterface
 
         try {
             $res = $this->callShopApi($channel, 'GET', '/api/v2/shop/get_shop_info');
+
+            if (empty($res['error']) && ! empty($res['shop_name']) && $channel->shop_name !== $res['shop_name']) {
+                $channel->update(['shop_name' => mb_substr((string) $res['shop_name'], 0, 120)]);
+            }
 
             return [
                 'ok' => empty($res['error']),
@@ -310,31 +323,53 @@ class ShopeeAdapter implements MarketplaceChannelInterface
             return [];
         }
 
-        // Shopee membatasi rentang waktu get_order_list maksimal 15 hari.
-        $earliest = now()->subDays(15)->addMinute();
-        $from = $since === null || $since->lt($earliest) ? ($since === null ? now()->subDays(7) : $earliest) : $since;
+        // Shopee membatasi 1 panggilan get_order_list maksimal 15 hari.
+        // Default ($since = null) menarik 14 hari terakhir (1 jendela cepat);
+        // jika $since > 14 hari ke belakang (mis. backfill 90 hari), otomatis dipotong per 14 hari.
+        $now = now();
+        $start = $since === null
+            ? $now->copy()->subDays(14)
+            : $since->copy();
+
+        $maxBack = $now->copy()->subDays(180);
+        if ($start->lt($maxBack)) {
+            $start = $maxBack;
+        }
 
         $sns = [];
-        $cursor = '';
-        for ($page = 0; $page < self::MAX_PAGES; $page++) {
-            $list = $this->callShopApi($channel, 'GET', '/api/v2/order/get_order_list', [
-                'time_range_field' => 'update_time',
-                'time_from' => $from->timestamp,
-                'time_to' => time(),
-                'page_size' => 100,
-                'cursor' => $cursor,
-            ]);
+        $windowStart = $start->copy();
+        $windows = 0;
 
-            $this->throwIfError($list, 'get_order_list');
-            array_push($sns, ...array_column((array) ($list['response']['order_list'] ?? []), 'order_sn'));
+        while ($windowStart->lt($now) && $windows < 14) {
+            $windowEnd = $windowStart->copy()->addDays(14);
+            if ($windowEnd->gt($now)) {
+                $windowEnd = $now->copy();
+            }
 
-            if (empty($list['response']['more'])) {
-                break;
+            $cursor = '';
+            for ($page = 0; $page < self::MAX_PAGES; $page++) {
+                $list = $this->callShopApi($channel, 'GET', '/api/v2/order/get_order_list', [
+                    'time_range_field' => 'update_time',
+                    'time_from' => $windowStart->timestamp,
+                    'time_to' => $windowEnd->timestamp,
+                    'page_size' => 100,
+                    'cursor' => $cursor,
+                ]);
+
+                $this->throwIfError($list, 'get_order_list');
+                array_push($sns, ...array_column((array) ($list['response']['order_list'] ?? []), 'order_sn'));
+
+                if (empty($list['response']['more'])) {
+                    break;
+                }
+                $cursor = (string) ($list['response']['next_cursor'] ?? '');
+                if ($cursor === '') {
+                    break;
+                }
             }
-            $cursor = (string) ($list['response']['next_cursor'] ?? '');
-            if ($cursor === '') {
-                break;
-            }
+
+            $windowStart = $windowEnd->copy()->addSecond();
+            $windows++;
         }
 
         if ($sns === []) {
@@ -355,6 +390,245 @@ class ShopeeAdapter implements MarketplaceChannelInterface
         }
 
         return $orders;
+    }
+
+    /**
+     * Ambil rincian escrow & potongan resmi Shopee untuk 1 pesanan (v2.payment.get_escrow_detail).
+     *
+     * @return array{ok: bool, order_sn: string, settled: bool, escrow_amount: int, platform_fee: int, commission_fee: int, service_fee: int, transaction_fee: int, message: string}
+     */
+    public function fetchEscrowDetail(Channel $channel, string $orderSn): array
+    {
+        $empty = [
+            'ok' => false,
+            'order_sn' => $orderSn,
+            'settled' => false,
+            'escrow_amount' => 0,
+            'platform_fee' => 0,
+            'commission_fee' => 0,
+            'service_fee' => 0,
+            'transaction_fee' => 0,
+            'message' => '',
+        ];
+
+        if (! $this->isConfigured($channel)) {
+            $empty['message'] = 'Akun Shopee belum terhubung.';
+
+            return $empty;
+        }
+
+        try {
+            $res = $this->callShopApi($channel, 'GET', '/api/v2/payment/get_escrow_detail', [
+                'order_sn' => $orderSn,
+            ]);
+
+            if (! empty($res['error'])) {
+                $empty['message'] = (string) ($res['message'] ?? $res['error']);
+
+                return $empty;
+            }
+
+            $income = (array) ($res['response']['order_income'] ?? $res['response']['escrow_detail']['order_income'] ?? []);
+            if ($income === []) {
+                return [
+                    ...$empty,
+                    'ok' => true,
+                    'settled' => false,
+                    'message' => 'Data escrow belum tersedia dari Shopee.',
+                ];
+            }
+
+            return $this->parseEscrowIncome($orderSn, $income);
+        } catch (Throwable $e) {
+            $empty['message'] = $e->getMessage();
+
+            return $empty;
+        }
+    }
+
+    /**
+     * Ambil rincian escrow resmi secara batch (maks 20 pesanan per panggilan).
+     *
+     * @param  list<string>  $orderSns
+     * @return array{ok: bool, items: array<string, array<string, mixed>>, message: string}
+     */
+    public function fetchEscrowDetailBatch(Channel $channel, array $orderSns): array
+    {
+        if (! $this->isConfigured($channel) || $orderSns === []) {
+            return ['ok' => false, 'items' => [], 'message' => 'Tidak ada pesanan Shopee untuk ditarik escrow.'];
+        }
+
+        $items = [];
+        try {
+            foreach (array_chunk(array_values(array_unique($orderSns)), 20) as $chunk) {
+                $res = $this->callShopApi($channel, 'POST', '/api/v2/payment/get_escrow_detail_batch', [], [
+                    'order_sn_list' => $chunk,
+                ]);
+
+                if (! empty($res['error'])) {
+                    return [
+                        'ok' => false,
+                        'items' => $items,
+                        'message' => (string) ($res['message'] ?? $res['error']),
+                    ];
+                }
+
+                foreach ((array) ($res['response'] ?? []) as $entry) {
+                    $detail = (array) ($entry['escrow_detail'] ?? $entry);
+                    $sn = (string) ($detail['order_sn'] ?? '');
+                    $income = (array) ($detail['order_income'] ?? []);
+                    if ($sn !== '' && $income !== []) {
+                        $items[$sn] = $this->parseEscrowIncome($sn, $income);
+                    }
+                }
+            }
+
+            return ['ok' => true, 'items' => $items, 'message' => 'OK'];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'items' => $items, 'message' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $income
+     * @return array{ok: bool, order_sn: string, settled: bool, escrow_amount: int, platform_fee: int, commission_fee: int, service_fee: int, transaction_fee: int, message: string}
+     */
+    private function parseEscrowIncome(string $orderSn, array $income): array
+    {
+        $escrow = (int) round((float) ($income['escrow_amount'] ?? 0));
+        $commission = max(0, (int) round(abs((float) ($income['commission_fee'] ?? 0))));
+        $service = max(0, (int) round(abs((float) ($income['service_fee'] ?? 0))));
+        $transaction = max(0, (int) round(abs((float) ($income['seller_transaction_fee'] ?? $income['credit_card_transaction_fee'] ?? 0))));
+        $amsCommission = max(0, (int) round(abs((float) ($income['order_ams_commission_fee'] ?? 0))));
+        $totalFee = $commission + $service + $transaction + $amsCommission;
+
+        return [
+            'ok' => true,
+            'order_sn' => $orderSn,
+            'settled' => true,
+            'escrow_amount' => $escrow,
+            'platform_fee' => $totalFee,
+            'commission_fee' => $commission,
+            'service_fee' => $service,
+            'transaction_fee' => $transaction,
+            'message' => 'OK',
+        ];
+    }
+
+    /**
+     * Ambil performa & kesehatan akun toko Shopee resmi (v2.account_health.get_shop_performance).
+     *
+     * @return array{ok: bool, rating: int|null, overall_label: string|null, metrics: list<array<string, mixed>>, message: string}
+     */
+    public function fetchShopPerformance(Channel $channel): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'rating' => null, 'overall_label' => null, 'metrics' => [], 'message' => 'Shopee belum terhubung.'];
+        }
+
+        try {
+            $res = $this->callShopApi($channel, 'GET', '/api/v2/account_health/get_shop_performance');
+            if (! empty($res['error'])) {
+                return [
+                    'ok' => false,
+                    'rating' => null,
+                    'overall_label' => null,
+                    'metrics' => [],
+                    'message' => (string) ($res['message'] ?? $res['error']),
+                ];
+            }
+
+            $resp = (array) ($res['response'] ?? []);
+            $rating = isset($resp['overall_performance']['rating']) ? (int) $resp['overall_performance']['rating'] : null;
+            $label = match ($rating) {
+                4 => 'Sangat Baik',
+                3 => 'Baik',
+                2 => 'Perlu Perbaikan',
+                1 => 'Buruk',
+                default => null,
+            };
+
+            $metrics = [];
+            foreach ((array) ($resp['metric_list'] ?? []) as $m) {
+                if (! is_array($m)) {
+                    continue;
+                }
+                $metrics[] = [
+                    'id' => (int) ($m['metric_id'] ?? 0),
+                    'name' => (string) ($m['metric_name'] ?? ''),
+                    'current' => $m['current_period'] ?? null,
+                    'target' => $m['target'] ?? null,
+                    'unit' => (string) ($m['unit'] ?? ''),
+                ];
+            }
+
+            return [
+                'ok' => true,
+                'rating' => $rating,
+                'overall_label' => $label,
+                'metrics' => $metrics,
+                'message' => 'OK',
+            ];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'rating' => null, 'overall_label' => null, 'metrics' => [], 'message' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * Ambil daftar retur & pengembalian dana Shopee (v2.returns.get_return_list).
+     *
+     * @return array{ok: bool, returns: list<array<string, mixed>>, message: string}
+     */
+    public function fetchReturns(Channel $channel, int $days = 30): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'returns' => [], 'message' => 'Shopee belum terhubung.'];
+        }
+
+        $now = now();
+        $start = $now->copy()->subDays(max(1, min(14, $days)));
+        $returns = [];
+
+        try {
+            $pageNo = 0;
+            do {
+                $res = $this->callShopApi($channel, 'GET', '/api/v2/returns/get_return_list', [
+                    'page_no' => $pageNo,
+                    'page_size' => 50,
+                    'create_time_from' => $start->timestamp,
+                    'create_time_to' => $now->timestamp,
+                ]);
+
+                if (! empty($res['error'])) {
+                    return [
+                        'ok' => false,
+                        'returns' => $returns,
+                        'message' => (string) ($res['message'] ?? $res['error']),
+                    ];
+                }
+
+                foreach ((array) ($res['response']['return'] ?? []) as $row) {
+                    if (! is_array($row)) {
+                        continue;
+                    }
+                    $returns[] = [
+                        'return_sn' => (string) ($row['return_sn'] ?? ''),
+                        'order_sn' => (string) ($row['order_sn'] ?? ''),
+                        'status' => (string) ($row['status'] ?? ''),
+                        'reason' => (string) ($row['reason'] ?? ''),
+                        'refund_amount' => (int) round((float) ($row['refund_amount'] ?? 0)),
+                        'create_time' => isset($row['create_time']) ? Carbon::createFromTimestamp((int) $row['create_time'])->toIso8601String() : null,
+                    ];
+                }
+
+                $more = (bool) ($res['response']['more'] ?? false);
+                $pageNo++;
+            } while ($more && $pageNo < 10);
+
+            return ['ok' => true, 'returns' => $returns, 'message' => 'OK'];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'returns' => $returns, 'message' => $e->getMessage()];
+        }
     }
 
     public function pushStock(Channel $channel, ChannelListing $listing, int $availableStock): bool

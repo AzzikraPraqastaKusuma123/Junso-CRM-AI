@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\CrmSettingsService;
 use App\Services\OmnichannelSyncService;
+use App\Services\ShopeeContentLiveService;
 use App\Services\TikTokContentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -12,8 +13,12 @@ use Inertia\Response;
 
 class SettingsController extends Controller
 {
-    public function index(CrmSettingsService $settings, OmnichannelSyncService $sync, TikTokContentService $tiktokContent): Response
-    {
+    public function index(
+        CrmSettingsService $settings,
+        OmnichannelSyncService $sync,
+        TikTokContentService $tiktokContent,
+        ShopeeContentLiveService $shopeeMedia,
+    ): Response {
         $display = $settings->forDisplay();
 
         return Inertia::render('settings/index', [
@@ -24,6 +29,12 @@ class SettingsController extends Controller
             ],
             'webOverview' => $sync->getWebBridgeOverview(),
             'tiktokContent' => $tiktokContent->status(),
+            'shopeeVideo' => $shopeeMedia->videoStatus(),
+            'shopeeLive' => $shopeeMedia->liveStatus(),
+            'callbackUrls' => [
+                'shopee' => url('/channels/shopee/callback'),
+                'tiktok' => url('/channels/tiktok/callback'),
+            ],
             'webhookUrls' => [
                 'junso' => url('/webhooks/junso'),
                 'shopee' => url('/webhooks/shopee'),
@@ -40,6 +51,10 @@ class SettingsController extends Controller
             'shopee_partner_id' => ['nullable', 'string', 'max:64'],
             'shopee_partner_key' => ['nullable', 'string', 'max:255'],
             'shopee_env' => ['required', 'in:sandbox,production'],
+            'shopee_video_partner_id' => ['nullable', 'string', 'max:64'],
+            'shopee_video_partner_key' => ['nullable', 'string', 'max:255'],
+            'shopee_live_partner_id' => ['nullable', 'string', 'max:64'],
+            'shopee_live_partner_key' => ['nullable', 'string', 'max:255'],
             'tiktok_app_key' => ['nullable', 'string', 'max:100'],
             'tiktok_app_secret' => ['nullable', 'string', 'max:255'],
             'tiktok_env' => ['required', 'in:sandbox,production'],

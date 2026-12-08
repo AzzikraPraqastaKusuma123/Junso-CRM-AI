@@ -10,6 +10,7 @@ use App\Models\OmnichannelOrder;
 use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\ErpReportService;
+use App\Services\ShopeeFinanceSyncService;
 use App\Services\TikTokFinanceSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -73,6 +74,17 @@ class FinanceErpController extends Controller
             ->filter(fn (OmnichannelOrder $o): bool => in_array($o->fee_source, OmnichannelOrder::OFFICIAL_FEE_SOURCES, true))
             ->count();
 
+        $shopeeChannel = Channel::query()->where('code', ChannelCode::Shopee->value)->first();
+        $shopeePaidOrders = $shopeeChannel !== null
+            ? OmnichannelOrder::query()
+                ->where('channel_id', $shopeeChannel->id)
+                ->whereIn('status_unified', ErpReportService::PAID_STATUSES)
+                ->get(['id', 'fee_source'])
+            : collect();
+        $shopeeReconciled = $shopeePaidOrders
+            ->filter(fn (OmnichannelOrder $o): bool => in_array($o->fee_source, OmnichannelOrder::OFFICIAL_FEE_SOURCES, true))
+            ->count();
+
         return Inertia::render('finance/index', [
             'period' => $period,
             'kpis' => $summary['kpis'],
@@ -82,6 +94,12 @@ class FinanceErpController extends Controller
                 'total_paid_orders' => $tiktokPaidOrders->count(),
                 'reconciled_orders' => $reconciledCount,
                 'pending_orders' => max(0, $tiktokPaidOrders->count() - $reconciledCount),
+            ],
+            'shopeeReconciliation' => [
+                'connected' => $shopeeChannel !== null && $shopee->isConfigured($shopeeChannel),
+                'total_paid_orders' => $shopeePaidOrders->count(),
+                'reconciled_orders' => $shopeeReconciled,
+                'pending_orders' => max(0, $shopeePaidOrders->count() - $shopeeReconciled),
             ],
             'lastPaidOrderAt' => $lastPaidAt->isEmpty()
                 ? null
@@ -155,6 +173,17 @@ class FinanceErpController extends Controller
      * (otomatis juga berjalan tiap 15 menit lewat crm:sync-tiktok-finance).
      */
     public function reconcileTikTok(TikTokFinanceSyncService $finance): RedirectResponse
+    {
+        $res = $finance->sync(90, 200);
+
+        return back()->with($res['ok'] ? 'success' : 'error', $res['message']);
+    }
+
+    /**
+     * Tarik potongan & dana cair resmi (Escrow) dari Shopee Payment API sekarang juga
+     * (otomatis berjalan tiap 15 menit lewat crm:sync-shopee-finance).
+     */
+    public function reconcileShopee(ShopeeFinanceSyncService $finance): RedirectResponse
     {
         $res = $finance->sync(90, 200);
 

@@ -9,6 +9,8 @@ use App\Models\SystemAlert;
 use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\OmnichannelSyncService;
+use App\Services\ShopeeContentLiveService;
+use App\Services\ShopeeHealthMonitorService;
 use App\Services\SystemAlertService;
 use App\Services\TikTokAffiliateSyncService;
 use App\Services\TikTokContentService;
@@ -118,6 +120,8 @@ class SystemAlertController extends Controller
         TikTokShopAdapter $tiktok,
         TikTokAffiliateSyncService $affiliateSync,
         TikTokContentService $tiktokContent,
+        ShopeeHealthMonitorService $shopeeHealth,
+        ShopeeContentLiveService $shopeeMedia,
     ): RedirectResponse {
         $sync->ensureDefaultChannels();
         $issues = 0;
@@ -163,9 +167,24 @@ class SystemAlertController extends Controller
                     $alerts->resolveByCode('tiktok.affiliate_sync_failed', $channel, 'TikTok Affiliate API sehat.');
                 }
             }
+
+            if ($channel->code === ChannelCode::Shopee && $res['ok']) {
+                $spHealth = $shopeeHealth->sync($channel);
+                if ($spHealth['open_returns_count'] > 0) {
+                    $issues++;
+                }
+            }
         }
 
         if (! $tiktokContent->checkTokenHealth()) {
+            $issues++;
+        }
+
+        $spMediaHealth = $shopeeMedia->checkTokenHealth();
+        if (! $spMediaHealth['video_ok']) {
+            $issues++;
+        }
+        if (! $spMediaHealth['live_ok']) {
             $issues++;
         }
 

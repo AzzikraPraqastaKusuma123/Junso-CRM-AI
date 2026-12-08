@@ -19,6 +19,7 @@ use App\Http\Controllers\LivePageController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\SalesAnalyticsController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\ShopeeMediaController;
 use App\Http\Controllers\TikTokContentController;
 use App\Http\Controllers\SyncLogController;
 use App\Http\Controllers\SystemAlertController;
@@ -118,6 +119,13 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/settings/tiktok-content/callback', [TikTokContentController::class, 'callback'])->name('tiktok-content.callback');
         Route::post('/settings/tiktok-content/sync', [TikTokContentController::class, 'sync'])->middleware('throttle:10,1')->name('tiktok-content.sync');
         Route::delete('/settings/tiktok-content', [TikTokContentController::class, 'disconnect'])->name('tiktok-content.disconnect');
+        Route::get('/settings/shopee-video/connect', [ShopeeMediaController::class, 'connectVideo'])->name('shopee-video.connect');
+        Route::get('/settings/shopee-video/callback', [ShopeeMediaController::class, 'callbackVideo'])->name('shopee-video.callback');
+        Route::post('/settings/shopee-video/sync', [ShopeeMediaController::class, 'syncVideo'])->middleware('throttle:10,1')->name('shopee-video.sync');
+        Route::delete('/settings/shopee-video', [ShopeeMediaController::class, 'disconnectVideo'])->name('shopee-video.disconnect');
+        Route::get('/settings/shopee-live/connect', [ShopeeMediaController::class, 'connectLive'])->name('shopee-live.connect');
+        Route::get('/settings/shopee-live/callback', [ShopeeMediaController::class, 'callbackLive'])->name('shopee-live.callback');
+        Route::delete('/settings/shopee-live', [ShopeeMediaController::class, 'disconnectLive'])->name('shopee-live.disconnect');
         Route::post('/settings/alerts/test', [SystemAlertController::class, 'testNotification'])->middleware('throttle:10,1')->name('settings.alerts.test');
         Route::get('/admin/alerts', [SystemAlertController::class, 'index'])->name('admin.alerts.index');
         Route::get('/admin/alerts/live', [SystemAlertController::class, 'live'])->name('admin.alerts.live');
@@ -178,6 +186,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             Route::delete('/finance/expenses/{expense}', [FinanceErpController::class, 'destroyExpense'])->name('finance.expenses.destroy');
             Route::put('/finance/sku-costs', [FinanceErpController::class, 'updateSkuCosts'])->name('finance.sku-costs.update');
             Route::post('/finance/reconcile-tiktok', [FinanceErpController::class, 'reconcileTikTok'])->middleware('throttle:10,1')->name('finance.reconcile-tiktok');
+            Route::post('/finance/reconcile-shopee', [FinanceErpController::class, 'reconcileShopee'])->middleware('throttle:10,1')->name('finance.reconcile-shopee');
         });
 
         Route::middleware('permission:warehouse.manage')->group(function (): void {
@@ -227,6 +236,8 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     // Pengelolaan Form Builder, Edit Data Akun Affiliate, & Sinkronisasi/Verifikasi TikTok Affiliate (khusus Owner & Administrator).
     Route::middleware('role:owner,administrator')->group(function (): void {
         Route::get('/alerts/live', [SystemAlertController::class, 'live'])->middleware('throttle:60,1')->name('alerts.live');
+        Route::post('/live/check-connections', [LivePageController::class, 'checkConnections'])->middleware('throttle:15,1')->name('live.check-connections');
+        Route::post('/live/shopee-session', [ShopeeMediaController::class, 'syncLiveSession'])->middleware('throttle:20,1')->name('live.shopee-session');
         Route::post('/sync-all-apis', [ChannelController::class, 'syncAll'])->middleware('throttle:10,1')->name('sync-all-apis');
         Route::post('/affiliates/sync-tiktok', [AffiliateHubController::class, 'syncTikTok'])->middleware('throttle:10,1')->name('affiliates.sync-tiktok');
         Route::post('/affiliates/verify-tiktok-all', [AffiliateHubController::class, 'verifyAllSubmissions'])->middleware('throttle:10,1')->name('affiliates.verify-tiktok-all');

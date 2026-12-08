@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class OmnichannelOrder extends Model
 {
     /** Sumber angka potongan yang berasal dari laporan resmi marketplace. */
-    public const OFFICIAL_FEE_SOURCES = ['tiktok_settled', 'tiktok_estimate'];
+    public const OFFICIAL_FEE_SOURCES = ['tiktok_settled', 'tiktok_estimate', 'shopee_escrow'];
 
     protected $fillable = [
         'channel_id',
