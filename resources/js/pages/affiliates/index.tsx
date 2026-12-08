@@ -116,6 +116,7 @@ type TikTokStatus = {
     sync_message: string;
     scope_missing: boolean;
     marketplace_scope_missing: boolean;
+    marketplace_granted?: boolean;
     marketplace_message: string;
     last_synced_at: string | null;
 };
@@ -761,16 +762,18 @@ export default function AffiliatesIndex() {
                                                 ? 'border-amber-300 bg-amber-50 text-amber-900'
                                                 : !tiktokStatus.tiktok_connected
                                                   ? 'border-slate-200 bg-slate-100 text-slate-600'
-                                                  : tiktokStatus.marketplace_message
-                                                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                                      : 'border-slate-200 bg-slate-50 text-slate-700'
+                                                  : tiktokStatus.marketplace_message ||
+                                                      tiktokStatus.marketplace_granted
+                                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                                    : 'border-slate-200 bg-slate-50 text-slate-700'
                                         }`}
                                     >
                                         <span
                                             className={`h-1.5 w-1.5 rounded-full ${
                                                 tiktokStatus.marketplace_scope_missing
                                                     ? 'bg-amber-500'
-                                                    : tiktokStatus.marketplace_message
+                                                    : tiktokStatus.marketplace_message ||
+                                                        tiktokStatus.marketplace_granted
                                                       ? 'bg-emerald-500'
                                                       : 'bg-slate-400'
                                             }`}
@@ -780,7 +783,8 @@ export default function AffiliatesIndex() {
                                             ? 'Butuh OAuth Ulang'
                                             : !tiktokStatus.tiktok_connected
                                               ? 'Terputus'
-                                              : tiktokStatus.marketplace_message
+                                              : tiktokStatus.marketplace_message ||
+                                                  tiktokStatus.marketplace_granted
                                                 ? 'Aktif'
                                                 : 'Belum Diuji'}
                                     </span>

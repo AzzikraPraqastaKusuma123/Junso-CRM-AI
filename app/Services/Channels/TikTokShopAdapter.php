@@ -1529,7 +1529,7 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
      *   orders: list<array<string, mixed>>
      * }
      */
-    public function fetchAffiliateOrders(Channel $channel, Carbon $since): array
+    public function fetchAffiliateOrders(Channel $channel, Carbon $since, ?Carbon $until = null): array
     {
         if (! $this->isConfigured($channel)) {
             return [
@@ -1542,7 +1542,7 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
 
         $body = [
             'create_time_ge' => $since->timestamp,
-            'create_time_lt' => now()->timestamp,
+            'create_time_lt' => ($until ?? now())->timestamp,
         ];
 
         $paths = [

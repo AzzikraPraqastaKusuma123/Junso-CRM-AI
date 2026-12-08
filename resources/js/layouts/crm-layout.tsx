@@ -101,6 +101,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
     const [quickSheetOpen, setQuickSheetOpen] = useState(false);
     const [quickNoteModalOpen, setQuickNoteModalOpen] = useState(false);
     const [notifOpen, setNotifOpen] = useState(false);
+    const [syncingAllApis, setSyncingAllApis] = useState(false);
     useLiveSync(url);
     const activity = useActivityFeed(props.activity);
     const { markRead: markActivityRead } = activity;
@@ -891,6 +892,37 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             >
                                 <Search className="h-[18px] w-[18px]" />
                             </button>
+
+                            {(role === "administrator" || role === "owner") && (
+                                <button
+                                    type="button"
+                                    disabled={syncingAllApis}
+                                    onClick={() =>
+                                        router.post(
+                                            "/sync-all-apis",
+                                            {},
+                                            {
+                                                preserveScroll: true,
+                                                onStart: () =>
+                                                    setSyncingAllApis(true),
+                                                onFinish: () =>
+                                                    setSyncingAllApis(false),
+                                            },
+                                        )
+                                    }
+                                    title="Refresh manual semua API terhubung (Website junso.id, TikTok Shop, Affiliate & Konten)"
+                                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-[12px] font-semibold text-text-primary shadow-xs transition-colors hover:border-navy hover:bg-surface-muted disabled:opacity-60 sm:px-3"
+                                >
+                                    <RefreshCw
+                                        className={`h-3.5 w-3.5 text-navy ${syncingAllApis ? "animate-spin" : ""}`}
+                                    />
+                                    <span className="hidden sm:inline">
+                                        {syncingAllApis
+                                            ? "Menyinkronkan..."
+                                            : "Refresh API"}
+                                    </span>
+                                </button>
+                            )}
 
                             <button
                                 type="button"

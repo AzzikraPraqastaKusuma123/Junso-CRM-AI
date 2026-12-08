@@ -12,6 +12,7 @@ use App\Services\CrmSettingsService;
 use App\Services\OmnichannelSyncService;
 use App\Services\SystemAlertService;
 use App\Services\TikTokAffiliateSyncService;
+use App\Services\TikTokContentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -208,21 +209,39 @@ class ChannelController extends Controller
     public function syncAll(
         OmnichannelSyncService $sync,
         CrmSettingsService $settings,
+        ShopeeAdapter $shopee,
         TikTokShopAdapter $tiktok,
         SystemAlertService $alerts,
         TikTokAffiliateSyncService $affiliateSync,
+        TikTokContentService $tiktokContent,
     ): RedirectResponse {
         $sync->ensureDefaultChannels();
         $totalProducts = 0;
         $totalOrders = 0;
+        $totalCustomers = 0;
         $totalLive = 0;
         $totalVideos = 0;
+        $totalAffOrders = 0;
+        $syncedChannels = [];
         $errors = [];
 
         foreach (Channel::query()->where('is_active', true)->get() as $channel) {
             if (! $channel->code->isOnlineApi()) {
                 continue;
             }
+
+            $isReady = match ($channel->code) {
+                ChannelCode::WebJunso => trim((string) $settings->get('junso_web_base_url')) !== ''
+                    && trim((string) $settings->get('junso_bridge_secret')) !== '',
+                ChannelCode::Shopee => $shopee->isConfigured($channel),
+                ChannelCode::TikTok => $tiktok->isConfigured($channel),
+                ChannelCode::OfflineEvent => false,
+            };
+
+            if (! $isReady) {
+                continue;
+            }
+
             try {
                 $alerts->checkTokenHealth($channel);
 
@@ -230,23 +249,30 @@ class ChannelController extends Controller
                 $totalProducts += $prodRes['synced'];
 
                 if ($channel->code === ChannelCode::WebJunso) {
-                    $sync->syncCustomersFromWeb($channel);
+                    $custRes = $sync->syncCustomersFromWeb($channel);
+                    $totalCustomers += $custRes['synced'];
                 }
 
                 $ordRes = $sync->syncOrders($channel);
                 $totalOrders += $ordRes['synced'];
+                $syncedChannels[] = $channel->code->label();
 
                 if (
                     $channel->code === ChannelCode::TikTok
                     && $tiktok->isConfigured($channel)
                     && (bool) $settings->get('tiktok_auto_sync_analytics')
                 ) {
-                    $analytics = $sync->syncTikTokAnalytics($channel, 7);
+                    $analytics = $sync->syncTikTokAnalytics($channel, 29);
                     $totalLive += $analytics['live_synced'];
                     $totalVideos += $analytics['video_synced'];
 
                     try {
-                        $affiliateSync->sync(30, false);
+                        $affRes = $affiliateSync->sync(365, true);
+                        $totalAffOrders += (int) ($affRes['synced'] ?? 0);
+                        $ver = $affiliateSync->verifyPendingSubmissions(15, false);
+                        if ($ver['checked'] === 0) {
+                            $affiliateSync->probeMarketplaceAccess();
+                        }
                     } catch (Throwable) {
                         // Status affiliate dicatat terpisah oleh TikTokAffiliateSyncService.
                     }
@@ -266,13 +292,34 @@ class ChannelController extends Controller
             }
         }
 
-        if ($errors !== []) {
-            return back()->with('error', 'Sinkron 3 kanal selesai dengan kendala: '.implode(' | ', $errors));
+        if ($tiktokContent->isConnected()) {
+            try {
+                $contentRes = $tiktokContent->sync(10);
+                if ($contentRes['ok']) {
+                    $totalVideos += (int) $contentRes['synced'];
+                }
+            } catch (Throwable $e) {
+                $errors[] = 'Konten TikTok: '.$e->getMessage();
+            }
         }
 
-        $extra = ($totalLive > 0 || $totalVideos > 0) ? ", {$totalLive} sesi Live & {$totalVideos} video" : '';
+        if ($errors !== []) {
+            return back()->with('error', 'Sinkron semua API selesai dengan kendala: '.implode(' | ', $errors));
+        }
 
-        return back()->with('success', "Sinkron 3 kanal selesai: {$totalProducts} produk, {$totalOrders} pesanan{$extra} diperbarui.");
+        $parts = ["{$totalProducts} produk", "{$totalOrders} pesanan"];
+        if ($totalCustomers > 0) {
+            $parts[] = "{$totalCustomers} pelanggan";
+        }
+        if ($totalLive > 0 || $totalVideos > 0) {
+            $parts[] = "{$totalLive} LIVE & {$totalVideos} video";
+        }
+        if ($totalAffOrders > 0) {
+            $parts[] = "{$totalAffOrders} order affiliate";
+        }
+        $chLabel = $syncedChannels !== [] ? ' ('.implode(' + ', $syncedChannels).')' : '';
+
+        return back()->with('success', 'Refresh semua API'.$chLabel.' selesai: '.implode(', ', $parts).' diperbarui.');
     }
 
     public function refreshToken(

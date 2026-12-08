@@ -97,8 +97,56 @@ class TikTokAffiliateSyncService
         }
 
         try {
-            $since = now()->subDays(max(1, min(90, $daysBack)));
-            $res = $this->tiktok->fetchAffiliateOrders($channel, $since);
+            $totalDays = max(1, min(365, $daysBack));
+            $windowEnd = now();
+            $targetStart = now()->subDays($totalDays);
+            $allOrders = [];
+            $seenKeys = [];
+            $res = [
+                'ok' => false,
+                'scope_missing' => false,
+                'message' => 'Tidak dapat menghubungi TikTok Shop Affiliate Seller API.',
+                'orders' => [],
+            ];
+            $chunksTried = 0;
+
+            while ($windowEnd->gt($targetStart) && $chunksTried < 5) {
+                $chunkStart = $windowEnd->copy()->subDays(min(89, $totalDays));
+                if ($chunkStart->lt($targetStart)) {
+                    $chunkStart = $targetStart->copy();
+                }
+
+                $chunkRes = $this->tiktok->fetchAffiliateOrders($channel, $chunkStart, $windowEnd);
+                $chunksTried++;
+
+                if (! $chunkRes['ok']) {
+                    if ($chunksTried === 1) {
+                        $res = $chunkRes;
+                    }
+                    break;
+                }
+
+                $res = $chunkRes;
+                foreach ($chunkRes['orders'] as $row) {
+                    $dedup = ($row['external_order_id'] ?? '').'|'.($row['external_line_id'] ?? '');
+                    if (! isset($seenKeys[$dedup])) {
+                        $seenKeys[$dedup] = true;
+                        $allOrders[] = $row;
+                    }
+                }
+
+                $windowEnd = $chunkStart->copy();
+                if ($totalDays <= 89) {
+                    break;
+                }
+            }
+
+            if ($res['ok']) {
+                $res['orders'] = $allOrders;
+                $res['message'] = count($allOrders) > 0
+                    ? count($allOrders)." transaksi affiliate ({$totalDays} hari) berhasil ditarik dari TikTok Shop."
+                    : "Terhubung ke TikTok Affiliate API (0 transaksi affiliate dalam {$totalDays} hari terakhir).";
+            }
 
             if (! $res['ok']) {
                 $status = $res['scope_missing'] ? 'scope_missing' : 'error';
@@ -138,13 +186,16 @@ class TikTokAffiliateSyncService
             $listingSkuMap = ChannelListing::query()
                 ->where('channel_id', $channel->id)
                 ->whereNotNull('master_sku_id')
-                ->get(['external_product_id', 'external_sku_id', 'master_sku_id']);
+                ->get(['external_product_id', 'external_variant_id', 'external_sku', 'master_sku_id']);
 
             $byExtSku = [];
             $byExtProd = [];
             foreach ($listingSkuMap as $l) {
-                if ($l->external_sku_id) {
-                    $byExtSku[(string) $l->external_sku_id] = $l->master_sku_id;
+                if ($l->external_variant_id) {
+                    $byExtSku[(string) $l->external_variant_id] = $l->master_sku_id;
+                }
+                if ($l->external_sku) {
+                    $byExtSku[(string) $l->external_sku] = $l->master_sku_id;
                 }
                 if ($l->external_product_id) {
                     $byExtProd[(string) $l->external_product_id] = $l->master_sku_id;
@@ -348,6 +399,7 @@ class TikTokAffiliateSyncService
             CrmSetting::set(self::SETTING_MARKETPLACE_MESSAGE, mb_substr($res['message'], 0, 500));
         } elseif ($res['status'] === 'not_found') {
             CrmSetting::set(self::SETTING_MARKETPLACE_SCOPE_MISSING, '0');
+            CrmSetting::set(self::SETTING_MARKETPLACE_MESSAGE, 'Creator Marketplace API TikTok aktif.');
         }
 
         $submission->update([
@@ -410,6 +462,42 @@ class TikTokAffiliateSyncService
     }
 
     /**
+     * Uji langsung koneksi Creator Marketplace API (Scope 925572) memakai 1 kreator terdeteksi
+     * ketika belum ada anggota terdaftar, sehingga status chip langsung akurat.
+     *
+     * @return array{ok: bool, status: string, message: string}
+     */
+    public function probeMarketplaceAccess(): array
+    {
+        $channel = Channel::query()
+            ->where('code', ChannelCode::TikTok->value)
+            ->where('is_active', true)
+            ->first();
+
+        if ($channel === null || ! $this->tiktok->isConfigured($channel)) {
+            return ['ok' => false, 'status' => 'disconnected', 'message' => 'TikTok Shop belum terhubung.'];
+        }
+
+        $detected = $this->analyticsAffiliateCreators(false)['creators'];
+        $sampleHandle = isset($detected[0]['handle']) ? (string) $detected[0]['handle'] : 'junsoofficial';
+        $res = $this->tiktok->lookupMarketplaceCreator($channel, $sampleHandle);
+
+        if ($res['status'] === 'verified' || $res['status'] === 'not_found') {
+            CrmSetting::set(self::SETTING_MARKETPLACE_SCOPE_MISSING, '0');
+            CrmSetting::set(self::SETTING_MARKETPLACE_MESSAGE, 'Creator Marketplace API TikTok aktif.');
+
+            return ['ok' => true, 'status' => $res['status'], 'message' => 'Creator Marketplace API TikTok aktif.'];
+        }
+
+        if ($res['status'] === 'scope_missing') {
+            CrmSetting::set(self::SETTING_MARKETPLACE_SCOPE_MISSING, '1');
+            CrmSetting::set(self::SETTING_MARKETPLACE_MESSAGE, mb_substr($res['message'], 0, 500));
+        }
+
+        return ['ok' => false, 'status' => $res['status'], 'message' => $res['message']];
+    }
+
+    /**
      * Status koneksi & sinkronisasi terakhir TikTok Affiliate Seller API.
      *
      * @return array{
@@ -454,6 +542,7 @@ class TikTokAffiliateSyncService
             'sync_message' => $message,
             'scope_missing' => $scopeMissing,
             'marketplace_scope_missing' => CrmSetting::get(self::SETTING_MARKETPLACE_SCOPE_MISSING) === '1',
+            'marketplace_granted' => in_array('seller.creator_marketplace.read', $grantedScopes, true),
             'marketplace_message' => (string) (CrmSetting::get(self::SETTING_MARKETPLACE_MESSAGE) ?? ''),
             'last_synced_at' => $lastSynced ? (string) $lastSynced : null,
             'token_expires_at' => $channel?->token_expires_at?->toIso8601String(),

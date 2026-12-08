@@ -226,6 +226,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
 
     // Pengelolaan Form Builder, Edit Data Akun Affiliate, & Sinkronisasi/Verifikasi TikTok Affiliate (khusus Owner & Administrator).
     Route::middleware('role:owner,administrator')->group(function (): void {
+        Route::post('/sync-all-apis', [ChannelController::class, 'syncAll'])->middleware('throttle:10,1')->name('sync-all-apis');
         Route::post('/affiliates/sync-tiktok', [AffiliateHubController::class, 'syncTikTok'])->middleware('throttle:10,1')->name('affiliates.sync-tiktok');
         Route::post('/affiliates/verify-tiktok-all', [AffiliateHubController::class, 'verifyAllSubmissions'])->middleware('throttle:10,1')->name('affiliates.verify-tiktok-all');
         Route::post('/affiliates/lookup-creator', [AffiliateHubController::class, 'lookupCreator'])->middleware('throttle:30,1')->name('affiliates.lookup-creator');

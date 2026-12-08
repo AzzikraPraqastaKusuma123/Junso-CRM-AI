@@ -113,8 +113,11 @@ class AffiliateHubController extends Controller
             }
         }
 
-        $res = $tiktokSync->sync(30, true);
-        $ver = $tiktokSync->verifyPendingSubmissions(15, false);
+        $res = $tiktokSync->sync(365, true);
+        $ver = $tiktokSync->verifyPendingSubmissions(15, true);
+        if ($ver['checked'] === 0) {
+            $tiktokSync->probeMarketplaceAccess();
+        }
 
         if ($res['ok']) {
             $extra = $ver['checked'] > 0
@@ -144,6 +147,13 @@ class AffiliateHubController extends Controller
         ]);
 
         $res = $tiktokSync->importDetectedCreator($validated['handle'], $formService);
+        if ($res['ok'] && $res['submission'] !== null) {
+            try {
+                $tiktokSync->verifySubmissionCreator($res['submission'], true);
+            } catch (\Throwable) {
+                // Tetap simpan anggota walau API Creator Marketplace sedang lambat.
+            }
+        }
 
         return back()->with($res['ok'] ? 'success' : 'error', $res['message']);
     }
@@ -157,6 +167,7 @@ class AffiliateHubController extends Controller
     ): RedirectResponse {
         $detected = $tiktokSync->analyticsAffiliateCreators(false)['creators'];
         $created = 0;
+        $verified = 0;
         foreach ($detected as $c) {
             if ($c['matched_submission_id'] !== null) {
                 continue;
@@ -164,6 +175,16 @@ class AffiliateHubController extends Controller
             $res = $tiktokSync->importDetectedCreator((string) $c['handle'], $formService);
             if ($res['created']) {
                 $created++;
+                if ($res['submission'] !== null) {
+                    try {
+                        $ver = $tiktokSync->verifySubmissionCreator($res['submission'], true);
+                        if ($ver['status'] === 'verified') {
+                            $verified++;
+                        }
+                    } catch (\Throwable) {
+                        // Lanjut ke kreator berikutnya.
+                    }
+                }
             }
         }
 
@@ -171,7 +192,9 @@ class AffiliateHubController extends Controller
             return back()->with('success', 'Seluruh kreator affiliate TikTok yang terdeteksi sudah masuk ke daftar Anggota Affiliate.');
         }
 
-        return back()->with('success', "{$created} kreator affiliate asli dari TikTok Shop berhasil dimasukkan ke daftar Anggota Affiliate Aktif.");
+        $verMsg = $verified > 0 ? " ({$verified} akun terverifikasi Creator Marketplace)" : '';
+
+        return back()->with('success', "{$created} kreator affiliate asli dari TikTok Shop berhasil dimasukkan ke daftar Anggota Affiliate Aktif{$verMsg}.");
     }
 
     /**
