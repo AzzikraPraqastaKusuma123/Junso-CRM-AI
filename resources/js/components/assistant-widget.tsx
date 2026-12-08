@@ -169,6 +169,8 @@ export function AssistantWidget({
     const [busy, setBusy] = useState(false);
     const [pageSuggestions, setPageSuggestions] = useState<string[]>([]);
     const [briefing, setBriefing] = useState<Briefing | null>(null);
+    const [briefingHistory, setBriefingHistory] = useState<Briefing[]>([]);
+    const [refreshingBriefing, setRefreshingBriefing] = useState(false);
     const [briefingSeen, setBriefingSeen] = useState(true);
     const [attachments, setAttachments] = useState<FileBlock[]>([]);
     const [uploading, setUploading] = useState(0);
@@ -191,9 +193,13 @@ export function AssistantWidget({
                 (
                     d: {
                         briefing: Briefing | null;
+                        history?: Briefing[];
                         admin_replies?: AdminReply[];
                     } | null,
                 ) => {
+                    if (d?.history && Array.isArray(d.history)) {
+                        setBriefingHistory(d.history);
+                    }
                     if (d?.admin_replies?.length) {
                         setMessages((m) => [
                             ...m,
@@ -355,25 +361,60 @@ export function AssistantWidget({
         }
     };
 
+    const showBriefingItem = useCallback(
+        (item: Briefing) => {
+            setMessages((m) => [
+                ...m,
+                {
+                    id: uid(),
+                    role: "assistant",
+                    kind: "briefing",
+                    dateLabel: item.date_label,
+                    reply: item.reply,
+                    blocks: item.blocks,
+                    suggestions: item.suggestions,
+                    context: {},
+                    engine: item.engine,
+                },
+            ]);
+            window.localStorage.setItem(seenKey, item.id);
+            setBriefingSeen(true);
+        },
+        [seenKey],
+    );
+
     const showBriefing = useCallback(() => {
         if (!briefing) return;
-        setMessages((m) => [
-            ...m,
-            {
-                id: uid(),
-                role: "assistant",
-                kind: "briefing",
-                dateLabel: briefing.date_label,
-                reply: briefing.reply,
-                blocks: briefing.blocks,
-                suggestions: briefing.suggestions,
-                context: {},
-                engine: briefing.engine,
-            },
-        ]);
-        window.localStorage.setItem(seenKey, briefing.id);
-        setBriefingSeen(true);
-    }, [briefing, seenKey]);
+        showBriefingItem(briefing);
+    }, [briefing, showBriefingItem]);
+
+    const refreshBriefingNow = useCallback(async () => {
+        if (refreshingBriefing) return;
+        setRefreshingBriefing(true);
+        try {
+            const res = await fetch("/assistant/briefing/refresh", {
+                method: "POST",
+                headers: {
+                    Accept: "application/json",
+                    "X-Requested-With": "XMLHttpRequest",
+                    "X-XSRF-TOKEN": readXsrf(),
+                },
+            });
+            if (res.ok) {
+                const d = (await res.json()) as {
+                    briefing: Briefing | null;
+                    history?: Briefing[];
+                };
+                if (d.history) setBriefingHistory(d.history);
+                if (d.briefing) {
+                    setBriefing(d.briefing);
+                    showBriefingItem(d.briefing);
+                }
+            }
+        } finally {
+            setRefreshingBriefing(false);
+        }
+    }, [refreshingBriefing, showBriefingItem]);
 
     // Update baru muncul otomatis saat chat dibuka.
     useEffect(() => {
@@ -658,22 +699,63 @@ export function AssistantWidget({
                                     dari Anda.
                                 </p>
                                 {briefing && (
-                                    <button
-                                        type="button"
-                                        onClick={showBriefing}
-                                        className="mt-4 flex w-full items-center gap-3 rounded-lg border border-border-subtle px-3 py-2.5 text-left hover:bg-surface-muted"
-                                    >
-                                        <CalendarCheck className="h-4 w-4 shrink-0 text-navy" />
-                                        <span className="min-w-0 flex-1">
-                                            <span className="block text-[13px] font-medium text-text-primary">
-                                                Update hari ini
-                                            </span>
-                                            <span className="block truncate text-[11px] text-text-muted">
-                                                {briefing.date_label}
-                                            </span>
-                                        </span>
-                                        <ArrowRight className="h-4 w-4 text-text-muted" />
-                                    </button>
+                                    <div className="mt-4 space-y-2">
+                                        <div className="flex items-stretch gap-1.5">
+                                            <button
+                                                type="button"
+                                                onClick={showBriefing}
+                                                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-border-subtle px-3 py-2.5 text-left hover:bg-surface-muted"
+                                            >
+                                                <CalendarCheck className="h-4 w-4 shrink-0 text-navy" />
+                                                <span className="min-w-0 flex-1">
+                                                    <span className="block text-[13px] font-medium text-text-primary">
+                                                        Laporan &amp; Strategi Hari Ini
+                                                    </span>
+                                                    <span className="block truncate text-[11px] text-text-muted">
+                                                        {briefing.date_label}
+                                                    </span>
+                                                </span>
+                                                <ArrowRight className="h-4 w-4 text-text-muted" />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={refreshingBriefing}
+                                                onClick={() =>
+                                                    void refreshBriefingNow()
+                                                }
+                                                title="Perbarui laporan & strategi hari ini dengan data terbaru"
+                                                aria-label="Perbarui laporan hari ini"
+                                                className="inline-flex shrink-0 items-center justify-center rounded-lg border border-border-subtle px-2.5 text-navy hover:bg-surface-muted disabled:opacity-50"
+                                            >
+                                                <RotateCcw
+                                                    className={`h-4 w-4 ${refreshingBriefing ? "animate-spin" : ""}`}
+                                                />
+                                            </button>
+                                        </div>
+                                        {briefingHistory.length > 1 && (
+                                            <div className="flex flex-wrap items-center gap-1">
+                                                <span className="text-[10px] font-medium text-text-muted">
+                                                    Arsip:
+                                                </span>
+                                                {briefingHistory
+                                                    .slice(1, 5)
+                                                    .map((item) => (
+                                                        <button
+                                                            key={item.id}
+                                                            type="button"
+                                                            onClick={() =>
+                                                                showBriefingItem(
+                                                                    item,
+                                                                )
+                                                            }
+                                                            className="rounded-md border border-border-subtle px-2 py-0.5 text-[10px] text-text-muted hover:border-navy hover:text-navy"
+                                                        >
+                                                            {item.date}
+                                                        </button>
+                                                    ))}
+                                            </div>
+                                        )}
+                                    </div>
                                 )}
                                 <p className="mt-5 mb-2 text-[11px] font-medium text-text-muted">
                                     Coba tanyakan

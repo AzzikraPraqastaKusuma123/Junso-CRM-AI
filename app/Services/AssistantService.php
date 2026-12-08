@@ -146,6 +146,8 @@ class AssistantService
             'stock' => $this->stockAnswer(),
             'live' => $this->liveAnswer($period, $owner),
             'content' => $this->contentAnswer($period, $owner),
+            'affiliate' => $this->affiliateAnswer($owner),
+            'strategy' => $this->strategyAnswer($user, $owner),
             'top' => $this->topProductsAnswer($period, $owner),
             'channels' => $this->channelAnswer($period, $owner),
             'orders' => $this->ordersAnswer(),
@@ -184,6 +186,8 @@ class AssistantService
             'finance' => '\b(laba|profit|untung|rugi|margin|hpp|modal|keuangan|pendapatan|biaya|iklan|roas|net payout|uang bersih|omzet|omset|revenue)\b',
             'live' => '\b(live|siaran|live streaming|host|jam live)\b',
             'content' => '\b(konten|content|video|postingan|posting|post|pilar|reels|fyp|views)\b',
+            'affiliate' => '\b(affiliate|afiliasi|kreator|creator|komisi|tracking link|link affiliate)\b',
+            'strategy' => '\b(strategi|rekomendasi|saran hari ini|saran bisnis|fokus hari ini|rencana)\b',
             'stock' => '\b(stok|stock|habis|menipis|restock|restok|gudang|persediaan|kosong)\b',
             'orders' => '\b(pesanan|order|siap kirim|perlu dikirim|belum bayar|resi|kemas|packing|dikirim)\b',
             'customers' => '\b(pelanggan|customer|pembeli|member|vip|segmen|rfm|loyal)\b',
@@ -1168,6 +1172,70 @@ class AssistantService
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    private function affiliateAnswer(bool $owner): array
+    {
+        $toolkit = app(\App\Services\Assistant\AssistantAnalyticsToolkit::class);
+        $user = new User(['role' => $owner ? UserRole::Owner->value : UserRole::Karyawan->value]);
+        $rep = $toolkit->affiliateReport($user);
+
+        $lines = [
+            "Ringkasan Affiliate Junso: **{$rep['total_kreator']} kreator** ({$rep['kreator_terverifikasi']} terverifikasi TikTok), "
+            ."**{$rep['tracking_links']['jumlah_link']} tracking link** ({$this->num($rep['tracking_links']['total_klik'])} klik), "
+            ."dan **{$rep['pesanan_affiliate']['total_order']} pesanan affiliate**.",
+        ];
+        if ($owner && ($rep['pesanan_affiliate']['gmv_rp'] ?? 0) > 0) {
+            $lines[] = 'Total GMV affiliate: **'.$this->rp((int) $rep['pesanan_affiliate']['gmv_rp']).'** · komisi **'.$this->rp((int) ($rep['pesanan_affiliate']['komisi_rp'] ?? 0)).'**.';
+        }
+
+        $rows = array_map(fn (array $c): array => [
+            (string) ($c['tiktok'] ?: $c['nama']),
+            (string) ($c['verifikasi'] ?? '-'),
+            $c['followers'] !== null ? $this->num((int) $c['followers']) : '–',
+            (string) ($c['status'] ?? '-'),
+        ], array_slice($rep['daftar_kreator'], 0, 8));
+
+        return [
+            'reply' => implode("\n\n", $lines),
+            'blocks' => array_values(array_filter([
+                ['type' => 'stats', 'items' => [
+                    ['label' => 'Kreator aktif', 'value' => (string) $rep['kreator_aktif']],
+                    ['label' => 'Terverifikasi', 'value' => (string) $rep['kreator_terverifikasi']],
+                    ['label' => 'Klik link', 'value' => $this->num($rep['tracking_links']['total_klik'])],
+                    ['label' => 'Order affiliate', 'value' => (string) $rep['pesanan_affiliate']['total_order']],
+                ]],
+                $rows !== [] ? [
+                    'type' => 'table',
+                    'title' => 'Kreator affiliate teratas',
+                    'columns' => ['Akun', 'Verifikasi', 'Followers', 'Status'],
+                    'rows' => $rows,
+                ] : null,
+            ])),
+            'suggestions' => ['Performa konten & video organik', 'Performa Live 30 hari', 'Ringkasan penjualan'],
+            'link' => ['label' => 'Buka Affiliate Hub', 'href' => '/affiliates'],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function strategyAnswer(User $user, bool $owner): array
+    {
+        $briefing = app(\App\Services\Assistant\BriefingService::class)->forUser($user);
+        if ($briefing !== null) {
+            return [
+                'reply' => $briefing->reply,
+                'blocks' => $briefing->blocks ?? [],
+                'suggestions' => $briefing->suggestions ?? [],
+                'link' => ['label' => 'Buka Analisis Penjualan', 'href' => '/sales-analytics'],
+            ];
+        }
+
+        return $this->salesAnswer($this->resolvePeriod('30 hari'), $owner);
+    }
+
+    /**
      * @return list<string>
      */
     public function pageSuggestions(?string $page, bool $owner): array
@@ -1175,14 +1243,16 @@ class AssistantService
         $path = '/'.ltrim((string) parse_url((string) $page, PHP_URL_PATH), '/');
 
         return match (true) {
-            str_starts_with($path, '/inventory'), str_starts_with($path, '/warehouse') => ['Stok yang hampir habis', 'Produk terlaris', 'Stok Sun Shield cukup berapa lama?'],
+            str_starts_with($path, '/inventory'), str_starts_with($path, '/warehouse') => ['Stok yang hampir habis', 'Produk terlaris', 'Strategi restok hari ini'],
             str_starts_with($path, '/orders') => ['Pesanan siap kirim', 'Perbandingan per kanal', 'Ringkasan penjualan hari ini'],
-            str_starts_with($path, '/customers') => ['Kelompok pelanggan', 'Pelanggan VIP', 'Ringkasan penjualan'],
-            str_starts_with($path, '/finance') => ['Laba bulan ini', 'Laba per kanal', 'Produk terlaris'],
-            str_starts_with($path, '/sales-analytics') => ['Jam Live terbaik', 'Pilar konten paling efektif', 'Produk terlaris'],
-            str_starts_with($path, '/tasks') => ['Tugas saya', 'Pesanan siap kirim', 'Stok yang hampir habis'],
+            str_starts_with($path, '/customers') => ['Kelompok pelanggan & win-back', 'Pelanggan Skin Club aktif', 'Strategi retensi hari ini'],
+            str_starts_with($path, '/finance') => ['Laba bulan ini', 'Laba per kanal', 'Strategi tingkatkan margin'],
+            str_starts_with($path, '/sales-analytics') => ['Evaluasi penjualan & strategi 30 hari', 'Jam Live terbaik', 'Performa konten organik'],
+            str_starts_with($path, '/live') => ['Analisis LIVE & 152 video organik', 'Jam Live terbaik', 'Status koneksi konten & live'],
+            str_starts_with($path, '/affiliates') => ['Ringkasan kreator affiliate', 'Performa tracking link', 'Strategi dorong order affiliate'],
+            str_starts_with($path, '/tasks') => ['Tugas saya', 'Strategi fokus hari ini', 'Pesanan siap kirim'],
             default => array_values(array_filter([
-                'Ringkasan penjualan', 'Produk terlaris', 'Stok yang hampir habis', $owner ? 'Laba per kanal' : 'Pesanan siap kirim',
+                'Strategi & fokus hari ini', 'Ringkasan penjualan 30 hari', 'Stok yang hampir habis', $owner ? 'Laba per kanal' : 'Pesanan siap kirim',
             ])),
         };
     }

@@ -12,28 +12,32 @@ use InvalidArgumentException;
 /**
  * Daftar data yang boleh dibaca asisten, per peran.
  *
- * Semua tabel bisnis terdaftar di sini agar asisten bisa menjawab apa pun
+ * Semua tabel bisnis & sistem terdaftar di sini agar asisten bisa menjawab apa pun
  * tentang isi database, tetapi hanya lewat kolom yang diizinkan:
  *  - Kolom uang ("money") hanya untuk Owner.
- *  - Kolom data pribadi ("pii": telepon) hanya untuk Owner.
+ *  - Kolom data pribadi ("pii": telepon/email/WA) hanya untuk Owner.
  *  - Kredensial, token, password, payload mentah, dan pengaturan tidak
  *    pernah terdaftar sehingga tidak mungkin terbaca.
- *  - Administrator hanya melihat tabel sistem.
+ *  - Administrator hanya melihat tabel sistem (koneksi, sinkron, alert, audit, token AI).
  *
  * Pembacaan selalu lewat query builder (tanpa SQL mentah dari model AI),
- * dibatasi 100 baris.
+ * mendukung relasi JOIN resmi (hemat ronde & hemat token), dibatasi maks 100 baris.
  */
 class DataCatalog
 {
     public const MAX_ROWS = 100;
 
+    private const DEFAULT_LIMIT = 25;
+
     /**
      * roles: peran yang boleh membaca tabel.
      * cols: kolom yang boleh dibaca semua peran tersebut.
      * money / pii: kolom tambahan khusus Owner.
+     * admin_only_cols: kolom tambahan khusus Administrator.
+     * owner_only_cols: kolom tambahan untuk Owner & Administrator.
      * scope: pembatasan baris untuk Karyawan.
      *
-     * @var array<string, array{label: string, roles: list<string>, cols: list<string>, money?: list<string>, pii?: list<string>, owner_only_cols?: list<string>, scope?: string}>
+     * @var array<string, array{label: string, roles: list<string>, cols: list<string>, money?: list<string>, pii?: list<string>, owner_only_cols?: list<string>, admin_only_cols?: list<string>, scope?: string}>
      */
     private const TABLES = [
         'master_skus' => [
@@ -48,9 +52,9 @@ class DataCatalog
             'cols' => ['id', 'bundle_sku_id', 'component_sku_id', 'qty'],
         ],
         'omnichannel_orders' => [
-            'label' => 'Pesanan semua toko (status_unified: unpaid, ready_to_ship, processing, shipped, completed, cancelled. Lunas = ready_to_ship, processing, shipped, completed)',
+            'label' => 'Pesanan semua toko (status_unified: unpaid, ready_to_ship, processing, shipped, completed, cancelled. Lunas = ready_to_ship, processing, shipped, completed; fee_source: tiktok_settled, shopee_escrow, pending)',
             'roles' => ['owner', 'karyawan'],
-            'cols' => ['id', 'channel_id', 'crm_customer_id', 'external_order_id', 'order_number', 'status_unified', 'status_raw', 'voucher_code', 'shipping_provider', 'shipping_service', 'airwaybill_number', 'buyer_name', 'shipping_city', 'ordered_at', 'shipped_at', 'completed_at', 'cancelled_at'],
+            'cols' => ['id', 'channel_id', 'crm_customer_id', 'external_order_id', 'order_number', 'status_unified', 'status_raw', 'fee_source', 'fee_synced_at', 'is_sample', 'voucher_code', 'shipping_provider', 'shipping_service', 'airwaybill_number', 'buyer_name', 'shipping_city', 'ordered_at', 'shipped_at', 'completed_at', 'cancelled_at'],
             'money' => ['subtotal', 'discount_amount', 'platform_fee', 'shipping_cost', 'gross_amount', 'net_payout'],
             'pii' => ['buyer_phone'],
         ],
@@ -61,7 +65,7 @@ class DataCatalog
             'money' => ['unit_price', 'line_total'],
         ],
         'channels' => [
-            'label' => 'Toko/kanal penjualan (web_junso, shopee, tiktok)',
+            'label' => 'Toko/kanal penjualan (web_junso, shopee, tiktok, offline_event)',
             'roles' => ['owner', 'karyawan', 'administrator'],
             'cols' => ['id', 'code', 'name', 'shop_name', 'mode', 'is_active', 'last_synced_at', 'token_expires_at'],
         ],
@@ -72,7 +76,7 @@ class DataCatalog
             'money' => ['channel_price'],
         ],
         'crm_customers' => [
-            'label' => 'Pelanggan (segmen RFM, jumlah order, member)',
+            'label' => 'Pelanggan & member Skin Club (segmen RFM, jumlah order, tipe kulit)',
             'roles' => ['owner', 'karyawan'],
             'cols' => ['id', 'name', 'city', 'province', 'skin_type', 'goals', 'interest', 'member_no', 'membership_status', 'points_balance', 'orders_count', 'last_order_at', 'rfm_segment', 'ai_notes', 'created_at'],
             'money' => ['total_spent'],
@@ -111,10 +115,16 @@ class DataCatalog
             'money' => ['unit_cost'],
         ],
         'live_sessions' => [
-            'label' => 'Sesi Live (penonton, klik, order, pcs, host)',
+            'label' => 'Sesi LIVE TikTok & Shopee (views_total, peak_viewers, likes, comments, orders, host, account_type: official/affiliate)',
             'roles' => ['owner', 'karyawan'],
-            'cols' => ['id', 'created_by', 'platform', 'host_name', 'title', 'started_at', 'ended_at', 'viewers_total', 'peak_viewers', 'avg_watch_seconds', 'product_clicks', 'orders_count', 'units_sold', 'notes', 'source'],
-            'money' => ['gmv', 'ad_spend'],
+            'cols' => ['id', 'created_by', 'platform', 'host_name', 'title', 'started_at', 'ended_at', 'is_live', 'views_total', 'unique_viewers', 'viewers_total', 'peak_viewers', 'current_viewers', 'avg_watch_seconds', 'new_followers', 'likes_count', 'comments_count', 'shares_count', 'product_clicks', 'product_impressions', 'products_pinned', 'ctr_pct', 'click_to_order_pct', 'orders_count', 'buyers_count', 'units_sold', 'notes', 'source', 'account_type'],
+            'money' => ['gmv', 'avg_price', 'ad_spend'],
+        ],
+        'live_session_snapshots' => [
+            'label' => 'Potret penonton & pesanan LIVE per menit (story LIVE)',
+            'roles' => ['owner', 'karyawan'],
+            'cols' => ['id', 'live_session_id', 'captured_at', 'current_viewers', 'views_total', 'likes_count', 'orders_count', 'units_sold', 'source'],
+            'money' => ['gmv'],
         ],
         'live_session_products' => [
             'label' => 'Produk terjual per sesi Live',
@@ -122,15 +132,43 @@ class DataCatalog
             'cols' => ['id', 'live_session_id', 'master_sku_id', 'units_sold'],
         ],
         'content_posts' => [
-            'label' => 'Konten/video (views, like, share, klik, order, pilar)',
+            'label' => 'Konten video TikTok Organik (from_tiktok_content=1), TikTok Shop, & Shopee Video (views, likes, comments, shares, orders, account_type)',
             'roles' => ['owner', 'karyawan'],
-            'cols' => ['id', 'created_by', 'platform', 'title', 'url', 'pillar', 'posted_at', 'views', 'likes', 'comments', 'shares', 'product_clicks', 'orders_count', 'units_sold', 'notes', 'source'],
-            'money' => ['gmv', 'ad_spend'],
+            'cols' => ['id', 'created_by', 'platform', 'title', 'url', 'pillar', 'posted_at', 'duration_seconds', 'views', 'likes', 'comments', 'shares', 'product_clicks', 'ctr_pct', 'orders_count', 'units_sold', 'avg_customers', 'notes', 'source', 'account_type', 'from_tiktok_content'],
+            'money' => ['gmv', 'gpm', 'ad_spend'],
+        ],
+        'content_daily_stats' => [
+            'label' => 'Pertumbuhan views/likes/order konten harian',
+            'roles' => ['owner', 'karyawan'],
+            'cols' => ['id', 'content_post_id', 'stat_date', 'views', 'likes', 'comments', 'shares', 'orders_count'],
         ],
         'content_post_products' => [
             'label' => 'Produk terjual per konten',
             'roles' => ['owner', 'karyawan'],
             'cols' => ['id', 'content_post_id', 'master_sku_id', 'units_sold'],
+        ],
+        'affiliate_submissions' => [
+            'label' => 'Daftar kreator affiliate Junso (handle TikTok/Shopee, followers terverifikasi, avg views, status aktif)',
+            'roles' => ['owner', 'karyawan'],
+            'cols' => ['id', 'full_name', 'tiktok_username', 'tiktok_verify_status', 'tiktok_nickname', 'tiktok_creator_level', 'tiktok_followers', 'tiktok_avg_video_views', 'tiktok_avg_live_views', 'tiktok_verified_at', 'shopee_username', 'status', 'submitted_at'],
+            'money' => ['tiktok_creator_gmv'],
+            'pii' => ['whatsapp', 'whatsapp_normalized'],
+        ],
+        'tiktok_affiliate_orders' => [
+            'label' => 'Pesanan & komisi affiliate TikTok Shop per kreator',
+            'roles' => ['owner', 'karyawan'],
+            'cols' => ['id', 'channel_id', 'affiliate_submission_id', 'master_sku_id', 'external_order_id', 'creator_username', 'product_name', 'seller_sku', 'content_type', 'collaboration_type', 'order_status', 'quantity', 'commission_rate_bps', 'ordered_at'],
+            'money' => ['gross_amount', 'estimated_commission', 'actual_commission'],
+        ],
+        'affiliate_tracking_links' => [
+            'label' => 'Tracking link affiliate (total klik, klik unik, kreator, produk)',
+            'roles' => ['owner', 'karyawan'],
+            'cols' => ['id', 'code', 'affiliate_submission_id', 'master_sku_id', 'creator_username', 'title', 'channel', 'tiktok_link_status', 'clicks_total', 'unique_clicks', 'last_clicked_at', 'is_active', 'created_at'],
+        ],
+        'affiliate_link_clicks' => [
+            'label' => 'Log klik tracking link affiliate (perangkat & waktu)',
+            'roles' => ['owner', 'karyawan'],
+            'cols' => ['id', 'affiliate_tracking_link_id', 'device_type', 'clicked_at'],
         ],
         'daily_tasks' => [
             'label' => 'NOT / tugas harian (status, prioritas, tenggat)',
@@ -143,10 +181,21 @@ class DataCatalog
             'roles' => ['owner'],
             'cols' => ['id', 'expense_date', 'category', 'channel_id', 'title', 'amount', 'note', 'created_by'],
         ],
+        'system_alerts' => [
+            'label' => 'Alert gangguan API, token, webhook, & retur (status: open/resolved)',
+            'roles' => ['owner', 'administrator'],
+            'cols' => ['id', 'channel_id', 'code', 'severity', 'title', 'message', 'status', 'occurrences', 'first_occurred_at', 'last_occurred_at', 'resolved_at'],
+            'admin_only_cols' => ['action_hint', 'action_url', 'resolution_note'],
+        ],
         'sync_logs' => [
             'label' => 'Log sinkronisasi toko (berhasil/gagal)',
             'roles' => ['owner', 'karyawan', 'administrator'],
             'cols' => ['id', 'channel_id', 'direction', 'topic', 'external_id', 'status', 'message', 'created_at'],
+        ],
+        'ai_token_usages' => [
+            'label' => 'Log pemakaian token AI riil (provider, model, fitur, prompt/output/thought/total token)',
+            'roles' => ['administrator'],
+            'cols' => ['id', 'user_id', 'provider', 'model', 'feature', 'status', 'prompt_tokens', 'output_tokens', 'thought_tokens', 'total_tokens', 'duration_ms', 'http_status', 'error_message', 'created_at'],
         ],
         'users' => [
             'label' => 'Akun tim (nama, peran, status aktif, login terakhir)',
@@ -158,6 +207,51 @@ class DataCatalog
             'label' => 'Riwayat login (berhasil/gagal, IP)',
             'roles' => ['owner', 'administrator'],
             'cols' => ['id', 'user_id', 'email', 'role', 'event', 'ip_address', 'note', 'created_at'],
+        ],
+    ];
+
+    /**
+     * Daftar relasi JOIN aman yang diizinkan untuk `baca_data` (menghemat ronde & token).
+     *
+     * @var array<string, array<string, array{local: string, foreign: string, label_col: string, alias: string}>>
+     */
+    private const RELATIONS = [
+        'omnichannel_orders' => [
+            'channels' => ['local' => 'channel_id', 'foreign' => 'id', 'label_col' => 'name', 'alias' => 'channel_name'],
+            'crm_customers' => ['local' => 'crm_customer_id', 'foreign' => 'id', 'label_col' => 'name', 'alias' => 'customer_name'],
+        ],
+        'omnichannel_order_items' => [
+            'master_skus' => ['local' => 'master_sku_id', 'foreign' => 'id', 'label_col' => 'name', 'alias' => 'sku_name'],
+            'omnichannel_orders' => ['local' => 'omnichannel_order_id', 'foreign' => 'id', 'label_col' => 'status_unified', 'alias' => 'order_status'],
+        ],
+        'channel_listings' => [
+            'channels' => ['local' => 'channel_id', 'foreign' => 'id', 'label_col' => 'name', 'alias' => 'channel_name'],
+            'master_skus' => ['local' => 'master_sku_id', 'foreign' => 'id', 'label_col' => 'name', 'alias' => 'sku_name'],
+        ],
+        'tiktok_affiliate_orders' => [
+            'affiliate_submissions' => ['local' => 'affiliate_submission_id', 'foreign' => 'id', 'label_col' => 'full_name', 'alias' => 'creator_full_name'],
+            'master_skus' => ['local' => 'master_sku_id', 'foreign' => 'id', 'label_col' => 'name', 'alias' => 'sku_name'],
+        ],
+        'affiliate_tracking_links' => [
+            'affiliate_submissions' => ['local' => 'affiliate_submission_id', 'foreign' => 'id', 'label_col' => 'full_name', 'alias' => 'creator_full_name'],
+            'master_skus' => ['local' => 'master_sku_id', 'foreign' => 'id', 'label_col' => 'name', 'alias' => 'sku_name'],
+        ],
+        'live_session_products' => [
+            'master_skus' => ['local' => 'master_sku_id', 'foreign' => 'id', 'label_col' => 'name', 'alias' => 'sku_name'],
+            'live_sessions' => ['local' => 'live_session_id', 'foreign' => 'id', 'label_col' => 'title', 'alias' => 'live_title'],
+        ],
+        'content_post_products' => [
+            'master_skus' => ['local' => 'master_sku_id', 'foreign' => 'id', 'label_col' => 'name', 'alias' => 'sku_name'],
+            'content_posts' => ['local' => 'content_post_id', 'foreign' => 'id', 'label_col' => 'title', 'alias' => 'content_title'],
+        ],
+        'inventory_movements' => [
+            'master_skus' => ['local' => 'master_sku_id', 'foreign' => 'id', 'label_col' => 'name', 'alias' => 'sku_name'],
+        ],
+        'sync_logs' => [
+            'channels' => ['local' => 'channel_id', 'foreign' => 'id', 'label_col' => 'name', 'alias' => 'channel_name'],
+        ],
+        'system_alerts' => [
+            'channels' => ['local' => 'channel_id', 'foreign' => 'id', 'label_col' => 'name', 'alias' => 'channel_name'],
         ],
     ];
 
@@ -178,9 +272,11 @@ class DataCatalog
         }
 
         $cols = $def['cols'];
-        // Administrator mengelola akun: boleh melihat email & login terakhir.
         if ($role === UserRole::Owner || $role === UserRole::Administrator) {
             $cols = [...$cols, ...($def['owner_only_cols'] ?? [])];
+        }
+        if ($role === UserRole::Administrator) {
+            $cols = [...$cols, ...($def['admin_only_cols'] ?? [])];
         }
         if ($role === UserRole::Owner) {
             $cols = [...$cols, ...($def['money'] ?? []), ...($def['pii'] ?? [])];
@@ -192,7 +288,7 @@ class DataCatalog
     /**
      * Ringkasan katalog untuk peran ini: tabel, keterangan, jumlah baris, kolom.
      *
-     * @return list<array{table: string, label: string, rows: int, columns: list<string>}>
+     * @return list<array{table: string, label: string, rows: int, columns: list<string>, joins: list<string>}>
      */
     public function describe(User $user): array
     {
@@ -205,15 +301,40 @@ class DataCatalog
                 continue;
             }
 
+            $joins = [];
+            foreach (self::RELATIONS[$table] ?? [] as $target => $_rel) {
+                if ($this->columns($target, $role) !== []) {
+                    $joins[] = $target;
+                }
+            }
+
             $out[] = [
                 'table' => $table,
                 'label' => $def['label'],
                 'rows' => (int) $this->scoped($table, $user)->count(),
                 'columns' => array_values(array_filter($cols, fn (string $c): bool => Schema::hasColumn($table, $c))),
+                'joins' => $joins,
             ];
         }
 
         return $out;
+    }
+
+    /**
+     * Daftar tabel super-padat (1 baris per tabel) untuk disisipkan di system prompt agar hemat token.
+     */
+    public function compactTableList(User $user): string
+    {
+        $role = $user->userRole();
+        $lines = [];
+        foreach (self::TABLES as $table => $def) {
+            if ($this->columns($table, $role) === []) {
+                continue;
+            }
+            $lines[] = "- {$table}: {$def['label']}";
+        }
+
+        return implode("\n", $lines);
     }
 
     /**
@@ -243,11 +364,25 @@ class DataCatalog
 
         $q = $this->scoped($table, $user);
 
+        // Relasi JOIN aman (opsional) — menggabungkan nama relasi tanpa perlu ronde query tambahan.
+        $joinTarget = isset($spec['join']) ? trim((string) $spec['join']) : '';
+        $joinMeta = null;
+        if ($joinTarget !== '') {
+            $rel = self::RELATIONS[$table][$joinTarget] ?? null;
+            if ($rel === null || $this->columns($joinTarget, $role) === []) {
+                throw new InvalidArgumentException("Relasi join '{$joinTarget}' tidak tersedia untuk tabel {$table}.");
+            }
+            $q->leftJoin($joinTarget, "{$table}.{$rel['local']}", '=', "{$joinTarget}.{$rel['foreign']}");
+            $joinMeta = ['table' => $joinTarget, ...$rel];
+        }
+
+        $qualify = fn (string $col): string => $joinMeta !== null ? "{$table}.{$col}" : $col;
+
         foreach ((array) ($spec['filters'] ?? []) as $f) {
             if (! is_array($f)) {
                 continue;
             }
-            $col = $check((string) ($f['column'] ?? ''));
+            $col = $qualify($check((string) ($f['column'] ?? '')));
             $op = strtolower((string) ($f['op'] ?? '='));
             $val = $f['value'] ?? null;
             if (is_string($val) && in_array(strtolower($val), ['true', 'false'], true)) {
@@ -270,10 +405,9 @@ class DataCatalog
         $select = [];
         $groupBy = [];
 
-        // Pengelompokan per hari/bulan untuk tren.
         $dateGroup = is_array($spec['group_by_date'] ?? null) ? $spec['group_by_date'] : null;
         if ($dateGroup !== null) {
-            $col = $check((string) ($dateGroup['column'] ?? ''));
+            $col = $qualify($check((string) ($dateGroup['column'] ?? '')));
             $unit = ($dateGroup['unit'] ?? 'day') === 'month' ? 'month' : 'day';
             $expr = $this->dateBucket($col, $unit);
             $select[] = DB::raw("{$expr} as periode");
@@ -281,7 +415,15 @@ class DataCatalog
         }
 
         foreach ((array) ($spec['group_by'] ?? []) as $g) {
-            $col = $check((string) $g);
+            $gStr = (string) $g;
+            if ($joinMeta !== null && $gStr === $joinMeta['alias']) {
+                $jCol = "{$joinMeta['table']}.{$joinMeta['label_col']}";
+                $select[] = "{$jCol} as {$joinMeta['alias']}";
+                $groupBy[] = $jCol;
+
+                continue;
+            }
+            $col = $qualify($check($gStr));
             $select[] = $col;
             $groupBy[] = $col;
         }
@@ -301,16 +443,22 @@ class DataCatalog
             if ($fn === 'count' && ($col === '' || $col === '*')) {
                 $select[] = DB::raw("count(*) as {$alias}");
             } else {
-                $col = $check($col);
-                $select[] = DB::raw("{$fn}({$col}) as {$alias}");
+                $qCol = $qualify($check($col));
+                $select[] = DB::raw("{$fn}({$qCol}) as {$alias}");
             }
         }
 
         if ($select === []) {
             $cols = array_map($check, array_map('strval', (array) ($spec['columns'] ?? [])));
-            $select = $cols !== [] ? $cols : $allowed;
+            $chosen = $cols !== [] ? $cols : $allowed;
+            $select = array_map($qualify, $chosen);
+            if ($joinMeta !== null) {
+                $select[] = "{$joinMeta['table']}.{$joinMeta['label_col']} as {$joinMeta['alias']}";
+            }
         } elseif ($aggregates === [] && $groupBy !== []) {
             $select[] = DB::raw('count(*) as jumlah');
+        } elseif ($joinMeta !== null && $groupBy === [] && ! in_array("{$joinMeta['table']}.{$joinMeta['label_col']} as {$joinMeta['alias']}", $select, true)) {
+            $select[] = "{$joinMeta['table']}.{$joinMeta['label_col']} as {$joinMeta['alias']}";
         }
 
         $q->select($select);
@@ -324,18 +472,23 @@ class DataCatalog
             }
             $col = (string) ($o['column'] ?? '');
             $dir = strtolower((string) ($o['dir'] ?? 'asc')) === 'desc' ? 'desc' : 'asc';
-            // Boleh mengurutkan memakai alias agregat/periode yang baru dibuat.
-            if ($col === 'periode' || $col === 'jumlah' || preg_match('/^(count|sum|avg|min|max)_/', $col) || in_array($col, array_map(fn ($a) => is_array($a) ? ($a['as'] ?? null) : null, $aggregates), true)) {
+            if (
+                $col === 'periode'
+                || $col === 'jumlah'
+                || ($joinMeta !== null && $col === $joinMeta['alias'])
+                || preg_match('/^(count|sum|avg|min|max)_/', $col)
+                || in_array($col, array_map(fn ($a) => is_array($a) ? ($a['as'] ?? null) : null, $aggregates), true)
+            ) {
                 $q->orderBy(DB::raw(preg_replace('/[^a-z0-9_]/', '', strtolower($col))), $dir);
             } else {
-                $q->orderBy($check($col), $dir);
+                $q->orderBy($qualify($check($col)), $dir);
             }
         }
         if ($dateGroup !== null && empty($spec['order_by'])) {
             $q->orderBy(DB::raw('periode'));
         }
 
-        $limit = max(1, min(self::MAX_ROWS, (int) ($spec['limit'] ?? 50)));
+        $limit = max(1, min(self::MAX_ROWS, (int) ($spec['limit'] ?? self::DEFAULT_LIMIT)));
         $rows = $q->limit($limit + 1)->get()->map(fn ($r): array => $this->clean((array) $r, $allowed))->all();
         $truncated = count($rows) > $limit;
 
@@ -351,9 +504,8 @@ class DataCatalog
     {
         $q = DB::table($table);
 
-        // Karyawan hanya melihat tugas yang dibuat untuk/oleh dirinya.
         if ((self::TABLES[$table]['scope'] ?? null) === 'own_tasks' && $user->userRole() === UserRole::Karyawan) {
-            $q->where(fn (Builder $w) => $w->where('assigned_to', $user->id)->orWhere('created_by', $user->id));
+            $q->where(fn (Builder $w) => $w->where("{$table}.assigned_to", $user->id)->orWhere("{$table}.created_by", $user->id));
         }
 
         return $q;
@@ -365,7 +517,6 @@ class DataCatalog
             return $unit === 'month' ? "strftime('%Y-%m', {$col})" : "date({$col})";
         }
 
-        // Kolom waktu disimpan UTC; kelompokkan menurut tanggal WIB.
         $local = "DATE_ADD({$col}, INTERVAL 7 HOUR)";
 
         return $unit === 'month' ? "DATE_FORMAT({$local}, '%Y-%m')" : "DATE({$local})";
@@ -373,13 +524,14 @@ class DataCatalog
 
     /**
      * @param  array<string, mixed>  $row
+     * @param  list<string>  $columns
      * @return array<string, mixed>
      */
     private function clean(array $row, array $columns): array
     {
         foreach ($row as $k => $v) {
-            if (is_string($v) && mb_strlen($v) > 300) {
-                $row[$k] = mb_substr($v, 0, 300).'…';
+            if (is_string($v) && mb_strlen($v) > 180) {
+                $row[$k] = mb_substr($v, 0, 180).'…';
             }
             if (is_string($v) && is_numeric($v) && ! in_array($k, $columns, true)) {
                 $row[$k] = $v + 0;

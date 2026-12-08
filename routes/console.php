@@ -392,7 +392,8 @@ try {
 } catch (Throwable) {
     $briefingTime = '07:00';
 }
-Schedule::command('crm:assistant-briefing')->timezone('Asia/Jakarta')->dailyAt($briefingTime)->withoutOverlapping();
+Schedule::command('crm:assistant-briefing --force')->timezone('Asia/Jakarta')->dailyAt($briefingTime)->withoutOverlapping();
+Schedule::command('crm:assistant-briefing --force')->timezone('Asia/Jakarta')->dailyAt('17:00')->withoutOverlapping();
 
 // Pembersihan log & catatan sementara (pesanan, stok, keuangan, NOT tidak disentuh).
 Artisan::command('crm:prune-logs {--dry-run : Hanya hitung, tidak menghapus}', function (DataRetentionService $retention): void {

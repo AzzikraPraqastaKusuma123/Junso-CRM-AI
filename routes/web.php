@@ -79,6 +79,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     Route::post('/assistant/ask', [AssistantController::class, 'ask'])->middleware('throttle:30,1')->name('assistant.ask');
     Route::get('/assistant/suggestions', [AssistantController::class, 'suggestions'])->name('assistant.suggestions');
     Route::get('/assistant/briefing', [AssistantController::class, 'briefing'])->name('assistant.briefing');
+    Route::post('/assistant/briefing/refresh', [AssistantController::class, 'refreshBriefing'])->middleware('throttle:10,1')->name('assistant.briefing.refresh');
     Route::get('/assistant/avatar', [AssistantController::class, 'avatar'])->name('assistant.avatar');
     Route::post('/assistant/uploads', [AssistantController::class, 'upload'])->middleware('throttle:20,1')->name('assistant.uploads.store');
     Route::get('/assistant/files/{assistantFile}', [AssistantController::class, 'file'])->name('assistant.files.show');

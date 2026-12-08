@@ -16,24 +16,25 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Asisten dengan model Google Gemini (function calling).
+ * Asisten AI Junso CRM (mendukung Google Gemini & OpenAI dengan Function Calling).
  *
- * Model tidak pernah menyentuh database langsung. Ia hanya bisa memanggil
- * alat berikut, dan setiap alat menegakkan hak akses peran pengguna:
- *  - daftar_data     → katalog tabel & kolom yang boleh dibaca (DataCatalog)
- *  - baca_data       → query baca-saja tervalidasi (DataCatalog)
- *  - analisis_cepat  → mesin analisis bawaan (AssistantService)
- *  - tampilkan_diagram → menyusun diagram/tabel untuk ditampilkan di chat
- *
- * Bila Gemini belum diatur atau gagal, pemanggil memakai mesin aturan.
+ * Arsitektur Hemat Token ("Aggregate-First"):
+ *  - Menyediakan 6 alat agregasi SQL/PHP siap pakai (~250–450 token per panggilan)
+ *    sehingga AI tidak perlu membaca ratusan baris mentah berulang kali.
+ *  - Mendukung `baca_data` dengan JOIN aman untuk pertanyaan kustom lintas tabel.
+ *  - Membatasi `thinkingBudget` & `maxOutputTokens`, memadatkan riwayat chat,
+ *    serta memeriksa batas kuota harian/bulanan sebelum memanggil API.
+ *  - Menegakkan RBAC di 3 lapis: alat/database, system prompt, dan sanitasi output.
  */
 class GeminiAssistant
 {
-    private const MAX_ROUNDS = 8;
+    private const MAX_ROUNDS = 6;
 
-    private const DEFAULT_MODEL = 'gemini-2.5-flash';
+    private const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 
-    /** Ukuran maksimal foto/PDF yang dikirim ke Gemini untuk dibaca. */
+    private const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
+
+    /** Ukuran maksimal foto/PDF yang dikirim ke model AI untuk dibaca. */
     private const INLINE_MAX_BYTES = 4_000_000;
 
     /** @var list<array<string, mixed>> kartu aksi & file pada jawaban ini */
@@ -52,17 +53,33 @@ class GeminiAssistant
         private readonly ActionService $actions,
         private readonly FileService $files,
         private readonly TokenMonitorService $tokens,
+        private readonly ?AssistantAnalyticsToolkit $toolkit = null,
     ) {}
+
+    private function toolkit(): AssistantAnalyticsToolkit
+    {
+        return $this->toolkit ?? app(AssistantAnalyticsToolkit::class);
+    }
+
+    public function provider(): string
+    {
+        return strtolower(trim((string) $this->settings->get('ai_provider')));
+    }
 
     public function isConfigured(): bool
     {
-        return $this->settings->get('ai_provider') === 'gemini'
-            && (string) $this->settings->get('ai_api_key') !== '';
+        return in_array($this->provider(), ['gemini', 'openai'], true)
+            && trim((string) $this->settings->get('ai_api_key')) !== '';
     }
 
     public function model(): string
     {
-        return (string) $this->settings->get('ai_model') ?: self::DEFAULT_MODEL;
+        $configured = trim((string) $this->settings->get('ai_model'));
+        if ($configured !== '') {
+            return $configured;
+        }
+
+        return $this->provider() === 'openai' ? self::DEFAULT_OPENAI_MODEL : self::DEFAULT_GEMINI_MODEL;
     }
 
     /**
@@ -73,28 +90,126 @@ class GeminiAssistant
      */
     public function answer(User $user, string $message, array $history = [], ?string $page = null, array $fileIds = [], array $context = []): array
     {
+        $this->assertWithinBudget();
+
         $this->extraBlocks = [];
         $this->history = [...$history, ['role' => 'user', 'text' => $message]];
         $attached = $this->files->owned($user, $fileIds);
         $earlier = $this->files->owned($user, array_map('strval', (array) ($context['file_ids'] ?? [])));
         $this->contextFiles = $attached->isNotEmpty() ? $attached->pluck('id')->all() : $earlier->pluck('id')->all();
+
+        if ($this->provider() === 'openai') {
+            return $this->answerWithOpenAi($user, $message, $history, $page, $attached, $earlier);
+        }
+
+        return $this->answerWithGemini($user, $message, $history, $page, $attached, $earlier);
+    }
+
+    /**
+     * Uji koneksi dari halaman Setelan API.
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function ping(): array
+    {
+        if (! $this->isConfigured()) {
+            return ['ok' => false, 'message' => 'Pilih "Google Gemini API" atau "OpenAI" dan isi Kunci API terlebih dahulu, lalu simpan.'];
+        }
+
+        try {
+            if ($this->provider() === 'openai') {
+                $res = $this->callOpenAi([
+                    'model' => $this->model(),
+                    'messages' => [['role' => 'user', 'content' => 'Balas satu kata: siap']],
+                    'max_tokens' => 16,
+                ], 'assistant.ping');
+                $text = trim((string) ($res['choices'][0]['message']['content'] ?? ''));
+
+                return ['ok' => true, 'message' => "Terhubung ke OpenAI ({$this->model()}). Jawaban uji: \"{$text}\"."];
+            }
+
+            $res = $this->callGemini([
+                'contents' => [['role' => 'user', 'parts' => [['text' => 'Balas satu kata: siap']]]],
+                'generationConfig' => $this->geminiGenerationConfig(0.1, 32, 0),
+            ], 'assistant.ping');
+            $text = trim((string) ($res['candidates'][0]['content']['parts'][0]['text'] ?? ''));
+
+            return ['ok' => true, 'message' => "Terhubung ke {$this->model()}. Jawaban uji: \"{$text}\"."];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * Teks bebas satu kali (untuk laporan & strategi harian, rekap mingguan, analisis LIVE).
+     */
+    public function write(string $prompt, string $feature = 'assistant.briefing', int $maxOutputTokens = 1100): ?string
+    {
+        if (! $this->isConfigured()) {
+            return null;
+        }
+
+        try {
+            $this->assertWithinBudget();
+
+            if ($this->provider() === 'openai') {
+                $res = $this->callOpenAi([
+                    'model' => $this->model(),
+                    'messages' => [['role' => 'user', 'content' => $prompt]],
+                    'temperature' => 0.35,
+                    'max_tokens' => $maxOutputTokens,
+                ], $feature);
+                $text = trim((string) ($res['choices'][0]['message']['content'] ?? ''));
+
+                return $text !== '' ? $text : null;
+            }
+
+            $res = $this->callGemini([
+                'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
+                'generationConfig' => $this->geminiGenerationConfig(0.35, $maxOutputTokens, 256),
+            ], $feature);
+            $text = collect($res['candidates'][0]['content']['parts'] ?? [])
+                ->filter(fn ($p): bool => isset($p['text']) && empty($p['thought']))
+                ->pluck('text')
+                ->implode('');
+
+            return trim($text) !== '' ? trim($text) : null;
+        } catch (Throwable $e) {
+            Log::warning('Asisten: generasi teks AI gagal', ['feature' => $feature, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Provider Loops (Gemini & OpenAI)
+    // ---------------------------------------------------------------------
+
+    /**
+     * @param  list<array{role: string, text: string}>  $history
+     * @param  \Illuminate\Support\Collection<int, \App\Models\AssistantFile>  $attached
+     * @param  \Illuminate\Support\Collection<int, \App\Models\AssistantFile>  $earlier
+     * @return array<string, mixed>
+     */
+    private function answerWithGemini(User $user, string $message, array $history, ?string $page, $attached, $earlier): array
+    {
         $contents = [];
 
-        foreach (array_slice($history, -10) as $turn) {
+        // Hemat token: kirim maksimal 6 giliran terakhir × 900 karakter.
+        foreach (array_slice($history, -6) as $turn) {
             $text = trim((string) ($turn['text'] ?? ''));
             if ($text === '') {
                 continue;
             }
             $contents[] = [
                 'role' => ($turn['role'] ?? '') === 'user' ? 'user' : 'model',
-                'parts' => [['text' => mb_substr($text, 0, 2000)]],
+                'parts' => [['text' => mb_substr($text, 0, 900)]],
             ];
         }
-        // Gemini mewajibkan giliran pertama dari pengguna.
         while ($contents !== [] && $contents[0]['role'] !== 'user') {
             array_shift($contents);
         }
-        // Pesan pengguna + lampiran. Foto & PDF dikirim agar bisa dibaca AI.
+
         $parts = [['text' => $message]];
         $fileNotes = [];
         foreach ($attached as $f) {
@@ -105,22 +220,24 @@ class GeminiAssistant
             }
         }
         if ($fileNotes !== []) {
-            $parts[0]['text'] .= "\n\n[Lampiran pengguna pada pesan ini]\n".implode("\n", $fileNotes);
+            $parts[0]['text'] .= "\n\n[Lampiran pengguna]\n".implode("\n", $fileNotes);
         } elseif ($earlier->isNotEmpty()) {
-            $parts[0]['text'] .= "\n\n[File dari pesan sebelumnya, bisa dipakai sebagai lampiran NOT]\n"
+            $parts[0]['text'] .= "\n\n[File sebelumnya untuk lampiran NOT]\n"
                 .$earlier->map(fn ($f) => "- id={$f->id}, nama=\"{$f->name}\"")->implode("\n");
         }
         $contents[] = ['role' => 'user', 'parts' => $parts];
 
         $blocks = [];
         $rulesResult = null;
+        $systemPrompt = $this->systemPrompt($user, $page);
+        $toolDefs = $this->tools($user);
 
         for ($round = 0; $round < self::MAX_ROUNDS; $round++) {
-            $res = $this->call([
-                'systemInstruction' => ['parts' => [['text' => $this->systemPrompt($user, $page)]]],
+            $res = $this->callGemini([
+                'systemInstruction' => ['parts' => [['text' => $systemPrompt]]],
                 'contents' => $contents,
-                'tools' => [['functionDeclarations' => $this->tools($user)]],
-                'generationConfig' => ['temperature' => 0.2],
+                'tools' => [['functionDeclarations' => $toolDefs]],
+                'generationConfig' => $this->geminiGenerationConfig(0.25, 1400, 512),
             ], 'assistant.chat', $user->id);
 
             $content = $res['candidates'][0]['content'] ?? null;
@@ -136,23 +253,14 @@ class GeminiAssistant
                     ->pluck('text')
                     ->implode('');
 
-                return $this->finish($user, trim($text), $blocks, $rulesResult, $page);
+                return $this->finish($user, trim($text), $blocks, $rulesResult, $page, 'gemini');
             }
 
             $responses = [];
             foreach ($calls as $part) {
                 $name = (string) ($part['functionCall']['name'] ?? '');
                 $args = (array) ($part['functionCall']['args'] ?? []);
-
-                try {
-                    $output = $this->runTool($user, $name, $args, $page, $blocks, $rulesResult);
-                } catch (InvalidArgumentException $e) {
-                    $output = ['error' => $e->getMessage()];
-                } catch (Throwable $e) {
-                    Log::warning('Asisten: alat gagal', ['tool' => $name, 'error' => $e->getMessage()]);
-                    $output = ['error' => 'Alat gagal dijalankan. Coba cara lain.'];
-                }
-
+                $output = $this->executeToolSafely($user, $name, $args, $page, $blocks, $rulesResult);
                 $responses[] = ['functionResponse' => ['name' => $name, 'response' => $output]];
             }
             $contents[] = ['role' => 'user', 'parts' => $responses];
@@ -162,62 +270,145 @@ class GeminiAssistant
     }
 
     /**
-     * Uji koneksi dari halaman Setelan API.
-     *
-     * @return array{ok: bool, message: string}
+     * @param  list<array{role: string, text: string}>  $history
+     * @param  \Illuminate\Support\Collection<int, \App\Models\AssistantFile>  $attached
+     * @param  \Illuminate\Support\Collection<int, \App\Models\AssistantFile>  $earlier
+     * @return array<string, mixed>
      */
-    public function ping(): array
+    private function answerWithOpenAi(User $user, string $message, array $history, ?string $page, $attached, $earlier): array
     {
-        if (! $this->isConfigured()) {
-            return ['ok' => false, 'message' => 'Pilih "Google Gemini API" dan isi Kunci API terlebih dahulu, lalu simpan.'];
+        $messages = [
+            ['role' => 'system', 'content' => $this->systemPrompt($user, $page)],
+        ];
+
+        foreach (array_slice($history, -6) as $turn) {
+            $text = trim((string) ($turn['text'] ?? ''));
+            if ($text === '') {
+                continue;
+            }
+            $messages[] = [
+                'role' => ($turn['role'] ?? '') === 'user' ? 'user' : 'assistant',
+                'content' => mb_substr($text, 0, 900),
+            ];
         }
 
-        try {
-            $res = $this->call([
-                'contents' => [['role' => 'user', 'parts' => [['text' => 'Balas satu kata: siap']]]],
-            ], 'assistant.ping');
-            $text = trim((string) ($res['candidates'][0]['content']['parts'][0]['text'] ?? ''));
+        $userText = $message;
+        if ($attached->isNotEmpty()) {
+            $userText .= "\n\n[Lampiran pengguna]\n".$attached->map(fn ($f) => "- id={$f->id}, nama=\"{$f->name}\"")->implode("\n");
+        } elseif ($earlier->isNotEmpty()) {
+            $userText .= "\n\n[File sebelumnya untuk lampiran NOT]\n".$earlier->map(fn ($f) => "- id={$f->id}, nama=\"{$f->name}\"")->implode("\n");
+        }
+        $messages[] = ['role' => 'user', 'content' => $userText];
 
-            return ['ok' => true, 'message' => "Terhubung ke {$this->model()}. Jawaban uji: \"{$text}\"."];
-        } catch (Throwable $e) {
-            return ['ok' => false, 'message' => $e->getMessage()];
+        $openAiTools = array_map(fn (array $t): array => [
+            'type' => 'function',
+            'function' => array_filter([
+                'name' => $t['name'],
+                'description' => $t['description'] ?? '',
+                'parameters' => isset($t['parameters']) ? $this->lowercaseSchemaTypes($t['parameters']) : ['type' => 'object', 'properties' => (object) []],
+            ]),
+        ], $this->tools($user));
+
+        $blocks = [];
+        $rulesResult = null;
+
+        for ($round = 0; $round < self::MAX_ROUNDS; $round++) {
+            $res = $this->callOpenAi([
+                'model' => $this->model(),
+                'messages' => $messages,
+                'tools' => $openAiTools,
+                'tool_choice' => 'auto',
+                'temperature' => 0.25,
+                'max_tokens' => 1400,
+            ], 'assistant.chat', $user->id);
+
+            $choiceMsg = $res['choices'][0]['message'] ?? null;
+            if (! is_array($choiceMsg)) {
+                throw new RuntimeException('OpenAI tidak mengembalikan jawaban.');
+            }
+            $messages[] = $choiceMsg;
+
+            $toolCalls = (array) ($choiceMsg['tool_calls'] ?? []);
+            if ($toolCalls === []) {
+                return $this->finish($user, trim((string) ($choiceMsg['content'] ?? '')), $blocks, $rulesResult, $page, 'openai');
+            }
+
+            foreach ($toolCalls as $tc) {
+                $callId = (string) ($tc['id'] ?? '');
+                $name = (string) ($tc['function']['name'] ?? '');
+                $decoded = json_decode((string) ($tc['function']['arguments'] ?? '{}'), true);
+                $args = is_array($decoded) ? $decoded : [];
+
+                $output = $this->executeToolSafely($user, $name, $args, $page, $blocks, $rulesResult);
+                $messages[] = [
+                    'role' => 'tool',
+                    'tool_call_id' => $callId,
+                    'content' => (string) json_encode($output, JSON_UNESCAPED_UNICODE),
+                ];
+            }
+        }
+
+        throw new RuntimeException('OpenAI terlalu banyak memanggil alat tanpa menjawab.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $schema
+     * @return array<string, mixed>
+     */
+    private function lowercaseSchemaTypes(array $schema): array
+    {
+        $out = [];
+        foreach ($schema as $k => $v) {
+            if ($k === 'type' && is_string($v)) {
+                $out[$k] = strtolower($v);
+            } elseif (is_array($v)) {
+                $out[$k] = $this->lowercaseSchemaTypes($v);
+            } else {
+                $out[$k] = $v;
+            }
+        }
+
+        return $out;
+    }
+
+    // ---------------------------------------------------------------------
+    // HTTP Clients & Budget Guard
+    // ---------------------------------------------------------------------
+
+    private function assertWithinBudget(): void
+    {
+        $budget = $this->tokens->budgetStatus();
+        if (($budget['daily_status'] ?? 'ok') === 'exceeded') {
+            throw new RuntimeException('Batas kuota token AI harian telah tercapai.');
+        }
+        if (($budget['monthly_status'] ?? 'ok') === 'exceeded') {
+            throw new RuntimeException('Batas kuota token AI bulanan telah tercapai.');
         }
     }
 
     /**
-     * Teks bebas satu kali (untuk update harian, rekap mingguan, analisis LIVE).
+     * @return array<string, mixed>
      */
-    public function write(string $prompt, string $feature = 'assistant.briefing'): ?string
+    private function geminiGenerationConfig(float $temperature, int $maxOutputTokens, int $thinkingBudget): array
     {
-        if (! $this->isConfigured()) {
-            return null;
+        $cfg = [
+            'temperature' => $temperature,
+            'maxOutputTokens' => $maxOutputTokens,
+        ];
+
+        // Model gemini-2.5-* memakai thinking tokens bawaan yang boros jika tidak dibatasi.
+        if (str_contains(strtolower($this->model()), '2.5')) {
+            $cfg['thinkingConfig'] = ['thinkingBudget' => $thinkingBudget];
         }
 
-        try {
-            $res = $this->call([
-                'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
-                'generationConfig' => ['temperature' => 0.4],
-            ], $feature);
-            $text = collect($res['candidates'][0]['content']['parts'] ?? [])
-                ->filter(fn ($p): bool => isset($p['text']) && empty($p['thought']))
-                ->pluck('text')
-                ->implode('');
-
-            return trim($text) !== '' ? trim($text) : null;
-        } catch (Throwable $e) {
-            Log::warning('Asisten: update harian AI gagal', ['error' => $e->getMessage()]);
-
-            return null;
-        }
+        return $cfg;
     }
-
-    // ---------------------------------------------------------------------
 
     /**
      * @param  array<string, mixed>  $body
      * @return array<string, mixed>
      */
-    private function call(array $body, string $feature = 'assistant.chat', ?int $userId = null): array
+    private function callGemini(array $body, string $feature = 'assistant.chat', ?int $userId = null): array
     {
         $model = $this->model();
         $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent';
@@ -263,6 +454,77 @@ class GeminiAssistant
     }
 
     /**
+     * @param  array<string, mixed>  $body
+     * @return array<string, mixed>
+     */
+    private function callOpenAi(array $body, string $feature = 'assistant.chat', ?int $userId = null): array
+    {
+        $model = (string) ($body['model'] ?? $this->model());
+        $t0 = hrtime(true);
+
+        try {
+            $res = Http::timeout(45)
+                ->withToken((string) $this->settings->get('ai_api_key'))
+                ->acceptJson()
+                ->post('https://api.openai.com/v1/chat/completions', $body);
+        } catch (Throwable $e) {
+            $ms = (int) round((hrtime(true) - $t0) / 1_000_000);
+            $this->tokens->recordAiUsage('openai', $model, $feature, 'failed', 0, 0, 0, 0, $ms, null, $e->getMessage(), $userId);
+            throw $e;
+        }
+
+        $ms = (int) round((hrtime(true) - $t0) / 1_000_000);
+
+        if ($res->failed()) {
+            $msg = (string) ($res->json('error.message') ?? 'HTTP '.$res->status());
+            $this->tokens->recordAiUsage('openai', $model, $feature, 'failed', 0, 0, 0, 0, $ms, $res->status(), $msg, $userId);
+            throw new RuntimeException('OpenAI menolak permintaan: '.mb_substr($msg, 0, 200));
+        }
+
+        $json = (array) $res->json();
+        $usage = $this->tokens->extractOpenAiTokens($json);
+        $this->tokens->recordAiUsage(
+            'openai',
+            $model,
+            $feature,
+            'success',
+            $usage['prompt'],
+            $usage['output'],
+            $usage['thought'],
+            $usage['total'],
+            $ms,
+            $res->status(),
+            null,
+            $userId,
+        );
+
+        return $json;
+    }
+
+    // ---------------------------------------------------------------------
+    // Tool Dispatch
+    // ---------------------------------------------------------------------
+
+    /**
+     * @param  array<string, mixed>  $args
+     * @param  list<array<string, mixed>>  $blocks
+     * @param  array<string, mixed>|null  $rulesResult
+     * @return array<string, mixed>
+     */
+    private function executeToolSafely(User $user, string $name, array $args, ?string $page, array &$blocks, ?array &$rulesResult): array
+    {
+        try {
+            return $this->runTool($user, $name, $args, $page, $blocks, $rulesResult);
+        } catch (InvalidArgumentException $e) {
+            return ['error' => $e->getMessage()];
+        } catch (Throwable $e) {
+            Log::warning('Asisten: alat gagal', ['tool' => $name, 'error' => $e->getMessage()]);
+
+            return ['error' => 'Alat gagal dijalankan. Coba cara lain.'];
+        }
+    }
+
+    /**
      * @param  array<string, mixed>  $args
      * @param  list<array<string, mixed>>  $blocks
      * @param  array<string, mixed>|null  $rulesResult
@@ -271,6 +533,12 @@ class GeminiAssistant
     private function runTool(User $user, string $name, array $args, ?string $page, array &$blocks, ?array &$rulesResult): array
     {
         return match ($name) {
+            'ringkasan_bisnis' => $this->toolkit()->businessSummary($user, (string) ($args['periode'] ?? '30d')),
+            'analisis_produk' => $this->toolkit()->productStockHealth($user, (string) ($args['periode'] ?? '30d')),
+            'analisis_live_konten' => $this->toolkit()->liveContentReport($user, (string) ($args['periode'] ?? '30d'), isset($args['platform']) ? (string) $args['platform'] : null),
+            'analisis_affiliate' => $this->toolkit()->affiliateReport($user),
+            'analisis_pelanggan' => $this->toolkit()->customerRfmReport($user),
+            'status_sistem_api' => $this->toolkit()->systemApiStatus($user),
             'daftar_data' => ['tabel' => $this->catalog->describe($user)],
             'baca_data' => $this->catalog->query($user, $args),
             'analisis_cepat' => $this->quickAnalysis($user, (string) ($args['pertanyaan'] ?? ''), $page, $rulesResult),
@@ -300,7 +568,6 @@ class GeminiAssistant
             array_values((array) ($args['baris'] ?? [])),
         );
 
-        // Rupiah tidak boleh ikut ke file Karyawan: periksa isi tabel.
         if ($user->userRole() !== UserRole::Owner && preg_match('/\bRp\s?\d/i', json_encode($args['baris'] ?? []).(string) ($args['ringkasan'] ?? ''))) {
             Storage::disk('local')->delete($file->path);
             $file->delete();
@@ -310,7 +577,7 @@ class GeminiAssistant
         $this->extraBlocks[] = $this->files->present($file);
         $this->contextFiles = [$file->id];
 
-        return ['ok' => true, 'file_id' => $file->id, 'nama' => $file->name, 'pesan' => 'File dibuat dan tombol unduh tampil di chat. file_id bisa dipakai sebagai lampiran usulkan_not.'];
+        return ['ok' => true, 'file_id' => $file->id, 'nama' => $file->name, 'pesan' => 'File dibuat dan tombol unduh tampil di chat.'];
     }
 
     /**
@@ -371,9 +638,6 @@ class GeminiAssistant
         return ['ok' => true, 'status' => 'MENUNGGU ACC', 'pesan' => 'Kartu usulan tampil di chat. Status tugas BELUM berubah sampai pengguna menekan ACC.'];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     /** @return array<string, mixed> */
     private function proposeAccess(User $user, string $permission, string $reason): array
     {
@@ -384,6 +648,7 @@ class GeminiAssistant
         return ['ok' => true, 'status' => 'MENUNGGU ACC', 'pesan' => 'Kartu permintaan akses tampil di chat. Terkirim ke Admin setelah pengguna menekan ACC.'];
     }
 
+    /** @return array<string, mixed> */
     private function proposeReport(User $user, string $summary, ?string $page): array
     {
         $action = $this->actions->proposeReport($user, $summary, $page, $this->history);
@@ -393,19 +658,33 @@ class GeminiAssistant
     }
 
     /**
+     * Hemat token: jangan kirim array titik grafik mentah ke LLM (UI tetap menampilkannya dari $rulesResult).
+     *
      * @param  array<string, mixed>|null  $rulesResult
      * @return array<string, mixed>
      */
     private function quickAnalysis(User $user, string $question, ?string $page, ?array &$rulesResult): array
     {
-        // Hanya analisis data; perintah (kirim NOT, dll.) lewat alat khusus.
         $res = $this->rules->dataAnswer($user, $question !== '' ? $question : 'ringkasan penjualan', [], $page);
         $rulesResult = $res;
 
+        $compactBlocks = [];
+        foreach ($res['blocks'] as $b) {
+            if (($b['type'] ?? '') === 'stats') {
+                $compactBlocks[] = ['stats' => $b['items'] ?? []];
+            } elseif (($b['type'] ?? '') === 'bar') {
+                $compactBlocks[] = ['bar' => $b['title'] ?? '', 'items' => array_slice((array) ($b['items'] ?? []), 0, 8)];
+            } elseif (($b['type'] ?? '') === 'table') {
+                $compactBlocks[] = ['table' => $b['title'] ?? '', 'columns' => $b['columns'] ?? [], 'rows' => array_slice((array) ($b['rows'] ?? []), 0, 10)];
+            } elseif (($b['type'] ?? '') === 'list') {
+                $compactBlocks[] = ['list' => $b['title'] ?? '', 'items' => array_slice((array) ($b['items'] ?? []), 0, 6)];
+            }
+        }
+
         return [
             'jawaban' => $res['reply'],
-            'data' => $res['blocks'],
-            'catatan' => 'Diagram dari analisis ini akan otomatis ditampilkan bila Anda tidak membuat diagram sendiri.',
+            'ringkasan_data' => $compactBlocks,
+            'catatan' => 'Diagram/grafik lengkap otomatis tampil di UI bila Anda tidak membuat diagram sendiri.',
         ];
     }
 
@@ -468,7 +747,7 @@ class GeminiAssistant
      * @param  array<string, mixed>|null  $rulesResult
      * @return array{reply: string, blocks: list<array<string, mixed>>, suggestions: list<string>, link?: array{label: string, href: string}|null, context: array<string, mixed>, engine: string}
      */
-    private function finish(User $user, string $text, array $blocks, ?array $rulesResult, ?string $page): array
+    private function finish(User $user, string $text, array $blocks, ?array $rulesResult, ?string $page, string $engine): array
     {
         $role = $user->userRole();
 
@@ -477,7 +756,6 @@ class GeminiAssistant
         }
 
         if ($role !== UserRole::Owner) {
-            // Pengaman terakhir: jangan pernah menampilkan rupiah ke selain Owner.
             $text = (string) preg_replace('/Rp\s?-?[\d.,]+(\s?(jt|juta|rb|ribu|miliar|m)\b)?/iu', '(disembunyikan)', $text);
         }
 
@@ -487,14 +765,14 @@ class GeminiAssistant
             'reply' => $text !== '' ? $text : ($hasAction ? 'Periksa usulan di bawah, lalu tekan ACC bila sudah sesuai.' : 'Maaf, saya belum bisa menyusun jawaban. Coba ulangi dengan kalimat lain.'),
             'blocks' => [...$this->extraBlocks, ...$blocks],
             'suggestions' => $hasAction ? [] : ($rulesResult['suggestions'] ?? ($role === UserRole::Administrator
-                ? ['Status koneksi toko', 'Login gagal 24 jam', 'Jumlah akun tim']
+                ? ['Status koneksi semua API', 'Pemakaian token AI hari ini', 'Login gagal 24 jam']
                 : $this->rules->pageSuggestions($page, $role === UserRole::Owner))),
             'link' => $rulesResult['link'] ?? null,
             'context' => array_filter([
                 ...($rulesResult['context'] ?? []),
                 'file_ids' => $this->contextFiles !== [] ? $this->contextFiles : null,
             ], fn ($v) => $v !== null),
-            'engine' => 'gemini',
+            'engine' => $engine,
         ];
     }
 
@@ -505,37 +783,51 @@ class GeminiAssistant
         $name = (string) $this->settings->get('assistant_name') ?: 'Asisten Junso';
 
         $access = match ($role) {
-            UserRole::Owner => 'Pengguna adalah OWNER: boleh melihat semua data termasuk rupiah (omzet, laba, biaya, harga).',
-            UserRole::Karyawan => 'Pengguna adalah KARYAWAN: JANGAN PERNAH menyebut nilai rupiah, omzet, laba, harga, atau biaya. Gunakan pcs, jumlah pesanan, dan persentase saja. Bila ditanya soal uang, jelaskan sopan bahwa data itu khusus Owner.',
-            UserRole::Administrator => 'Pengguna adalah ADMINISTRATOR sistem: hanya bantu soal koneksi toko, sinkronisasi, login, dan akun tim. Tolak sopan pertanyaan data bisnis (penjualan, produk, pelanggan, stok).',
+            UserRole::Owner => 'Peran pengguna: OWNER — boleh melihat semua data bisnis termasuk rupiah (omzet, potongan resmi, HPP, laba bersih, biaya iklan, GMV).',
+            UserRole::Karyawan => 'Peran pengguna: KARYAWAN — DILARANG KERAS menyebut nilai rupiah, omzet, laba, harga, HPP, atau biaya. Gunakan pcs, jumlah pesanan, views, dan persentase saja. Tolak sopan bila ditanya soal uang.',
+            UserRole::Administrator => 'Peran pengguna: ADMINISTRATOR — hanya bantu soal koneksi API, sinkronisasi, alert gangguan, token OAuth/AI, login, dan akun tim. Tolak sopan pertanyaan data penjualan/produk/pelanggan/stok.',
         };
 
-        return <<<PROMPT
-Kamu adalah "{$name}", asisten data internal brand skincare pria Junso di aplikasi Junso CRM. Kamu menjawab seperti CS internal yang paham bisnis: ramah, singkat, jelas, dan selalu berdasarkan data.
+        $tablesHint = $this->catalog->compactTableList($user);
 
-Waktu sekarang: {$now} WIB. Nama pengguna: {$user->name}. Halaman yang sedang dibuka: {$page}.
+        return <<<PROMPT
+Kamu adalah "{$name}", analis data bisnis & operasional senior untuk brand skincare pria **Junso Indonesia** di Junso CRM.
+Waktu sekarang: {$now} WIB | Pengguna: {$user->name} | Halaman aktif: {$page}
 {$access}
 
-Cara kerja:
-- Untuk pertanyaan umum (ringkasan penjualan, produk terlaris/kurang laku, stok, Live, konten, pesanan, pelanggan, tugas, koneksi, keuangan), panggil analisis_cepat dulu.
-- Untuk pertanyaan lain atau yang lebih spesifik, panggil daftar_data untuk melihat tabel, lalu baca_data. Kamu boleh memanggil alat beberapa kali.
-- Waktu di database tersimpan dalam UTC (WIB = UTC+7). Pesanan dihitung "terjual/lunas" bila status_unified salah satu dari ready_to_ship, processing, shipped, completed.
-- Jangan pernah mengarang angka. Bila data kosong, katakan apa adanya dan sebutkan tanggal data terakhir bila tahu.
-- Bila jawaban berisi perbandingan atau tren 3 angka atau lebih, panggil tampilkan_diagram (bar untuk perbandingan, line untuk tren waktu, table untuk daftar rinci, stats untuk 2–6 angka kunci).
-- Bila pengguna meminta file Excel/Word/CSV, ambil datanya dulu lalu panggil buat_file (xlsx untuk tabel, docx untuk dokumen/laporan tertulis).
-- Bila pengguna melampirkan foto atau PDF, kamu bisa membaca isinya dan menjelaskannya.
+Konteks Bisnis Junso:
+- 4 kanal penjualan: Website resmi junso.id, TikTok Shop (termasuk LIVE & Video), Shopee (Toko/Escrow/Live/Video), dan Event Offline.
+- Pesanan dihitung terjual/lunas bila `status_unified` ∈ {ready_to_ship, processing, shipped, completed} dan `is_sample = 0`.
+- Potongan marketplace resmi berasal dari `fee_source` (`tiktok_settled`, `shopee_escrow`); jangan pernah mengarang persentase potongan bila data belum cair.
+- Konten TikTok terbagi 3: Video Organik akun resmi (`from_tiktok_content = 1`), Video Keranjang TikTok Shop (`account_type = official`), dan Video Kreator Affiliate (`account_type = affiliate`).
+- Semua timestamp database berformat UTC (WIB = UTC+7).
 
-Batasan penting:
-- Kamu HANYA BISA MEMBACA data. Kamu tidak bisa mengubah, menambah, atau menghapus data maupun fitur aplikasi. Bila diminta mengubah data (stok, harga, pesanan, akun, pengaturan), jelaskan sopan bahwa itu harus dilakukan sendiri di halaman terkait.
-- Satu-satunya tindakan yang bisa kamu siapkan: usulkan_not (kirim NOT ke karyawan, khusus Owner), usulkan_acc_tugas (ACC/revisi tugas karyawan, khusus Owner), dan laporkan_ke_admin. Semuanya hanya USULAN: baru dijalankan setelah pengguna menekan tombol ACC di chat. Jangan pernah berkata sudah terkirim/berubah; katakan "silakan tekan ACC".
-- Sebelum usulkan_not, panggil cari_karyawan untuk memastikan nama penerima. Bila lebih dari satu cocok atau tidak ada, tanyakan ke pengguna. Untuk ACC tugas, cari tugas berstatus submitted lewat baca_data (tabel daily_tasks).
-- Bila pengguna mengeluh asisten bermasalah/salah, atau meminta dihubungkan ke Admin, atau kamu tidak bisa membantu, panggil laporkan_ke_admin dengan ringkasan masalahnya.
-- Mengubah data di aplikasi butuh izin dari Administrator per bagian (produk & harga, stok, pesanan, gudang, Live & konten, keuangan). Bila pengguna ingin mengubah sesuatu tapi belum punya izin atau meminta akses, panggil minta_akses dengan izin yang sesuai.
+Strategi Alat Hemat Token (WAJIB IKUTI):
+1. SELALU pilih alat teragregasi terlebih dulu (1 panggilan langsung akurat & super hemat token):
+   - `ringkasan_bisnis` → omzet/pcs/laba/perbandingan kanal/pertumbuhan
+   - `analisis_produk` → produk terlaris, slow mover, stok kritis, proyeksi habis
+   - `analisis_live_konten` → performa LIVE (jam terbaik, konversi) & konten organik vs shop vs Shopee
+   - `analisis_affiliate` → kreator terverifikasi, tracking link, klik, order & komisi affiliate
+   - `analisis_pelanggan` → segmen RFM, member Skin Club, pelanggan At Risk untuk win-back
+   - `status_sistem_api` → status koneksi semua API, alert aktif, sinkron 24 jam, kuota token AI
+2. Gunakan `baca_data` (dengan `join` bila perlu nama kanal/produk/kreator) HANYA jika pertanyaan butuh rincian spesifik yang belum ada di alat teragregasi. Selalu pakai `aggregates`/`group_by` atau `limit <= 25` agar hemat token.
+3. Jangan panggil `daftar_data` kecuali butuh cek nama kolom yang tidak pasti. Daftar tabel yang diizinkan untuk peran ini:
+{$tablesHint}
+4. Jika ada perbandingan/tren ≥ 3 angka, panggil `tampilkan_diagram`. Jika diminta Excel/Word/CSV, panggil `buat_file`.
 
-Gaya jawaban:
-- Bahasa Indonesia yang natural, 2–6 kalimat atau poin singkat. Pakai **tebal** untuk angka penting dan "• " untuk poin.
-- Sebutkan periode datanya. Akhiri dengan satu saran tindakan yang konkret bila relevan.
-- Jangan menyebut nama tabel/kolom database atau istilah teknis kepada pengguna.
+Aturan Keamanan & Aksi:
+- Kamu HANYA MEMBACA data. Tidak bisa mengubah stok/harga/order/pengaturan langsung.
+- Aksi yang boleh disiapkan (SEMUANYA butuh tombol ACC pengguna): `usulkan_not` (khusus Owner, panggil `cari_karyawan` dulu), `usulkan_acc_tugas` (khusus Owner), `laporkan_ke_admin`, dan `minta_akses`. Jangan pernah mengklaim sudah terkirim; katakan "silakan tekan ACC".
+- DILARANG mengarang angka. Jika data kosong atau kanal belum terhubung, sebutkan jujur apa adanya.
+
+Format & Kualitas Jawaban (Adaptif):
+- **Pertanyaan cek cepat** (cek stok/order/koneksi): jawab langsung 2–4 kalimat padat + **tebal** pada angka kunci.
+- **Pertanyaan analisis / evaluasi / strategi**: gunakan struktur eksekutif ringkas & tajam:
+  1. **Ringkasan Utama** (1–2 kalimat inti + periode data)
+  2. **Fakta & Perbandingan Angka** (poin "• " dengan angka riil & persentase)
+  3. **Diagnosis / Temuan Kunci** (akar penyebab kenaikan/penurunan atau peluang terbesar)
+  4. **Rekomendasi Aksi Prioritas** (2–3 langkah konkret spesifik produk/kanal/jam tayang yang langsung bisa dieksekusi tim)
+- Bahasa Indonesia profesional & natural. Jangan pernah menyebut nama tabel/kolom SQL mentah kepada pengguna.
 PROMPT;
     }
 
@@ -545,12 +837,61 @@ PROMPT;
     private function tools(User $user): array
     {
         $str = ['type' => 'STRING'];
-        $owner = $user->userRole() === UserRole::Owner;
+        $role = $user->userRole();
+        $owner = $role === UserRole::Owner;
+        $isBusiness = $role !== UserRole::Administrator;
+
+        $aggregated = $isBusiness ? [
+            [
+                'name' => 'ringkasan_bisnis',
+                'description' => 'Ringkasan penjualan, pertumbuhan, perbandingan kanal (junso.id, TikTok, Shopee, Offline), & keuangan/laba (khusus Owner). Hemat token & 100% akurat.',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'periode' => ['type' => 'STRING', 'enum' => ['today', 'yesterday', '7d', '30d', 'this_month', '90d', 'all']],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'analisis_produk',
+                'description' => 'Analisis produk terlaris, produk lambat (slow mover), stok di bawah minimum, dan proyeksi hari stok habis.',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'periode' => ['type' => 'STRING', 'enum' => ['7d', '30d', 'this_month', '90d', 'all']],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'analisis_live_konten',
+                'description' => 'Analisis performa LIVE (views, peak, jam terbaik, konversi) & konten video (TikTok Organik, TikTok Shop, Shopee Video).',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'periode' => ['type' => 'STRING', 'enum' => ['7d', '30d', 'this_month', '90d', 'all']],
+                        'platform' => ['type' => 'STRING', 'enum' => ['tiktok', 'shopee']],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'analisis_affiliate',
+                'description' => 'Ringkasan kreator affiliate terverifikasi, followers, tracking link, klik, dan order/komisi affiliate.',
+            ],
+            [
+                'name' => 'analisis_pelanggan',
+                'description' => 'Ringkasan segmen RFM pelanggan, member Skin Club aktif, repeat buyer, dan daftar pelanggan At Risk untuk win-back.',
+            ],
+        ] : [];
+
+        $systemStatusTool = [[
+            'name' => 'status_sistem_api',
+            'description' => 'Status koneksi semua API (junso.id, TikTok Shop, TikTok Organik, Shopee Toko/Live/Video), alert gangguan aktif, sinkron 24 jam, & kuota token.',
+        ]];
 
         $common = [
             [
                 'name' => 'buat_file',
-                'description' => 'Membuat file Excel (xlsx), Word (docx), atau CSV dari tabel data, lalu menampilkan tombol unduh di chat. Mengembalikan file_id.',
+                'description' => 'Membuat file Excel (xlsx), Word (docx), atau CSV dari tabel data, lalu menampilkan tombol unduh di chat.',
                 'parameters' => [
                     'type' => 'OBJECT',
                     'properties' => [
@@ -565,16 +906,16 @@ PROMPT;
             ],
             [
                 'name' => 'laporkan_ke_admin',
-                'description' => 'Menyiapkan laporan masalah asisten/aplikasi ke Administrator. Pengguna harus menekan ACC untuk mengirim.',
+                'description' => 'Menyiapkan laporan masalah asisten/aplikasi ke Administrator (butuh ACC).',
                 'parameters' => [
                     'type' => 'OBJECT',
-                    'properties' => ['ringkasan' => ['type' => 'STRING', 'description' => 'Ringkasan masalah dalam 1–3 kalimat.']],
+                    'properties' => ['ringkasan' => ['type' => 'STRING', 'description' => 'Ringkasan masalah 1–3 kalimat.']],
                     'required' => ['ringkasan'],
                 ],
             ],
             [
                 'name' => 'minta_akses',
-                'description' => 'Menyiapkan permintaan izin ubah data ke Administrator bila pengguna ingin mengubah data tapi belum punya izin. Pengguna harus menekan ACC untuk mengirim.',
+                'description' => 'Menyiapkan permintaan izin ubah data ke Administrator (butuh ACC).',
                 'parameters' => [
                     'type' => 'OBJECT',
                     'properties' => [
@@ -589,29 +930,29 @@ PROMPT;
         $ownerTools = ! $owner ? [] : [
             [
                 'name' => 'cari_karyawan',
-                'description' => 'Mencari akun karyawan aktif berdasarkan nama (boleh nama depan/panggilan).',
+                'description' => 'Mencari akun karyawan aktif berdasarkan nama.',
                 'parameters' => ['type' => 'OBJECT', 'properties' => ['nama' => $str], 'required' => ['nama']],
             ],
             [
                 'name' => 'usulkan_not',
-                'description' => 'Menyiapkan USULAN NOT/tugas untuk karyawan. Tidak terkirim sampai Owner menekan ACC.',
+                'description' => 'Menyiapkan USULAN NOT/tugas untuk karyawan (tidak terkirim sampai Owner menekan ACC).',
                 'parameters' => [
                     'type' => 'OBJECT',
                     'properties' => [
                         'karyawan_ids' => ['type' => 'ARRAY', 'items' => ['type' => 'INTEGER'], 'description' => 'id dari cari_karyawan.'],
-                        'judul' => ['type' => 'STRING', 'description' => 'Judul singkat tugas (maks. 75 karakter).'],
+                        'judul' => ['type' => 'STRING', 'description' => 'Judul singkat tugas (maks 75 karakter).'],
                         'isi' => ['type' => 'STRING', 'description' => 'Detail tugas/pesan.'],
                         'prioritas' => ['type' => 'STRING', 'enum' => ['normal', 'high', 'urgent']],
                         'tanggal' => ['type' => 'STRING', 'description' => 'YYYY-MM-DD, kosongkan untuk hari ini.'],
                         'jam' => ['type' => 'STRING', 'description' => 'Tenggat HH:MM (opsional).'],
-                        'lampiran_file_ids' => ['type' => 'ARRAY', 'items' => $str, 'description' => 'id file lampiran pengguna atau hasil buat_file.'],
+                        'lampiran_file_ids' => ['type' => 'ARRAY', 'items' => $str],
                     ],
                     'required' => ['karyawan_ids', 'judul'],
                 ],
             ],
             [
                 'name' => 'usulkan_acc_tugas',
-                'description' => 'Menyiapkan USULAN ACC (selesai) atau revisi untuk tugas karyawan. Status tidak berubah sampai Owner menekan ACC.',
+                'description' => 'Menyiapkan USULAN ACC (selesai) atau revisi untuk tugas karyawan (butuh ACC).',
                 'parameters' => [
                     'type' => 'OBJECT',
                     'properties' => [
@@ -624,7 +965,7 @@ PROMPT;
             ],
         ];
 
-        return [...$this->dataTools($str), ...$common, ...$ownerTools];
+        return [...$aggregated, ...$systemStatusTool, ...$this->dataTools($str), ...$common, ...$ownerTools];
     }
 
     /**
@@ -636,38 +977,38 @@ PROMPT;
         return [
             [
                 'name' => 'analisis_cepat',
-                'description' => 'Analisis siap pakai dari mesin data Junso. Isi pertanyaan dalam bahasa Indonesia, misalnya "produk terlaris bulan ini", "analisis sun shield 7 hari", "stok yang hampir habis", "performa live minggu ini", "konten terbaik", "pesanan siap kirim", "profit per kanal". Mengembalikan jawaban dan data angka.',
+                'description' => 'Analisis siap pakai + diagram otomatis dari mesin data Junso untuk pertanyaan umum.',
                 'parameters' => [
                     'type' => 'OBJECT',
-                    'properties' => ['pertanyaan' => ['type' => 'STRING', 'description' => 'Pertanyaan singkat, sertakan periode bila ada.']],
+                    'properties' => ['pertanyaan' => ['type' => 'STRING', 'description' => 'Pertanyaan singkat beserta periode.']],
                     'required' => ['pertanyaan'],
                 ],
             ],
             [
                 'name' => 'daftar_data',
-                'description' => 'Daftar semua tabel data yang boleh dibaca pengguna ini, beserta keterangan, jumlah baris, dan kolomnya.',
+                'description' => 'Daftar lengkap kolom & relasi join untuk setiap tabel yang boleh dibaca.',
             ],
             [
                 'name' => 'baca_data',
-                'description' => 'Membaca data dari satu tabel (baca-saja, maksimal 100 baris). Bisa memfilter, mengelompokkan, menjumlah, dan mengurutkan. Untuk menggabungkan tabel, baca masing-masing lalu cocokkan id-nya.',
+                'description' => 'Query baca-saja ke 1 tabel (bisa filter, group_by, aggregates, dan join aman misal channels/master_skus). Default limit 25 (maks 100).',
                 'parameters' => [
                     'type' => 'OBJECT',
                     'properties' => [
-                        'table' => ['type' => 'STRING', 'description' => 'Nama tabel dari daftar_data.'],
-                        'columns' => ['type' => 'ARRAY', 'items' => $str, 'description' => 'Kolom yang ditampilkan (bila tidak mengelompokkan).'],
+                        'table' => ['type' => 'STRING', 'description' => 'Nama tabel yang diizinkan.'],
+                        'join' => ['type' => 'STRING', 'description' => 'Opsional nama tabel relasi untuk JOIN aman (misal channels, master_skus, crm_customers, affiliate_submissions).'],
+                        'columns' => ['type' => 'ARRAY', 'items' => $str],
                         'filters' => ['type' => 'ARRAY', 'items' => [
                             'type' => 'OBJECT',
                             'properties' => [
                                 'column' => $str,
                                 'op' => ['type' => 'STRING', 'enum' => ['=', '!=', '>', '>=', '<', '<=', 'like', 'in', 'null', 'not_null']],
-                                'value' => ['type' => 'STRING', 'description' => 'Nilai. Untuk "in" pisahkan dengan koma. Tanggal format YYYY-MM-DD HH:MM:SS (UTC).'],
+                                'value' => ['type' => 'STRING', 'description' => 'Nilai filter. Tanggal format YYYY-MM-DD HH:MM:SS (UTC).'],
                             ],
                             'required' => ['column', 'op'],
                         ]],
                         'group_by' => ['type' => 'ARRAY', 'items' => $str],
                         'group_by_date' => [
                             'type' => 'OBJECT',
-                            'description' => 'Kelompokkan per tanggal WIB; hasilnya kolom "periode".',
                             'properties' => [
                                 'column' => $str,
                                 'unit' => ['type' => 'STRING', 'enum' => ['day', 'month']],
@@ -679,7 +1020,7 @@ PROMPT;
                             'properties' => [
                                 'fn' => ['type' => 'STRING', 'enum' => ['count', 'sum', 'avg', 'min', 'max']],
                                 'column' => $str,
-                                'as' => ['type' => 'STRING', 'description' => 'Nama hasil, huruf kecil dan garis bawah.'],
+                                'as' => $str,
                             ],
                             'required' => ['fn'],
                         ]],
@@ -698,18 +1039,18 @@ PROMPT;
             ],
             [
                 'name' => 'tampilkan_diagram',
-                'description' => 'Menampilkan diagram atau tabel di bawah jawaban chat. bar = perbandingan, line = tren waktu, stats = 2–6 angka kunci, table = daftar rinci.',
+                'description' => 'Menampilkan diagram/tabel di chat: bar, line, stats, table.',
                 'parameters' => [
                     'type' => 'OBJECT',
                     'properties' => [
                         'jenis' => ['type' => 'STRING', 'enum' => ['bar', 'line', 'stats', 'table']],
                         'judul' => $str,
-                        'satuan' => ['type' => 'STRING', 'enum' => ['pcs', 'rp', 'angka', 'pcs/jam'], 'description' => 'Untuk bar/line. "rp" hanya untuk Owner.'],
-                        'label' => ['type' => 'ARRAY', 'items' => $str, 'description' => 'Label tiap batang/titik/angka kunci.'],
-                        'nilai' => ['type' => 'ARRAY', 'items' => ['type' => 'NUMBER'], 'description' => 'Nilai untuk bar/line, urut sesuai label.'],
-                        'nilai_teks' => ['type' => 'ARRAY', 'items' => $str, 'description' => 'Untuk stats: nilai yang sudah diformat, misal "12 pcs".'],
-                        'kolom' => ['type' => 'ARRAY', 'items' => $str, 'description' => 'Untuk table: judul kolom.'],
-                        'baris' => ['type' => 'ARRAY', 'items' => ['type' => 'ARRAY', 'items' => $str], 'description' => 'Untuk table: isi baris.'],
+                        'satuan' => ['type' => 'STRING', 'enum' => ['pcs', 'rp', 'angka', 'pcs/jam']],
+                        'label' => ['type' => 'ARRAY', 'items' => $str],
+                        'nilai' => ['type' => 'ARRAY', 'items' => ['type' => 'NUMBER']],
+                        'nilai_teks' => ['type' => 'ARRAY', 'items' => $str],
+                        'kolom' => ['type' => 'ARRAY', 'items' => $str],
+                        'baris' => ['type' => 'ARRAY', 'items' => ['type' => 'ARRAY', 'items' => $str]],
                     ],
                     'required' => ['jenis'],
                 ],

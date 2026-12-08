@@ -153,7 +153,7 @@ class AssistantController extends Controller
         ]);
     }
 
-    /** Update harian untuk peran pengguna (dibuat otomatis bila belum ada). */
+    /** Update harian untuk peran pengguna (dibuat otomatis bila belum ada) + arsip 7 hari terakhir. */
     public function briefing(Request $request, BriefingService $briefings): JsonResponse
     {
         /** @var User $user */
@@ -170,12 +170,26 @@ class AssistantController extends Controller
 
         return response()->json([
             'briefing' => $b ? $briefings->present($b) : null,
+            'history' => $briefings->historyForUser($user, 7),
             'admin_replies' => $replies->map(fn (AssistantReport $r) => [
                 'id' => $r->id,
                 'message' => $r->message,
                 'reply' => $r->admin_note ?: 'Masalah Anda sudah ditangani Administrator.',
                 'resolved_at' => $r->resolved_at?->toIso8601String(),
             ])->values(),
+        ]);
+    }
+
+    /** Perbarui laporan & strategi hari ini sekarang juga dengan data terbaru. */
+    public function refreshBriefing(Request $request, BriefingService $briefings): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $b = $briefings->refreshForUser($user);
+
+        return response()->json([
+            'briefing' => $b ? $briefings->present($b) : null,
+            'history' => $briefings->historyForUser($user, 7),
         ]);
     }
 
