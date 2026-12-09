@@ -9,7 +9,7 @@ import {
     Search,
     Upload,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
     btn,
     InfoTip,
@@ -183,6 +183,19 @@ export default function InventoryIndex() {
     const [webSyncBusy, setWebSyncBusy] = useState<"pull" | "push" | null>(
         null,
     );
+
+    useEffect(() => {
+        if (typeof window === "undefined") return;
+        const openParam = new URLSearchParams(window.location.search).get(
+            "open",
+        );
+        if (openParam === "import") {
+            guard("products.edit", () => setShowImportCsv(true));
+        } else if (openParam === "create") {
+            guard("products.edit", () => setShowCreate(true));
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const runWebSync = (mode: "pull" | "push") =>
         guard(mode === "pull" ? "orders.manage" : "stock.manage", () =>
@@ -1140,6 +1153,7 @@ export default function InventoryIndex() {
 
                 {showImportCsv && (
                     <ImportAccurateCsvModal
+                        canViewReports={canViewReports}
                         onClose={() => setShowImportCsv(false)}
                     />
                 )}
@@ -1148,7 +1162,13 @@ export default function InventoryIndex() {
     );
 }
 
-function ImportAccurateCsvModal({ onClose }: { onClose: () => void }) {
+function ImportAccurateCsvModal({
+    canViewReports,
+    onClose,
+}: {
+    canViewReports: boolean;
+    onClose: () => void;
+}) {
     const form = useForm<{ csv_file: File | null }>({
         csv_file: null,
     });
@@ -1200,13 +1220,15 @@ function ImportAccurateCsvModal({ onClose }: { onClose: () => void }) {
                         <label className="block text-xs font-semibold text-text-primary">
                             Pilih File Excel atau CSV
                         </label>
-                        <a
-                            href="/inventory/export-accurate"
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy hover:underline"
-                        >
-                            <Download className="h-3 w-3" />
-                            Unduh Template Barang & Jasa
-                        </a>
+                        {canViewReports && (
+                            <a
+                                href="/inventory/export-accurate"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy hover:underline"
+                            >
+                                <Download className="h-3 w-3" />
+                                Unduh Template Barang &amp; Jasa
+                            </a>
+                        )}
                     </div>
                     <input
                         type="file"

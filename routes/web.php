@@ -204,10 +204,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             Route::post('/warehouse/opnames/{stockOpname}/approve', [WarehouseErpController::class, 'approveOpname'])->name('warehouse.opname.approve');
         });
 
-        Route::get('/orders/template-csv', [OrderController::class, 'exportOrderTemplate'])->name('orders.template-csv');
         Route::middleware('permission:orders.manage')->group(function (): void {
-            Route::post('/orders/manual', [OrderController::class, 'storeManual'])->name('orders.manual.store');
-            Route::post('/orders/import-csv', [OrderController::class, 'importCsv'])->name('orders.import-csv');
             Route::post('/orders/channels/{channel}/link-skus', [OrderController::class, 'linkChannelSkus'])->name('orders.channels.link-skus');
         });
         Route::post('/sales-analytics/tasks', [SalesAnalyticsController::class, 'createTask'])->name('sales-analytics.tasks.store');
@@ -285,10 +282,13 @@ Route::middleware(['auth', 'role'])->group(function (): void {
 
         Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
         Route::get('/orders/packing-slip', [OrderController::class, 'packingSlip'])->name('orders.packing-slip');
+        Route::get('/orders/template-csv', [OrderController::class, 'exportOrderTemplate'])->name('orders.template-csv');
         Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
         Route::middleware('permission:orders.manage')->group(function (): void {
             Route::post('/orders/sync-all', [OrderController::class, 'syncAll'])->name('orders.sync-all');
             Route::post('/orders/{order}/ship', [OrderController::class, 'ship'])->name('orders.ship');
+            Route::post('/orders/manual', [OrderController::class, 'storeManual'])->name('orders.manual.store');
+            Route::post('/orders/import-csv', [OrderController::class, 'importCsv'])->name('orders.import-csv');
         });
 
         Route::middleware('permission:stock.manage')->group(function (): void {

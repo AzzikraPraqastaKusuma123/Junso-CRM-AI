@@ -126,7 +126,7 @@ class OrderController extends Controller
             ->values()
             ->all();
 
-        $sellableSkus = $canViewFinancials
+        $sellableSkus = $request->user() !== null
             ? MasterSku::query()
                 ->where('is_active', true)
                 ->orderByRaw('CASE WHEN is_sellable = 1 THEN 0 ELSE 1 END')

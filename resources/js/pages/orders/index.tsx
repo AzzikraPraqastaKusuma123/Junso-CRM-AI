@@ -16,6 +16,7 @@ import {
     X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useAccess } from "@/components/activity-feed";
 import { btn, PageHeader, Pagination, WorkflowStepsBar } from "@/components/ui";
 import {
     channelBadgeClass,
@@ -99,11 +100,28 @@ export default function OrdersIndex() {
         statuses,
     } = usePage<OrdersProps>().props;
     const canViewReports = Boolean(auth.user?.can_view_reports);
+    const { can, guard } = useAccess();
+    const lockOrdersTitle = can("orders.manage")
+        ? undefined
+        : "Perlu izin dari Administrator. Klik untuk minta akses.";
     const [search, setSearch] = useState(filters.search);
     const [syncingAll, setSyncingAll] = useState(false);
     const [shippingId, setShippingId] = useState<number | null>(null);
     const [showManualModal, setShowManualModal] = useState(false);
     const [showImportModal, setShowImportModal] = useState(false);
+
+    useEffect(() => {
+        if (typeof window === "undefined") return;
+        const openParam = new URLSearchParams(window.location.search).get(
+            "open",
+        );
+        if (openParam === "manual") {
+            guard("orders.manage", () => setShowManualModal(true));
+        } else if (openParam === "import") {
+            guard("orders.manage", () => setShowImportModal(true));
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const [verifyingOrder, setVerifyingOrder] = useState<OrderRow | null>(null);
     const [linkingChannelId, setLinkingChannelId] = useState<number | null>(
         null,
@@ -203,11 +221,16 @@ export default function OrdersIndex() {
                                 <Printer />
                                 Cetak Packing Slip
                             </Link>
-                            {canViewReports && channelSummary.length > 0 && (
+                            {channelSummary.length > 0 && (
                                 <>
                                     <button
                                         type="button"
-                                        onClick={() => setShowManualModal(true)}
+                                        title={lockOrdersTitle}
+                                        onClick={() =>
+                                            guard("orders.manage", () =>
+                                                setShowManualModal(true),
+                                            )
+                                        }
                                         className={btn.secondary}
                                     >
                                         <Plus />
@@ -215,7 +238,12 @@ export default function OrdersIndex() {
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={() => setShowImportModal(true)}
+                                        title={lockOrdersTitle}
+                                        onClick={() =>
+                                            guard("orders.manage", () =>
+                                                setShowImportModal(true),
+                                            )
+                                        }
                                         className={btn.secondary}
                                     >
                                         <Upload />
@@ -711,7 +739,7 @@ export default function OrdersIndex() {
 
                 <Pagination links={orders.links} lastPage={orders.last_page} />
 
-                {showManualModal && canViewReports && (
+                {showManualModal && (
                     <ManualOrderModal
                         channels={channelSummary}
                         skus={sellableSkus}
@@ -719,7 +747,7 @@ export default function OrdersIndex() {
                     />
                 )}
 
-                {showImportModal && canViewReports && (
+                {showImportModal && (
                     <ImportMarketplaceCsvModal
                         channels={channelSummary}
                         onClose={() => setShowImportModal(false)}

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\ChannelCode;
+use App\Enums\Permission;
 use App\Enums\RfmSegment;
 use App\Enums\TaskStatus;
 use App\Enums\UnifiedOrderStatus;
@@ -2010,7 +2011,8 @@ class OmnichannelHubTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Karyawan dilarang mencatat order manual, impor CSV, atau menautkan SKU toko
+        // Karyawan tanpa izin orders.manage diarahkan ke "Minta akses", dan tetap dilarang menautkan SKU toko.
+        $karyawan->syncPermissions([]);
         $this->actingAs($karyawan)
             ->post('/orders/manual', [
                 'channel_id' => $shopee->id,
@@ -2019,6 +2021,11 @@ class OmnichannelHubTest extends TestCase
                 'status' => UnifiedOrderStatus::ReadyToShip->value,
                 'buyer_name' => 'Unauthorized',
             ])
+            ->assertRedirect()
+            ->assertSessionHas('access_required', Permission::OrdersManage->value);
+        $this->assertSame(0, OmnichannelOrder::query()->count());
+        $this->actingAs($karyawan)
+            ->post("/orders/channels/{$shopee->id}/link-skus")
             ->assertForbidden();
 
         // Owner menautkan semua SKU jual ke kanal Shopee & TikTok Shop

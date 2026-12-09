@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\ChannelCode;
+use App\Enums\Permission;
 use App\Enums\UnifiedOrderStatus;
 use App\Enums\UserRole;
 use App\Models\Channel;
@@ -338,6 +339,100 @@ class AccurateReportImportTest extends TestCase
 
         $expense = ErpExpense::query()->where('title', 'Pembayaran beban iklan IG')->firstOrFail();
         $this->assertStringContainsString('[Accurate JV.2026.12.00099] Pettycash Lisa', (string) $expense->note);
+    }
+
+    public function test_karyawan_with_permissions_can_input_orders_and_import_excel_while_omzet_stays_hidden(): void
+    {
+        $karyawan = User::query()->create([
+            'name' => 'Staf Karyawan',
+            'email' => 'karyawan-input@example.test',
+            'role' => UserRole::Karyawan,
+            'password' => 'Rahasia1234',
+        ]);
+        $karyawan->syncPermissions([Permission::OrdersManage, Permission::ProductsEdit], $this->owner);
+
+        $offline = Channel::query()->create([
+            'code' => ChannelCode::OfflineEvent,
+            'name' => 'Event / Acara (Offline)',
+            'mode' => 'manual',
+            'is_active' => true,
+        ]);
+
+        $sku = MasterSku::query()->create([
+            'sku' => 'JUNSOFW',
+            'accurate_code' => 'JUNSOFW',
+            'name' => 'JUNSO FACEWASH',
+            'product_name' => 'JUNSO FACEWASH',
+            'category_name' => 'Skincare',
+            'unit' => 'PCS',
+            'price' => 279000,
+            'stock_on_hand' => 50,
+            'safety_buffer' => 2,
+            'is_sellable' => true,
+            'is_active' => true,
+        ]);
+
+        // 1. Karyawan menerima daftar SKU di /orders namun tetap tidak melihat omzet rupiah.
+        $this->actingAs($karyawan)
+            ->get('/orders')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('sellableSkus', 1)
+                ->where('channelSummary.0.gross_amount', null));
+
+        // 2. Karyawan bisa mengunduh template Excel order dan menginput order manual.
+        $this->actingAs($karyawan)->get('/orders/template-csv')->assertOk();
+
+        $this->actingAs($karyawan)
+            ->post('/orders/manual', [
+                'channel_id' => $offline->id,
+                'status' => 'completed',
+                'order_number' => 'SI.2026.12.00101',
+                'ordered_at' => '2026-12-09',
+                'payment_method' => 'C.O.D',
+                'shipping_provider' => 'JNT',
+                'buyer_name' => 'Pelanggan Karyawan',
+                'items' => [[
+                    'master_sku_id' => $sku->id,
+                    'qty' => 2,
+                    'unit_price' => 279000,
+                ]],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('omnichannel_orders', [
+            'order_number' => 'SI.2026.12.00101',
+            'buyer_name' => 'Pelanggan Karyawan',
+        ]);
+        $this->assertSame(48, $sku->fresh()->stock_on_hand);
+
+        // 3. Karyawan bisa impor Faktur Penjualan Excel Accurate dari menu Pesanan maupun Stok Gudang.
+        $xlsxPath = $this->buildMultiSheetWorkbook([
+            'Faktur Penjualan - Default' => $this->invoiceSheetRows(
+                invoiceNo: 'SI.2026.12.00102',
+                dateStr: '09 Des 2026',
+                customer: 'Cust Excel Karyawan',
+                courier: 'SPX',
+                total: 279000,
+                items: [['JUNSOFW', 'JUNSO FACEWASH', 1, 279000, 0, 279000]],
+            ),
+        ]);
+        $upload = new UploadedFile($xlsxPath, 'faktur-karyawan.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
+
+        $this->actingAs($karyawan)
+            ->post('/orders/import-csv', [
+                'channel_id' => $offline->id,
+                'csv_file' => $upload,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('omnichannel_orders', [
+            'external_order_id' => 'SI.2026.12.00102',
+            'buyer_name' => 'Cust Excel Karyawan',
+        ]);
+        $this->assertSame(47, $sku->fresh()->stock_on_hand);
     }
 
     /**

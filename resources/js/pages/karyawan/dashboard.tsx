@@ -5,8 +5,10 @@ import {
     ExternalLink,
     MessageSquare,
     Package,
+    Plus,
     RefreshCw,
     Truck,
+    Upload,
     Users,
 } from "lucide-react";
 import { useState } from "react";
@@ -150,6 +152,27 @@ export default function KaryawanDashboard() {
                     description="Pesanan yang perlu dikemas, tugas dari Owner, dan stok yang perlu dicek."
                     actions={
                         <>
+                            <Link
+                                href="/orders?open=manual"
+                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3.5 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
+                            >
+                                <Plus className="h-4 w-4" />
+                                Input Pesanan / Faktur
+                            </Link>
+                            <Link
+                                href="/orders?open=import"
+                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3.5 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
+                            >
+                                <Upload className="h-4 w-4" />
+                                Impor Excel Pesanan
+                            </Link>
+                            <Link
+                                href="/inventory?open=import"
+                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3.5 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
+                            >
+                                <Package className="h-4 w-4" />
+                                Stok &amp; Impor Accurate
+                            </Link>
                             <Link
                                 href="/tasks"
                                 className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3.5 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
