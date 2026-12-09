@@ -1,17 +1,17 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState } from "react";
 import {
     channelColorHex,
     formatGrowth,
     formatRupiah,
     formatRupiahCompact,
-} from '@/lib/format';
-import type { PeriodReportRow } from '@/types';
+} from "@/lib/format";
+import type { PeriodReportRow } from "@/types";
 
 const CHANNEL_SERIES = [
-    { key: 'web_junso' as const, label: 'Website junso.id', color: '#1E2D70' },
-    { key: 'shopee' as const, label: 'Shopee', color: '#EE4D2D' },
-    { key: 'tiktok' as const, label: 'TikTok Shop', color: '#0E9F9A' },
-    { key: 'offline_event' as const, label: 'Event Offline', color: '#64748B' },
+    { key: "web_junso" as const, label: "Website junso.id", color: "#1E2D70" },
+    { key: "shopee" as const, label: "Shopee", color: "#EE4D2D" },
+    { key: "tiktok" as const, label: "TikTok Shop", color: "#0E9F9A" },
+    { key: "offline_event" as const, label: "Event Offline", color: "#64748B" },
 ];
 
 function niceMax(raw: number, minFloor = 100_000): number {
@@ -19,13 +19,26 @@ function niceMax(raw: number, minFloor = 100_000): number {
     const pow = Math.pow(10, Math.floor(Math.log10(val)));
     const norm = val / pow;
     const nice =
-        norm <= 1 ? 1 : norm <= 1.25 ? 1.25 : norm <= 1.5 ? 1.5 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
+        norm <= 1
+            ? 1
+            : norm <= 1.25
+              ? 1.25
+              : norm <= 1.5
+                ? 1.5
+                : norm <= 2
+                  ? 2
+                  : norm <= 2.5
+                    ? 2.5
+                    : norm <= 5
+                      ? 5
+                      : 10;
     return Math.ceil(nice * pow);
 }
 
 function buildSmoothPath(pts: Array<{ x: number; y: number }>): string {
-    if (pts.length === 0) return '';
-    if (pts.length === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    if (pts.length === 0) return "";
+    if (pts.length === 1)
+        return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
     let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
     for (let i = 0; i < pts.length - 1; i++) {
         const p0 = pts[Math.max(0, i - 1)];
@@ -49,27 +62,38 @@ function buildSmoothPath(pts: Array<{ x: number; y: number }>): string {
 export function MiniSparkline({
     values,
     color,
-    variant = 'line',
+    variant = "line",
 }: {
     values: number[];
     color: string;
-    variant?: 'line' | 'bars' | 'area';
+    variant?: "line" | "bars" | "area";
 }) {
-    const gradId = useId().replace(/:/g, '');
-    const pts = values.length >= 2 ? values : [0, ...(values.length ? values : [1, 2])];
+    const gradId = useId().replace(/:/g, "");
+    const pts =
+        values.length >= 2 ? values : [0, ...(values.length ? values : [1, 2])];
     const max = Math.max(1, ...pts);
     const min = Math.min(0, ...pts);
     const span = Math.max(1, max - min);
 
-    if (variant === 'bars') {
-        const bars = pts.length < 8 ? [...Array(8 - pts.length).fill(0), ...pts] : pts.slice(-12);
+    if (variant === "bars") {
+        const bars =
+            pts.length < 8
+                ? [...Array(8 - pts.length).fill(0), ...pts]
+                : pts.slice(-12);
         const w = 140;
         const h = 44;
         const gap = w / bars.length;
         return (
-            <svg viewBox={`0 0 ${w} ${h}`} className="h-11 w-full" aria-hidden="true">
+            <svg
+                viewBox={`0 0 ${w} ${h}`}
+                className="h-11 w-full"
+                aria-hidden="true"
+            >
                 {bars.map((val, idx) => {
-                    const barH = Math.max(4, Math.round(((val - min) / span) * (h - 6)));
+                    const barH = Math.max(
+                        4,
+                        Math.round(((val - min) / span) * (h - 6)),
+                    );
                     return (
                         <rect
                             key={idx}
@@ -96,15 +120,32 @@ export function MiniSparkline({
     });
 
     const linePath = coords
-        .map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
-        .join(' ');
+        .map(
+            (c, idx) =>
+                `${idx === 0 ? "M" : "L"} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`,
+        )
+        .join(" ");
     const areaPath = `${linePath} L ${w} ${h} L 0 ${h} Z`;
 
     return (
-        <svg viewBox={`0 0 ${w} ${h}`} className="h-11 w-full overflow-visible" aria-hidden="true">
+        <svg
+            viewBox={`0 0 ${w} ${h}`}
+            className="h-11 w-full overflow-visible"
+            aria-hidden="true"
+        >
             <defs>
-                <linearGradient id={`spark-${gradId}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={color} stopOpacity={variant === 'area' ? 0.28 : 0.14} />
+                <linearGradient
+                    id={`spark-${gradId}`}
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                >
+                    <stop
+                        offset="0%"
+                        stopColor={color}
+                        stopOpacity={variant === "area" ? 0.28 : 0.14}
+                    />
                     <stop offset="100%" stopColor={color} stopOpacity="0" />
                 </linearGradient>
             </defs>
@@ -123,13 +164,15 @@ export function MiniSparkline({
 
 export function DualTrendAreaChart({
     rows,
-    chartType = 'line',
+    chartType = "line",
 }: {
     rows: PeriodReportRow[];
-    chartType?: 'line' | 'bar';
+    chartType?: "line" | "bar";
 }) {
-    const gradId = useId().replace(/:/g, '');
-    const [selectedIdx, setSelectedIdx] = useState<number>(Math.max(0, rows.length - 1));
+    const gradId = useId().replace(/:/g, "");
+    const [selectedIdx, setSelectedIdx] = useState<number>(
+        Math.max(0, rows.length - 1),
+    );
 
     useEffect(() => {
         if (rows.length === 0) {
@@ -137,13 +180,16 @@ export function DualTrendAreaChart({
             return;
         }
         const revIdx = [...rows].reverse().findIndex((r) => r.orders_count > 0);
-        setSelectedIdx(revIdx >= 0 ? rows.length - 1 - revIdx : rows.length - 1);
+        setSelectedIdx(
+            revIdx >= 0 ? rows.length - 1 - revIdx : rows.length - 1,
+        );
     }, [rows]);
 
     if (rows.length === 0) {
         return (
             <div className="flex h-56 items-center justify-center rounded-xl border border-dashed border-border-subtle bg-surface-muted/50 px-4 text-center text-xs text-text-muted">
-                Belum ada pesanan terbayar pada rentang periode ini. Order berstatus batal atau belum dibayar tidak masuk ke grafik omzet.
+                Belum ada pesanan terbayar pada rentang periode ini. Order
+                berstatus batal atau belum dibayar tidak masuk ke grafik omzet.
             </div>
         );
     }
@@ -166,30 +212,39 @@ export function DualTrendAreaChart({
     const padBottom = 34;
     const plotW = width - padLeft - padRight;
     const plotH = height - padTop - padBottom;
-    const ticks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => Math.round(maxVal * ratio));
+    const ticks = [0, 0.25, 0.5, 0.75, 1].map((ratio) =>
+        Math.round(maxVal * ratio),
+    );
 
     const getX = (idx: number): number => {
         if (visibleRows.length === 1) {
             return padLeft + plotW / 2;
         }
-        if (chartType === 'bar') {
+        if (chartType === "bar") {
             const slotW = plotW / visibleRows.length;
             return padLeft + slotW * idx + slotW / 2;
         }
         return padLeft + (idx / (visibleRows.length - 1)) * plotW;
     };
 
-    const getY = (val: number): number => padTop + plotH - (val / maxVal) * plotH;
+    const getY = (val: number): number =>
+        padTop + plotH - (val / maxVal) * plotH;
 
-    const grossPoints = visibleRows.map((r, i) => ({ x: getX(i), y: getY(r.gross_amount) }));
-    const netPoints = visibleRows.map((r, i) => ({ x: getX(i), y: getY(r.net_payout) }));
+    const grossPoints = visibleRows.map((r, i) => ({
+        x: getX(i),
+        y: getY(r.gross_amount),
+    }));
+    const netPoints = visibleRows.map((r, i) => ({
+        x: getX(i),
+        y: getY(r.net_payout),
+    }));
 
     const grossPath = buildSmoothPath(grossPoints);
     const netPath = buildSmoothPath(netPoints);
 
     const grossAreaPath =
         visibleRows.length === 1
-            ? ''
+            ? ""
             : `${grossPath} L ${grossPoints[grossPoints.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${grossPoints[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
 
     const slotW = plotW / visibleRows.length;
@@ -198,7 +253,7 @@ export function DualTrendAreaChart({
     return (
         <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                {chartType === 'line' ? (
+                {chartType === "line" ? (
                     <div className="flex items-center gap-4">
                         <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
                             <span className="h-2.5 w-2.5 rounded-full bg-[#2C3B7E]" />
@@ -238,16 +293,30 @@ export function DualTrendAreaChart({
                     viewBox={`0 0 ${width} ${height}`}
                     className={
                         visibleRows.length <= 6
-                            ? 'h-auto w-full min-w-[280px] select-none'
-                            : 'h-auto w-full min-w-[440px] select-none'
+                            ? "h-auto w-full min-w-[280px] select-none"
+                            : "h-auto w-full min-w-[440px] select-none"
                     }
                     role="img"
                     aria-label="Diagram tren omzet penjualan"
                 >
                     <defs>
-                        <linearGradient id={`area-${gradId}`} x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#2C3B7E" stopOpacity="0.22" />
-                            <stop offset="100%" stopColor="#2C3B7E" stopOpacity="0.01" />
+                        <linearGradient
+                            id={`area-${gradId}`}
+                            x1="0"
+                            y1="0"
+                            x2="0"
+                            y2="1"
+                        >
+                            <stop
+                                offset="0%"
+                                stopColor="#2C3B7E"
+                                stopOpacity="0.22"
+                            />
+                            <stop
+                                offset="100%"
+                                stopColor="#2C3B7E"
+                                stopOpacity="0.01"
+                            />
                         </linearGradient>
                     </defs>
 
@@ -261,7 +330,9 @@ export function DualTrendAreaChart({
                                     y1={y}
                                     y2={y}
                                     stroke="#EBEDF5"
-                                    strokeDasharray={idx === 0 ? undefined : '4 4'}
+                                    strokeDasharray={
+                                        idx === 0 ? undefined : "4 4"
+                                    }
                                     strokeWidth="1"
                                 />
                                 <text
@@ -272,16 +343,21 @@ export function DualTrendAreaChart({
                                     fill="#7B8199"
                                     className="tabular-nums"
                                 >
-                                    {val === 0 ? 'Rp 0' : formatRupiahCompact(val)}
+                                    {val === 0
+                                        ? "Rp 0"
+                                        : formatRupiahCompact(val)}
                                 </text>
                             </g>
                         );
                     })}
 
-                    {chartType === 'line' ? (
+                    {chartType === "line" ? (
                         <>
                             {grossAreaPath && (
-                                <path d={grossAreaPath} fill={`url(#area-${gradId})`} />
+                                <path
+                                    d={grossAreaPath}
+                                    fill={`url(#area-${gradId})`}
+                                />
                             )}
                             {visibleRows.length > 1 && (
                                 <>
@@ -347,30 +423,58 @@ export function DualTrendAreaChart({
                                             cx={cx}
                                             cy={cyGross}
                                             r={isSelected ? 5.5 : 3.8}
-                                            fill={isSelected ? '#1E2D70' : '#FFFFFF'}
-                                            stroke={isSelected ? '#FFFFFF' : '#1E2D70'}
+                                            fill={
+                                                isSelected
+                                                    ? "#1E2D70"
+                                                    : "#FFFFFF"
+                                            }
+                                            stroke={
+                                                isSelected
+                                                    ? "#FFFFFF"
+                                                    : "#1E2D70"
+                                            }
                                             strokeWidth="2.4"
                                         />
                                         {isSelected && (
                                             <g>
                                                 <rect
-                                                    x={Math.min(width - padRight - 96, Math.max(padLeft, cx - 48))}
-                                                    y={Math.max(4, cyGross - 30)}
+                                                    x={Math.min(
+                                                        width - padRight - 96,
+                                                        Math.max(
+                                                            padLeft,
+                                                            cx - 48,
+                                                        ),
+                                                    )}
+                                                    y={Math.max(
+                                                        4,
+                                                        cyGross - 30,
+                                                    )}
                                                     width="96"
                                                     height="22"
                                                     rx="6"
                                                     fill="#09103A"
                                                 />
                                                 <text
-                                                    x={Math.min(width - padRight - 48, Math.max(padLeft + 48, cx))}
-                                                    y={Math.max(18, cyGross - 15.5)}
+                                                    x={Math.min(
+                                                        width - padRight - 48,
+                                                        Math.max(
+                                                            padLeft + 48,
+                                                            cx,
+                                                        ),
+                                                    )}
+                                                    y={Math.max(
+                                                        18,
+                                                        cyGross - 15.5,
+                                                    )}
                                                     textAnchor="middle"
                                                     fontSize="10.5"
                                                     fontWeight="700"
                                                     fill="#FFFFFF"
                                                     className="tabular-nums"
                                                 >
-                                                    {formatRupiahCompact(row.gross_amount)}
+                                                    {formatRupiahCompact(
+                                                        row.gross_amount,
+                                                    )}
                                                 </text>
                                             </g>
                                         )}
@@ -379,8 +483,14 @@ export function DualTrendAreaChart({
                                             y={height - 10}
                                             textAnchor="middle"
                                             fontSize="10.5"
-                                            fontWeight={isSelected ? '700' : '500'}
-                                            fill={isSelected ? '#09103A' : '#64748B'}
+                                            fontWeight={
+                                                isSelected ? "700" : "500"
+                                            }
+                                            fill={
+                                                isSelected
+                                                    ? "#09103A"
+                                                    : "#64748B"
+                                            }
                                         >
                                             {row.short_label}
                                         </text>
@@ -397,7 +507,8 @@ export function DualTrendAreaChart({
 
                             const segments = CHANNEL_SERIES.map((ch) => {
                                 const val = row.channels[ch.key]?.gross ?? 0;
-                                const segH = val > 0 ? (val / maxVal) * plotH : 0;
+                                const segH =
+                                    val > 0 ? (val / maxVal) * plotH : 0;
                                 const y = currentTopY - segH;
                                 currentTopY = y;
                                 return { ...ch, segH, y };
@@ -416,7 +527,11 @@ export function DualTrendAreaChart({
                                         width={Math.max(10, slotW - 4)}
                                         height={plotH}
                                         rx="8"
-                                        fill={isSelected ? 'rgba(91, 76, 228, 0.06)' : 'transparent'}
+                                        fill={
+                                            isSelected
+                                                ? "rgba(91, 76, 228, 0.06)"
+                                                : "transparent"
+                                        }
                                     />
                                     {segments.length === 0 ? (
                                         <rect
@@ -435,7 +550,11 @@ export function DualTrendAreaChart({
                                                 y={seg.y}
                                                 width={barW}
                                                 height={Math.max(3, seg.segH)}
-                                                rx={sIdx === segments.length - 1 ? 5 : 0}
+                                                rx={
+                                                    sIdx === segments.length - 1
+                                                        ? 5
+                                                        : 0
+                                                }
                                                 fill={seg.color}
                                                 opacity={isSelected ? 1 : 0.88}
                                             />
@@ -451,7 +570,9 @@ export function DualTrendAreaChart({
                                             fill="#09103A"
                                             className="tabular-nums"
                                         >
-                                            {formatRupiahCompact(row.gross_amount)}
+                                            {formatRupiahCompact(
+                                                row.gross_amount,
+                                            )}
                                         </text>
                                     )}
                                     <text
@@ -459,8 +580,10 @@ export function DualTrendAreaChart({
                                         y={height - 10}
                                         textAnchor="middle"
                                         fontSize="10.5"
-                                        fontWeight={isSelected ? '700' : '500'}
-                                        fill={isSelected ? '#09103A' : '#64748B'}
+                                        fontWeight={isSelected ? "700" : "500"}
+                                        fill={
+                                            isSelected ? "#09103A" : "#64748B"
+                                        }
                                     >
                                         {row.short_label}
                                     </text>
@@ -481,13 +604,14 @@ export function DualTrendAreaChart({
                             {activeRow.label}
                         </p>
                         <p className="tabular-nums text-xs text-text-muted">
-                            {activeRow.orders_count} pesanan · {activeRow.units_sold} unit
+                            {activeRow.orders_count} pesanan ·{" "}
+                            {activeRow.units_sold} unit
                             {activeRow.growth_pct !== null && (
                                 <span
                                     className={`ml-1.5 font-medium ${
                                         activeRow.growth_pct >= 0
-                                            ? 'text-success'
-                                            : 'text-danger'
+                                            ? "text-success"
+                                            : "text-danger"
                                     }`}
                                 >
                                     {formatGrowth(activeRow.growth_pct)}
@@ -504,15 +628,14 @@ export function DualTrendAreaChart({
                             {formatRupiah(activeRow.gross_amount)}
                         </p>
                         <p className="tabular-nums text-xs text-text-muted">
-                            Bersih {formatRupiahCompact(activeRow.net_payout)} · rata-rata{' '}
+                            Bersih {formatRupiahCompact(activeRow.net_payout)} ·
+                            rata-rata{" "}
                             {formatRupiahCompact(activeRow.avg_order_value)}
                         </p>
                     </div>
 
                     <div>
-                        <p className="text-xs text-text-muted">
-                            Per toko
-                        </p>
+                        <p className="text-xs text-text-muted">Per toko</p>
                         <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums">
                             {CHANNEL_SERIES.map((ch) => (
                                 <span
@@ -523,14 +646,17 @@ export function DualTrendAreaChart({
                                         className="h-2 w-2 rounded-full"
                                         style={{ backgroundColor: ch.color }}
                                     />
-                                    {ch.key === 'web_junso'
-                                        ? 'Web'
-                                        : ch.key === 'shopee'
-                                          ? 'Shopee'
-                                          : ch.key === 'tiktok'
-                                            ? 'TikTok'
-                                            : 'Offline'}
-                                    : {formatRupiahCompact(activeRow.channels[ch.key]?.gross ?? 0)}
+                                    {ch.key === "web_junso"
+                                        ? "Web"
+                                        : ch.key === "shopee"
+                                          ? "Shopee"
+                                          : ch.key === "tiktok"
+                                            ? "TikTok"
+                                            : "Offline"}
+                                    :{" "}
+                                    {formatRupiahCompact(
+                                        activeRow.channels[ch.key]?.gross ?? 0,
+                                    )}
                                 </span>
                             ))}
                         </div>
@@ -555,9 +681,13 @@ export function ChannelShareDonut({
 }) {
     const [hoveredId, setHoveredId] = useState<number | null>(null);
     const total = channels.reduce((acc, c) => acc + c.gross_amount, 0);
-    const sorted = [...channels].sort((a, b) => b.gross_amount - a.gross_amount);
+    const sorted = [...channels].sort(
+        (a, b) => b.gross_amount - a.gross_amount,
+    );
     const topPct =
-        total > 0 && sorted[0] ? Math.round((sorted[0].gross_amount / total) * 100) : 0;
+        total > 0 && sorted[0]
+            ? Math.round((sorted[0].gross_amount / total) * 100)
+            : 0;
 
     const radius = 44;
     const circumference = 2 * Math.PI * radius;
@@ -577,7 +707,8 @@ export function ChannelShareDonut({
         };
     });
 
-    const activeSlice = hoveredId !== null ? slices.find((s) => s.id === hoveredId) : null;
+    const activeSlice =
+        hoveredId !== null ? slices.find((s) => s.id === hoveredId) : null;
 
     return (
         <div className="flex items-center justify-between gap-4">
@@ -588,7 +719,7 @@ export function ChannelShareDonut({
                         onMouseEnter={() => setHoveredId(s.id)}
                         onMouseLeave={() => setHoveredId(null)}
                         className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1 text-xs transition-colors ${
-                            hoveredId === s.id ? 'bg-surface-muted' : ''
+                            hoveredId === s.id ? "bg-surface-muted" : ""
                         }`}
                     >
                         <span className="flex min-w-0 items-center gap-2">
@@ -597,7 +728,9 @@ export function ChannelShareDonut({
                                 style={{ backgroundColor: s.color }}
                             />
                             <span className="truncate font-medium text-text-muted">
-                                {s.name === 'Website junso.id' ? 'Website' : s.name}
+                                {s.name === "Website junso.id"
+                                    ? "Website"
+                                    : s.name}
                             </span>
                         </span>
                         <span className="shrink-0 tabular-nums font-semibold text-text-primary">
@@ -631,11 +764,15 @@ export function ChannelShareDonut({
                                         r={radius}
                                         fill="none"
                                         stroke={slice.color}
-                                        strokeWidth={hoveredId === slice.id ? '18' : '15'}
+                                        strokeWidth={
+                                            hoveredId === slice.id ? "18" : "15"
+                                        }
                                         strokeDasharray={`${slice.dash} ${circumference}`}
                                         strokeDashoffset={slice.offset}
                                         className="cursor-pointer transition-all duration-200"
-                                        onMouseEnter={() => setHoveredId(slice.id)}
+                                        onMouseEnter={() =>
+                                            setHoveredId(slice.id)
+                                        }
                                         onMouseLeave={() => setHoveredId(null)}
                                     />
                                 ),
@@ -647,10 +784,10 @@ export function ChannelShareDonut({
                     </span>
                     <span className="max-w-[66px] truncate text-[10px] font-medium text-text-muted">
                         {activeSlice
-                            ? activeSlice.name === 'Website junso.id'
-                                ? 'Website'
+                            ? activeSlice.name === "Website junso.id"
+                                ? "Website"
                                 : activeSlice.name
-                            : 'Dominan'}
+                            : "Dominan"}
                     </span>
                 </div>
             </div>

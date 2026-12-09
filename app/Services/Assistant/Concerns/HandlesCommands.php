@@ -263,7 +263,7 @@ trait HandlesCommands
             return $this->finish(['reply' => $e->getMessage(), 'blocks' => $blocks, 'suggestions' => []], []);
         }
 
-        $reply = 'Ini draf NOT-nya. Belum terkirim: periksa isinya, lalu tekan **ACC & kirim**.';
+        $reply = 'Ini draf NOT-nya. Belum terkirim: periksa isinya, lalu tekan **ACC dan kirim**.';
 
         return $this->finish([
             'reply' => $reply,

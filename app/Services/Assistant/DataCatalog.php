@@ -76,7 +76,7 @@ class DataCatalog
             'money' => ['channel_price'],
         ],
         'crm_customers' => [
-            'label' => 'Pelanggan & member Skin Club (segmen RFM, jumlah order, tipe kulit)',
+            'label' => 'Pelanggan dan member Skin Club (segmen RFM, jumlah order, tipe kulit)',
             'roles' => ['owner', 'karyawan'],
             'cols' => ['id', 'name', 'city', 'province', 'skin_type', 'goals', 'interest', 'member_no', 'membership_status', 'points_balance', 'orders_count', 'last_order_at', 'rfm_segment', 'ai_notes', 'created_at'],
             'money' => ['total_spent'],
@@ -88,7 +88,7 @@ class DataCatalog
             'cols' => ['id', 'master_sku_id', 'delta', 'stock_after', 'source', 'reference_id', 'note', 'created_at'],
         ],
         'stock_batches' => [
-            'label' => 'Batch stok & tanggal kedaluwarsa',
+            'label' => 'Batch stok dan tanggal kedaluwarsa',
             'roles' => ['owner', 'karyawan'],
             'cols' => ['id', 'master_sku_id', 'purchase_order_id', 'batch_code', 'expired_at', 'qty_initial', 'qty_remaining', 'received_at'],
         ],
@@ -115,13 +115,13 @@ class DataCatalog
             'money' => ['unit_cost'],
         ],
         'live_sessions' => [
-            'label' => 'Sesi LIVE TikTok & Shopee (views_total, peak_viewers, likes, comments, orders, host, account_type: official/affiliate)',
+            'label' => 'Sesi LIVE TikTok dan Shopee (views_total, peak_viewers, likes, comments, orders, host, account_type: official/affiliate)',
             'roles' => ['owner', 'karyawan'],
             'cols' => ['id', 'created_by', 'platform', 'host_name', 'title', 'started_at', 'ended_at', 'is_live', 'views_total', 'unique_viewers', 'viewers_total', 'peak_viewers', 'current_viewers', 'avg_watch_seconds', 'new_followers', 'likes_count', 'comments_count', 'shares_count', 'product_clicks', 'product_impressions', 'products_pinned', 'ctr_pct', 'click_to_order_pct', 'orders_count', 'buyers_count', 'units_sold', 'notes', 'source', 'account_type'],
             'money' => ['gmv', 'avg_price', 'ad_spend'],
         ],
         'live_session_snapshots' => [
-            'label' => 'Potret penonton & pesanan LIVE per menit (story LIVE)',
+            'label' => 'Potret penonton dan pesanan LIVE per menit (story LIVE)',
             'roles' => ['owner', 'karyawan'],
             'cols' => ['id', 'live_session_id', 'captured_at', 'current_viewers', 'views_total', 'likes_count', 'orders_count', 'units_sold', 'source'],
             'money' => ['gmv'],
@@ -132,7 +132,7 @@ class DataCatalog
             'cols' => ['id', 'live_session_id', 'master_sku_id', 'units_sold'],
         ],
         'content_posts' => [
-            'label' => 'Konten video TikTok Organik (from_tiktok_content=1), TikTok Shop, & Shopee Video (views, likes, comments, shares, orders, account_type)',
+            'label' => 'Konten video TikTok Organik (from_tiktok_content=1), TikTok Shop, dan Shopee Video (views, likes, comments, shares, orders, account_type)',
             'roles' => ['owner', 'karyawan'],
             'cols' => ['id', 'created_by', 'platform', 'title', 'url', 'pillar', 'posted_at', 'duration_seconds', 'views', 'likes', 'comments', 'shares', 'product_clicks', 'ctr_pct', 'orders_count', 'units_sold', 'avg_customers', 'notes', 'source', 'account_type', 'from_tiktok_content'],
             'money' => ['gmv', 'gpm', 'ad_spend'],
@@ -155,7 +155,7 @@ class DataCatalog
             'pii' => ['whatsapp', 'whatsapp_normalized'],
         ],
         'tiktok_affiliate_orders' => [
-            'label' => 'Pesanan & komisi affiliate TikTok Shop per kreator',
+            'label' => 'Pesanan dan komisi affiliate TikTok Shop per kreator',
             'roles' => ['owner', 'karyawan'],
             'cols' => ['id', 'channel_id', 'affiliate_submission_id', 'master_sku_id', 'external_order_id', 'creator_username', 'product_name', 'seller_sku', 'content_type', 'collaboration_type', 'order_status', 'quantity', 'commission_rate_bps', 'ordered_at'],
             'money' => ['gross_amount', 'estimated_commission', 'actual_commission'],
@@ -166,7 +166,7 @@ class DataCatalog
             'cols' => ['id', 'code', 'affiliate_submission_id', 'master_sku_id', 'creator_username', 'title', 'channel', 'tiktok_link_status', 'clicks_total', 'unique_clicks', 'last_clicked_at', 'is_active', 'created_at'],
         ],
         'affiliate_link_clicks' => [
-            'label' => 'Log klik tracking link affiliate (perangkat & waktu)',
+            'label' => 'Log klik tracking link affiliate (perangkat dan waktu)',
             'roles' => ['owner', 'karyawan'],
             'cols' => ['id', 'affiliate_tracking_link_id', 'device_type', 'clicked_at'],
         ],
@@ -177,12 +177,12 @@ class DataCatalog
             'scope' => 'own_tasks',
         ],
         'erp_expenses' => [
-            'label' => 'Biaya operasional & iklan',
+            'label' => 'Biaya operasional dan iklan',
             'roles' => ['owner'],
             'cols' => ['id', 'expense_date', 'category', 'channel_id', 'title', 'amount', 'note', 'created_by'],
         ],
         'system_alerts' => [
-            'label' => 'Alert gangguan API, token, webhook, & retur (status: open/resolved)',
+            'label' => 'Alert gangguan API, token, webhook, dan retur (status: open/resolved)',
             'roles' => ['owner', 'administrator'],
             'cols' => ['id', 'channel_id', 'code', 'severity', 'title', 'message', 'status', 'occurrences', 'first_occurred_at', 'last_occurred_at', 'resolved_at'],
             'admin_only_cols' => ['action_hint', 'action_url', 'resolution_note'],

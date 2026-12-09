@@ -1,9 +1,9 @@
-import { Head, router, usePage } from '@inertiajs/react';
-import { Search } from 'lucide-react';
-import { useState } from 'react';
-import { PageHeader, Pagination } from '@/components/ui';
-import { formatDateTime, statusBadgeClass } from '@/lib/format';
-import type { Paginated, SharedProps } from '@/types';
+import { Head, router, usePage } from "@inertiajs/react";
+import { Search } from "lucide-react";
+import { useState } from "react";
+import { PageHeader, Pagination } from "@/components/ui";
+import { formatDateTime, statusBadgeClass } from "@/lib/format";
+import type { Paginated, SharedProps } from "@/types";
 
 type LogRow = {
     id: number;
@@ -36,30 +36,30 @@ type SyncLogsProps = SharedProps & {
 export default function SyncLogsIndex() {
     const { logs, channels, syncSummary, filters } =
         usePage<SyncLogsProps>().props;
-    const [search, setSearch] = useState(filters.search ?? '');
+    const [search, setSearch] = useState(filters.search ?? "");
 
-    const navigate = (patch: Partial<SyncLogsProps['filters']>) => {
+    const navigate = (patch: Partial<SyncLogsProps["filters"]>) => {
         router.get(
-            '/sync-logs',
+            "/sync-logs",
             { ...filters, ...patch },
             { preserveState: true, replace: true },
         );
     };
 
     const humanDirection = (dir: string) =>
-        dir === 'inbound'
-            ? 'Data Masuk'
-            : dir === 'outbound'
-              ? 'Kirim Keluar'
+        dir === "inbound"
+            ? "Data Masuk"
+            : dir === "outbound"
+              ? "Kirim Keluar"
               : dir;
 
     const humanStatus = (st: string) =>
-        st === 'success'
-            ? 'Berhasil'
-            : st === 'failed'
-              ? 'Gagal'
-              : st === 'skipped'
-                ? 'Dilewati'
+        st === "success"
+            ? "Berhasil"
+            : st === "failed"
+              ? "Gagal"
+              : st === "skipped"
+                ? "Dilewati"
                 : st;
 
     return (
@@ -126,7 +126,9 @@ export default function SyncLogsIndex() {
                     >
                         <option value="all">Semua Arah</option>
                         <option value="inbound">Data Masuk (Inbound)</option>
-                        <option value="outbound">Kirim Keluar (Outbound)</option>
+                        <option value="outbound">
+                            Kirim Keluar (Outbound)
+                        </option>
                     </select>
 
                     <select
@@ -207,7 +209,7 @@ export default function SyncLogsIndex() {
                                             {log.topic}
                                             {log.external_id
                                                 ? ` (${log.external_id})`
-                                                : ''}
+                                                : ""}
                                         </td>
                                         <td className="px-4 py-3">
                                             <span
@@ -217,7 +219,7 @@ export default function SyncLogsIndex() {
                                             </span>
                                         </td>
                                         <td className="px-4 py-3 text-text-muted">
-                                            {log.message || '—'}
+                                            {log.message || "—"}
                                         </td>
                                     </tr>
                                 ))
@@ -235,7 +237,7 @@ export default function SyncLogsIndex() {
                         >
                             <div className="flex items-center justify-between gap-2">
                                 <span className="font-semibold text-text-primary">
-                                    {log.channel_name} ·{' '}
+                                    {log.channel_name} ·{" "}
                                     {humanDirection(log.direction)}
                                 </span>
                                 <span
@@ -246,10 +248,10 @@ export default function SyncLogsIndex() {
                             </div>
                             <p className="mt-1 font-mono text-[11px] text-navy">
                                 {log.topic}
-                                {log.external_id ? ` (${log.external_id})` : ''}
+                                {log.external_id ? ` (${log.external_id})` : ""}
                             </p>
                             <p className="mt-1 text-[11px] text-text-muted">
-                                {log.message || '—'} ·{' '}
+                                {log.message || "—"} ·{" "}
                                 {formatDateTime(log.created_at)}
                             </p>
                         </div>

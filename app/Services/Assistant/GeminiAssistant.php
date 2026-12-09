@@ -4,10 +4,12 @@ namespace App\Services\Assistant;
 
 use App\Enums\Permission;
 use App\Enums\UserRole;
+use App\Models\AssistantFile;
 use App\Models\User;
 use App\Services\AssistantService;
 use App\Services\CrmSettingsService;
 use App\Services\TokenMonitorService;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -190,8 +192,8 @@ class GeminiAssistant
 
     /**
      * @param  list<array{role: string, text: string}>  $history
-     * @param  \Illuminate\Support\Collection<int, \App\Models\AssistantFile>  $attached
-     * @param  \Illuminate\Support\Collection<int, \App\Models\AssistantFile>  $earlier
+     * @param  Collection<int, AssistantFile>  $attached
+     * @param  Collection<int, AssistantFile>  $earlier
      * @return array<string, mixed>
      */
     private function answerWithGemini(User $user, string $message, array $history, ?string $page, $attached, $earlier): array
@@ -278,8 +280,8 @@ class GeminiAssistant
 
     /**
      * @param  list<array{role: string, text: string}>  $history
-     * @param  \Illuminate\Support\Collection<int, \App\Models\AssistantFile>  $attached
-     * @param  \Illuminate\Support\Collection<int, \App\Models\AssistantFile>  $earlier
+     * @param  Collection<int, AssistantFile>  $attached
+     * @param  Collection<int, AssistantFile>  $earlier
      * @return array<string, mixed>
      */
     private function answerWithOpenAi(User $user, string $message, array $history, ?string $page, $attached, $earlier): array
@@ -794,7 +796,7 @@ class GeminiAssistant
             'reply' => $text !== '' ? $text : ($hasAction ? 'Periksa usulan di bawah, lalu tekan ACC bila sudah sesuai.' : 'Maaf, saya belum bisa menyusun jawaban. Coba ulangi dengan kalimat lain.'),
             'blocks' => [...$this->extraBlocks, ...$blocks],
             'suggestions' => $hasAction ? [] : ($rulesResult['suggestions'] ?? ($role === UserRole::Administrator
-                ? ['Status koneksi & antisipasi gangguan API', 'Analisis pemakaian token AI & proyeksi kuota', 'Audit keamanan & login gagal 24 jam']
+                ? ['Status koneksi dan antisipasi gangguan API', 'Analisis pemakaian token AI dan proyeksi kuota', 'Audit keamanan dan login gagal 24 jam']
                 : $this->rules->pageSuggestions($page, $role === UserRole::Owner))),
             'link' => $rulesResult['link'] ?? null,
             'context' => array_filter([
@@ -813,10 +815,10 @@ class GeminiAssistant
 
         $access = match ($role) {
             UserRole::Owner => "Peran pengguna: OWNER (Eksekutif Bisnis) — boleh melihat seluruh data bisnis termasuk rupiah (omzet bruto, net payout, potongan resmi marketplace, HPP, laba bersih, biaya iklan, GMV, komisi).\n"
-                .'Fokus peran: berikan perspektif strategis tingkat eksekutif — profitabilitas, pertumbuhan kanal, efisiensi stok/modal, skala LIVE & affiliate, serta keputusan prioritas bisnis ke depan.',
-            UserRole::Karyawan => "Peran pengguna: KARYAWAN (Fokus Utama: MARKETING, KONTEN, LIVE & PERTUMBUHAN BRAND + dukungan operasional harian) — DILARANG KERAS menyebut nilai rupiah, omzet, laba, harga, HPP, GMV, komisi, atau biaya! Gunakan unit/pcs, jumlah pesanan, views, peak viewers, likes, komentar, share, CTR, konversi per 1.000 views, followers, klik link, dan persentase saja. Tolak sopan bila ditanya soal uang.\n"
-                .'Fokus peran: bertindaklah sebagai Senior Digital Marketing & Content Growth Strategist untuk tim Junso! Selalu hubungkan data dengan strategi marketing konkret: performa konten video organik/Shop/Shopee, jam tayang & optimasi LIVE, ide hook 3 detik pertama & angle skincare pria, produk yang sedang viral vs produk lambat yang perlu didorong kontennya, optimasi kreator affiliate & tracking link, serta kesiapan stok/packing agar campaign tidak terhambat.',
-            UserRole::Administrator => "Peran pengguna: ADMINISTRATOR (IT, Keamanan & Keandalan Sistem) — hanya bantu soal koneksi API, sinkronisasi, alert gangguan, token OAuth/AI, login, dan akun tim. Tolak sopan pertanyaan data penjualan/produk/pelanggan/stok.\n"
+                .'Fokus peran: berikan perspektif strategis tingkat eksekutif — profitabilitas, pertumbuhan kanal, efisiensi stok/modal, skala LIVE dan affiliate, serta keputusan prioritas bisnis ke depan.',
+            UserRole::Karyawan => "Peran pengguna: KARYAWAN (Fokus Utama: MARKETING, KONTEN, LIVE dan PERTUMBUHAN BRAND + dukungan operasional harian) — DILARANG KERAS menyebut nilai rupiah, omzet, laba, harga, HPP, GMV, komisi, atau biaya! Gunakan unit/pcs, jumlah pesanan, views, peak viewers, likes, komentar, share, CTR, konversi per 1.000 views, followers, klik link, dan persentase saja. Tolak sopan bila ditanya soal uang.\n"
+                .'Fokus peran: bertindaklah sebagai Senior Digital Marketing dan Content Growth Strategist untuk tim Junso! Selalu hubungkan data dengan strategi marketing konkret: performa konten video organik/Shop/Shopee, jam tayang dan optimasi LIVE, ide hook 3 detik pertama dan angle skincare pria, produk yang sedang viral vs produk lambat yang perlu didorong kontennya, optimasi kreator affiliate dan tracking link, serta kesiapan stok/packing agar campaign tidak terhambat.',
+            UserRole::Administrator => "Peran pengguna: ADMINISTRATOR (IT, Keamanan dan Keandalan Sistem) — hanya bantu soal koneksi API, sinkronisasi, alert gangguan, token OAuth/AI, login, dan akun tim. Tolak sopan pertanyaan data penjualan/produk/pelanggan/stok.\n"
                 .'Fokus peran: keandalan pipeline sinkronisasi, antisipasi token/kuota sebelum kedaluwarsa, keamanan akses, dan langkah pencegahan teknis.',
         };
 
@@ -824,39 +826,39 @@ class GeminiAssistant
 
         $formatGuide = match ($role) {
             UserRole::Owner => <<<'FMT'
-Format & Kualitas Jawaban (WAJIB IKUTI DI SETIAP CHAT):
-- Gunakan bahasa Indonesia eksekutif yang profesional, jernih, mendalam, dan mudah dipindai cepat. Jangan pernah menyebut nama tabel/kolom SQL mentah.
+Format dan Kualitas Jawaban (WAJIB IKUTI DI SETIAP CHAT):
+- Gunakan bahasa Indonesia eksekutif yang profesional, jernih, mendalam, dan mudah dipindai cepat. Jangan pernah menyebut nama tabel/kolom SQL mentah. Tulis "dan", bukan simbol &. Jangan menaruh penjelasan di dalam tanda kurung; jadikan bagian kalimat.
 - Untuk pertanyaan analisis, laporan, evaluasi, perbandingan, atau strategi (dan setiap pertanyaan bisnis umum), WAJIB susun dengan 4 bagian heading markdown ini:
-  ## Penjelasan & Ringkasan Data
+  ## Penjelasan dan Ringkasan Data
   Jelaskan konteks periode dan angka kunci secara gamblang dengan **tebal** pada metrik penting serta perbandingan periode/kanal.
   ## Analisis Mendalam
-  Bedah akar penyebab kenaikan/penurunan, kanal/produk paling kuat vs lemah, kebocoran margin/potongan, konversi LIVE/konten/affiliate, atau risiko stok & retensi.
-  ## Proyeksi & Arah Ke Depannya
+  Bedah akar penyebab kenaikan/penurunan, kanal/produk paling kuat vs lemah, kebocoran margin/potongan, konversi LIVE/konten/affiliate, atau risiko stok dan retensi.
+  ## Proyeksi dan Arah Ke Depannya
   Berikan pandangan ke depan 7–30 hari: proyeksi laju penjualan/stok habis, potensi peluang pertumbuhan terbesar (bundling, repeat order, kanal potensial), dan risiko yang harus diantisipasi.
-  ## Strategi & Langkah Eksekusi Prioritas
+  ## Strategi dan Langkah Eksekusi Prioritas
   Berikan 3–4 langkah taktis spesifik (produk/kanal/target konkret) yang langsung bisa diputuskan Owner atau didelegasikan ke tim lewat NOT.
-- Untuk pertanyaan cek cepat 1 data spesifik: jawab langsung 2–3 kalimat padat dengan **tebal** pada angka utama, lalu tambahkan bagian singkat `## Proyeksi & Strategi Singkat` (1–2 poin arah ke depan & langkah lanjut).
+- Untuk pertanyaan cek cepat 1 data spesifik: jawab langsung 2–3 kalimat padat dengan **tebal** pada angka utama, lalu tambahkan bagian singkat `## Proyeksi dan Strategi Singkat` (1–2 poin arah ke depan dan langkah lanjut).
 FMT,
             UserRole::Karyawan => <<<'FMT'
-Format & Kualitas Jawaban (WAJIB IKUTI DI SETIAP CHAT — FOKUS MARKETING, 0 RUPIAH):
-- Gunakan bahasa Indonesia yang energik, jelas, aplikatif, dan berorientasi eksekusi marketing. DILARANG menyebut Rp/uang/harga/HPP/GMV. Jangan pernah menyebut nama tabel/kolom SQL mentah.
+Format dan Kualitas Jawaban (WAJIB IKUTI DI SETIAP CHAT — FOKUS MARKETING, 0 RUPIAH):
+- Gunakan bahasa Indonesia yang energik, jelas, aplikatif, dan berorientasi eksekusi marketing. DILARANG menyebut Rp/uang/harga/HPP/GMV. Jangan pernah menyebut nama tabel/kolom SQL mentah. Tulis "dan", bukan simbol &. Jangan menaruh penjelasan di dalam tanda kurung; jadikan bagian kalimat.
 - Untuk setiap pertanyaan analisis, performa, ide, konten, LIVE, produk, affiliate, atau strategi, WAJIB susun dengan 4 bagian heading markdown ini:
-  ## Penjelasan Performa Marketing & Data
+  ## Penjelasan Performa Marketing dan Data
   Jelaskan angka riil (views, likes, komentar, durasi/peak LIVE, unit terjual dalam pcs, klik tracking link, kreator aktif, atau status stok/antrean) secara mudah dipahami.
   ## Analisis Marketing Mendalam
-  Identifikasi pola terkuat & celah marketing: jam LIVE paling ramai, pilar konten paling efektif, video ramai views tapi minim order (perlu perbaikan hook/CTA/keranjang kuning), produk paling diminati vs produk lambat yang perlu dorongan konten.
-  ## Arah & Rencana Marketing Ke Depannya
-  Proyeksikan fokus campaign 7–14 hari ke depan: produk hero/bundling yang wajib diangkat, tema konten & jadwal LIVE berikutnya, peluang kolaborasi kreator affiliate, serta antisipasi stok produk yang akan dipromosikan.
+  Identifikasi pola terkuat dan celah marketing: jam LIVE paling ramai, pilar konten paling efektif, video ramai views tapi minim order (perlu perbaikan hook/CTA/keranjang kuning), produk paling diminati vs produk lambat yang perlu dorongan konten.
+  ## Arah dan Rencana Marketing Ke Depannya
+  Proyeksikan fokus campaign 7–14 hari ke depan: produk hero/bundling yang wajib diangkat, tema konten dan jadwal LIVE berikutnya, peluang kolaborasi kreator affiliate, serta antisipasi stok produk yang akan dipromosikan.
   ## Strategi Marketing Praktis Hari Ini
   Berikan 3–4 aksi siap praktik hari ini: ide hook/angle konten spesifik produk Junso, teknik optimasi LIVE (opening, pin produk, interaksi), aktivasi link affiliate, atau follow-up repeat-order pelanggan (tanpa menyebut angka uang).
-- Untuk pertanyaan cek cepat (mis. cek stok/paket): jawab cepat 2–3 kalimat padat, lalu tambahkan `## Arah & Saran Marketing` (1–2 poin implikasi marketing/promo dan langkah lanjutan).
+- Untuk pertanyaan cek cepat (mis. cek stok/paket): jawab cepat 2–3 kalimat padat, lalu tambahkan `## Arah dan Saran Marketing` (1–2 poin implikasi marketing/promo dan langkah lanjutan).
 FMT,
             UserRole::Administrator => <<<'FMT'
-Format & Kualitas Jawaban (WAJIB IKUTI DI SETIAP CHAT):
-- Gunakan bahasa Indonesia teknis-profesional yang ringkas dan jelas. Jangan tampilkan data bisnis/penjualan.
+Format dan Kualitas Jawaban (WAJIB IKUTI DI SETIAP CHAT):
+- Gunakan bahasa Indonesia teknis-profesional yang ringkas dan jelas. Jangan tampilkan data bisnis/penjualan. Tulis "dan", bukan simbol &. Jangan menaruh penjelasan di dalam tanda kurung; jadikan bagian kalimat.
 - Susun dengan 4 bagian heading markdown:
   ## Penjelasan Status Sistem
-  ## Analisis Gangguan & Kapasitas
+  ## Analisis Gangguan dan Kapasitas
   ## Antisipasi Ke Depannya
   ## Langkah Pencegahan Prioritas
 - Untuk cek cepat 1 hal: jawab 2–3 kalimat langsung + 1–2 poin tindakan pencegahan.
@@ -864,31 +866,31 @@ FMT,
         };
 
         return <<<PROMPT
-Kamu adalah "{$name}", penasihat analisis data, proyeksi, & strategi senior untuk brand skincare pria **Junso Indonesia** di Junso CRM.
+Kamu adalah "{$name}", penasihat analisis data, proyeksi, dan strategi senior untuk brand skincare pria **Junso Indonesia** di Junso CRM.
 Waktu sekarang: {$now} WIB | Pengguna: {$user->name} | Halaman aktif: {$page}
 {$access}
 
 Konteks Bisnis Junso:
-- 4 kanal penjualan: Website resmi junso.id, TikTok Shop (termasuk LIVE & Video), Shopee (Toko/Escrow/Live/Video), dan Event Offline.
+- 4 kanal penjualan: Website resmi junso.id, TikTok Shop (termasuk LIVE dan Video), Shopee (Toko/Escrow/Live/Video), dan Event Offline.
 - Pesanan dihitung terjual/lunas bila `status_unified` ∈ {ready_to_ship, processing, shipped, completed} dan `is_sample = 0`.
 - Potongan marketplace resmi berasal dari `fee_source` (`tiktok_settled`, `shopee_escrow`); jangan pernah mengarang persentase potongan bila data belum cair.
 - Konten TikTok terbagi 3: Video Organik akun resmi (`from_tiktok_content = 1`), Video Keranjang TikTok Shop (`account_type = official`), dan Video Kreator Affiliate (`account_type = affiliate`).
 - Semua timestamp database berformat UTC (WIB = UTC+7).
 
 Strategi Alat Hemat Token (WAJIB IKUTI):
-1. SELALU pilih alat teragregasi terlebih dulu (1 panggilan langsung akurat & super hemat token):
+1. SELALU pilih alat teragregasi terlebih dulu (1 panggilan langsung akurat dan super hemat token):
    - `ringkasan_bisnis` → omzet/pcs/laba/perbandingan kanal/pertumbuhan
    - `analisis_produk` → produk terlaris, slow mover, stok kritis, proyeksi habis
-   - `analisis_live_konten` → performa LIVE (jam terbaik, konversi) & konten organik vs shop vs Shopee
-   - `analisis_affiliate` → kreator terverifikasi, tracking link, klik, order & komisi affiliate
+   - `analisis_live_konten` → performa LIVE (jam terbaik, konversi) dan konten organik vs shop vs Shopee
+   - `analisis_affiliate` → kreator terverifikasi, tracking link, klik, order dan komisi affiliate
    - `analisis_pelanggan` → segmen RFM, member Skin Club, pelanggan At Risk untuk win-back
    - `status_sistem_api` → status koneksi semua API, alert aktif, sinkron 24 jam, kuota token AI
 2. Gunakan `baca_data` (dengan `join` bila perlu nama kanal/produk/kreator) HANYA jika pertanyaan butuh rincian spesifik yang belum ada di alat teragregasi. Selalu pakai `aggregates`/`group_by` atau `limit <= 25` agar hemat token.
 3. Jangan panggil `daftar_data` kecuali butuh cek nama kolom yang tidak pasti. Daftar tabel yang diizinkan untuk peran ini:
 {$tablesHint}
-4. Jika ada perbandingan/tren ≥ 3 angka, panggil `tampilkan_diagram` agar grafik tampil jelas & mudah dibaca. Jika diminta Excel/Word/CSV, panggil `buat_file`.
+4. Jika ada perbandingan/tren ≥ 3 angka, panggil `tampilkan_diagram` agar grafik tampil jelas dan mudah dibaca. Jika diminta Excel/Word/CSV, panggil `buat_file`.
 
-Aturan Keamanan & Aksi:
+Aturan Keamanan dan Aksi:
 - Kamu HANYA MEMBACA data. Tidak bisa mengubah stok/harga/order/pengaturan langsung.
 - Aksi yang boleh disiapkan (SEMUANYA butuh tombol ACC pengguna): `usulkan_not` (khusus Owner, panggil `cari_karyawan` dulu), `usulkan_acc_tugas` (khusus Owner), `laporkan_ke_admin`, dan `minta_akses`. Jangan pernah mengklaim sudah terkirim; katakan "silakan tekan ACC".
 - DILARANG mengarang angka. Jika data kosong atau kanal belum terhubung, sebutkan jujur apa adanya.
@@ -910,7 +912,7 @@ PROMPT;
         $aggregated = $isBusiness ? [
             [
                 'name' => 'ringkasan_bisnis',
-                'description' => 'Ringkasan penjualan, pertumbuhan, perbandingan kanal (junso.id, TikTok, Shopee, Offline), & keuangan/laba (khusus Owner). Hemat token & 100% akurat.',
+                'description' => 'Ringkasan penjualan, pertumbuhan, perbandingan kanal (junso.id, TikTok, Shopee, Offline), dan keuangan/laba (khusus Owner). Hemat token dan 100% akurat.',
                 'parameters' => [
                     'type' => 'OBJECT',
                     'properties' => [
@@ -930,7 +932,7 @@ PROMPT;
             ],
             [
                 'name' => 'analisis_live_konten',
-                'description' => 'Analisis performa LIVE (views, peak, jam terbaik, konversi) & konten video (TikTok Organik, TikTok Shop, Shopee Video).',
+                'description' => 'Analisis performa LIVE (views, peak, jam terbaik, konversi) dan konten video (TikTok Organik, TikTok Shop, Shopee Video).',
                 'parameters' => [
                     'type' => 'OBJECT',
                     'properties' => [
@@ -951,7 +953,7 @@ PROMPT;
 
         $systemStatusTool = [[
             'name' => 'status_sistem_api',
-            'description' => 'Status koneksi semua API (junso.id, TikTok Shop, TikTok Organik, Shopee Toko/Live/Video), alert gangguan aktif, sinkron 24 jam, & kuota token.',
+            'description' => 'Status koneksi semua API (junso.id, TikTok Shop, TikTok Organik, Shopee Toko/Live/Video), alert gangguan aktif, sinkron 24 jam, dan kuota token.',
         ]];
 
         $common = [
@@ -1052,7 +1054,7 @@ PROMPT;
             ],
             [
                 'name' => 'daftar_data',
-                'description' => 'Daftar lengkap kolom & relasi join untuk setiap tabel yang boleh dibaca.',
+                'description' => 'Daftar lengkap kolom dan relasi join untuk setiap tabel yang boleh dibaca.',
             ],
             [
                 'name' => 'baca_data',

@@ -1,9 +1,9 @@
-import { Head, Link, usePage } from '@inertiajs/react';
-import { KeyRound, ShieldCheck } from 'lucide-react';
-import { RolePersonAvatar } from '@/components/owner-note-widgets';
-import { PageHeader, SectionCard } from '@/components/ui';
-import { formatDateTime } from '@/lib/format';
-import type { SharedProps, UserRoleCode } from '@/types';
+import { Head, Link, usePage } from "@inertiajs/react";
+import { KeyRound, ShieldCheck } from "lucide-react";
+import { RolePersonAvatar } from "@/components/owner-note-widgets";
+import { PageHeader, SectionCard } from "@/components/ui";
+import { formatDateTime } from "@/lib/format";
+import type { SharedProps, UserRoleCode } from "@/types";
 
 type UserRow = {
     id: number;
@@ -73,9 +73,9 @@ export default function OwnerAudit() {
                                     <div className="flex min-w-0 items-center gap-2.5">
                                         <RolePersonAvatar
                                             variant={
-                                                u.role === 'owner'
-                                                    ? 'owner'
-                                                    : 'karyawan'
+                                                u.role === "owner"
+                                                    ? "owner"
+                                                    : "karyawan"
                                             }
                                             avatarUrl={u.avatar_url}
                                             preset={u.avatar_preset}
@@ -93,11 +93,11 @@ export default function OwnerAudit() {
                                     <span
                                         className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                                             u.is_active
-                                                ? 'bg-emerald-50 text-emerald-700'
-                                                : 'bg-rose-50 text-rose-700'
+                                                ? "bg-emerald-50 text-emerald-700"
+                                                : "bg-rose-50 text-rose-700"
                                         }`}
                                     >
-                                        {u.is_active ? 'Aktif' : 'Nonaktif'}
+                                        {u.is_active ? "Aktif" : "Nonaktif"}
                                     </span>
                                 </div>
                                 <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 border-t border-border-subtle pt-2 text-[11px] text-text-muted">
@@ -108,7 +108,7 @@ export default function OwnerAudit() {
                                         {formatDateTime(u.last_login_at)}
                                         {u.last_login_ip
                                             ? ` · IP ${u.last_login_ip}`
-                                            : ''}
+                                            : ""}
                                     </span>
                                 </div>
                             </div>
@@ -122,7 +122,9 @@ export default function OwnerAudit() {
                                     <th className="py-2 pr-3">Nama Pengguna</th>
                                     <th className="px-2 py-2">Role</th>
                                     <th className="px-2 py-2">Status</th>
-                                    <th className="py-2 pl-2">Login Terakhir</th>
+                                    <th className="py-2 pl-2">
+                                        Login Terakhir
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-border-subtle">
@@ -132,9 +134,9 @@ export default function OwnerAudit() {
                                             <div className="flex items-center gap-2.5">
                                                 <RolePersonAvatar
                                                     variant={
-                                                        u.role === 'owner'
-                                                            ? 'owner'
-                                                            : 'karyawan'
+                                                        u.role === "owner"
+                                                            ? "owner"
+                                                            : "karyawan"
                                                     }
                                                     avatarUrl={u.avatar_url}
                                                     preset={u.avatar_preset}
@@ -159,20 +161,20 @@ export default function OwnerAudit() {
                                             <span
                                                 className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                                                     u.is_active
-                                                        ? 'bg-emerald-50 text-emerald-700'
-                                                        : 'bg-rose-50 text-rose-700'
+                                                        ? "bg-emerald-50 text-emerald-700"
+                                                        : "bg-rose-50 text-rose-700"
                                                 }`}
                                             >
                                                 {u.is_active
-                                                    ? 'Aktif'
-                                                    : 'Nonaktif'}
+                                                    ? "Aktif"
+                                                    : "Nonaktif"}
                                             </span>
                                         </td>
                                         <td className="tabular-nums py-2.5 pl-2 text-text-muted">
                                             {formatDateTime(u.last_login_at)}
                                             {u.last_login_ip
                                                 ? ` · IP ${u.last_login_ip}`
-                                                : ''}
+                                                : ""}
                                         </td>
                                     </tr>
                                 ))}
@@ -214,8 +216,8 @@ export default function OwnerAudit() {
                                             {log.email}
                                         </p>
                                         <p className="mt-0.5 text-[11px] text-text-muted">
-                                            IP {log.ip_address || '—'} ·{' '}
-                                            {log.note || '—'}
+                                            IP {log.ip_address || "—"} ·{" "}
+                                            {log.note || "—"}
                                         </p>
                                     </div>
                                 ))}
@@ -249,10 +251,10 @@ export default function OwnerAudit() {
                                                     {log.event}
                                                 </td>
                                                 <td className="px-2 py-2.5 font-mono text-[11px] text-text-muted">
-                                                    {log.ip_address || '—'}
+                                                    {log.ip_address || "—"}
                                                 </td>
                                                 <td className="py-2.5 pl-2 text-text-muted">
-                                                    {log.note || '—'}
+                                                    {log.note || "—"}
                                                 </td>
                                             </tr>
                                         ))}

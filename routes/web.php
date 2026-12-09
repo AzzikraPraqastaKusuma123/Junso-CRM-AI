@@ -7,6 +7,7 @@ use App\Http\Controllers\AffiliateHubController;
 use App\Http\Controllers\AffiliateTrackingLinkController;
 use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BackupController;
 use App\Http\Controllers\ChannelController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DailyTaskController;
@@ -134,6 +135,10 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/admin/alerts/check-health', [SystemAlertController::class, 'checkHealth'])->name('admin.alerts.check-health');
         Route::post('/admin/alerts/resolve-all', [SystemAlertController::class, 'resolveAll'])->name('admin.alerts.resolve-all');
         Route::post('/admin/alerts/{systemAlert}/resolve', [SystemAlertController::class, 'resolve'])->name('admin.alerts.resolve');
+        Route::get('/admin/backups', [BackupController::class, 'index'])->name('admin.backups.index');
+        Route::post('/admin/backups', [BackupController::class, 'store'])->middleware('throttle:6,1')->name('admin.backups.store');
+        Route::get('/admin/backups/{filename}', [BackupController::class, 'download'])->where('filename', '[A-Za-z0-9._-]+')->name('admin.backups.download');
+        Route::delete('/admin/backups/{filename}', [BackupController::class, 'destroy'])->where('filename', '[A-Za-z0-9._-]+')->name('admin.backups.destroy');
         Route::get('/admin/tokens', [AdminTokenMonitorController::class, 'index'])->name('admin.tokens.index');
         Route::get('/admin/tokens/live', [AdminTokenMonitorController::class, 'live'])->middleware('throttle:60,1')->name('admin.tokens.live');
         Route::post('/admin/tokens/check-ai', [AdminTokenMonitorController::class, 'checkAi'])->middleware('throttle:10,1')->name('admin.tokens.check-ai');

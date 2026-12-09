@@ -1,7 +1,7 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowLeft, PackageCheck, Printer } from 'lucide-react';
-import type { ReactNode } from 'react';
-import type { SharedProps } from '@/types';
+import { Head, Link, router, usePage } from "@inertiajs/react";
+import { ArrowLeft, PackageCheck, Printer } from "lucide-react";
+import type { ReactNode } from "react";
+import type { SharedProps } from "@/types";
 
 type PackingSlipOrder = {
     id: number;
@@ -38,12 +38,12 @@ export default function PackingSlipPage() {
         usePage<PackingSlipProps>().props;
 
     const switchStatus = (status: string) => {
-        router.get('/orders/packing-slip', { status }, { replace: true });
+        router.get("/orders/packing-slip", { status }, { replace: true });
     };
 
     return (
         <div className="min-h-screen bg-slate-100 text-slate-900 print:bg-white">
-            <Head title="Packing Slip & Pick List" />
+            <Head title="Packing Slip dan Pick List" />
 
             <style>{`
                 @media print {
@@ -65,9 +65,9 @@ export default function PackingSlipPage() {
                             Kembali ke Pesanan
                         </Link>
                         {[
-                            { key: 'ready_to_ship', label: 'Siap Dikemas' },
-                            { key: 'processing', label: 'Diproses' },
-                            { key: 'shipped', label: 'Dikirim' },
+                            { key: "ready_to_ship", label: "Siap Dikemas" },
+                            { key: "processing", label: "Diproses" },
+                            { key: "shipped", label: "Dikirim" },
                         ].map((s) => (
                             <button
                                 key={s.key}
@@ -75,8 +75,8 @@ export default function PackingSlipPage() {
                                 onClick={() => switchStatus(s.key)}
                                 className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
                                     filterStatus === s.key
-                                        ? 'bg-[#0B1739] text-white'
-                                        : 'border border-slate-200 bg-white text-slate-600'
+                                        ? "bg-[#0B1739] text-white"
+                                        : "border border-slate-200 bg-white text-slate-600"
                                 }`}
                             >
                                 {s.label}
@@ -102,10 +102,10 @@ export default function PackingSlipPage() {
                             <PackageCheck className="h-5 w-5 text-[#0B1739]" />
                             <div>
                                 <h1 className="text-base font-bold text-slate-900">
-                                    Rekap Pengambilan Barang Gudang (Pick List)
+                                    Rekap Pengambilan Barang Gudang
                                 </h1>
                                 <p className="text-[11px] text-slate-500">
-                                    {orders.length} pesanan · Dicetak{' '}
+                                    {orders.length} pesanan · Dicetak{" "}
                                     {generatedAt}
                                 </p>
                             </div>
@@ -195,13 +195,13 @@ export default function PackingSlipPage() {
                                     Penerima: {ord.buyer_name}
                                 </p>
                                 <p className="text-slate-600">
-                                    {ord.shipping_city || 'Kota tidak tercatat'}
+                                    {ord.shipping_city || "Kota tidak tercatat"}
                                     {ord.shipping_provider
                                         ? ` · ${ord.shipping_provider}`
-                                        : ''}
+                                        : ""}
                                     {ord.shipping_service
                                         ? ` (${ord.shipping_service})`
-                                        : ''}
+                                        : ""}
                                 </p>
                             </div>
 
@@ -231,7 +231,7 @@ export default function PackingSlipPage() {
                                                     {it.product_name}
                                                     {it.variant_name
                                                         ? ` (${it.variant_name})`
-                                                        : ''}
+                                                        : ""}
                                                 </p>
                                             </td>
                                             <td className="py-1.5 text-right text-xs font-bold">

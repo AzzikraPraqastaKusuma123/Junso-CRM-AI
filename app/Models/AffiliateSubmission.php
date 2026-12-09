@@ -129,7 +129,7 @@ class AffiliateSubmission extends Model
         if ($digits === '' || strlen($digits) < 9) {
             return null;
         }
-        $msg = "Halo Kak {$this->full_name}, terima kasih sudah mendaftar di JUNSO Affiliate Program! Kami dari tim JUNSO ingin mengirimkan bahan konten & info program reward terbaru.";
+        $msg = "Halo Kak {$this->full_name}, terima kasih sudah mendaftar di JUNSO Affiliate Program! Kami dari tim JUNSO ingin mengirimkan bahan konten dan info program reward terbaru.";
 
         return 'https://wa.me/'.$digits.'?text='.rawurlencode($msg);
     }

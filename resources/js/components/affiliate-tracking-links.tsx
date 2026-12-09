@@ -1,4 +1,4 @@
-import { router, useForm } from '@inertiajs/react';
+import { router, useForm } from "@inertiajs/react";
 import {
     Check,
     Copy,
@@ -12,10 +12,10 @@ import {
     Sparkles,
     Trash2,
     X,
-} from 'lucide-react';
-import { useState } from 'react';
-import { SectionCard } from '@/components/ui';
-import { formatDateTime } from '@/lib/format';
+} from "lucide-react";
+import { useState } from "react";
+import { SectionCard } from "@/components/ui";
+import { formatDateTime } from "@/lib/format";
 
 export type AffiliateTrackingLinkRow = {
     id: number;
@@ -71,11 +71,11 @@ export type AffiliateTrackingLinksData = {
 };
 
 const CHANNEL_BADGE: Record<string, string> = {
-    tiktok: 'border-slate-300 bg-slate-900 text-white',
-    web_junso: 'border-indigo-200 bg-indigo-50 text-navy',
-    shopee: 'border-orange-200 bg-orange-50 text-orange-700',
-    instagram: 'border-pink-200 bg-pink-50 text-pink-700',
-    whatsapp: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    tiktok: "border-slate-300 bg-slate-900 text-white",
+    web_junso: "border-indigo-200 bg-indigo-50 text-navy",
+    shopee: "border-orange-200 bg-orange-50 text-orange-700",
+    instagram: "border-pink-200 bg-pink-50 text-pink-700",
+    whatsapp: "border-emerald-200 bg-emerald-50 text-emerald-700",
 };
 
 export function AffiliateTrackingLinksSection({
@@ -94,16 +94,16 @@ export function AffiliateTrackingLinksSection({
     const [busyId, setBusyId] = useState<number | null>(null);
 
     const form = useForm({
-        affiliate_submission_id: '',
-        master_sku_id: '',
-        creator_username: '',
-        title: '',
-        channel: 'tiktok',
-        destination_url: '',
-        code: '',
-        utm_campaign: '',
-        tiktok_material_id: '',
-        tiktok_collaboration_id: '',
+        affiliate_submission_id: "",
+        master_sku_id: "",
+        creator_username: "",
+        title: "",
+        channel: "tiktok",
+        destination_url: "",
+        code: "",
+        utm_campaign: "",
+        tiktok_material_id: "",
+        tiktok_collaboration_id: "",
         generate_tiktok_link: false,
     });
 
@@ -113,20 +113,20 @@ export function AffiliateTrackingLinksSection({
             setCopiedCode(key);
             window.setTimeout(() => setCopiedCode(null), 2000);
         } catch {
-            window.prompt('Salin Tracking Link:', url);
+            window.prompt("Salin Tracking Link:", url);
         }
     };
 
     const handlePickMember = (memberId: string) => {
-        form.setData('affiliate_submission_id', memberId);
+        form.setData("affiliate_submission_id", memberId);
         const found = data.memberOptions.find((m) => String(m.id) === memberId);
         if (found) {
             if (found.tiktok_username) {
-                form.setData('creator_username', found.tiktok_username);
+                form.setData("creator_username", found.tiktok_username);
             }
             if (!form.data.title.trim()) {
                 form.setData(
-                    'title',
+                    "title",
                     `Promo JUNSO — ${found.tiktok_username || found.full_name}`,
                 );
             }
@@ -134,33 +134,33 @@ export function AffiliateTrackingLinksSection({
     };
 
     const handlePickSku = (skuId: string) => {
-        form.setData('master_sku_id', skuId);
+        form.setData("master_sku_id", skuId);
         const found = data.skuOptions.find((s) => String(s.id) === skuId);
         if (found) {
             const preferredUrl =
-                form.data.channel === 'tiktok' && found.tiktok_url
+                form.data.channel === "tiktok" && found.tiktok_url
                     ? found.tiktok_url
                     : found.web_url;
-            form.setData('destination_url', preferredUrl);
+            form.setData("destination_url", preferredUrl);
             if (found.tiktok_product_id) {
-                form.setData('tiktok_material_id', found.tiktok_product_id);
+                form.setData("tiktok_material_id", found.tiktok_product_id);
             }
             if (!form.data.title.trim()) {
-                form.setData('title', `Affiliate ${found.name}`);
+                form.setData("title", `Affiliate ${found.name}`);
             }
         }
     };
 
     const handleChannelChange = (nextChannel: string) => {
-        form.setData('channel', nextChannel);
+        form.setData("channel", nextChannel);
         if (form.data.master_sku_id) {
             const found = data.skuOptions.find(
                 (s) => String(s.id) === form.data.master_sku_id,
             );
             if (found) {
                 form.setData(
-                    'destination_url',
-                    nextChannel === 'tiktok' && found.tiktok_url
+                    "destination_url",
+                    nextChannel === "tiktok" && found.tiktok_url
                         ? found.tiktok_url
                         : found.web_url,
                 );
@@ -174,13 +174,13 @@ export function AffiliateTrackingLinksSection({
         form.transform((d) => ({
             ...d,
             affiliate_submission_id:
-                d.affiliate_submission_id === ''
+                d.affiliate_submission_id === ""
                     ? null
                     : Number(d.affiliate_submission_id),
             master_sku_id:
-                d.master_sku_id === '' ? null : Number(d.master_sku_id),
+                d.master_sku_id === "" ? null : Number(d.master_sku_id),
         }));
-        form.post('/affiliates/tracking-links', {
+        form.post("/affiliates/tracking-links", {
             preserveScroll: true,
             onSuccess: () => {
                 form.reset();
@@ -238,7 +238,7 @@ export function AffiliateTrackingLinksSection({
         <div id="tracking-links-section">
             <SectionCard
                 title="Manage Affiliate Tracking Links"
-                subtitle="Buat link pelacak khusus per anggota affiliate & produk (/t/kode). Setiap klik langsung tercatat real-time (total & unik) dan mendukung tautan TikTok Affiliate Tracking Link API (Scope 1873988 / 890884)."
+                subtitle="Buat link pelacak khusus untuk tiap anggota affiliate dan produk. Setiap klik, total maupun unik, langsung tercatat dan bisa dipakai bersama TikTok Affiliate Tracking Link."
                 action={
                     canManage ? (
                         <button
@@ -261,7 +261,7 @@ export function AffiliateTrackingLinksSection({
                     ) : (
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-text-muted">
                             <MousePointerClick className="h-3.5 w-3.5 text-teal-600" />
-                            {data.summary.total_clicks.toLocaleString('id-ID')}{' '}
+                            {data.summary.total_clicks.toLocaleString("id-ID")}{" "}
                             klik live
                         </span>
                     )
@@ -275,7 +275,7 @@ export function AffiliateTrackingLinksSection({
                                 Tracking Link Aktif
                             </p>
                             <p className="mt-0.5 text-base font-bold text-navy tabular-nums">
-                                {data.summary.active_links} /{' '}
+                                {data.summary.active_links} /{" "}
                                 {data.summary.total_links}
                             </p>
                         </div>
@@ -285,7 +285,7 @@ export function AffiliateTrackingLinksSection({
                             </p>
                             <p className="mt-0.5 text-base font-bold text-teal-700 tabular-nums">
                                 {data.summary.total_clicks.toLocaleString(
-                                    'id-ID',
+                                    "id-ID",
                                 )}
                             </p>
                         </div>
@@ -295,7 +295,7 @@ export function AffiliateTrackingLinksSection({
                             </p>
                             <p className="mt-0.5 text-base font-bold text-emerald-700 tabular-nums">
                                 {data.summary.unique_clicks.toLocaleString(
-                                    'id-ID',
+                                    "id-ID",
                                 )}
                             </p>
                         </div>
@@ -337,7 +337,7 @@ export function AffiliateTrackingLinksSection({
                                                 {m.full_name}
                                                 {m.tiktok_username
                                                     ? ` (${m.tiktok_username})`
-                                                    : ''}
+                                                    : ""}
                                             </option>
                                         ))}
                                     </select>
@@ -361,8 +361,8 @@ export function AffiliateTrackingLinksSection({
                                             <option key={s.id} value={s.id}>
                                                 {s.sku} · {s.name}
                                                 {s.tiktok_product_id
-                                                    ? ' [TikTok]'
-                                                    : ''}
+                                                    ? " [TikTok]"
+                                                    : ""}
                                             </option>
                                         ))}
                                     </select>
@@ -400,7 +400,7 @@ export function AffiliateTrackingLinksSection({
                                         value={form.data.title}
                                         onChange={(e) =>
                                             form.setData(
-                                                'title',
+                                                "title",
                                                 e.target.value,
                                             )
                                         }
@@ -427,7 +427,7 @@ export function AffiliateTrackingLinksSection({
                                             value={form.data.code}
                                             onChange={(e) =>
                                                 form.setData(
-                                                    'code',
+                                                    "code",
                                                     e.target.value,
                                                 )
                                             }
@@ -452,7 +452,7 @@ export function AffiliateTrackingLinksSection({
                                         value={form.data.destination_url}
                                         onChange={(e) =>
                                             form.setData(
-                                                'destination_url',
+                                                "destination_url",
                                                 e.target.value,
                                             )
                                         }
@@ -475,7 +475,7 @@ export function AffiliateTrackingLinksSection({
                                         value={form.data.tiktok_material_id}
                                         onChange={(e) =>
                                             form.setData(
-                                                'tiktok_material_id',
+                                                "tiktok_material_id",
                                                 e.target.value,
                                             )
                                         }
@@ -492,7 +492,7 @@ export function AffiliateTrackingLinksSection({
                                         checked={form.data.generate_tiktok_link}
                                         onChange={(e) =>
                                             form.setData(
-                                                'generate_tiktok_link',
+                                                "generate_tiktok_link",
                                                 e.target.checked,
                                             )
                                         }
@@ -501,13 +501,13 @@ export function AffiliateTrackingLinksSection({
                                     <span>
                                         <strong>
                                             Sekalian buat link undangan resmi
-                                            TikTok (Target Collaboration)
-                                        </strong>{' '}
+                                            TikTok Target Collaboration
+                                        </strong>{" "}
                                         <span className="text-[11px] text-text-muted">
                                             TikTok hanya menyediakan link resmi
                                             untuk Target Collaboration yang
                                             sudah dibuat di Seller Center, bukan
-                                            dari ID produk. Link pelacak JUNSO{' '}
+                                            dari ID produk. Link pelacak JUNSO{" "}
                                             <code>/t/kode</code> tetap langsung
                                             aktif.
                                         </span>
@@ -521,7 +521,7 @@ export function AffiliateTrackingLinksSection({
                                                 }
                                                 onChange={(e) =>
                                                     form.setData(
-                                                        'tiktok_collaboration_id',
+                                                        "tiktok_collaboration_id",
                                                         e.target.value,
                                                     )
                                                 }
@@ -560,8 +560,8 @@ export function AffiliateTrackingLinksSection({
                                 >
                                     <Link2 className="h-3.5 w-3.5" />
                                     {form.processing
-                                        ? 'Membuat...'
-                                        : 'Simpan & Aktifkan Link'}
+                                        ? "Membuat..."
+                                        : "Simpan dan Aktifkan Link"}
                                 </button>
                             </div>
                         </form>
@@ -576,8 +576,8 @@ export function AffiliateTrackingLinksSection({
                             </p>
                             <p className="mt-0.5 text-[11px]">
                                 {canManage
-                                    ? 'Klik "Buat Tracking Link" di kanan atas untuk membuat link pelacak khusus per affiliate & produk.'
-                                    : 'Tracking link yang dibuat Owner atau Administrator akan muncul otomatis di sini untuk dibagikan ke affiliate.'}
+                                    ? 'Klik "Buat Tracking Link" di kanan atas untuk membuat link pelacak khusus per affiliate dan produk.'
+                                    : "Tracking link yang dibuat Owner atau Administrator akan muncul otomatis di sini untuk dibagikan ke affiliate."}
                             </p>
                         </div>
                     ) : (
@@ -588,7 +588,7 @@ export function AffiliateTrackingLinksSection({
                                     <li
                                         key={link.id}
                                         className={`rounded-xl border border-border-subtle p-3 ${
-                                            link.is_active ? '' : 'opacity-60'
+                                            link.is_active ? "" : "opacity-60"
                                         }`}
                                     >
                                         <div className="flex items-start justify-between gap-2">
@@ -599,7 +599,7 @@ export function AffiliateTrackingLinksSection({
                                                             CHANNEL_BADGE[
                                                                 link.channel
                                                             ] ??
-                                                            'border-border-subtle bg-surface-muted text-text-secondary'
+                                                            "border-border-subtle bg-surface-muted text-text-secondary"
                                                         }`}
                                                     >
                                                         {link.channel_label}
@@ -616,23 +616,23 @@ export function AffiliateTrackingLinksSection({
                                                 <p className="text-[11px] text-text-muted">
                                                     {link.affiliate_name ||
                                                         link.creator_username ||
-                                                        'Kampanye Umum'}
+                                                        "Kampanye Umum"}
                                                     {link.sku
                                                         ? ` · ${link.sku}`
-                                                        : ''}
+                                                        : ""}
                                                 </p>
                                             </div>
                                             <div className="shrink-0 text-right tabular-nums">
                                                 <p className="text-sm font-bold text-teal-700">
                                                     {link.clicks_total.toLocaleString(
-                                                        'id-ID',
-                                                    )}{' '}
+                                                        "id-ID",
+                                                    )}{" "}
                                                     klik
                                                 </p>
                                                 <p className="text-[10px] text-text-muted">
                                                     {link.unique_clicks.toLocaleString(
-                                                        'id-ID',
-                                                    )}{' '}
+                                                        "id-ID",
+                                                    )}{" "}
                                                     unik
                                                 </p>
                                             </div>
@@ -705,8 +705,8 @@ export function AffiliateTrackingLinksSection({
                                                     >
                                                         <Power className="h-3 w-3" />
                                                         {link.is_active
-                                                            ? 'Nonaktifkan'
-                                                            : 'Aktifkan'}
+                                                            ? "Nonaktifkan"
+                                                            : "Aktifkan"}
                                                     </button>
                                                     <button
                                                         type="button"
@@ -728,13 +728,13 @@ export function AffiliateTrackingLinksSection({
                                 ))}
                             </ul>
 
-                            {/* Tablet & Desktop: tabel */}
+                            {/* Tablet dan Desktop: tabel */}
                             <div className="hidden overflow-x-auto md:block">
                                 <table className="w-full text-left text-xs">
                                     <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
                                         <tr>
                                             <th className="py-2 pr-3">
-                                                Tracking Link &amp; Produk
+                                                Tracking Link dan Produk
                                             </th>
                                             <th className="px-3 py-2">
                                                 Anggota Affiliate
@@ -759,8 +759,8 @@ export function AffiliateTrackingLinksSection({
                                                 key={link.id}
                                                 className={
                                                     link.is_active
-                                                        ? 'hover:bg-surface-muted/40'
-                                                        : 'opacity-60'
+                                                        ? "hover:bg-surface-muted/40"
+                                                        : "opacity-60"
                                                 }
                                             >
                                                 <td className="max-w-60 py-2.5 pr-3">
@@ -770,7 +770,7 @@ export function AffiliateTrackingLinksSection({
                                                                 CHANNEL_BADGE[
                                                                     link.channel
                                                                 ] ??
-                                                                'border-border-subtle bg-surface-muted text-text-secondary'
+                                                                "border-border-subtle bg-surface-muted text-text-secondary"
                                                             }`}
                                                         >
                                                             {link.channel_label}
@@ -786,7 +786,7 @@ export function AffiliateTrackingLinksSection({
                                                     </p>
                                                     {link.sku && (
                                                         <p className="truncate font-mono text-[10px] text-text-muted">
-                                                            {link.sku} ·{' '}
+                                                            {link.sku} ·{" "}
                                                             {link.sku_name}
                                                         </p>
                                                     )}
@@ -795,7 +795,7 @@ export function AffiliateTrackingLinksSection({
                                                 <td className="px-3 py-2.5">
                                                     <p className="font-semibold text-text-primary">
                                                         {link.affiliate_name ??
-                                                            'Umum / Kampanye'}
+                                                            "Umum / Kampanye"}
                                                     </p>
                                                     {link.creator_username && (
                                                         <p className="text-[11px] font-medium text-navy">
@@ -844,7 +844,7 @@ export function AffiliateTrackingLinksSection({
                                                     {link.tiktok_share_link ? (
                                                         <p className="mt-1 flex items-center gap-1 truncate text-[10px] font-medium text-emerald-700">
                                                             <Sparkles className="h-3 w-3 shrink-0" />
-                                                            TikTok API Link:{' '}
+                                                            TikTok API Link:{" "}
                                                             {
                                                                 link.tiktok_share_link
                                                             }
@@ -868,13 +868,13 @@ export function AffiliateTrackingLinksSection({
                                                 <td className="px-3 py-2.5 text-right tabular-nums">
                                                     <p className="font-bold text-teal-700">
                                                         {link.clicks_total.toLocaleString(
-                                                            'id-ID',
+                                                            "id-ID",
                                                         )}
                                                     </p>
                                                     <p className="text-[10px] text-text-muted">
                                                         {link.unique_clicks.toLocaleString(
-                                                            'id-ID',
-                                                        )}{' '}
+                                                            "id-ID",
+                                                        )}{" "}
                                                         unik
                                                     </p>
                                                 </td>
@@ -884,7 +884,7 @@ export function AffiliateTrackingLinksSection({
                                                         ? formatDateTime(
                                                               link.last_clicked_at,
                                                           )
-                                                        : 'Belum ada klik'}
+                                                        : "Belum ada klik"}
                                                 </td>
 
                                                 <td className="py-2.5 pl-3 text-right whitespace-nowrap">
@@ -921,7 +921,7 @@ export function AffiliateTrackingLinksSection({
                                                                     className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-navy hover:bg-indigo-100 disabled:opacity-50"
                                                                 >
                                                                     <RefreshCw
-                                                                        className={`h-3 w-3 ${busyId === link.id ? 'animate-spin' : ''}`}
+                                                                        className={`h-3 w-3 ${busyId === link.id ? "animate-spin" : ""}`}
                                                                     />
                                                                     TikTok API
                                                                 </button>
@@ -941,8 +941,8 @@ export function AffiliateTrackingLinksSection({
                                                                     }
                                                                     title={
                                                                         link.is_active
-                                                                            ? 'Nonaktifkan link'
-                                                                            : 'Aktifkan kembali'
+                                                                            ? "Nonaktifkan link"
+                                                                            : "Aktifkan kembali"
                                                                     }
                                                                     className="rounded-lg border border-border-subtle p-1.5 text-text-muted hover:border-navy hover:text-navy"
                                                                 >

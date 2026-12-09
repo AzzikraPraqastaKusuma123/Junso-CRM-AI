@@ -45,7 +45,7 @@ type AffiliateFormItem = {
 
 type Props = SharedProps & {
     canManage: boolean;
-    /** Hapus formulir khusus Owner & Administrator. */
+    /** Hapus formulir khusus Owner dan Administrator. */
     canDelete: boolean;
     forms: AffiliateFormItem[];
     totalSubmissions: number;
@@ -56,7 +56,7 @@ type Props = SharedProps & {
 const FIELD_TYPE_LABELS: Record<FormField["type"], string> = {
     text: "Teks Singkat",
     textarea: "Paragraf Panjang",
-    number: "Angka (mis. Umur)",
+    number: "Angka",
     phone: "Nomor WhatsApp / HP",
     select: "Dropdown Pilihan",
     checkbox: "Kotak Centang (Persetujuan)",
@@ -144,11 +144,11 @@ export default function AffiliateFormsPage() {
 
     return (
         <>
-            <Head title="Kelola Form & Pertanyaan Affiliate" />
+            <Head title="Kelola Form dan Pertanyaan Affiliate" />
 
             <div className="space-y-4">
                 <PageHeader
-                    title="Link & Editor Pertanyaan Affiliate"
+                    title="Link dan Editor Pertanyaan Affiliate"
                     description={
                         canManage
                             ? "Kelola link formulir publik, ubah judul, deskripsi, pertanyaan, kode undangan, atau buat link pendaftaran baru."
@@ -315,7 +315,7 @@ export default function AffiliateFormsPage() {
                     ))}
                 </div>
 
-                {/* Editor Pertanyaan Dinamis (Owner, Admin & Karyawan berizin) atau Pratinjau Pertanyaan */}
+                {/* Editor Pertanyaan Dinamis (Owner, Admin dan Karyawan berizin) atau Pratinjau Pertanyaan */}
                 {activeEditorForm && (
                     <div id="form-editor-section">
                         {canManage ? (
@@ -551,7 +551,7 @@ function FormBuilderEditor({
                     {form.data.require_access_code && (
                         <div className="mt-2.5">
                             <label className="text-[11px] font-semibold text-navy">
-                                Kode Undangan Resmi (bagikan ke grup affiliate)
+                                Kode Undangan Resmi
                             </label>
                             <input
                                 value={form.data.access_code}
@@ -687,7 +687,7 @@ function FormBuilderEditor({
                             <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                                 <div>
                                     <label className="text-[11px] font-medium text-text-muted">
-                                        Placeholder (contoh isi)
+                                        Contoh Isian
                                     </label>
                                     <input
                                         value={field.placeholder ?? ""}
@@ -739,7 +739,7 @@ function FormBuilderEditor({
                             {field.type === "select" && (
                                 <div className="mt-2">
                                     <label className="text-[11px] font-medium text-text-muted">
-                                        Daftar Pilihan (pisahkan dengan koma)
+                                        Daftar Pilihan, pisahkan dengan koma
                                     </label>
                                     <input
                                         value={(field.options ?? []).join(", ")}
@@ -805,8 +805,8 @@ function CreateFormModal({ onClose }: { onClose: () => void }) {
                             Buat Link Formulir Baru
                         </h2>
                         <p className="text-xs text-text-muted">
-                            Halaman publik otomatis terisolasi tanpa navbar
-                            &amp; tanpa login CRM.
+                            Halaman publik otomatis terisolasi tanpa navbar dan
+                            tanpa login CRM.
                         </p>
                     </div>
                     <button

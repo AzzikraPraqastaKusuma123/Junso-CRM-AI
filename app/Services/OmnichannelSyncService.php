@@ -65,7 +65,7 @@ class OmnichannelSyncService
             [
                 'code' => ChannelCode::OfflineEvent->value,
                 'name' => 'Event / Acara (Offline)',
-                'shop_name' => 'Event & Booth Offline Junso',
+                'shop_name' => 'Event dan Booth Offline Junso',
                 'mode' => 'manual',
                 'is_active' => true,
             ],
@@ -463,7 +463,7 @@ class OmnichannelSyncService
             'topic' => 'customers.sync',
             'external_id' => null,
             'status' => 'success',
-            'message' => "Sinkronisasi {$count} profil pelanggan & Skin Club dari junso.id.",
+            'message' => "Sinkronisasi {$count} profil pelanggan dan Skin Club dari junso.id.",
             'payload' => ['synced' => $count],
             'created_at' => now(),
         ]);
@@ -732,7 +732,7 @@ class OmnichannelSyncService
 
             $this->alerts->report(
                 code: 'tiktok.sync_analytics_failed',
-                title: 'Sinkron API TikTok Live & Video gagal',
+                title: 'Sinkron API TikTok Live dan Video gagal',
                 message: $errMsg,
                 channel: $channel,
                 severity: SystemAlert::SEVERITY_WARNING,

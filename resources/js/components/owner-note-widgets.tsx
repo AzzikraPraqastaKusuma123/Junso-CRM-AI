@@ -1,4 +1,4 @@
-import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from "@inertiajs/react";
 import {
     Camera,
     Check,
@@ -19,35 +19,35 @@ import {
     User,
     Users,
     X,
-} from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { LiveCameraModal } from '@/components/live-camera-modal';
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { LiveCameraModal } from "@/components/live-camera-modal";
 import type {
     PinnedNoteItem,
     QuickAssigneeOption,
     SharedProps,
     TaskPriorityCode,
     UserRoleCode,
-} from '@/types';
+} from "@/types";
 
 const TASK_CATEGORIES = [
-    { value: 'operasional', label: 'Operasional Harian' },
-    { value: 'packing_order', label: 'Kirim Pesanan' },
-    { value: 'cek_stok', label: 'Cek Stok Gudang' },
-    { value: 'crm_followup', label: 'Follow-up Pelanggan' },
-    { value: 'lainnya', label: 'Lainnya' },
+    { value: "operasional", label: "Operasional Harian" },
+    { value: "packing_order", label: "Kirim Pesanan" },
+    { value: "cek_stok", label: "Cek Stok Gudang" },
+    { value: "crm_followup", label: "Follow-up Pelanggan" },
+    { value: "lainnya", label: "Lainnya" },
 ] as const;
 
 const TASK_PRIORITIES: Array<{ value: TaskPriorityCode; label: string }> = [
-    { value: 'normal', label: 'Normal' },
-    { value: 'high', label: 'Tinggi' },
-    { value: 'urgent', label: 'Urgent' },
+    { value: "normal", label: "Normal" },
+    { value: "high", label: "Tinggi" },
+    { value: "urgent", label: "Urgent" },
 ];
 
 function getTodayWib(): string {
     try {
-        return new Intl.DateTimeFormat('en-CA', {
-            timeZone: 'Asia/Jakarta',
+        return new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Asia/Jakarta",
         }).format(new Date());
     } catch {
         return new Date().toISOString().slice(0, 10);
@@ -55,49 +55,53 @@ function getTodayWib(): string {
 }
 
 export type AvatarPresetKey =
-    | 'owner_female'
-    | 'owner_hijab'
-    | 'staff_casual'
-    | 'staff_cap'
-    | 'staff_female'
-    | 'admin_ops';
+    | "owner_female"
+    | "owner_hijab"
+    | "staff_casual"
+    | "staff_cap"
+    | "staff_female"
+    | "admin_ops";
 
 export const AVATAR_PRESETS: Array<{
     key: AvatarPresetKey;
     label: string;
     roleHint: string;
 }> = [
-    { key: 'owner_female', label: 'Owner Perempuan', roleHint: 'Owner' },
-    { key: 'owner_hijab', label: 'Owner Hijab', roleHint: 'Owner' },
-    { key: 'staff_casual', label: 'Karyawan Santai', roleHint: 'Staf' },
-    { key: 'staff_cap', label: 'Karyawan Gudang', roleHint: 'Staf' },
-    { key: 'staff_female', label: 'Karyawan Perempuan', roleHint: 'Staf' },
-    { key: 'admin_ops', label: 'Admin Sistem', roleHint: 'Admin' },
+    { key: "owner_female", label: "Owner Perempuan", roleHint: "Owner" },
+    { key: "owner_hijab", label: "Owner Hijab", roleHint: "Owner" },
+    { key: "staff_casual", label: "Karyawan Santai", roleHint: "Staf" },
+    { key: "staff_cap", label: "Karyawan Gudang", roleHint: "Staf" },
+    { key: "staff_female", label: "Karyawan Perempuan", roleHint: "Staf" },
+    { key: "admin_ops", label: "Admin Sistem", roleHint: "Admin" },
 ];
 
 function HumanPortraitSvg({
     preset,
-    className = 'h-full w-full',
+    className = "h-full w-full",
 }: {
     preset: AvatarPresetKey;
     className?: string;
 }) {
-    const isOwnerLook = preset === 'owner_female' || preset === 'owner_hijab';
-    const isAdminLook = preset === 'admin_ops';
+    const isOwnerLook = preset === "owner_female" || preset === "owner_hijab";
+    const isAdminLook = preset === "admin_ops";
     const bgSolid = isOwnerLook
-        ? 'bg-[#2C3B7E]'
+        ? "bg-[#2C3B7E]"
         : isAdminLook
-          ? 'bg-slate-700'
-          : 'bg-teal-700';
+          ? "bg-slate-700"
+          : "bg-teal-700";
 
-    if (preset === 'owner_female' || preset === 'staff_female') {
-        const shirtColor = preset === 'owner_female' ? '#FDE68A' : '#CCFBF1';
-        const hairColor = preset === 'owner_female' ? '#2E1065' : '#1E293B';
+    if (preset === "owner_female" || preset === "staff_female") {
+        const shirtColor = preset === "owner_female" ? "#FDE68A" : "#CCFBF1";
+        const hairColor = preset === "owner_female" ? "#2E1065" : "#1E293B";
         return (
             <div
                 className={`flex items-center justify-center rounded-full ${bgSolid} ${className}`}
             >
-                <svg viewBox="0 0 40 40" className="h-[88%] w-[88%]" fill="none">
+                <svg
+                    viewBox="0 0 40 40"
+                    className="h-[88%] w-[88%]"
+                    fill="none"
+                >
                     {/* Rambut panjang perempuan */}
                     <path
                         d="M11 18c0-6.2 4-10.5 9-10.5s9 4.3 9 10.5v7.5c0 1.4-1.2 2.5-2.5 2.5h-13C12.2 28 11 26.9 11 25.5V18Z"
@@ -115,7 +119,7 @@ function HumanPortraitSvg({
                         d="M13.8 17c1.6-3.2 4.3-4.6 7.5-4.3 2.5.2 4.1 1.6 4.9 4-.8-3.8-3.3-6.1-6.5-6.1-3.4 0-5.8 2.4-5.9 6.4Z"
                         fill={hairColor}
                     />
-                    {/* Mata & senyum */}
+                    {/* Mata dan senyum */}
                     <circle cx="17.8" cy="18.4" r="0.8" fill="#1E1B4B" />
                     <circle cx="22.2" cy="18.4" r="0.8" fill="#1E1B4B" />
                     <path
@@ -129,12 +133,16 @@ function HumanPortraitSvg({
         );
     }
 
-    if (preset === 'owner_hijab') {
+    if (preset === "owner_hijab") {
         return (
             <div
                 className={`flex items-center justify-center rounded-full ${bgSolid} ${className}`}
             >
-                <svg viewBox="0 0 40 40" className="h-[88%] w-[88%]" fill="none">
+                <svg
+                    viewBox="0 0 40 40"
+                    className="h-[88%] w-[88%]"
+                    fill="none"
+                >
                     <path
                         d="M10.5 19.5c0-6.5 4.2-11.2 9.5-11.2s9.5 4.7 9.5 11.2V31c-2.5 2.4-5.9 3.6-9.5 3.6s-7-1.2-9.5-3.6V19.5Z"
                         fill="#FDF2F8"
@@ -158,11 +166,11 @@ function HumanPortraitSvg({
     }
 
     const shirtColor =
-        preset === 'admin_ops'
-            ? '#CBD5E1'
-            : preset === 'staff_cap'
-              ? '#99F6E4'
-              : '#E2E8F0';
+        preset === "admin_ops"
+            ? "#CBD5E1"
+            : preset === "staff_cap"
+              ? "#99F6E4"
+              : "#E2E8F0";
     return (
         <div
             className={`flex items-center justify-center rounded-full ${bgSolid} ${className}`}
@@ -173,7 +181,7 @@ function HumanPortraitSvg({
                     fill={shirtColor}
                 />
                 <circle cx="20" cy="18.2" r="6.3" fill="#FCD5B5" />
-                {preset === 'staff_cap' ? (
+                {preset === "staff_cap" ? (
                     <>
                         <path
                             d="M13.3 15.5c.8-4 3.5-6 6.8-6 3.5 0 6.2 2 6.8 6H13.3Z"
@@ -209,52 +217,52 @@ export function RolePersonAvatar({
     variant,
     avatarUrl,
     preset,
-    size = 'md',
+    size = "md",
     dotClass,
     title,
 }: {
-    variant: 'owner' | 'karyawan' | 'team';
+    variant: "owner" | "karyawan" | "team";
     avatarUrl?: string | null;
     preset?: string | null;
-    size?: 'xs' | 'sm' | 'md' | 'lg';
+    size?: "xs" | "sm" | "md" | "lg";
     dotClass?: string;
     title?: string;
 }) {
     const sizeBox =
-        size === 'xs'
-            ? 'h-5 w-5'
-            : size === 'sm'
-              ? 'h-7 w-7'
-              : size === 'lg'
-                ? 'h-12 w-12'
-                : 'h-9 w-9';
+        size === "xs"
+            ? "h-5 w-5"
+            : size === "sm"
+              ? "h-7 w-7"
+              : size === "lg"
+                ? "h-12 w-12"
+                : "h-9 w-9";
     const sizeIcon =
-        size === 'xs'
-            ? 'h-3 w-3'
-            : size === 'sm'
-              ? 'h-3.5 w-3.5'
-              : size === 'lg'
-                ? 'h-6 w-6'
-                : 'h-4 w-4';
+        size === "xs"
+            ? "h-3 w-3"
+            : size === "sm"
+              ? "h-3.5 w-3.5"
+              : size === "lg"
+                ? "h-6 w-6"
+                : "h-4 w-4";
 
     const resolvedPreset: AvatarPresetKey =
-        preset === 'owner_female' ||
-        preset === 'owner_hijab' ||
-        preset === 'staff_casual' ||
-        preset === 'staff_cap' ||
-        preset === 'staff_female' ||
-        preset === 'admin_ops'
+        preset === "owner_female" ||
+        preset === "owner_hijab" ||
+        preset === "staff_casual" ||
+        preset === "staff_cap" ||
+        preset === "staff_female" ||
+        preset === "admin_ops"
             ? preset
-            : variant === 'owner'
-              ? 'owner_female'
-              : 'staff_casual';
+            : variant === "owner"
+              ? "owner_female"
+              : "staff_casual";
 
     return (
         <div
             title={title}
             className="relative inline-flex shrink-0 items-center justify-center"
         >
-            {variant === 'team' ? (
+            {variant === "team" ? (
                 <div
                     className={`flex items-center justify-center rounded-full bg-indigo-600 text-white shadow-xs ${sizeBox}`}
                 >
@@ -263,7 +271,7 @@ export function RolePersonAvatar({
             ) : avatarUrl ? (
                 <img
                     src={avatarUrl}
-                    alt={title ?? 'Avatar'}
+                    alt={title ?? "Avatar"}
                     className={`rounded-full border border-border-subtle object-cover shadow-xs ${sizeBox}`}
                 />
             ) : (
@@ -283,131 +291,131 @@ export function resolvePageContext(currentUrl: string): {
     label: string;
     defaultCategory: string;
 } {
-    const rawPath = (currentUrl || '/owner').split('#')[0] || '/owner';
-    const pathname = rawPath.split('?')[0] || '/owner';
+    const rawPath = (currentUrl || "/owner").split("#")[0] || "/owner";
+    const pathname = rawPath.split("?")[0] || "/owner";
 
-    if (pathname === '/owner/audit') {
+    if (pathname === "/owner/audit") {
         return {
             path: rawPath,
-            label: 'Audit Keamanan',
-            defaultCategory: 'operasional',
+            label: "Audit Keamanan",
+            defaultCategory: "operasional",
         };
     }
-    if (pathname === '/owner') {
+    if (pathname === "/owner") {
         return {
             path: rawPath,
-            label: 'Laporan Toko',
-            defaultCategory: 'operasional',
+            label: "Laporan Toko",
+            defaultCategory: "operasional",
         };
     }
     if (/^\/orders\/\d+/.test(pathname)) {
         return {
             path: rawPath,
-            label: 'Detail Pesanan',
-            defaultCategory: 'packing_order',
+            label: "Detail Pesanan",
+            defaultCategory: "packing_order",
         };
     }
-    if (pathname.startsWith('/orders')) {
+    if (pathname.startsWith("/orders")) {
         return {
             path: rawPath,
-            label: 'Pesanan',
-            defaultCategory: 'packing_order',
+            label: "Pesanan",
+            defaultCategory: "packing_order",
         };
     }
-    if (pathname.startsWith('/inventory')) {
+    if (pathname.startsWith("/inventory")) {
         return {
             path: rawPath,
-            label: 'Stok Produk',
-            defaultCategory: 'cek_stok',
+            label: "Stok Produk",
+            defaultCategory: "cek_stok",
         };
     }
     if (/^\/customers\/\d+/.test(pathname)) {
         return {
             path: rawPath,
-            label: 'Detail Pelanggan',
-            defaultCategory: 'crm_followup',
+            label: "Detail Pelanggan",
+            defaultCategory: "crm_followup",
         };
     }
-    if (pathname.startsWith('/customers')) {
+    if (pathname.startsWith("/customers")) {
         return {
             path: rawPath,
-            label: 'Pelanggan',
-            defaultCategory: 'crm_followup',
+            label: "Pelanggan",
+            defaultCategory: "crm_followup",
         };
     }
-    if (pathname.startsWith('/finance')) {
+    if (pathname.startsWith("/finance")) {
         return {
             path: rawPath,
-            label: 'Keuangan',
-            defaultCategory: 'operasional',
+            label: "Keuangan",
+            defaultCategory: "operasional",
         };
     }
-    if (pathname.startsWith('/warehouse')) {
+    if (pathname.startsWith("/warehouse")) {
         return {
             path: rawPath,
-            label: 'Gudang',
-            defaultCategory: 'cek_stok',
+            label: "Gudang",
+            defaultCategory: "cek_stok",
         };
     }
-    if (pathname.startsWith('/tasks')) {
+    if (pathname.startsWith("/tasks")) {
         return {
             path: rawPath,
-            label: 'Catatan Tim',
-            defaultCategory: 'operasional',
+            label: "Catatan Tim",
+            defaultCategory: "operasional",
         };
     }
-    if (pathname === '/karyawan') {
+    if (pathname === "/karyawan") {
         return {
             path: rawPath,
-            label: 'Beranda Karyawan',
-            defaultCategory: 'operasional',
+            label: "Beranda Karyawan",
+            defaultCategory: "operasional",
         };
     }
-    if (pathname.startsWith('/live')) {
+    if (pathname.startsWith("/live")) {
         return {
             path: rawPath,
-            label: 'LIVE & Konten',
-            defaultCategory: 'konten_live',
+            label: "LIVE dan Konten",
+            defaultCategory: "konten_live",
         };
     }
-    if (pathname.startsWith('/sales-analytics')) {
+    if (pathname.startsWith("/sales-analytics")) {
         return {
             path: rawPath,
-            label: 'Analisis Penjualan',
-            defaultCategory: 'konten_live',
+            label: "Analisis Penjualan",
+            defaultCategory: "konten_live",
         };
     }
-    if (pathname.startsWith('/affiliates')) {
+    if (pathname.startsWith("/affiliates")) {
         return {
             path: rawPath,
-            label: 'Data Affiliate',
-            defaultCategory: 'operasional',
+            label: "Data Affiliate",
+            defaultCategory: "operasional",
         };
     }
-    if (pathname.startsWith('/account/security')) {
+    if (pathname.startsWith("/account/security")) {
         return {
             path: rawPath,
-            label: 'Keamanan Akun',
-            defaultCategory: 'lainnya',
+            label: "Keamanan Akun",
+            defaultCategory: "lainnya",
         };
     }
 
     return {
         path: rawPath,
-        label: 'Halaman Kerja',
-        defaultCategory: 'operasional',
+        label: "Halaman Kerja",
+        defaultCategory: "operasional",
     };
 }
 
 export function isStaffNavigablePath(path: string | null | undefined): boolean {
-    if (!path || !path.startsWith('/') || path.startsWith('//')) {
+    if (!path || !path.startsWith("/") || path.startsWith("//")) {
         return false;
     }
 
     return (
-        !path.startsWith('/owner') &&
-        !path.startsWith('/admin') &&
-        !path.startsWith('/finance')
+        !path.startsWith("/owner") &&
+        !path.startsWith("/admin") &&
+        !path.startsWith("/finance")
     );
 }
 
@@ -421,17 +429,16 @@ export function AssigneePicker({
     onChange: (value: string) => void;
 }) {
     const [open, setOpen] = useState(false);
-    const [search, setSearch] = useState('');
+    const [search, setSearch] = useState("");
     const q = search.trim().toLowerCase();
 
-    const selected =
-        assignees.find((emp) => String(emp.id) === value) ?? null;
+    const selected = assignees.find((emp) => String(emp.id) === value) ?? null;
 
     const filtered = assignees.filter((emp) => {
         if (!q) return true;
         return (
             emp.name.toLowerCase().includes(q) ||
-            (emp.email ?? '').toLowerCase().includes(q) ||
+            (emp.email ?? "").toLowerCase().includes(q) ||
             emp.role_label.toLowerCase().includes(q)
         );
     });
@@ -439,7 +446,7 @@ export function AssigneePicker({
     const handlePick = (nextVal: string) => {
         onChange(nextVal);
         setOpen(false);
-        setSearch('');
+        setSearch("");
     };
 
     return (
@@ -462,9 +469,9 @@ export function AssigneePicker({
                     {selected ? (
                         <RolePersonAvatar
                             variant={
-                                selected.role_label === 'Owner'
-                                    ? 'owner'
-                                    : 'karyawan'
+                                selected.role_label === "Owner"
+                                    ? "owner"
+                                    : "karyawan"
                             }
                             avatarUrl={selected.avatar_url}
                             preset={selected.avatar_preset}
@@ -480,12 +487,12 @@ export function AssigneePicker({
                             </strong>
                             <span className="ml-1.5 text-[11px] text-text-muted">
                                 {selected.role_label}
-                                {selected.email ? ` · ${selected.email}` : ''}
+                                {selected.email ? ` · ${selected.email}` : ""}
                             </span>
                         </span>
                     ) : (
                         <span className="truncate text-xs font-semibold text-text-primary">
-                            Semua Akun (Semua Tim)
+                            Semua Tim
                         </span>
                     )}
                 </span>
@@ -503,18 +510,18 @@ export function AssigneePicker({
                 <div className="rounded-xl border border-border-subtle bg-surface p-2 shadow-lg">
                     <button
                         type="button"
-                        onClick={() => handlePick('')}
+                        onClick={() => handlePick("")}
                         className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-semibold transition-colors ${
-                            value === ''
-                                ? 'border-navy bg-indigo-50 text-navy'
-                                : 'border-transparent text-text-primary hover:bg-surface-muted/70'
+                            value === ""
+                                ? "border-navy bg-indigo-50 text-navy"
+                                : "border-transparent text-text-primary hover:bg-surface-muted/70"
                         }`}
                     >
                         <span className="flex items-center gap-2.5">
                             <RolePersonAvatar variant="team" size="xs" />
-                            <span>Semua Akun (Semua Karyawan)</span>
+                            <span>Semua Karyawan</span>
                         </span>
-                        {value === '' && (
+                        {value === "" && (
                             <Check className="h-3.5 w-3.5 shrink-0 text-navy" />
                         )}
                     </button>
@@ -532,7 +539,7 @@ export function AssigneePicker({
                         {search && (
                             <button
                                 type="button"
-                                onClick={() => setSearch('')}
+                                onClick={() => setSearch("")}
                                 aria-label="Hapus pencarian"
                                 className="absolute top-1/2 right-2 -translate-y-1/2 text-text-muted hover:text-text-primary"
                             >
@@ -558,16 +565,16 @@ export function AssigneePicker({
                                         }
                                         className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors ${
                                             isSelected
-                                                ? 'bg-indigo-50 text-navy'
-                                                : 'text-text-primary hover:bg-surface-muted/60'
+                                                ? "bg-indigo-50 text-navy"
+                                                : "text-text-primary hover:bg-surface-muted/60"
                                         }`}
                                     >
                                         <div className="flex min-w-0 items-center gap-2.5">
                                             <RolePersonAvatar
                                                 variant={
-                                                    emp.role_label === 'Owner'
-                                                        ? 'owner'
-                                                        : 'karyawan'
+                                                    emp.role_label === "Owner"
+                                                        ? "owner"
+                                                        : "karyawan"
                                                 }
                                                 avatarUrl={emp.avatar_url}
                                                 preset={emp.avatar_preset}
@@ -577,14 +584,15 @@ export function AssigneePicker({
                                                 <p className="truncate text-xs font-semibold">
                                                     {emp.name}
                                                     {emp.role_label ===
-                                                        'Owner' && (
+                                                        "Owner" && (
                                                         <span className="ml-1.5 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-navy">
                                                             Owner
                                                         </span>
                                                     )}
                                                 </p>
                                                 <p className="truncate text-[11px] text-text-muted">
-                                                    {emp.email || emp.role_label}
+                                                    {emp.email ||
+                                                        emp.role_label}
                                                 </p>
                                             </div>
                                         </div>
@@ -618,13 +626,13 @@ export function OwnerQuickNoteModal({
     const context = resolvePageContext(currentUrl);
 
     const form = useForm({
-        title: '',
-        description: '',
-        assigned_to: '',
+        title: "",
+        description: "",
+        assigned_to: "",
         category: context.defaultCategory,
-        priority: (canPin ? 'high' : 'normal') as TaskPriorityCode,
+        priority: (canPin ? "high" : "normal") as TaskPriorityCode,
         task_date: getTodayWib(),
-        due_time: '17:00',
+        due_time: "17:00",
         is_pinned_note: canPin,
         source_path: context.path,
         source_label: context.label,
@@ -655,12 +663,12 @@ export function OwnerQuickNoteModal({
             return;
         }
         const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
+            if (e.key === "Escape") {
                 onClose();
             }
         };
-        window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
     }, [open, onClose]);
 
     if (!open) {
@@ -679,15 +687,15 @@ export function OwnerQuickNoteModal({
         form.transform((data) => ({
             ...data,
             assigned_to:
-                data.assigned_to === '' ? null : Number(data.assigned_to),
-            due_time: showOptions ? data.due_time : '',
+                data.assigned_to === "" ? null : Number(data.assigned_to),
+            due_time: showOptions ? data.due_time : "",
         }));
-        form.post('/tasks', {
+        form.post("/tasks", {
             forceFormData: Boolean(form.data.attachment),
             preserveScroll: true,
             onSuccess: () => {
-                form.reset('title', 'description', 'attachment');
-                if (noteFileRef.current) noteFileRef.current.value = '';
+                form.reset("title", "description", "attachment");
+                if (noteFileRef.current) noteFileRef.current.value = "";
                 onClose();
             },
         });
@@ -730,7 +738,7 @@ export function OwnerQuickNoteModal({
                     <AssigneePicker
                         assignees={assignees}
                         value={form.data.assigned_to}
-                        onChange={(val) => form.setData('assigned_to', val)}
+                        onChange={(val) => form.setData("assigned_to", val)}
                     />
 
                     <div>
@@ -746,12 +754,12 @@ export function OwnerQuickNoteModal({
                             autoFocus
                             value={form.data.description}
                             onChange={(e) =>
-                                form.setData('description', e.target.value)
+                                form.setData("description", e.target.value)
                             }
                             placeholder={
                                 canPin
-                                    ? 'Contoh: Cek order Shopee & foto paket sebelum jam 3 sore...'
-                                    : 'Contoh: Laporan stok, koordinasi packing, atau pertanyaan ke Owner & tim...'
+                                    ? "Contoh: Cek order Shopee dan foto paket sebelum jam 3 sore..."
+                                    : "Contoh: Laporan stok, koordinasi packing, atau pertanyaan ke Owner dan tim..."
                             }
                             className="w-full rounded-xl border border-border-subtle px-3.5 py-2.5 text-xs text-text-primary outline-none focus:border-navy"
                         />
@@ -771,16 +779,16 @@ export function OwnerQuickNoteModal({
                                         key={p.value}
                                         type="button"
                                         onClick={() =>
-                                            form.setData('priority', p.value)
+                                            form.setData("priority", p.value)
                                         }
                                         className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                                             active
-                                                ? p.value === 'urgent'
-                                                    ? 'border-rose-600 bg-rose-600 text-white'
-                                                    : p.value === 'high'
-                                                      ? 'border-amber-500 bg-amber-500 text-white'
-                                                      : 'border-navy bg-navy text-white'
-                                                : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary'
+                                                ? p.value === "urgent"
+                                                    ? "border-rose-600 bg-rose-600 text-white"
+                                                    : p.value === "high"
+                                                      ? "border-amber-500 bg-amber-500 text-white"
+                                                      : "border-navy bg-navy text-white"
+                                                : "border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary"
                                         }`}
                                     >
                                         {p.label}
@@ -796,7 +804,7 @@ export function OwnerQuickNoteModal({
                                     checked={form.data.is_pinned_note}
                                     onChange={(e) =>
                                         form.setData(
-                                            'is_pinned_note',
+                                            "is_pinned_note",
                                             e.target.checked,
                                         )
                                     }
@@ -814,7 +822,7 @@ export function OwnerQuickNoteModal({
                             accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,image/jpeg,image/png,image/webp"
                             onChange={(e) =>
                                 form.setData(
-                                    'attachment',
+                                    "attachment",
                                     e.target.files?.[0] ?? null,
                                 )
                             }
@@ -845,9 +853,9 @@ export function OwnerQuickNoteModal({
                                     <button
                                         type="button"
                                         onClick={() => {
-                                            form.setData('attachment', null);
+                                            form.setData("attachment", null);
                                             if (noteFileRef.current) {
-                                                noteFileRef.current.value = '';
+                                                noteFileRef.current.value = "";
                                             }
                                         }}
                                         className="text-rose-600 hover:text-rose-800"
@@ -876,8 +884,8 @@ export function OwnerQuickNoteModal({
                                 <ChevronDown className="h-3.5 w-3.5" />
                             )}
                             {showOptions
-                                ? 'Sembunyikan jam & kategori'
-                                : 'Atur tanggal, jam, atau kategori (opsional)'}
+                                ? "Sembunyikan jam dan kategori"
+                                : "Atur tanggal, jam, atau kategori (opsional)"}
                         </button>
 
                         {showOptions && (
@@ -891,7 +899,7 @@ export function OwnerQuickNoteModal({
                                         value={form.data.title}
                                         onChange={(e) =>
                                             form.setData(
-                                                'title',
+                                                "title",
                                                 e.target.value,
                                             )
                                         }
@@ -908,7 +916,7 @@ export function OwnerQuickNoteModal({
                                             value={form.data.category}
                                             onChange={(e) =>
                                                 form.setData(
-                                                    'category',
+                                                    "category",
                                                     e.target.value,
                                                 )
                                             }
@@ -933,7 +941,7 @@ export function OwnerQuickNoteModal({
                                             value={form.data.task_date}
                                             onChange={(e) =>
                                                 form.setData(
-                                                    'task_date',
+                                                    "task_date",
                                                     e.target.value,
                                                 )
                                             }
@@ -949,7 +957,7 @@ export function OwnerQuickNoteModal({
                                             value={form.data.due_time}
                                             onChange={(e) =>
                                                 form.setData(
-                                                    'due_time',
+                                                    "due_time",
                                                     e.target.value,
                                                 )
                                             }
@@ -999,7 +1007,7 @@ export function OwnerQuickNoteModal({
                 open={cameraOpen}
                 onClose={() => setCameraOpen(false)}
                 title="Kamera Lampiran Note"
-                onCapture={(file) => form.setData('attachment', file)}
+                onCapture={(file) => form.setData("attachment", file)}
             />
         </div>
     );
@@ -1031,7 +1039,7 @@ function InlineNoteReplyBar({
     onSend: (noteId: number, markSubmitted?: boolean) => void;
 }) {
     const fileInputRef = useRef<HTMLInputElement | null>(null);
-    const isOwner = role === 'owner';
+    const isOwner = role === "owner";
 
     return (
         <div className="mt-2.5 space-y-2 border-t border-border-subtle pt-2.5">
@@ -1039,9 +1047,7 @@ function InlineNoteReplyBar({
                 ref={fileInputRef}
                 type="file"
                 accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,image/jpeg,image/png,image/webp"
-                onChange={(e) =>
-                    onReplyFileChange(e.target.files?.[0] ?? null)
-                }
+                onChange={(e) => onReplyFileChange(e.target.files?.[0] ?? null)}
                 className="hidden"
             />
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -1061,7 +1067,7 @@ function InlineNoteReplyBar({
                     >
                         <Paperclip className="h-3.5 w-3.5" />
                         <span className="max-w-[120px] truncate">
-                            {replyFile ? replyFile.name : 'File'}
+                            {replyFile ? replyFile.name : "File"}
                         </span>
                     </button>
                     {replyFile && (
@@ -1070,7 +1076,7 @@ function InlineNoteReplyBar({
                             onClick={() => {
                                 onReplyFileChange(null);
                                 if (fileInputRef.current) {
-                                    fileInputRef.current.value = '';
+                                    fileInputRef.current.value = "";
                                 }
                             }}
                             aria-label="Hapus file"
@@ -1085,15 +1091,18 @@ function InlineNoteReplyBar({
                     value={replyText}
                     onChange={(e) => onReplyTextChange(e.target.value)}
                     onKeyDown={(e) => {
-                        if (e.key === 'Enter' && (replyText.trim() || replyFile)) {
+                        if (
+                            e.key === "Enter" &&
+                            (replyText.trim() || replyFile)
+                        ) {
                             e.preventDefault();
                             onSend(noteId, false);
                         }
                     }}
                     placeholder={
                         isOwner
-                            ? 'Tulis balasan atau arahan lanjutan...'
-                            : 'Tulis balasan untuk Owner...'
+                            ? "Tulis balasan atau arahan lanjutan..."
+                            : "Tulis balasan untuk Owner..."
                     }
                     className="min-w-0 flex-1 rounded-xl border border-border-subtle px-3 py-1.5 text-xs outline-none focus:border-navy"
                 />
@@ -1106,14 +1115,14 @@ function InlineNoteReplyBar({
                         onClick={() => onSend(noteId, false)}
                         className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-semibold disabled:opacity-50 ${
                             isOwner
-                                ? 'bg-navy text-white hover:bg-navy-hover'
-                                : 'border border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100'
+                                ? "bg-navy text-white hover:bg-navy-hover"
+                                : "border border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"
                         }`}
                     >
                         <Send className="h-3 w-3" />
                         Kirim
                     </button>
-                    {!isOwner && noteStatus !== 'submitted' && (
+                    {!isOwner && noteStatus !== "submitted" && (
                         <button
                             type="button"
                             disabled={submitting}
@@ -1164,23 +1173,32 @@ function PinnedNoteRow({
     attachmentError?: string;
     onSend: (noteId: number, markSubmitted?: boolean) => void;
 }) {
-    const isOwner = role === 'owner';
+    const isOwner = role === "owner";
     const noteUnread = note.unread_count ?? 0;
 
     const dotClass =
-        note.priority === 'urgent'
-            ? 'bg-rose-500'
-            : note.priority === 'high'
-              ? 'bg-amber-500'
-              : 'bg-emerald-500';
+        note.priority === "urgent"
+            ? "bg-rose-500"
+            : note.priority === "high"
+              ? "bg-amber-500"
+              : "bg-emerald-500";
 
     const statusBadge =
-        note.status === 'submitted'
-            ? { label: 'Menunggu Dicek', cls: 'bg-indigo-50 text-navy border-indigo-200' }
-            : note.status === 'revision'
-              ? { label: 'Perlu Revisi', cls: 'bg-rose-50 text-rose-700 border-rose-200' }
-              : note.status === 'in_progress'
-                ? { label: 'Dikerjakan', cls: 'bg-sky-50 text-sky-700 border-sky-200' }
+        note.status === "submitted"
+            ? {
+                  label: "Menunggu Dicek",
+                  cls: "bg-indigo-50 text-navy border-indigo-200",
+              }
+            : note.status === "revision"
+              ? {
+                    label: "Perlu Revisi",
+                    cls: "bg-rose-50 text-rose-700 border-rose-200",
+                }
+              : note.status === "in_progress"
+                ? {
+                      label: "Dikerjakan",
+                      cls: "bg-sky-50 text-sky-700 border-sky-200",
+                  }
                 : null;
 
     const showSourceLink =
@@ -1192,7 +1210,7 @@ function PinnedNoteRow({
         Boolean(note.latest_attachment_name) &&
         Boolean(
             note.latest_message_preview?.includes(
-                note.latest_attachment_name ?? '',
+                note.latest_attachment_name ?? "",
             ),
         );
 
@@ -1200,20 +1218,20 @@ function PinnedNoteRow({
         ? null
         : note.latest_message_preview;
 
-    const previewIsMine = Boolean(visiblePreview?.startsWith('Anda:'));
-    const previewSenderVariant: 'owner' | 'karyawan' = isOwner
+    const previewIsMine = Boolean(visiblePreview?.startsWith("Anda:"));
+    const previewSenderVariant: "owner" | "karyawan" = isOwner
         ? previewIsMine
-            ? 'owner'
-            : 'karyawan'
+            ? "owner"
+            : "karyawan"
         : previewIsMine
-          ? 'karyawan'
-          : 'owner';
+          ? "karyawan"
+          : "owner";
 
-    const avatarVariant: 'owner' | 'karyawan' | 'team' = isOwner
+    const avatarVariant: "owner" | "karyawan" | "team" = isOwner
         ? note.is_team
-            ? 'team'
-            : 'karyawan'
-        : 'owner';
+            ? "team"
+            : "karyawan"
+        : "owner";
 
     return (
         <div className="px-4 py-3 transition-colors hover:bg-surface-muted/30">
@@ -1260,23 +1278,23 @@ function PinnedNoteRow({
                                 {isOwner ? (
                                     <>
                                         <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-navy">
-                                            Owner →{' '}
-                                            {note.is_team ? 'Tim' : 'Karyawan'}
+                                            Owner →{" "}
+                                            {note.is_team ? "Tim" : "Karyawan"}
                                         </span>
                                         <strong className="font-semibold text-text-primary">
                                             {note.assignee_name}
                                         </strong>
                                         {note.assignee_email
                                             ? ` (${note.assignee_email})`
-                                            : ''}
+                                            : ""}
                                     </>
                                 ) : (
                                     <>
                                         <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-navy">
-                                            Owner →{' '}
+                                            Owner →{" "}
                                             {note.is_team
-                                                ? 'Semua Staf'
-                                                : 'Anda'}
+                                                ? "Semua Staf"
+                                                : "Anda"}
                                         </span>
                                         <span>Dari {note.creator_name}</span>
                                     </>
@@ -1312,12 +1330,12 @@ function PinnedNoteRow({
                                         <RolePersonAvatar
                                             variant={previewSenderVariant}
                                             avatarUrl={
-                                                previewSenderVariant === 'owner'
+                                                previewSenderVariant === "owner"
                                                     ? note.creator_avatar_url
                                                     : note.assignee_avatar_url
                                             }
                                             preset={
-                                                previewSenderVariant === 'owner'
+                                                previewSenderVariant === "owner"
                                                     ? note.creator_avatar_preset
                                                     : note.assignee_avatar_preset
                                             }
@@ -1338,7 +1356,7 @@ function PinnedNoteRow({
                                         <FileText className="h-3 w-3 shrink-0" />
                                         <span className="max-w-[180px] truncate">
                                             {note.latest_attachment_name ||
-                                                'Lampiran'}
+                                                "Lampiran"}
                                         </span>
                                     </a>
                                 )}
@@ -1349,14 +1367,14 @@ function PinnedNoteRow({
 
                 <div className="flex shrink-0 items-center gap-1.5 pl-4 sm:pl-0">
                     {!isOwner &&
-                        (note.status === 'pending' ||
-                            note.status === 'revision') && (
+                        (note.status === "pending" ||
+                            note.status === "revision") && (
                             <button
                                 type="button"
                                 onClick={() =>
                                     router.patch(
                                         `/tasks/${note.id}/status`,
-                                        { status: 'in_progress' },
+                                        { status: "in_progress" },
                                         { preserveScroll: true },
                                     )
                                 }
@@ -1371,12 +1389,12 @@ function PinnedNoteRow({
                         onClick={onToggleReply}
                         className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                             isReplying
-                                ? 'border-navy bg-navy text-white'
-                                : 'border-border-subtle bg-surface text-text-primary hover:border-navy hover:text-navy'
+                                ? "border-navy bg-navy text-white"
+                                : "border-border-subtle bg-surface text-text-primary hover:border-navy hover:text-navy"
                         }`}
                     >
                         <MessageSquare className="h-3 w-3" />
-                        <span>{isReplying ? 'Tutup' : 'Balas'}</span>
+                        <span>{isReplying ? "Tutup" : "Balas"}</span>
                         {noteUnread > 0 && !isReplying && (
                             <span className="tabular-nums rounded-full bg-navy px-1.5 py-0.5 text-[11px] font-semibold text-white">
                                 {noteUnread}
@@ -1391,7 +1409,7 @@ function PinnedNoteRow({
                                 onClick={() =>
                                     router.patch(
                                         `/tasks/${note.id}/status`,
-                                        { status: 'completed' },
+                                        { status: "completed" },
                                         { preserveScroll: true },
                                     )
                                 }
@@ -1463,36 +1481,35 @@ export function PinnedNotesBanner({
     const [ownerExpanded, setOwnerExpanded] = useState(false);
     const [staffMinimized, setStaffMinimized] = useState(false);
     const [replyTaskId, setReplyTaskId] = useState<number | null>(null);
-    const [replyText, setReplyText] = useState('');
+    const [replyText, setReplyText] = useState("");
     const [replyFile, setReplyFile] = useState<File | null>(null);
     const [cameraOpen, setCameraOpen] = useState(false);
     const [submitting, setSubmitting] = useState(false);
-    const { errors } = usePage<SharedProps & { errors?: Record<string, string> }>().props;
+    const { errors } = usePage<
+        SharedProps & { errors?: Record<string, string> }
+    >().props;
     const attachmentError = errors?.attachment;
 
     // Halaman NOT sudah menampilkan semua catatan; banner di sana hanya mengulang.
-    const onTasksPage = currentUrl.split('?')[0].startsWith('/tasks');
+    const onTasksPage = currentUrl.split("?")[0].startsWith("/tasks");
 
     if (
         pinnedNotes.length === 0 ||
         onTasksPage ||
-        (role !== 'owner' && role !== 'karyawan')
+        (role !== "owner" && role !== "karyawan")
     ) {
         return null;
     }
 
-    const isOwner = role === 'owner';
+    const isOwner = role === "owner";
     const isExpanded = isOwner ? ownerExpanded : !staffMinimized;
-    const cleanCurrentPath = currentUrl.split('#')[0];
+    const cleanCurrentPath = currentUrl.split("#")[0];
     const totalUnreadNotes = pinnedNotes.reduce(
         (sum, note) => sum + (note.unread_count ?? 0),
         0,
     );
 
-    const sendNoteMessage = (
-        noteId: number,
-        markSubmitted = false,
-    ) => {
+    const sendNoteMessage = (noteId: number, markSubmitted = false) => {
         const msg = replyText.trim();
         if (!msg && !replyFile && !markSubmitted) {
             return;
@@ -1503,8 +1520,8 @@ export function PinnedNotesBanner({
                 router.post(
                     `/tasks/${noteId}/status`,
                     {
-                        _method: 'patch',
-                        status: 'submitted',
+                        _method: "patch",
+                        status: "submitted",
                         note: msg || null,
                         attachment: replyFile,
                     },
@@ -1512,7 +1529,7 @@ export function PinnedNotesBanner({
                         forceFormData: true,
                         preserveScroll: true,
                         onSuccess: () => {
-                            setReplyText('');
+                            setReplyText("");
                             setReplyFile(null);
                             setReplyTaskId(null);
                         },
@@ -1523,11 +1540,11 @@ export function PinnedNotesBanner({
             }
             router.patch(
                 `/tasks/${noteId}/status`,
-                { status: 'submitted', note: msg || null },
+                { status: "submitted", note: msg || null },
                 {
                     preserveScroll: true,
                     onSuccess: () => {
-                        setReplyText('');
+                        setReplyText("");
                         setReplyFile(null);
                         setReplyTaskId(null);
                     },
@@ -1549,7 +1566,7 @@ export function PinnedNotesBanner({
                 forceFormData: Boolean(replyFile),
                 preserveScroll: true,
                 onSuccess: () => {
-                    setReplyText('');
+                    setReplyText("");
                     setReplyFile(null);
                     setReplyTaskId(null);
                 },
@@ -1565,12 +1582,14 @@ export function PinnedNotesBanner({
         >
             <div
                 className={`flex items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5 ${
-                    isExpanded ? 'border-b border-border-subtle bg-surface-muted/35' : ''
+                    isExpanded
+                        ? "border-b border-border-subtle bg-surface-muted/35"
+                        : ""
                 }`}
             >
                 <div className="flex min-w-0 items-center gap-2 text-xs">
                     <RolePersonAvatar
-                        variant={isOwner ? 'karyawan' : 'owner'}
+                        variant={isOwner ? "karyawan" : "owner"}
                         avatarUrl={
                             !isOwner
                                 ? pinnedNotes[0]?.creator_avatar_url
@@ -1579,13 +1598,13 @@ export function PinnedNotesBanner({
                         preset={
                             !isOwner
                                 ? (pinnedNotes[0]?.creator_avatar_preset ??
-                                  'owner_female')
-                                : 'staff_casual'
+                                  "owner_female")
+                                : "staff_casual"
                         }
                         size="sm"
                     />
                     <span className="truncate font-semibold text-text-primary">
-                        {isOwner ? 'Catatan untuk Staf' : 'Catatan dari Owner'}
+                        {isOwner ? "Catatan untuk Staf" : "Catatan dari Owner"}
                     </span>
                     <span className="tabular-nums rounded-md bg-surface-muted px-1.5 py-0.5 text-[11px] font-semibold text-text-muted">
                         {pinnedNotes.length}
@@ -1593,7 +1612,7 @@ export function PinnedNotesBanner({
                     {totalUnreadNotes > 0 && (
                         <span
                             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white ${
-                                isOwner ? 'bg-navy' : 'bg-teal-700'
+                                isOwner ? "bg-navy" : "bg-teal-700"
                             }`}
                         >
                             <MessageSquare className="h-3 w-3" />
@@ -1613,7 +1632,9 @@ export function PinnedNotesBanner({
                                     className="inline-flex h-7 items-center gap-1 rounded-lg bg-navy px-2 text-[11px] font-semibold text-white hover:bg-navy-hover sm:px-2.5"
                                 >
                                     <Plus className="h-3.5 w-3.5" />
-                                    <span className="hidden sm:inline">Catatan Baru</span>
+                                    <span className="hidden sm:inline">
+                                        Catatan Baru
+                                    </span>
                                 </button>
                             )}
                             <button
@@ -1681,7 +1702,7 @@ export function PinnedNotesBanner({
                                 isReplying={isReplying}
                                 onToggleReply={() => {
                                     setReplyTaskId(isReplying ? null : note.id);
-                                    setReplyText('');
+                                    setReplyText("");
                                     setReplyFile(null);
                                 }}
                                 replyText={replyText}
@@ -1701,7 +1722,7 @@ export function PinnedNotesBanner({
             <LiveCameraModal
                 open={cameraOpen}
                 onClose={() => setCameraOpen(false)}
-                title={isOwner ? 'Kamera Lampiran Note' : 'Kamera Bukti Note'}
+                title={isOwner ? "Kamera Lampiran Note" : "Kamera Bukti Note"}
                 onCapture={(file) => setReplyFile(file)}
             />
         </section>

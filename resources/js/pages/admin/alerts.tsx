@@ -55,11 +55,11 @@ export default function AdminAlertsPage() {
 
     return (
         <>
-            <Head title="Alert Sistem & Kesehatan API" />
+            <Head title="Alert Sistem dan Kesehatan API" />
 
             <div className="space-y-3.5">
                 <PageHeader
-                    title="Alert Sistem & Kesehatan API"
+                    title="Alert Sistem dan Kesehatan API"
                     description="Peringatan real-time apabila API TikTok Shop, Shopee, Website junso.id, Webhook, push stok, atau token OAuth mengalami gangguan."
                     actions={
                         <>
@@ -121,7 +121,9 @@ export default function AdminAlertsPage() {
                         </p>
                     </div>
                     <div className="rounded-2xl border border-border-subtle bg-surface p-4">
-                        <p className="text-xs text-text-muted">Tingkat Kritis</p>
+                        <p className="text-xs text-text-muted">
+                            Tingkat Kritis
+                        </p>
                         <p className="mt-1 text-2xl font-semibold text-rose-700 tabular-nums">
                             {stats.critical}
                         </p>
@@ -146,7 +148,7 @@ export default function AdminAlertsPage() {
                             {stats.resolved_7d}
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
-                            Pulih otomatis & ditangani
+                            Pulih otomatis dan ditangani
                         </p>
                     </div>
                 </div>

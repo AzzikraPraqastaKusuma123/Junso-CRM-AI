@@ -348,9 +348,9 @@ class ShopeeContentLiveService
             $this->alerts()->report(
                 code: "{$prefix}.not_connected",
                 title: "{$label} belum di-authorize",
-                message: "Partner ID & Partner Key {$label} sudah diisi, tetapi akun Shopee belum disambungkan.",
+                message: "Partner ID dan Partner Key {$label} sudah diisi, tetapi akun Shopee belum disambungkan.",
                 severity: SystemAlert::SEVERITY_WARNING,
-                actionHint: "Buka Setelan API (/settings) → kartu Shopee Video & Live lalu klik Sambungkan {$label}.",
+                actionHint: "Buka Setelan API (/settings) → kartu Shopee Video dan Live lalu klik Sambungkan {$label}.",
                 actionUrl: '/settings',
             );
 

@@ -36,7 +36,7 @@ const nf = (n: number) => n.toLocaleString("id-ID");
 
 /**
  * Ringkasan pcs terjual per produk N hari terakhir (tanpa rupiah), dipakai
- * di Beranda Owner & Karyawan. Rincian lengkap ada di /sales-analytics.
+ * di Beranda Owner dan Karyawan. Rincian lengkap ada di /sales-analytics.
  */
 export function SalesSnapshotBody({ snapshot }: { snapshot: SalesSnapshot }) {
     const max = Math.max(1, ...snapshot.top.map((p) => p.total_out));
@@ -104,7 +104,7 @@ export function SalesSnapshotBody({ snapshot }: { snapshot: SalesSnapshot }) {
                 <div className="space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/60 p-3">
                     <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800">
                         <AlertTriangle className="h-3.5 w-3.5" />
-                        Perkiraan stok habis (laju jual saat ini)
+                        Perkiraan stok habis menurut laju jual saat ini
                     </p>
                     {snapshot.stock_risks.map((p) => (
                         <div

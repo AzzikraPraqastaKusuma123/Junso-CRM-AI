@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link } from "@inertiajs/react";
 import {
     Boxes,
     ClipboardList,
@@ -7,8 +7,8 @@ import {
     RefreshCw,
     ShoppingBag,
     Users,
-} from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 export type SearchItem = { title: string; subtitle: string; href: string };
 export type SearchGroup = {
@@ -31,7 +31,7 @@ const icons: Record<string, typeof Boxes> = {
 export function useGlobalSearch(term: string) {
     const [groups, setGroups] = useState<SearchGroup[]>([]);
     const [loading, setLoading] = useState(false);
-    const [searched, setSearched] = useState('');
+    const [searched, setSearched] = useState("");
     const controller = useRef<AbortController | null>(null);
 
     useEffect(() => {
@@ -39,7 +39,7 @@ export function useGlobalSearch(term: string) {
         if (q.length < 2) {
             controller.current?.abort();
             setGroups([]);
-            setSearched('');
+            setSearched("");
             setLoading(false);
             return;
         }
@@ -51,8 +51,8 @@ export function useGlobalSearch(term: string) {
             controller.current = ac;
             fetch(`/search?q=${encodeURIComponent(q)}`, {
                 headers: {
-                    Accept: 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
+                    Accept: "application/json",
+                    "X-Requested-With": "XMLHttpRequest",
                 },
                 signal: ac.signal,
             })
@@ -63,7 +63,7 @@ export function useGlobalSearch(term: string) {
                     setLoading(false);
                 })
                 .catch((e: unknown) => {
-                    if ((e as Error).name !== 'AbortError') {
+                    if ((e as Error).name !== "AbortError") {
                         setGroups([]);
                         setLoading(false);
                     }
@@ -83,7 +83,7 @@ export function SearchResults({
     loading,
     searched,
     onPick,
-    className = '',
+    className = "",
 }: {
     term: string;
     groups: SearchGroup[];
@@ -96,7 +96,7 @@ export function SearchResults({
         return null;
     }
 
-    const empty = !loading && searched !== '' && groups.length === 0;
+    const empty = !loading && searched !== "" && groups.length === 0;
 
     return (
         <div

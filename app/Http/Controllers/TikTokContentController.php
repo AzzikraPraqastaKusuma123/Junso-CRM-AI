@@ -18,7 +18,7 @@ class TikTokContentController extends Controller
     public function connect(Request $request, TikTokContentService $content): RedirectResponse
     {
         if (! $content->isConfigured()) {
-            return redirect()->route('settings.index')->with('error', 'Isi Client Key & Client Secret aplikasi TikTok for Developers di bagian "Konten TikTok" terlebih dahulu.');
+            return redirect()->route('settings.index')->with('error', 'Isi Client Key dan Client Secret aplikasi TikTok for Developers di bagian "Konten TikTok" terlebih dahulu.');
         }
 
         $state = Str::random(40);

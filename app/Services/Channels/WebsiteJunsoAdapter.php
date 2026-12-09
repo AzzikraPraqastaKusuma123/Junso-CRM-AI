@@ -36,7 +36,7 @@ class WebsiteJunsoAdapter implements MarketplaceChannelInterface
                 return [
                     'ok' => false,
                     'mode' => 'live',
-                    'message' => 'Gagal terhubung ke junso.id (HTTP '.$res->status().'). Pastikan URL, router server, & Bridge Secret cocok.',
+                    'message' => 'Gagal terhubung ke junso.id (HTTP '.$res->status().'). Pastikan URL, router server, dan Bridge Secret cocok.',
                 ];
             }
 

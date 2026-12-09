@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from "@inertiajs/react";
 import {
     Activity,
     AlertTriangle,
@@ -9,18 +9,18 @@ import {
     Settings,
     ShieldAlert,
     Users,
-} from 'lucide-react';
+} from "lucide-react";
 import {
     PageHeader,
     RoleOnboardingChecklist,
     SectionCard,
     WorkflowStepsBar,
-} from '@/components/ui';
-import { formatDateTime, statusBadgeClass } from '@/lib/format';
-import type { AdminAlertsSummary, SharedProps } from '@/types';
-import { DailyBriefingCard } from '@/components/daily-briefing-card';
-import { LiveMonitorCard } from '@/components/live-monitor';
-import type { LiveMonitorData } from '@/components/live-monitor';
+} from "@/components/ui";
+import { formatDateTime, statusBadgeClass } from "@/lib/format";
+import type { AdminAlertsSummary, SharedProps } from "@/types";
+import { DailyBriefingCard } from "@/components/daily-briefing-card";
+import { LiveMonitorCard } from "@/components/live-monitor";
+import type { LiveMonitorData } from "@/components/live-monitor";
 
 type AdminDashboardProps = SharedProps & {
     channels: Array<{
@@ -56,7 +56,7 @@ type AdminDashboardProps = SharedProps & {
             code: string;
             name: string;
             shop_name: string;
-            status: 'active' | 'expiring_soon' | 'expired' | 'unconfigured';
+            status: "active" | "expiring_soon" | "expired" | "unconfigured";
             remaining_label: string;
             expires_at: string | null;
         }>;
@@ -116,20 +116,20 @@ type AdminDashboardProps = SharedProps & {
 
 function humanEventLabel(event: string): string {
     switch (event) {
-        case 'login_success':
-            return 'Berhasil Masuk';
-        case 'captcha_failed':
-            return 'Salah CAPTCHA';
-        case 'locked_out':
-            return 'Terkunci Sementara';
-        case 'login_failed':
-            return 'Sandi Salah';
-        case 'inactive_blocked':
-            return 'Akun Nonaktif';
-        case 'password_changed':
-            return 'Ganti Sandi';
-        case 'logout':
-            return 'Keluar';
+        case "login_success":
+            return "Berhasil Masuk";
+        case "captcha_failed":
+            return "Salah CAPTCHA";
+        case "locked_out":
+            return "Terkunci Sementara";
+        case "login_failed":
+            return "Sandi Salah";
+        case "inactive_blocked":
+            return "Akun Nonaktif";
+        case "password_changed":
+            return "Ganti Sandi";
+        case "logout":
+            return "Keluar";
         default:
             return event;
     }
@@ -184,23 +184,23 @@ export default function AdminDashboard() {
                     steps={[
                         {
                             step: 1,
-                            title: 'Akun Tim',
+                            title: "Akun Tim",
                             count: securityStats.active_users,
-                            countLabel: 'aktif',
-                            href: '/users',
-                            tone: 'slate',
+                            countLabel: "aktif",
+                            href: "/users",
+                            tone: "slate",
                         },
                         {
                             step: 2,
-                            title: 'Toko Online',
+                            title: "Toko Online",
                             count: activeChannels,
-                            countLabel: 'aktif',
-                            href: '/channels',
-                            tone: 'indigo',
+                            countLabel: "aktif",
+                            href: "/channels",
+                            tone: "indigo",
                         },
                         {
                             step: 3,
-                            title: 'Alert Sistem',
+                            title: "Alert Sistem",
                             count:
                                 (systemAlerts?.open_count ?? 0) > 0
                                     ? (systemAlerts?.open_count ?? 0)
@@ -208,10 +208,10 @@ export default function AdminDashboard() {
                                       systemConfig.sync_failed_24h,
                             countLabel:
                                 (systemAlerts?.open_count ?? 0) > 0
-                                    ? 'gangguan aktif'
-                                    : 'perlu cek',
-                            href: '/admin/alerts',
-                            tone: 'amber',
+                                    ? "gangguan aktif"
+                                    : "perlu cek",
+                            href: "/admin/alerts",
+                            tone: "amber",
                         },
                     ]}
                 />
@@ -220,14 +220,14 @@ export default function AdminDashboard() {
 
                 {systemAlerts && (
                     <SectionCard
-                        title="Status Kesehatan API & Alert Real-Time"
+                        title="Status Kesehatan API dan Alert Real-Time"
                         action={
                             <div className="flex items-center gap-2">
                                 <button
                                     type="button"
                                     onClick={() =>
                                         router.post(
-                                            '/admin/alerts/check-health',
+                                            "/admin/alerts/check-health",
                                             {},
                                             { preserveScroll: true },
                                         )
@@ -250,7 +250,8 @@ export default function AdminDashboard() {
                             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900">
                                 <span className="inline-flex items-center gap-2 font-semibold">
                                     <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                                    Semua koneksi API, Webhook, dan Token aktif dalam kondisi sehat (0 alert aktif).
+                                    Semua koneksi API, Webhook, dan Token aktif
+                                    dalam kondisi sehat (0 alert aktif).
                                 </span>
                                 <Link
                                     href="/settings"
@@ -265,9 +266,9 @@ export default function AdminDashboard() {
                                     <div
                                         key={item.id}
                                         className={`flex flex-wrap items-start justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
-                                            item.severity === 'critical'
-                                                ? 'border-rose-200 bg-rose-50/70 text-rose-950'
-                                                : 'border-amber-200 bg-amber-50/70 text-amber-950'
+                                            item.severity === "critical"
+                                                ? "border-rose-200 bg-rose-50/70 text-rose-950"
+                                                : "border-amber-200 bg-amber-50/70 text-amber-950"
                                         }`}
                                     >
                                         <div className="min-w-0 flex-1">
@@ -309,7 +310,9 @@ export default function AdminDashboard() {
                                                     router.post(
                                                         `/admin/alerts/${item.id}/resolve`,
                                                         {},
-                                                        { preserveScroll: true },
+                                                        {
+                                                            preserveScroll: true,
+                                                        },
                                                     )
                                                 }
                                                 className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
@@ -326,7 +329,7 @@ export default function AdminDashboard() {
 
                 {liveMonitor && <LiveMonitorCard initial={liveMonitor} />}
 
-                {/* 4 Ringkasan Sistem & Keamanan */}
+                {/* 4 Ringkasan Sistem dan Keamanan */}
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
                     <Link
                         href="/users"
@@ -337,11 +340,13 @@ export default function AdminDashboard() {
                             <Users className="h-4 w-4 shrink-0 text-slate-700" />
                         </div>
                         <p className="tabular-nums mt-1.5 text-xl font-semibold text-text-primary sm:text-2xl">
-                            {securityStats.active_users}/{securityStats.total_users}
+                            {securityStats.active_users}/
+                            {securityStats.total_users}
                         </p>
                         <p className="mt-1 text-[11px] text-text-muted">
-                            {securityStats.admins} Admin · {securityStats.owners}{' '}
-                            Owner · {securityStats.karyawans} Staf
+                            {securityStats.admins} Admin ·{" "}
+                            {securityStats.owners} Owner ·{" "}
+                            {securityStats.karyawans} Staf
                         </p>
                     </Link>
 
@@ -350,7 +355,9 @@ export default function AdminDashboard() {
                         className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-slate-400 sm:p-4"
                     >
                         <div className="flex items-center justify-between gap-1 text-xs text-text-muted">
-                            <span className="truncate">Aktivitas Login (24j)</span>
+                            <span className="truncate">
+                                Aktivitas Login (24j)
+                            </span>
                             <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600" />
                         </div>
                         <p className="tabular-nums mt-1.5 text-xl font-semibold text-text-primary sm:text-2xl">
@@ -366,16 +373,18 @@ export default function AdminDashboard() {
                         className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-slate-400 sm:p-4"
                     >
                         <div className="flex items-center justify-between gap-1 text-xs text-text-muted">
-                            <span className="truncate">Koneksi Website junso.id</span>
+                            <span className="truncate">
+                                Koneksi Website junso.id
+                            </span>
                             <KeyRound className="h-4 w-4 shrink-0 text-emerald-600" />
                         </div>
                         <p className="mt-1.5 text-base font-semibold text-text-primary sm:text-lg">
                             {systemConfig.junso_web_configured
-                                ? 'Sudah Terpasang'
-                                : 'Belum Lengkap'}
+                                ? "Sudah Terpasang"
+                                : "Belum Lengkap"}
                         </p>
                         <p className="truncate text-[11px] text-text-muted">
-                            {systemConfig.junso_web_url || 'URL belum diisi'}
+                            {systemConfig.junso_web_url || "URL belum diisi"}
                         </p>
                     </Link>
 
@@ -384,7 +393,9 @@ export default function AdminDashboard() {
                         className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-slate-400 sm:p-4"
                     >
                         <div className="flex items-center justify-between gap-1 text-xs text-text-muted">
-                            <span className="truncate">Sinkronisasi Toko (24j)</span>
+                            <span className="truncate">
+                                Sinkronisasi Toko (24j)
+                            </span>
                             <Activity className="h-4 w-4 shrink-0 text-navy" />
                         </div>
                         <p className="tabular-nums mt-1.5 text-xl font-semibold text-emerald-700 sm:text-2xl">
@@ -399,7 +410,7 @@ export default function AdminDashboard() {
                 {webOverview && (
                     <SectionCard
                         title="Data Tersinkron Website junso.id"
-                        subtitle={`Sumber Bridge: ${webOverview.source_url}${webOverview.last_synced_at ? ` · Terakhir ${formatDateTime(webOverview.last_synced_at)}` : ''}`}
+                        subtitle={`Sumber Bridge: ${webOverview.source_url}${webOverview.last_synced_at ? ` · Terakhir ${formatDateTime(webOverview.last_synced_at)}` : ""}`}
                         action={
                             <Link
                                 href="/channels"
@@ -415,17 +426,17 @@ export default function AdminDashboard() {
                                     Produk dan Stok Web
                                 </p>
                                 <p className="tabular-nums mt-1 text-base font-semibold text-text-primary">
-                                    {webOverview.products} produk ·{' '}
+                                    {webOverview.products} produk ·{" "}
                                     {webOverview.web_stock_total.toLocaleString(
-                                        'id-ID',
-                                    )}{' '}
+                                        "id-ID",
+                                    )}{" "}
                                     pcs
                                 </p>
                                 <p className="mt-0.5 text-[11px] text-text-muted">
-                                    Gudang CRM:{' '}
+                                    Gudang CRM:{" "}
                                     {webOverview.warehouse_sellable_stock.toLocaleString(
-                                        'id-ID',
-                                    )}{' '}
+                                        "id-ID",
+                                    )}{" "}
                                     pcs
                                 </p>
                             </div>
@@ -437,7 +448,7 @@ export default function AdminDashboard() {
                                     {webOverview.orders_total} order
                                 </p>
                                 <p className="mt-0.5 text-[11px] text-text-muted">
-                                    {webOverview.orders_paid} selesai ·{' '}
+                                    {webOverview.orders_paid} selesai ·{" "}
                                     {webOverview.orders_cancelled} batal
                                 </p>
                             </div>
@@ -460,7 +471,7 @@ export default function AdminDashboard() {
                                     {webOverview.customers_count} akun
                                 </p>
                                 <p className="mt-0.5 text-[11px] text-text-muted">
-                                    {webOverview.active_members} member ·{' '}
+                                    {webOverview.active_members} member ·{" "}
                                     {webOverview.points_total} poin
                                 </p>
                             </div>
@@ -495,21 +506,21 @@ export default function AdminDashboard() {
                                         <span
                                             className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                                                 ch.is_configured
-                                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                                    : 'border-amber-200 bg-amber-50 text-amber-800'
+                                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                    : "border-amber-200 bg-amber-50 text-amber-800"
                                             }`}
                                         >
                                             {ch.is_configured
-                                                ? 'Toko Asli'
-                                                : 'Belum Terhubung'}
+                                                ? "Toko Asli"
+                                                : "Belum Terhubung"}
                                         </span>
                                     </div>
                                     <p className="mt-2 text-[11px] text-text-muted">
-                                        Produk terhubung: {ch.listings_count} ·{' '}
-                                        {ch.is_active ? 'Aktif' : 'Nonaktif'}
+                                        Produk terhubung: {ch.listings_count} ·{" "}
+                                        {ch.is_active ? "Aktif" : "Nonaktif"}
                                     </p>
                                     <p className="mt-0.5 text-[11px] text-text-muted">
-                                        Terakhir sinkron:{' '}
+                                        Terakhir sinkron:{" "}
                                         {formatDateTime(ch.last_synced_at)}
                                     </p>
                                 </div>
@@ -546,24 +557,24 @@ export default function AdminDashboard() {
                         <span>· TikTok ({systemConfig.tiktok_env})</span>
                         <span>· Analisis ({systemConfig.ai_provider})</span>
                         <span>
-                            · Kirim stok otomatis:{' '}
-                            {systemConfig.auto_sync_stock ? 'Aktif' : 'Mati'}
+                            · Kirim stok otomatis:{" "}
+                            {systemConfig.auto_sync_stock ? "Aktif" : "Mati"}
                         </span>
                     </div>
                 </SectionCard>
 
-                {/* Ringkasan Kunci Login Toko (Gratis) & Pemakaian Token AI Riil */}
+                {/* Ringkasan Kunci Login Toko (Gratis) dan Pemakaian Token AI Riil */}
                 {tokenMonitor && (
                     <SectionCard
-                        title="Kunci Login API Toko (Gratis) & Pemakaian Token AI"
-                        subtitle="Sesi login API TikTok Shop & Shopee 100% gratis dan diperpanjang otomatis oleh sistem; kuota token hanya berlaku untuk AI (Gemini / OpenAI)."
+                        title="Kunci Login API Toko (Gratis) dan Pemakaian Token AI"
+                        subtitle="Sesi login API TikTok Shop dan Shopee gratis dan diperpanjang otomatis. Kuota token hanya berlaku untuk AI."
                         action={
                             <Link
                                 href="/admin/tokens"
                                 className="inline-flex items-center gap-1 text-xs font-semibold text-navy hover:underline"
                             >
                                 <KeyRound className="h-3.5 w-3.5" />
-                                Buka Monitor Token &amp; AI →
+                                Buka Monitor Token dan AI →
                             </Link>
                         }
                     >
@@ -579,23 +590,23 @@ export default function AdminDashboard() {
                                         </span>
                                         <span
                                             className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                                                tk.status === 'active'
-                                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                tk.status === "active"
+                                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                                                     : tk.status ===
-                                                        'expiring_soon'
-                                                      ? 'border-amber-200 bg-amber-50 text-amber-800'
-                                                      : tk.status === 'expired'
-                                                        ? 'border-red-200 bg-red-50 text-red-700'
-                                                        : 'border-border-subtle bg-surface text-text-muted'
+                                                        "expiring_soon"
+                                                      ? "border-amber-200 bg-amber-50 text-amber-800"
+                                                      : tk.status === "expired"
+                                                        ? "border-red-200 bg-red-50 text-red-700"
+                                                        : "border-border-subtle bg-surface text-text-muted"
                                             }`}
                                         >
-                                            {tk.status === 'active'
-                                                ? 'Aktif · Gratis'
-                                                : tk.status === 'expiring_soon'
-                                                  ? 'Segera Perpanjang'
-                                                  : tk.status === 'expired'
-                                                    ? 'Perlu Login Ulang'
-                                                    : 'Belum Terhubung'}
+                                            {tk.status === "active"
+                                                ? "Aktif · Gratis"
+                                                : tk.status === "expiring_soon"
+                                                  ? "Segera Perpanjang"
+                                                  : tk.status === "expired"
+                                                    ? "Perlu Login Ulang"
+                                                    : "Belum Terhubung"}
                                         </span>
                                     </div>
                                     <p className="mt-1.5 font-semibold text-text-primary tabular-nums">
@@ -603,7 +614,7 @@ export default function AdminDashboard() {
                                     </p>
                                     {tk.expires_at && (
                                         <p className="mt-0.5 text-[11px] text-text-muted">
-                                            Auto-perpanjang s/d:{' '}
+                                            Auto-perpanjang s/d:{" "}
                                             {formatDateTime(tk.expires_at)}
                                         </p>
                                     )}
@@ -617,29 +628,29 @@ export default function AdminDashboard() {
                                     <span
                                         className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
                                             tokenMonitor.ai_api_key_set &&
-                                            tokenMonitor.ai_provider !== 'local'
-                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                                : 'border-amber-200 bg-amber-50 text-amber-800'
+                                            tokenMonitor.ai_provider !== "local"
+                                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                : "border-amber-200 bg-amber-50 text-amber-800"
                                         }`}
                                     >
                                         {tokenMonitor.ai_api_key_set &&
-                                        tokenMonitor.ai_provider !== 'local'
-                                            ? 'API Aktif'
-                                            : 'Lokal'}
+                                        tokenMonitor.ai_provider !== "local"
+                                            ? "API Aktif"
+                                            : "Lokal"}
                                     </span>
                                 </div>
                                 <p className="mt-1.5 text-sm font-bold text-navy tabular-nums">
                                     {tokenMonitor.ai_today.total_tokens.toLocaleString(
-                                        'id-ID',
-                                    )}{' '}
+                                        "id-ID",
+                                    )}{" "}
                                     token hari ini
                                 </p>
                                 <p className="mt-0.5 text-[11px] text-text-muted tabular-nums">
-                                    30 hari:{' '}
+                                    30 hari:{" "}
                                     {tokenMonitor.ai_30d.total_tokens.toLocaleString(
-                                        'id-ID',
-                                    )}{' '}
-                                    token · {tokenMonitor.ai_30d.requests}{' '}
+                                        "id-ID",
+                                    )}{" "}
+                                    token · {tokenMonitor.ai_30d.requests}{" "}
                                     panggilan
                                 </p>
                             </div>
@@ -647,7 +658,7 @@ export default function AdminDashboard() {
                     </SectionCard>
                 )}
 
-                {/* Riwayat Login & Sinkronisasi */}
+                {/* Riwayat Login dan Sinkronisasi */}
                 <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
                     <SectionCard
                         title="Riwayat Login"
@@ -673,13 +684,13 @@ export default function AdminDashboard() {
                                     >
                                         <div className="min-w-0">
                                             <p className="truncate font-semibold text-text-primary">
-                                                {log.email}{' '}
+                                                {log.email}{" "}
                                                 <span className="font-mono text-[11px] font-normal text-text-muted">
-                                                    ({log.ip_address || '-'})
+                                                    ({log.ip_address || "-"})
                                                 </span>
                                             </p>
                                             <p className="truncate text-[11px] text-text-muted">
-                                                {log.note} ·{' '}
+                                                {log.note} ·{" "}
                                                 {formatDateTime(log.created_at)}
                                             </p>
                                         </div>
@@ -719,17 +730,17 @@ export default function AdminDashboard() {
                                                 {log.channel_name} · {log.topic}
                                             </p>
                                             <p className="truncate text-[11px] text-text-muted">
-                                                {log.message || log.direction} ·{' '}
+                                                {log.message || log.direction} ·{" "}
                                                 {formatDateTime(log.created_at)}
                                             </p>
                                         </div>
                                         <span
                                             className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(log.status)}`}
                                         >
-                                            {log.status === 'success'
-                                                ? 'Sukses'
-                                                : log.status === 'failed'
-                                                  ? 'Gagal'
+                                            {log.status === "success"
+                                                ? "Sukses"
+                                                : log.status === "failed"
+                                                  ? "Gagal"
                                                   : log.status}
                                         </span>
                                     </div>

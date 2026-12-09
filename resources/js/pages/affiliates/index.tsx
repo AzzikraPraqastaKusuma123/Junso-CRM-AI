@@ -267,7 +267,7 @@ const POLL_INTERVAL_MS = 10_000;
 export default function AffiliatesIndex() {
     const initialProps = usePage<Props>().props;
 
-    // State live yang otomatis diperbarui setiap 10 detik & saat kembali ke tab (tanpa refresh manual).
+    // State live yang otomatis diperbarui setiap 10 detik dan saat kembali ke tab (tanpa refresh manual).
     const [live, setLive] = useState<LiveAffiliateData>({
         canManage: initialProps.canManage,
         canViewFinancials: initialProps.canViewFinancials,
@@ -609,15 +609,15 @@ export default function AffiliatesIndex() {
 
     return (
         <>
-            <Head title="Data & Performa Affiliate Live" />
+            <Head title="Data dan Performa Affiliate Live" />
 
             <div className="space-y-4">
                 <PageHeader
-                    title="Data & Performa Affiliate"
+                    title="Data dan Performa Affiliate"
                     description={
                         canViewFinancials
-                            ? "Terhubung otomatis ke Form Publik & TikTok Shop Affiliate API — data pendaftar, order, GMV, dan komisi memperbarui sendiri secara live tanpa refresh."
-                            : "Data anggota affiliate & performa penjualan TikTok Shop otomatis memperbarui sendiri secara live tanpa perlu refresh manual."
+                            ? "Terhubung otomatis ke Form Publik dan TikTok Shop Affiliate API — data pendaftar, order, GMV, dan komisi memperbarui sendiri secara live tanpa refresh."
+                            : "Data anggota affiliate dan performa penjualan TikTok Shop otomatis memperbarui sendiri secara live tanpa perlu refresh manual."
                     }
                     actions={
                         <>
@@ -668,8 +668,8 @@ export default function AffiliatesIndex() {
                             >
                                 <FileSpreadsheet />
                                 {canManage
-                                    ? "Kelola Form & Pertanyaan"
-                                    : "Lihat Link & Pertanyaan"}
+                                    ? "Kelola Form dan Pertanyaan"
+                                    : "Lihat Link dan Pertanyaan"}
                             </Link>
                         </>
                     }
@@ -702,7 +702,7 @@ export default function AffiliatesIndex() {
                                     {tiktokStatus.tiktok_connected
                                         ? `Koneksi TikTok Shop Affiliate (${tiktokStatus.shop_name ?? "JUNSO STORE"})`
                                         : "TikTok Shop Belum Tersambung"}
-                                    <InfoTip text="CRM menarik 3 lapis data asli dari TikTok Shop: (1) Video & kreator affiliate dari Shop Analytics API, (2) Order & komisi affiliate dari Scope 733764, dan (3) Followers & GMV kreator dari Creator Marketplace API." />
+                                    <InfoTip text="CRM menarik 3 lapis data asli dari TikTok Shop: (1) Video dan kreator affiliate dari Shop Analytics API, (2) Order dan komisi affiliate dari Scope 733764, dan (3) Followers dan GMV kreator dari Creator Marketplace API." />
                                 </p>
 
                                 {/* Status Transparan per Lapisan TikTok API */}
@@ -746,7 +746,7 @@ export default function AffiliatesIndex() {
                                                     : "bg-amber-500"
                                             }`}
                                         />
-                                        Order &amp; Komisi (Scope 733764):{" "}
+                                        Order dan Komisi:{" "}
                                         {tiktokStatus.scope_missing
                                             ? "Butuh OAuth Ulang"
                                             : !tiktokStatus.tiktok_connected
@@ -782,8 +782,7 @@ export default function AffiliatesIndex() {
                                                       : "bg-slate-400"
                                             }`}
                                         />
-                                        Followers &amp; GMV (Creator
-                                        Marketplace):{" "}
+                                        Followers dan GMV (Creator Marketplace):{" "}
                                         {tiktokStatus.marketplace_scope_missing
                                             ? "Butuh OAuth Ulang"
                                             : !tiktokStatus.tiktok_connected
@@ -799,13 +798,13 @@ export default function AffiliatesIndex() {
                                     tiktokStatus.marketplace_scope_missing) && (
                                     <p className="text-[11px] text-amber-900">
                                         <strong>
-                                            Cara aktifkan Order/Komisi &amp;
+                                            Cara aktifkan Order/Komisi dan
                                             Followers/GMV:
                                         </strong>{" "}
                                         (1) Klik{" "}
                                         <strong>Publish changes</strong> di
                                         TikTok Shop Partner Center agar izin
-                                        Scope <code>733764</code> &amp;{" "}
+                                        Scope <code>733764</code> dan{" "}
                                         <code>
                                             seller.creator_marketplace.read
                                         </code>{" "}
@@ -871,7 +870,7 @@ export default function AffiliatesIndex() {
                                         />
                                         {verifyingAll
                                             ? "Memverifikasi..."
-                                            : "Cek Followers & Viewers"}
+                                            : "Cek Followers dan Viewers"}
                                     </button>
                                     <button
                                         type="button"
@@ -892,7 +891,7 @@ export default function AffiliatesIndex() {
                     </div>
                 </div>
 
-                {/* Cek Cepat @username TikTok Affiliate (Followers, Viewers & GMV) */}
+                {/* Cek Cepat @username TikTok Affiliate (Followers, Viewers dan GMV) */}
                 {canManage && (
                     <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs">
                         <form
@@ -907,7 +906,7 @@ export default function AffiliatesIndex() {
                                     onChange={(e) =>
                                         setLookupQuery(e.target.value)
                                     }
-                                    placeholder="Cek cepat @username TikTok (contoh: @junsoofficial) — cek Followers, Viewers & GMV..."
+                                    placeholder="Cek cepat @username TikTok, misalnya @junsoofficial"
                                     className="h-9 w-full rounded-xl border border-border-subtle bg-surface-muted/40 px-3 text-xs outline-none focus:border-navy focus:bg-surface"
                                 />
                             </div>
@@ -1073,7 +1072,7 @@ export default function AffiliatesIndex() {
                                         {canViewFinancials && (
                                             <div className="rounded-lg border border-indigo-200 bg-indigo-50/50 px-2.5 py-1.5">
                                                 <p className="text-[10px] text-navy">
-                                                    GMV (Kreator / JUNSO)
+                                                    GMV Kreator / JUNSO
                                                 </p>
                                                 <p className="font-bold text-navy tabular-nums">
                                                     {lookupResult.creator
@@ -1194,7 +1193,7 @@ export default function AffiliatesIndex() {
                     ) : (
                         <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs">
                             <p className="text-[11px] font-semibold text-text-muted">
-                                Tercocokkan &amp; Form Aktif
+                                Tercocokkan dan Form Aktif
                             </p>
                             <p className="mt-1 text-xl font-bold text-emerald-700 tabular-nums">
                                 {tiktokPerformance.totals.matched_creators}{" "}
@@ -1304,7 +1303,7 @@ export default function AffiliatesIndex() {
                                                                 lookupBusy
                                                             }
                                                             className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-navy hover:bg-indigo-50 disabled:opacity-50"
-                                                            title="Cek Followers & GMV kreator ini via Creator Marketplace API"
+                                                            title="Cek Followers dan GMV kreator ini via Creator Marketplace API"
                                                         >
                                                             <ShieldCheck className="h-3 w-3" />
                                                             Cek Followers
@@ -1549,12 +1548,10 @@ export default function AffiliatesIndex() {
                     <table className="w-full text-left text-xs">
                         <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11px] font-semibold text-text-muted">
                             <tr>
-                                <th className="px-4 py-3">
-                                    Anggota &amp; Umur
-                                </th>
+                                <th className="px-4 py-3">Anggota dan Umur</th>
                                 <th className="px-4 py-3">WhatsApp</th>
                                 <th className="px-4 py-3">
-                                    Akun TikTok, Followers &amp; Viewers
+                                    Akun TikTok, Followers dan Viewers
                                 </th>
                                 <th className="px-4 py-3">
                                     Order Affiliate (Auto)
@@ -1614,7 +1611,7 @@ export default function AffiliatesIndex() {
                                                 {sub.reference_code && (
                                                     <p
                                                         className="mt-0.5 font-mono text-[10.5px] font-semibold tracking-wider text-navy"
-                                                        title="Nomor Pendaftaran (bisa dicari)"
+                                                        title="Nomor Pendaftaran, bisa dicari"
                                                     >
                                                         {sub.reference_code}
                                                     </p>
@@ -1900,7 +1897,7 @@ export default function AffiliatesIndex() {
                                                                     sub.id
                                                                 }
                                                                 className="rounded-lg border border-border-subtle p-1.5 text-teal-700 hover:border-teal-400 hover:bg-teal-50 disabled:opacity-50"
-                                                                title="Cek ulang akun, followers & viewers TikTok"
+                                                                title="Cek ulang akun, followers dan viewers TikTok"
                                                             >
                                                                 <ShieldCheck
                                                                     className={`h-3.5 w-3.5 ${verifyingId === sub.id ? "animate-pulse" : ""}`}
@@ -2170,8 +2167,8 @@ export default function AffiliatesIndex() {
                 {/* Panel Kreator Aktif TikTok yang Belum Mengisi Form */}
                 {tiktokPerformance.unregistered_creators.length > 0 && (
                     <SectionCard
-                        title="Kreator TikTok Aktif (Belum Daftar Form Affiliate)"
-                        subtitle="Kreator berikut sudah menghasilkan penjualan affiliate di TikTok Shop tetapi @username-nya belum terdaftar di formulir JUNSO. Ajak mereka isi form agar No. WA & Umur tercatat."
+                        title="Kreator TikTok Aktif yang Belum Daftar"
+                        subtitle="Kreator berikut sudah menghasilkan penjualan affiliate di TikTok Shop tetapi @username-nya belum terdaftar di formulir JUNSO. Ajak mereka isi form agar No. WA dan Umur tercatat."
                     >
                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                             {tiktokPerformance.unregistered_creators.map(
@@ -2226,7 +2223,7 @@ export default function AffiliatesIndex() {
                 {/* Panel Transaksi Order Affiliate TikTok Terbaru */}
                 <SectionCard
                     title="Transaksi Affiliate TikTok Terbaru"
-                    subtitle="Pesanan yang berasal dari video, LIVE, atau etalase kreator affiliate (sinkron otomatis dari TikTok Shop Affiliate Seller API)."
+                    subtitle="Pesanan yang berasal dari video, LIVE, atau etalase kreator affiliate. Data tersinkron otomatis dari TikTok Shop."
                     action={
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-text-muted">
                             <TrendingUp className="h-3.5 w-3.5 text-teal-600" />
@@ -2244,7 +2241,7 @@ export default function AffiliatesIndex() {
                             </p>
                             <p className="mt-0.5 text-[11px]">
                                 {tiktokStatus.scope_missing
-                                    ? "Aktifkan scope Read Seller Affiliate Collaboration (ID 733764) di TikTok Shop Partner Center, klik Publish changes, lalu sambungkan ulang TikTok Shop di menu Toko Online."
+                                    ? "Aktifkan scope Read Seller Affiliate Collaboration, ID 733764, di TikTok Shop Partner Center, klik Publish changes, lalu sambungkan ulang TikTok Shop di menu Toko Online."
                                     : "Begitu ada pembelian melalui kreator affiliate TikTok Shop, transaksinya otomatis muncul dan terhubung ke akun anggota di sini."}
                             </p>
                         </div>
@@ -2254,7 +2251,7 @@ export default function AffiliatesIndex() {
                                 <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
                                     <tr>
                                         <th className="py-2 pr-3">
-                                            Waktu &amp; Order
+                                            Waktu dan Order
                                         </th>
                                         <th className="px-3 py-2">Kreator</th>
                                         <th className="px-3 py-2">Produk</th>

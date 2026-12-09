@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from "@inertiajs/react";
 import {
     CalendarClock,
     ExternalLink,
@@ -7,9 +7,9 @@ import {
     RefreshCw,
     Search,
     X,
-} from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
-import { useAccess } from '@/components/activity-feed';
+} from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { useAccess } from "@/components/activity-feed";
 import {
     BoldText,
     clock,
@@ -25,12 +25,12 @@ import {
     TikTokSyncBanner,
     useLiveMonitor,
     ViewerChart,
-} from '@/components/live-monitor';
-import type { LiveMonitorData } from '@/components/live-monitor';
-import { PageHeader, Pagination, Tabs } from '@/components/ui';
-import type { Paginated, SharedProps } from '@/types';
+} from "@/components/live-monitor";
+import type { LiveMonitorData } from "@/components/live-monitor";
+import { PageHeader, Pagination, Tabs } from "@/components/ui";
+import type { Paginated, SharedProps } from "@/types";
 
-type Tab = 'now' | 'history' | 'content' | 'ai';
+type Tab = "now" | "history" | "content" | "ai";
 
 type SessionRow = {
     id: number;
@@ -121,7 +121,7 @@ type ConnectionItem = {
     key: string;
     label: string;
     platform: string;
-    status: 'connected' | 'pending' | 'disconnected' | 'error' | 'unconfigured';
+    status: "connected" | "pending" | "disconnected" | "error" | "unconfigured";
     detail: string;
     last_synced_at: string | null;
     action_url: string | null;
@@ -158,7 +158,7 @@ type PageProps = SharedProps & {
 
 function watchDuration(seconds: number): string {
     if (seconds <= 0) {
-        return '–';
+        return "–";
     }
     if (seconds < 60) {
         return `${seconds} dtk`;
@@ -190,12 +190,12 @@ function extractTikTokHandle(url: string | null): string | null {
 }
 
 function dateLong(iso: string): string {
-    return new Date(iso).toLocaleDateString('id-ID', {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        timeZone: 'Asia/Jakarta',
+    return new Date(iso).toLocaleDateString("id-ID", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "Asia/Jakarta",
     });
 }
 
@@ -225,7 +225,7 @@ export default function LivePage() {
         message: string;
     } | null>(null);
     const [shopeeSessionInput, setShopeeSessionInput] = useState(
-        shopeeLiveStatus?.active_session_id ?? '',
+        shopeeLiveStatus?.active_session_id ?? "",
     );
     const [syncingShopeeLive, setSyncingShopeeLive] = useState(false);
 
@@ -238,12 +238,12 @@ export default function LivePage() {
         setCheckSummary(null);
         try {
             const xsrf = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
-            const res = await fetch('/live/check-connections', {
-                method: 'POST',
+            const res = await fetch("/live/check-connections", {
+                method: "POST",
                 headers: {
-                    Accept: 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'X-XSRF-TOKEN': xsrf ? decodeURIComponent(xsrf[1]) : '',
+                    Accept: "application/json",
+                    "X-Requested-With": "XMLHttpRequest",
+                    "X-XSRF-TOKEN": xsrf ? decodeURIComponent(xsrf[1]) : "",
                 },
             });
             if (res.ok) {
@@ -253,18 +253,21 @@ export default function LivePage() {
                 }
                 setCheckSummary({
                     ok: Boolean(payload.ok),
-                    message: String(payload.summary ?? 'Pemeriksaan selesai.'),
+                    message: String(payload.summary ?? "Pemeriksaan selesai."),
                 });
             } else {
                 setCheckSummary({
                     ok: false,
-                    message: 'Gagal memeriksa koneksi API (HTTP ' + res.status + ').',
+                    message:
+                        "Gagal memeriksa koneksi API (HTTP " +
+                        res.status +
+                        ").",
                 });
             }
         } catch {
             setCheckSummary({
                 ok: false,
-                message: 'Koneksi ke server CRM terputus saat menguji API.',
+                message: "Koneksi ke server CRM terputus saat menguji API.",
             });
         } finally {
             setCheckingConn(false);
@@ -278,7 +281,7 @@ export default function LivePage() {
             return;
         }
         router.post(
-            '/live/shopee-session',
+            "/live/shopee-session",
             { session_id: Number(sid) },
             {
                 preserveScroll: true,
@@ -287,7 +290,7 @@ export default function LivePage() {
             },
         );
     };
-    const canManage = can('sales.manage');
+    const canManage = can("sales.manage");
     const { data: monitor, refresh, isLive } = useLiveMonitor(props.monitor);
 
     const [tab, setTab] = useState<Tab>(props.tab);
@@ -297,11 +300,11 @@ export default function LivePage() {
         null,
     );
     const [sessionId, setSessionId] = useState<number | null>(() => {
-        if (typeof window === 'undefined') {
+        if (typeof window === "undefined") {
             return null;
         }
         const id = Number(
-            new URLSearchParams(window.location.search).get('session'),
+            new URLSearchParams(window.location.search).get("session"),
         );
         return Number.isFinite(id) && id > 0 ? id : null;
     });
@@ -311,7 +314,7 @@ export default function LivePage() {
 
     const syncTikTokNow = () => {
         router.post(
-            '/sales-analytics/sync-live',
+            "/sales-analytics/sync-live",
             { days: 29 },
             {
                 preserveScroll: true,
@@ -324,44 +327,44 @@ export default function LivePage() {
         );
     };
 
-    // Tab & sesi yang dibuka tersimpan di URL (bisa dibagikan / tombol kembali).
+    // Tab dan sesi yang dibuka tersimpan di URL (bisa dibagikan / tombol kembali).
     useEffect(() => {
         const url = new URL(window.location.href);
-        url.searchParams.set('tab', tab);
+        url.searchParams.set("tab", tab);
         if (sessionId) {
-            url.searchParams.set('session', String(sessionId));
+            url.searchParams.set("session", String(sessionId));
         } else {
-            url.searchParams.delete('session');
+            url.searchParams.delete("session");
         }
-        window.history.replaceState(window.history.state, '', url);
+        window.history.replaceState(window.history.state, "", url);
     }, [tab, sessionId]);
 
     const tabs = [
         {
-            key: 'now' as const,
-            label: isLive ? 'Sedang LIVE' : 'Sekarang & Jadwal',
+            key: "now" as const,
+            label: isLive ? "Sedang LIVE" : "Sekarang dan Jadwal",
             count: monitor.now.length || undefined,
         },
         {
-            key: 'history' as const,
-            label: 'Riwayat LIVE',
+            key: "history" as const,
+            label: "Riwayat LIVE",
             count: history.total,
         },
         {
-            key: 'content' as const,
-            label: 'Riwayat Konten',
+            key: "content" as const,
+            label: "Riwayat Konten",
             count: contents.total,
         },
-        { key: 'ai' as const, label: 'Analisis AI' },
+        { key: "ai" as const, label: "Analisis AI" },
     ];
 
     return (
         <>
-            <Head title="LIVE & Konten" />
+            <Head title="LIVE dan Konten" />
             <div className="space-y-4">
                 <PageHeader
-                    title="LIVE & Konten"
-                    description="Data otomatis dari TikTok Shop, TikTok Organik (Display API), dan Shopee (Live & Video). Rupiah hanya terlihat oleh Owner."
+                    title="LIVE dan Konten"
+                    description="Data otomatis dari TikTok Shop, TikTok Organik, serta Shopee Live dan Video. Rupiah hanya terlihat oleh Owner."
                     actions={
                         canManage ? (
                             <div className="flex flex-wrap items-center gap-2">
@@ -372,13 +375,13 @@ export default function LivePage() {
                                     className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3 text-[13px] font-medium text-white shadow-xs hover:bg-navy-hover disabled:opacity-60"
                                 >
                                     <RefreshCw
-                                        className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`}
+                                        className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`}
                                     />
                                     {syncing
-                                        ? 'Menyinkronkan...'
-                                        : 'Sinkron TikTok'}
+                                        ? "Menyinkronkan..."
+                                        : "Sinkron TikTok"}
                                 </button>
-                                {tab === 'now' && (
+                                {tab === "now" && (
                                     <button
                                         type="button"
                                         onClick={() =>
@@ -404,8 +407,8 @@ export default function LivePage() {
                                         <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
                                             <Radio className="h-2.5 w-2.5" />
                                             {monitor.latest_live.is_live
-                                                ? 'Sedang LIVE'
-                                                : 'LIVE Terakhir'}
+                                                ? "Sedang LIVE"
+                                                : "LIVE Terakhir"}
                                         </span>
                                         <span className="text-[11px] font-medium text-text-secondary tabular-nums">
                                             {dateTimeExact(
@@ -419,13 +422,13 @@ export default function LivePage() {
                                         {monitor.latest_live.host_name}
                                         {monitor.latest_live.title
                                             ? ` — ${monitor.latest_live.title}`
-                                            : ''}
+                                            : ""}
                                     </p>
                                     <p className="mt-0.5 text-[11px] text-text-muted tabular-nums">
-                                        {duration(monitor.latest_live.minutes)}{' '}
+                                        {duration(monitor.latest_live.minutes)}{" "}
                                         · {fmt(monitor.latest_live.views)} view
                                         · {fmt(monitor.latest_live.likes)} like
-                                        · {fmt(monitor.latest_live.comments)}{' '}
+                                        · {fmt(monitor.latest_live.comments)}{" "}
                                         komen
                                     </p>
                                 </div>
@@ -454,7 +457,7 @@ export default function LivePage() {
                                                       monitor.latest_content
                                                           .posted_at,
                                                   )
-                                                : 'Tanggal belum tersedia'}
+                                                : "Tanggal belum tersedia"}
                                         </span>
                                     </div>
                                     <p className="mt-1 truncate text-[13px] font-semibold text-text-primary">
@@ -462,11 +465,11 @@ export default function LivePage() {
                                     </p>
                                     <p className="mt-0.5 text-[11px] text-text-muted tabular-nums">
                                         {fmt(monitor.latest_content.views)} view
-                                        · {fmt(monitor.latest_content.likes)}{' '}
-                                        like ·{' '}
-                                        {fmt(monitor.latest_content.comments)}{' '}
-                                        komen ·{' '}
-                                        {fmt(monitor.latest_content.shares)}{' '}
+                                        · {fmt(monitor.latest_content.likes)}{" "}
+                                        like ·{" "}
+                                        {fmt(monitor.latest_content.comments)}{" "}
+                                        komen ·{" "}
+                                        {fmt(monitor.latest_content.shares)}{" "}
                                         share
                                     </p>
                                 </div>
@@ -491,10 +494,13 @@ export default function LivePage() {
                         <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border-subtle/80 bg-surface-muted/45 px-4 py-3">
                             <div>
                                 <p className="text-[13px] font-semibold tracking-tight text-text-primary">
-                                    Status Koneksi API Konten &amp; LIVE (TikTok &amp; Shopee)
+                                    Status Koneksi API Konten dan LIVE (TikTok
+                                    dan Shopee)
                                 </p>
                                 <p className="text-[11.5px] text-text-muted">
-                                    Pantau sambungan langsung tiap jalur konten &amp; live; gangguan otomatis memicu alert sistem.
+                                    Pantau sambungan langsung tiap jalur konten
+                                    dan live; gangguan otomatis memicu alert
+                                    sistem.
                                 </p>
                             </div>
                             {canCheckConnections && (
@@ -505,11 +511,11 @@ export default function LivePage() {
                                     className="inline-flex h-8.5 items-center gap-1.5 rounded-xl border border-navy/25 bg-surface px-3 text-xs font-semibold text-navy shadow-2xs transition-all hover:border-navy hover:bg-indigo-50/50 disabled:opacity-60"
                                 >
                                     <RefreshCw
-                                        className={`h-3.5 w-3.5 ${checkingConn ? 'animate-spin' : ''}`}
+                                        className={`h-3.5 w-3.5 ${checkingConn ? "animate-spin" : ""}`}
                                     />
                                     {checkingConn
-                                        ? 'Menguji API...'
-                                        : 'Cek Koneksi Sekarang'}
+                                        ? "Menguji API..."
+                                        : "Cek Koneksi Sekarang"}
                                 </button>
                             )}
                         </div>
@@ -518,8 +524,8 @@ export default function LivePage() {
                                 <p
                                     className={`mb-3 rounded-xl border px-3.5 py-2 text-xs font-medium ${
                                         checkSummary.ok
-                                            ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800'
-                                            : 'border-amber-200 bg-amber-50/80 text-amber-900'
+                                            ? "border-emerald-200 bg-emerald-50/80 text-emerald-800"
+                                            : "border-amber-200 bg-amber-50/80 text-amber-900"
                                     }`}
                                 >
                                     {checkSummary.message}
@@ -527,30 +533,30 @@ export default function LivePage() {
                             )}
                             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
                                 {connections.map((conn) => {
-                                    const isOk = conn.status === 'connected';
-                                    const isErr = conn.status === 'error';
-                                    const isPending = conn.status === 'pending';
+                                    const isOk = conn.status === "connected";
+                                    const isErr = conn.status === "error";
+                                    const isPending = conn.status === "pending";
                                     const cardBorder = isOk
-                                        ? 'border-emerald-200/80 bg-emerald-50/25 hover:border-emerald-300'
+                                        ? "border-emerald-200/80 bg-emerald-50/25 hover:border-emerald-300"
                                         : isErr
-                                          ? 'border-rose-200/90 bg-rose-50/35 hover:border-rose-300'
+                                          ? "border-rose-200/90 bg-rose-50/35 hover:border-rose-300"
                                           : isPending
-                                            ? 'border-amber-200/80 bg-amber-50/30 hover:border-amber-300'
-                                            : 'border-border-subtle bg-surface-muted/35 hover:border-navy/25';
+                                            ? "border-amber-200/80 bg-amber-50/30 hover:border-amber-300"
+                                            : "border-border-subtle bg-surface-muted/35 hover:border-navy/25";
                                     const badgeCls = isOk
-                                        ? 'bg-emerald-100/80 text-emerald-800'
+                                        ? "bg-emerald-100/80 text-emerald-800"
                                         : isErr
-                                          ? 'bg-rose-100/90 text-rose-800'
+                                          ? "bg-rose-100/90 text-rose-800"
                                           : isPending
-                                            ? 'bg-amber-100/80 text-amber-900'
-                                            : 'bg-surface-muted text-text-muted ring-1 ring-border-subtle';
+                                            ? "bg-amber-100/80 text-amber-900"
+                                            : "bg-surface-muted text-text-muted ring-1 ring-border-subtle";
                                     const badgeLabel = isOk
-                                        ? 'Terhubung'
+                                        ? "Terhubung"
                                         : isErr
-                                          ? 'Gangguan'
+                                          ? "Gangguan"
                                           : isPending
-                                            ? 'Perlu OAuth'
-                                            : 'Belum Diatur';
+                                            ? "Perlu OAuth"
+                                            : "Belum Diatur";
 
                                     return (
                                         <div
@@ -567,12 +573,12 @@ export default function LivePage() {
                                                             <span
                                                                 className={`relative inline-flex h-2 w-2 rounded-full ${
                                                                     isOk
-                                                                        ? 'bg-emerald-500'
+                                                                        ? "bg-emerald-500"
                                                                         : isErr
-                                                                          ? 'bg-rose-500'
+                                                                          ? "bg-rose-500"
                                                                           : isPending
-                                                                            ? 'bg-amber-500'
-                                                                            : 'bg-slate-400'
+                                                                            ? "bg-amber-500"
+                                                                            : "bg-slate-400"
                                                                 }`}
                                                             />
                                                         </span>
@@ -617,10 +623,10 @@ export default function LivePage() {
                     tabs={tabs}
                     value={tab}
                     onChange={setTab}
-                    label="Bagian LIVE & Konten"
+                    label="Bagian LIVE dan Konten"
                 />
 
-                {tab === 'now' && (
+                {tab === "now" && (
                     <section className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs">
                         <TikTokSyncBanner data={monitor} />
                         {shopeeLiveStatus?.connected && canCheckConnections && (
@@ -629,7 +635,7 @@ export default function LivePage() {
                                 className="flex flex-wrap items-center gap-2 border-b border-border-subtle bg-orange-50/40 px-4 py-2 text-xs"
                             >
                                 <span className="font-semibold text-orange-900">
-                                    Pantau Shopee Live (Session ID):
+                                    Pantau Shopee Live lewat Session ID:
                                 </span>
                                 <input
                                     type="text"
@@ -637,7 +643,7 @@ export default function LivePage() {
                                     value={shopeeSessionInput}
                                     onChange={(e) =>
                                         setShopeeSessionInput(
-                                            e.target.value.replace(/\D/g, ''),
+                                            e.target.value.replace(/\D/g, ""),
                                         )
                                     }
                                     placeholder="Masukkan angka Session ID Shopee Live"
@@ -647,12 +653,12 @@ export default function LivePage() {
                                     type="submit"
                                     disabled={
                                         syncingShopeeLive ||
-                                        shopeeSessionInput.trim() === ''
+                                        shopeeSessionInput.trim() === ""
                                     }
                                     className="inline-flex h-7 items-center gap-1 rounded-lg bg-navy px-2.5 text-xs font-medium text-white hover:bg-navy-hover disabled:opacity-50"
                                 >
                                     <RefreshCw
-                                        className={`h-3 w-3 ${syncingShopeeLive ? 'animate-spin' : ''}`}
+                                        className={`h-3 w-3 ${syncingShopeeLive ? "animate-spin" : ""}`}
                                     />
                                     Tarik Metrik Live
                                 </button>
@@ -706,7 +712,7 @@ export default function LivePage() {
                     </section>
                 )}
 
-                {tab === 'history' && (
+                {tab === "history" && (
                     <HistoryTab
                         history={history}
                         summary={historySummary}
@@ -716,7 +722,7 @@ export default function LivePage() {
                     />
                 )}
 
-                {tab === 'content' && (
+                {tab === "content" && (
                     <ContentTab
                         contents={contents}
                         summary={contentSummary}
@@ -726,7 +732,7 @@ export default function LivePage() {
                     />
                 )}
 
-                {tab === 'ai' && (
+                {tab === "ai" && (
                     <section className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
                         <LiveAiInsight />
                     </section>
@@ -757,19 +763,19 @@ function FilterBar({
     placeholder,
     tab,
 }: {
-    filters: PageProps['filters'];
+    filters: PageProps["filters"];
     placeholder: string;
     tab: Tab;
 }) {
     const [q, setQ] = useState(filters.q);
-    const [from, setFrom] = useState(filters.from ?? '');
-    const [to, setTo] = useState(filters.to ?? '');
+    const [from, setFrom] = useState(filters.from ?? "");
+    const [to, setTo] = useState(filters.to ?? "");
     const active =
-        filters.q !== '' || filters.from !== null || filters.to !== null;
+        filters.q !== "" || filters.from !== null || filters.to !== null;
 
     const apply = (next: { q: string; from: string; to: string }) =>
         router.get(
-            '/live',
+            "/live",
             {
                 tab,
                 ...(next.q ? { q: next.q } : {}),
@@ -781,11 +787,11 @@ function FilterBar({
                 preserveScroll: true,
                 replace: true,
                 only: [
-                    'history',
-                    'historySummary',
-                    'contents',
-                    'contentSummary',
-                    'filters',
+                    "history",
+                    "historySummary",
+                    "contents",
+                    "contentSummary",
+                    "filters",
                 ],
             },
         );
@@ -838,10 +844,10 @@ function FilterBar({
                     <button
                         type="button"
                         onClick={() => {
-                            setQ('');
-                            setFrom('');
-                            setTo('');
-                            apply({ q: '', from: '', to: '' });
+                            setQ("");
+                            setFrom("");
+                            setTo("");
+                            apply({ q: "", from: "", to: "" });
                         }}
                         className="h-9 rounded-lg border border-border-subtle px-3 text-xs text-text-muted hover:bg-surface-muted"
                     >
@@ -860,21 +866,21 @@ function HistoryTab({
     financial,
     onOpen,
 }: {
-    history: PageProps['history'];
-    summary: PageProps['historySummary'];
-    filters: PageProps['filters'];
+    history: PageProps["history"];
+    summary: PageProps["historySummary"];
+    filters: PageProps["filters"];
     financial: boolean;
     onOpen: (id: number) => void;
 }) {
     const tiles: [string, string][] = [
-        ['Jumlah LIVE', fmt(summary.sessions)],
-        ['Total durasi', summary.minutes > 0 ? duration(summary.minutes) : '–'],
-        ['Total view', fmt(summary.views)],
-        ['Total like', fmt(summary.likes ?? 0)],
-        ['Total komentar', fmt(summary.comments ?? 0)],
+        ["Jumlah LIVE", fmt(summary.sessions)],
+        ["Total durasi", summary.minutes > 0 ? duration(summary.minutes) : "–"],
+        ["Total view", fmt(summary.views)],
+        ["Total like", fmt(summary.likes ?? 0)],
+        ["Total komentar", fmt(summary.comments ?? 0)],
         financial && summary.gmv !== null
-            ? ['Omzet LIVE', rupiah(summary.gmv)]
-            : ['Pesanan', `${fmt(summary.orders)} · ${fmt(summary.units)} pcs`],
+            ? ["Omzet LIVE", rupiah(summary.gmv)]
+            : ["Pesanan", `${fmt(summary.orders)} · ${fmt(summary.units)} pcs`],
     ];
 
     return (
@@ -903,8 +909,8 @@ function HistoryTab({
                 <p className="rounded-lg border border-dashed border-border-subtle px-3 py-8 text-center text-xs text-text-muted">
                     Belum ada LIVE yang selesai
                     {filters.q || filters.from || filters.to
-                        ? ' untuk filter ini'
-                        : ''}
+                        ? " untuk filter ini"
+                        : ""}
                     .
                 </p>
             ) : (
@@ -924,7 +930,7 @@ function HistoryTab({
                                                 {s.host_name}
                                             </p>
                                             <p className="truncate text-xs text-text-muted">
-                                                {s.title ?? 'Tanpa judul'}
+                                                {s.title ?? "Tanpa judul"}
                                             </p>
                                         </div>
                                         <p className="shrink-0 text-right text-[11px] text-text-muted tabular-nums">
@@ -933,16 +939,16 @@ function HistoryTab({
                                             {clock(s.started_at)}
                                             {s.ended_at
                                                 ? `–${clock(s.ended_at)}`
-                                                : ''}{' '}
+                                                : ""}{" "}
                                             WIB · {duration(s.minutes)}
                                         </p>
                                     </div>
                                     <div className="mt-2 grid grid-cols-4 gap-1 text-center tabular-nums">
                                         {[
-                                            ['View', compact(s.views)],
-                                            ['Like', compact(s.likes)],
-                                            ['Komen', compact(s.comments)],
-                                            ['Pesanan', fmt(s.orders)],
+                                            ["View", compact(s.views)],
+                                            ["Like", compact(s.likes)],
+                                            ["Komen", compact(s.comments)],
+                                            ["Pesanan", fmt(s.orders)],
                                         ].map(([l, v]) => (
                                             <div
                                                 key={l}
@@ -962,7 +968,7 @@ function HistoryTab({
                         ))}
                     </ul>
 
-                    {/* iPad & desktop: tabel */}
+                    {/* iPad dan desktop: tabel */}
                     <div className="hidden overflow-x-auto rounded-xl border border-border-subtle md:block">
                         <table className="w-full text-[13px] tabular-nums lg:min-w-[760px]">
                             <thead className="bg-surface-muted text-[11px] text-text-muted">
@@ -1032,7 +1038,7 @@ function HistoryTab({
                                                 )}
                                             </div>
                                             <p className="truncate text-[11px] text-text-muted">
-                                                {s.title ?? 'Tanpa judul'}
+                                                {s.title ?? "Tanpa judul"}
                                             </p>
                                         </td>
                                         <td className="px-3 py-2 whitespace-nowrap text-text-secondary">
@@ -1041,7 +1047,7 @@ function HistoryTab({
                                                 {clock(s.started_at)}
                                                 {s.ended_at
                                                     ? ` – ${clock(s.ended_at)}`
-                                                    : ''}{' '}
+                                                    : ""}{" "}
                                                 WIB
                                             </p>
                                         </td>
@@ -1061,7 +1067,7 @@ function HistoryTab({
                                             {fmt(s.shares)}
                                         </td>
                                         <td className="hidden px-3 py-2 text-right xl:table-cell">
-                                            {s.peak > 0 ? fmt(s.peak) : '–'}
+                                            {s.peak > 0 ? fmt(s.peak) : "–"}
                                         </td>
                                         <td className="px-3 py-2 text-right">
                                             {fmt(s.orders)}
@@ -1100,9 +1106,9 @@ function TrendLine({ points }: { points: { d: string; v: number }[] }) {
     const d = points
         .map(
             (p, i) =>
-                `${i ? 'L' : 'M'}${((i / (points.length - 1)) * 80).toFixed(1)},${(22 - ((p.v - min) / (max - min)) * 20).toFixed(1)}`,
+                `${i ? "L" : "M"}${((i / (points.length - 1)) * 80).toFixed(1)},${(22 - ((p.v - min) / (max - min)) * 20).toFixed(1)}`,
         )
-        .join(' ');
+        .join(" ");
     return (
         <svg
             viewBox="0 0 80 24"
@@ -1128,23 +1134,23 @@ function ContentTab({
     financial,
     onSelect,
 }: {
-    contents: PageProps['contents'];
+    contents: PageProps["contents"];
     summary?: ContentSummary;
-    filters: PageProps['filters'];
+    filters: PageProps["filters"];
     financial: boolean;
     onSelect: (c: ContentRow) => void;
 }) {
     const tiles: [string, string][] = summary
         ? [
-              ['Total konten', fmt(summary.posts)],
-              ['Total view', fmt(summary.views)],
-              ['Total like', fmt(summary.likes)],
-              ['Total komentar', fmt(summary.comments)],
-              ['Total share', fmt(summary.shares)],
+              ["Total konten", fmt(summary.posts)],
+              ["Total view", fmt(summary.views)],
+              ["Total like", fmt(summary.likes)],
+              ["Total komentar", fmt(summary.comments)],
+              ["Total share", fmt(summary.shares)],
               financial && summary.gmv !== null
-                  ? ['Omzet konten', rupiah(summary.gmv)]
+                  ? ["Omzet konten", rupiah(summary.gmv)]
                   : [
-                        'Pesanan',
+                        "Pesanan",
                         `${fmt(summary.orders)} · ${fmt(summary.units)} pcs`,
                     ],
           ]
@@ -1195,8 +1201,8 @@ function ContentTab({
                 <p className="rounded-lg border border-dashed border-border-subtle px-3 py-8 text-center text-xs text-text-muted">
                     Belum ada konten tercatat
                     {filters.q || filters.from || filters.to
-                        ? ' untuk filter ini'
-                        : ''}
+                        ? " untuk filter ini"
+                        : ""}
                     . Konten masuk otomatis dari TikTok Shop atau dicatat di
                     Analisis Penjualan.
                 </p>
@@ -1256,10 +1262,10 @@ function ContentTab({
                                 <div className="mt-2 flex items-center justify-between gap-2">
                                     <div className="grid flex-1 grid-cols-4 gap-1 text-center tabular-nums">
                                         {[
-                                            ['View', compact(c.views)],
-                                            ['Like', compact(c.likes)],
-                                            ['Komen', compact(c.comments)],
-                                            ['Pesanan', fmt(c.orders)],
+                                            ["View", compact(c.views)],
+                                            ["Like", compact(c.likes)],
+                                            ["Komen", compact(c.comments)],
+                                            ["Pesanan", fmt(c.orders)],
                                         ].map(([l, v]) => (
                                             <div
                                                 key={l}
@@ -1341,7 +1347,7 @@ function ContentTab({
                                                 {(c.duration_seconds ?? 0) >
                                                     0 && (
                                                     <span className="ml-1.5">
-                                                        ·{' '}
+                                                        ·{" "}
                                                         {watchDuration(
                                                             c.duration_seconds ??
                                                                 0,
@@ -1350,11 +1356,11 @@ function ContentTab({
                                                 )}
                                                 {(c.ctr_pct ?? 0) > 0 && (
                                                     <span className="ml-1.5 font-medium text-teal-700">
-                                                        CTR{' '}
+                                                        CTR{" "}
                                                         {(
                                                             c.ctr_pct ?? 0
                                                         ).toLocaleString(
-                                                            'id-ID',
+                                                            "id-ID",
                                                             {
                                                                 maximumFractionDigits: 2,
                                                             },
@@ -1368,7 +1374,7 @@ function ContentTab({
                                                             +
                                                             {compact(
                                                                 c.gained_14d,
-                                                            )}{' '}
+                                                            )}{" "}
                                                             (14 hr)
                                                         </span>
                                                     )}
@@ -1385,7 +1391,7 @@ function ContentTab({
                                                     </p>
                                                 </>
                                             ) : (
-                                                '–'
+                                                "–"
                                             )}
                                         </td>
                                         <td className="px-3 py-2 text-right font-medium text-text-primary">
@@ -1470,41 +1476,41 @@ function ContentPreviewDrawer({
     const videoId = extractTikTokVideoId(content);
 
     useEffect(() => {
-        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
+        const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
     }, [onClose]);
 
     const metrics: [string, string][] = [
-        ['Total view', fmt(content.views)],
+        ["Total view", fmt(content.views)],
         [
-            'Kenaikan 14 hr',
+            "Kenaikan 14 hr",
             content.gained_14d !== null && content.gained_14d > 0
                 ? `+${fmt(content.gained_14d)}`
-                : '–',
+                : "–",
         ],
         [
-            'Durasi video',
+            "Durasi video",
             (content.duration_seconds ?? 0) > 0
                 ? watchDuration(content.duration_seconds ?? 0)
-                : '–',
+                : "–",
         ],
         [
-            'CTR produk',
+            "CTR produk",
             (content.ctr_pct ?? 0) > 0
-                ? `${(content.ctr_pct ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`
-                : '–',
+                ? `${(content.ctr_pct ?? 0).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`
+                : "–",
         ],
-        ['Like', fmt(content.likes)],
-        ['Komentar', fmt(content.comments)],
-        ['Share', fmt(content.shares)],
-        ['Klik produk', fmt(content.product_clicks ?? 0)],
-        ['Pesanan', fmt(content.orders)],
-        ['Pcs terjual', fmt(content.units)],
+        ["Like", fmt(content.likes)],
+        ["Komentar", fmt(content.comments)],
+        ["Share", fmt(content.shares)],
+        ["Klik produk", fmt(content.product_clicks ?? 0)],
+        ["Pesanan", fmt(content.orders)],
+        ["Pcs terjual", fmt(content.units)],
         ...(financial && content.gmv !== null
             ? ([
-                  ['Omzet', rupiah(content.gmv)],
-                  ['GPM (per 1rb view)', rupiah(content.gpm ?? 0)],
+                  ["Omzet", rupiah(content.gmv)],
+                  ["GPM per 1.000 view", rupiah(content.gpm ?? 0)],
               ] as [string, string][])
             : []),
     ];
@@ -1517,7 +1523,7 @@ function ContentPreviewDrawer({
             <aside
                 role="dialog"
                 aria-modal="true"
-                aria-label="Detail & Video Asli Konten"
+                aria-label="Detail dan Video Asli Konten"
                 onClick={(e) => e.stopPropagation()}
                 className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-surface shadow-xl sm:max-h-none sm:max-w-xl sm:rounded-none md:max-w-2xl"
             >
@@ -1575,11 +1581,11 @@ function ContentPreviewDrawer({
                         ))}
                     </div>
 
-                    {content.source === 'api' &&
+                    {content.source === "api" &&
                         content.likes === 0 &&
                         content.comments === 0 && (
                             <p className="rounded-lg border border-sky-200 bg-sky-50/70 px-3 py-2 text-[11px] text-sky-900">
-                                Jika angka like &amp; komentar masih 0, klik{' '}
+                                Jika angka like dan komentar masih 0, klik{" "}
                                 <strong>Sinkron TikTok</strong> untuk menarik
                                 detail video 30 hari terakhir (atau buka
                                 langsung di TikTok jika video tidak ditautkan
@@ -1663,8 +1669,8 @@ function SessionStory({
         setData(null);
         setError(false);
         fetch(`/live/sessions/${id}`, {
-            headers: { Accept: 'application/json' },
-            credentials: 'same-origin',
+            headers: { Accept: "application/json" },
+            credentials: "same-origin",
             signal: ctrl.signal,
         })
             .then((r) => {
@@ -1675,66 +1681,66 @@ function SessionStory({
             })
             .then(setData)
             .catch((e: unknown) => {
-                if (!(e instanceof DOMException && e.name === 'AbortError')) {
+                if (!(e instanceof DOMException && e.name === "AbortError")) {
                     setError(true);
                 }
             });
-        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-        window.addEventListener('keydown', onKey);
+        const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+        window.addEventListener("keydown", onKey);
         return () => {
             ctrl.abort();
-            window.removeEventListener('keydown', onKey);
+            window.removeEventListener("keydown", onKey);
         };
     }, [id, onClose]);
 
     const audienceStats: [string, string][] = data
         ? [
-              ['Total view', fmt(data.views)],
-              ['Penonton unik', fmt(data.unique_viewers)],
+              ["Total view", fmt(data.views)],
+              ["Penonton unik", fmt(data.unique_viewers)],
               [
-                  'Puncak penonton',
-                  data.peak > 0 ? fmt(data.peak) : '– (belum ada data TikTok)',
+                  "Puncak penonton",
+                  data.peak > 0 ? fmt(data.peak) : "– (belum ada data TikTok)",
               ],
-              ['Rata-rata tonton', watchDuration(data.avg_watch_seconds)],
-              ['Like', fmt(data.likes)],
-              ['Komentar', fmt(data.comments)],
-              ['Share', fmt(data.shares)],
-              ['Follower baru', fmt(data.new_followers)],
+              ["Rata-rata tonton", watchDuration(data.avg_watch_seconds)],
+              ["Like", fmt(data.likes)],
+              ["Komentar", fmt(data.comments)],
+              ["Share", fmt(data.shares)],
+              ["Follower baru", fmt(data.new_followers)],
           ]
         : [];
 
     const salesStats: [string, string][] = data
         ? [
-              ['Impresi produk', fmt(data.product_impressions ?? 0)],
-              ['Klik produk', fmt(data.product_clicks)],
+              ["Impresi produk", fmt(data.product_impressions ?? 0)],
+              ["Klik produk", fmt(data.product_clicks)],
               [
-                  'CTR produk',
+                  "CTR produk",
                   (data.ctr_pct ?? 0) > 0
-                      ? `${(data.ctr_pct ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`
-                      : '–',
+                      ? `${(data.ctr_pct ?? 0).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`
+                      : "–",
               ],
               [
-                  'Klik → Order',
+                  "Klik → Order",
                   (data.click_to_order_pct ?? 0) > 0
-                      ? `${(data.click_to_order_pct ?? 0).toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`
-                      : '–',
+                      ? `${(data.click_to_order_pct ?? 0).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`
+                      : "–",
               ],
-              ['Produk dipin', fmt(data.products_pinned ?? 0)],
-              ['Pesanan', fmt(data.orders)],
-              ['Pcs terjual', fmt(data.units)],
+              ["Produk dipin", fmt(data.products_pinned ?? 0)],
+              ["Pesanan", fmt(data.orders)],
+              ["Pcs terjual", fmt(data.units)],
               ...(financial && data.gmv !== null
                   ? ([
-                        ['Omzet', rupiah(data.gmv)],
+                        ["Omzet", rupiah(data.gmv)],
                         ...(data.avg_price && data.avg_price > 0
-                            ? [['Harga rata-rata', rupiah(data.avg_price)]]
+                            ? [["Harga rata-rata", rupiah(data.avg_price)]]
                             : []),
                     ] as [string, string][])
                   : ([
                         [
-                            'Per 1.000 view',
+                            "Per 1.000 view",
                             data.orders_per_1000 !== null
                                 ? `${data.orders_per_1000} pesanan`
-                                : '–',
+                                : "–",
                         ],
                     ] as [string, string][])),
           ]
@@ -1758,16 +1764,16 @@ function SessionStory({
                             Story LIVE
                         </p>
                         <h2 className="truncate text-base font-semibold text-text-primary">
-                            {data ? data.host_name : 'Memuat...'}
+                            {data ? data.host_name : "Memuat..."}
                         </h2>
                         {data && (
                             <p className="text-xs text-text-muted">
-                                {data.title ? `${data.title} · ` : ''}
-                                {dateLong(data.started_at)},{' '}
+                                {data.title ? `${data.title} · ` : ""}
+                                {dateLong(data.started_at)},{" "}
                                 {clock(data.started_at)}
                                 {data.ended_at
                                     ? `–${clock(data.ended_at)}`
-                                    : ''}{' '}
+                                    : ""}{" "}
                                 · {duration(data.minutes)}
                             </p>
                         )}
@@ -1813,7 +1819,7 @@ function SessionStory({
                         <>
                             <div>
                                 <h3 className="mb-1.5 text-[12px] font-semibold text-text-secondary">
-                                    Penonton &amp; Interaksi LIVE
+                                    Penonton dan Interaksi LIVE
                                 </h3>
                                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                                     {audienceStats.map(([l, v]) => (
@@ -1834,7 +1840,7 @@ function SessionStory({
 
                             <div>
                                 <h3 className="mb-1.5 text-[12px] font-semibold text-text-secondary">
-                                    Konversi &amp; Penjualan LIVE
+                                    Konversi dan Penjualan LIVE
                                 </h3>
                                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                                     {salesStats.map(([l, v]) => (
@@ -1859,8 +1865,8 @@ function SessionStory({
                                 </h3>
                                 <p className="text-[11px] text-text-muted">
                                     {data.story.length > 0
-                                        ? `${data.story.length} catatan angka selama LIVE${data.source === 'api' ? ' dari TikTok Shop' : ' dari tim'}.`
-                                        : 'Tidak ada catatan angka per menit untuk LIVE ini (hanya angka akhir).'}
+                                        ? `${data.story.length} catatan angka selama LIVE${data.source === "api" ? " dari TikTok Shop" : " dari tim"}.`
+                                        : "LIVE ini hanya punya angka akhir, tanpa catatan per menit."}
                                 </p>
                                 <ViewerChart
                                     points={data.story.map((p) => ({

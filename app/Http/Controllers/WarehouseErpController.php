@@ -275,7 +275,7 @@ class WarehouseErpController extends Controller
             'received_by' => $request->user()?->id,
         ]);
 
-        return back()->with('success', "PO {$purchaseOrder->po_number} diterima. Stok gudang, batch expired & 3 kanal toko otomatis diperbarui.");
+        return back()->with('success', "PO {$purchaseOrder->po_number} diterima. Stok gudang, batch expired dan 3 kanal toko otomatis diperbarui.");
     }
 
     public function cancelPo(PurchaseOrder $purchaseOrder): RedirectResponse
@@ -400,6 +400,6 @@ class WarehouseErpController extends Controller
             'approved_at' => now(),
         ]);
 
-        return back()->with('success', "Stock Opname {$stockOpname->opname_number} disetujui ({$adjustedCount} SKU disesuaikan & dipush ke 3 toko).");
+        return back()->with('success', "Stock Opname {$stockOpname->opname_number} disetujui ({$adjustedCount} SKU disesuaikan dan dipush ke 3 toko).");
     }
 }

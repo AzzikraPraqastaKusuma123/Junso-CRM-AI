@@ -36,24 +36,24 @@ class AdminDashboardController extends Controller
             ->orderBy('id')
             ->get()
             ->map(function (Channel $ch) use ($shopee, $tiktok): array {
-            $configured = match ($ch->code) {
-                ChannelCode::WebJunso => $ch->is_active && $ch->last_synced_at !== null,
-                ChannelCode::Shopee => $shopee->isConfigured($ch),
-                ChannelCode::TikTok => $tiktok->isConfigured($ch),
-                ChannelCode::OfflineEvent => $ch->is_active,
-            };
+                $configured = match ($ch->code) {
+                    ChannelCode::WebJunso => $ch->is_active && $ch->last_synced_at !== null,
+                    ChannelCode::Shopee => $shopee->isConfigured($ch),
+                    ChannelCode::TikTok => $tiktok->isConfigured($ch),
+                    ChannelCode::OfflineEvent => $ch->is_active,
+                };
 
-            return [
-                'id' => $ch->id,
-                'code' => $ch->code->value,
-                'name' => $ch->name,
-                'mode' => $configured ? 'live' : $ch->mode,
-                'is_configured' => $configured,
-                'is_active' => $ch->is_active,
-                'listings_count' => $ch->listings_count,
-                'last_synced_at' => $ch->last_synced_at?->toIso8601String(),
-            ];
-        })->values()->all();
+                return [
+                    'id' => $ch->id,
+                    'code' => $ch->code->value,
+                    'name' => $ch->name,
+                    'mode' => $configured ? 'live' : $ch->mode,
+                    'is_configured' => $configured,
+                    'is_active' => $ch->is_active,
+                    'listings_count' => $ch->listings_count,
+                    'last_synced_at' => $ch->last_synced_at?->toIso8601String(),
+                ];
+            })->values()->all();
 
         $since24h = now()->subDay();
         $securityStats = [

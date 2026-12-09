@@ -57,7 +57,7 @@ class LiveContentHealthService
         $items = [
             [
                 'key' => 'tiktok_shop',
-                'label' => 'TikTok Shop (LIVE & Video)',
+                'label' => 'TikTok Shop (LIVE dan Video)',
                 'platform' => 'tiktok',
                 'status' => ! $ttConnected ? 'disconnected' : ($ttFailed ? 'error' : 'connected'),
                 'detail' => ! $ttConnected
@@ -172,7 +172,7 @@ class LiveContentHealthService
                 'key' => 'tiktok_content',
                 'label' => 'TikTok Organik',
                 'ok' => $ok,
-                'message' => $ok ? 'Token TikTok Display API aktif & sehat.' : ($this->tiktokContent->status()['last_error'] ?: 'Perlu otorisasi ulang di Setelan API.'),
+                'message' => $ok ? 'Token TikTok Display API aktif dan sehat.' : ($this->tiktokContent->status()['last_error'] ?: 'Perlu otorisasi ulang di Setelan API.'),
             ];
         }
 

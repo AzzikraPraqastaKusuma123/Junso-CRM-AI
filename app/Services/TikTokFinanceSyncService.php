@@ -139,7 +139,7 @@ class TikTokFinanceSyncService
                 message: $result['message'],
                 channel: $channel,
                 severity: SystemAlert::SEVERITY_WARNING,
-                actionHint: 'Pastikan scope seller.finance.info aktif & token TikTok Shop valid di menu Toko Online.',
+                actionHint: 'Pastikan scope seller.finance.info aktif dan token TikTok Shop valid di menu Toko Online.',
                 actionUrl: '/channels',
             );
         }

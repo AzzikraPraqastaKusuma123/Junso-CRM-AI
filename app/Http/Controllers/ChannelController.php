@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\ChannelCode;
 use App\Models\Channel;
+use App\Models\CrmSetting;
 use App\Models\SyncLog;
 use App\Models\SystemAlert;
 use App\Services\Channels\ShopeeAdapter;
@@ -175,7 +176,7 @@ class ChannelController extends Controller
         try {
             $res = $sync->syncCustomersFromWeb($channel);
 
-            return back()->with('success', "Berhasil menyinkronkan {$res['synced']} profil pelanggan & Skin Club.");
+            return back()->with('success', "Berhasil menyinkronkan {$res['synced']} profil pelanggan dan Skin Club.");
         } catch (Throwable $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -452,15 +453,15 @@ class ChannelController extends Controller
 
             // Reset cache status scope affiliate lama & langsung uji tarik data dengan token baru.
             Cache::forget('junso.tiktok_affiliate.recent');
-            \App\Models\CrmSetting::set(TikTokAffiliateSyncService::SETTING_SCOPE_MISSING, '0');
-            \App\Models\CrmSetting::set(TikTokAffiliateSyncService::SETTING_SYNC_STATUS, 'pending');
-            \App\Models\CrmSetting::set(TikTokAffiliateSyncService::SETTING_SYNC_MESSAGE, '');
-            \App\Models\CrmSetting::set(TikTokAffiliateSyncService::SETTING_MARKETPLACE_SCOPE_MISSING, '0');
-            \App\Models\CrmSetting::set(TikTokAffiliateSyncService::SETTING_MARKETPLACE_MESSAGE, '');
+            CrmSetting::set(TikTokAffiliateSyncService::SETTING_SCOPE_MISSING, '0');
+            CrmSetting::set(TikTokAffiliateSyncService::SETTING_SYNC_STATUS, 'pending');
+            CrmSetting::set(TikTokAffiliateSyncService::SETTING_SYNC_MESSAGE, '');
+            CrmSetting::set(TikTokAffiliateSyncService::SETTING_MARKETPLACE_SCOPE_MISSING, '0');
+            CrmSetting::set(TikTokAffiliateSyncService::SETTING_MARKETPLACE_MESSAGE, '');
 
             try {
                 $affiliateSync->sync(30, true);
-            } catch (\Throwable) {
+            } catch (Throwable) {
                 // Status & pesan otomatis dicatat oleh TikTokAffiliateSyncService.
             }
         }

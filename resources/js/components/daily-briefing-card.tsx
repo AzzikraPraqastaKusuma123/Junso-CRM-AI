@@ -24,16 +24,19 @@ type RoleKey = "owner" | "karyawan" | "administrator";
 
 const ROLE_META: Record<RoleKey, { title: string; subtitle: string }> = {
     owner: {
-        title: "Laporan & Strategi AI Hari Ini",
-        subtitle: "Ringkasan omzet, kanal, stok & rekomendasi prioritas · Auto 07:00 & 17:00 WIB",
+        title: "Laporan dan Strategi AI Hari Ini",
+        subtitle:
+            "Ringkasan omzet, kanal, stok dan rekomendasi prioritas · Auto 07:00 dan 17:00 WIB",
     },
     karyawan: {
         title: "Briefing Operasional Hari Ini",
-        subtitle: "Prioritas paket siap kirim, tugas aktif & stok kritis · Auto 07:00 & 17:00 WIB",
+        subtitle:
+            "Prioritas paket siap kirim, tugas aktif dan stok kritis · Auto 07:00 dan 17:00 WIB",
     },
     administrator: {
-        title: "Laporan Kesehatan Sistem & API Harian",
-        subtitle: "Status token, sync marketplace, kuota AI & keamanan · Auto 07:00 & 17:00 WIB",
+        title: "Laporan Kesehatan Sistem dan API Harian",
+        subtitle:
+            "Status token, sync marketplace, kuota AI dan keamanan · Auto 07:00 dan 17:00 WIB",
     },
 };
 
@@ -97,9 +100,12 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
         const ctrl = new AbortController();
         load(ctrl.signal);
 
-        const intervalId = window.setInterval(() => {
-            if (!document.hidden) load();
-        }, 5 * 60 * 1000);
+        const intervalId = window.setInterval(
+            () => {
+                if (!document.hidden) load();
+            },
+            5 * 60 * 1000,
+        );
 
         const onVis = () => {
             if (!document.hidden) load();
@@ -181,8 +187,7 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
         return null;
     }
 
-    const active =
-        history.find((h) => h.id === activeId) ?? briefing;
+    const active = history.find((h) => h.id === activeId) ?? briefing;
     const meta = ROLE_META[role];
     const eng = engineLabel(active.engine);
     const updatedWib = formatTimeWib(active.updated_at);
@@ -203,7 +208,7 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
             aria-label={meta.title}
             className="animate-fade-up overflow-hidden rounded-2xl border border-navy/15 bg-surface shadow-sm"
         >
-            {/* Header Navy Executive — responsif rapi di HP & Desktop */}
+            {/* Header Navy Executive — responsif rapi di HP dan Desktop */}
             <div className="flex flex-col gap-3 bg-gradient-to-r from-[#09103a] via-[#111e5a] to-[#1b2b72] px-3.5 py-3.5 text-white sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <div className="flex min-w-0 items-start gap-3 sm:items-center">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/14 text-white ring-1 ring-white/20 shadow-xs">
@@ -234,7 +239,7 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                         type="button"
                         disabled={refreshing}
                         onClick={() => void handleRefresh()}
-                        title="Hitung ulang laporan & strategi dari data database terbaru"
+                        title="Hitung ulang laporan dan strategi dari data database terbaru"
                         className="inline-flex h-8.5 items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 text-[12px] font-medium text-white transition-colors hover:bg-white/20 disabled:opacity-50"
                     >
                         <RotateCcw
@@ -304,7 +309,7 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                 </div>
             )}
 
-            {/* Isi Laporan & Strategi: KPI + Grafik 2 Kolom + Tabel Platform + Strategi */}
+            {/* Isi Laporan dan Strategi: KPI + Grafik 2 Kolom + Tabel Platform + Strategi */}
             {!collapsed ? (
                 <div className="space-y-4 p-3.5 sm:p-5">
                     {statsBlock && (

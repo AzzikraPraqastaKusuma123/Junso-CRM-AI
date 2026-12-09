@@ -49,7 +49,7 @@ class AiTokenUsage extends Model
             'assistant.chat' => 'Chat Asisten AI',
             'assistant.briefing' => 'Update Harian AI',
             'assistant.ping' => 'Uji Koneksi Asisten',
-            'live.insight' => 'Analisis LIVE & Konten AI',
+            'live.insight' => 'Analisis LIVE dan Konten AI',
             'weekly.recap' => 'Rekap Mingguan AI',
             'customer.insight' => 'Analisis Pelanggan CRM',
             'dashboard.summary' => 'Ringkasan Eksekutif',

@@ -1,4 +1,4 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from "@inertiajs/react";
 import {
     ArrowRightLeft,
     Download,
@@ -8,18 +8,18 @@ import {
     RefreshCw,
     Search,
     Upload,
-} from 'lucide-react';
-import { useState } from 'react';
+} from "lucide-react";
+import { useState } from "react";
 import {
     btn,
     InfoTip,
     PageHeader,
     SectionCard,
     WorkflowStepsBar,
-} from '@/components/ui';
-import { useAccess } from '@/components/activity-feed';
-import { channelBadgeClass, formatDateTime, formatRupiah } from '@/lib/format';
-import type { SharedProps } from '@/types';
+} from "@/components/ui";
+import { useAccess } from "@/components/activity-feed";
+import { channelBadgeClass, formatDateTime, formatRupiah } from "@/lib/format";
+import type { SharedProps } from "@/types";
 
 type SkuRow = {
     id: number;
@@ -46,7 +46,7 @@ type SkuRow = {
         days_of_inventory: number | null;
         estimated_stockout_date: string | null;
         suggested_po_qty: number;
-        urgency: 'critical' | 'warning' | 'safe' | 'idle';
+        urgency: "critical" | "warning" | "safe" | "idle";
     } | null;
     bundle_items: Array<{
         component_sku_id: number;
@@ -144,15 +144,15 @@ export default function InventoryIndex() {
     const lockTitle = (p: Parameters<typeof can>[0]) =>
         can(p)
             ? undefined
-            : 'Perlu izin dari Administrator. Klik untuk minta akses.';
+            : "Perlu izin dari Administrator. Klik untuk minta akses.";
     const openEdit = (sku: SkuRow) =>
-        guard('products.edit', () => setEditing(sku));
+        guard("products.edit", () => setEditing(sku));
     const openLink = (sku: SkuRow) =>
-        guard('products.edit', () => setLinking(sku));
+        guard("products.edit", () => setLinking(sku));
     const openAdjust = (sku: SkuRow) =>
-        guard('stock.manage', () => setAdjusting(sku));
+        guard("stock.manage", () => setAdjusting(sku));
     const toggleListing = (l: { id: number; sync_stock: boolean }) =>
-        guard('products.edit', () =>
+        guard("products.edit", () =>
             router.patch(
                 `/inventory/listings/${l.id}`,
                 { sync_stock: !l.sync_stock },
@@ -165,23 +165,23 @@ export default function InventoryIndex() {
     const [editing, setEditing] = useState<SkuRow | null>(null);
     const [linking, setLinking] = useState<SkuRow | null>(null);
     const [remapping, setRemapping] = useState<{
-        listing: SkuRow['listings'][number];
+        listing: SkuRow["listings"][number];
         currentSku: SkuRow;
     } | null>(null);
     const [adjusting, setAdjusting] = useState<SkuRow | null>(null);
     const [pushingSkuId, setPushingSkuId] = useState<number | null>(null);
-    const [webSyncBusy, setWebSyncBusy] = useState<'pull' | 'push' | null>(
+    const [webSyncBusy, setWebSyncBusy] = useState<"pull" | "push" | null>(
         null,
     );
 
-    const runWebSync = (mode: 'pull' | 'push') =>
-        guard(mode === 'pull' ? 'orders.manage' : 'stock.manage', () =>
+    const runWebSync = (mode: "pull" | "push") =>
+        guard(mode === "pull" ? "orders.manage" : "stock.manage", () =>
             runWebSyncNow(mode),
         );
 
-    const runWebSyncNow = (mode: 'pull' | 'push') => {
+    const runWebSyncNow = (mode: "pull" | "push") => {
         const endpoint =
-            mode === 'pull' ? '/orders/sync-all' : '/inventory/push-all-web';
+            mode === "pull" ? "/orders/sync-all" : "/inventory/push-all-web";
         router.post(
             endpoint,
             {},
@@ -194,7 +194,7 @@ export default function InventoryIndex() {
     };
 
     const handlePushStock = (skuId: number) =>
-        guard('stock.manage', () => pushStockNow(skuId));
+        guard("stock.manage", () => pushStockNow(skuId));
 
     const pushStockNow = (skuId: number) => {
         router.post(
@@ -210,7 +210,7 @@ export default function InventoryIndex() {
 
     const applyFilter = (nextFilter: string, nextSearch = search) => {
         router.get(
-            '/inventory',
+            "/inventory",
             { filter: nextFilter, search: nextSearch },
             { preserveState: true, replace: true },
         );
@@ -249,9 +249,9 @@ export default function InventoryIndex() {
                                 )}
                                 <button
                                     type="button"
-                                    title={lockTitle('products.edit')}
+                                    title={lockTitle("products.edit")}
                                     onClick={() =>
-                                        guard('products.edit', () =>
+                                        guard("products.edit", () =>
                                             setShowImportCsv(true),
                                         )
                                     }
@@ -262,9 +262,9 @@ export default function InventoryIndex() {
                                 </button>
                                 <button
                                     type="button"
-                                    title={lockTitle('products.edit')}
+                                    title={lockTitle("products.edit")}
                                     onClick={() =>
-                                        guard('products.edit', () =>
+                                        guard("products.edit", () =>
                                             setShowCreate(true),
                                         )
                                     }
@@ -282,35 +282,35 @@ export default function InventoryIndex() {
                     steps={[
                         {
                             step: 1,
-                            title: 'Semua Item',
+                            title: "Semua Item",
                             count: allCount,
-                            countLabel: 'item',
-                            onClick: () => applyFilter('all'),
-                            tone: 'indigo',
+                            countLabel: "item",
+                            onClick: () => applyFilter("all"),
+                            tone: "indigo",
                         },
                         {
                             step: 2,
-                            title: 'Produk Jual',
+                            title: "Produk Jual",
                             count: sellableCount,
-                            countLabel: 'SKU',
-                            onClick: () => applyFilter('sellable'),
-                            tone: 'teal',
+                            countLabel: "SKU",
+                            onClick: () => applyFilter("sellable"),
+                            tone: "teal",
                         },
                         {
                             step: 3,
-                            title: 'Bahan Kemas',
+                            title: "Bahan Kemas",
                             count: materialCount,
-                            countLabel: 'item',
-                            onClick: () => applyFilter('material'),
-                            tone: 'slate',
+                            countLabel: "item",
+                            onClick: () => applyFilter("material"),
+                            tone: "slate",
                         },
                         {
                             step: 4,
-                            title: 'Stok Minimum',
+                            title: "Stok Minimum",
                             count: lowStockCount,
-                            countLabel: 'perlu cek',
-                            onClick: () => applyFilter('low_stock'),
-                            tone: 'amber',
+                            countLabel: "perlu cek",
+                            onClick: () => applyFilter("low_stock"),
+                            tone: "amber",
                         },
                     ]}
                 />
@@ -323,47 +323,47 @@ export default function InventoryIndex() {
                                     className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                                         webOverview.connection_ok !== false &&
                                         (webOverview.failed_logs_24h ?? 0) === 0
-                                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                            : 'border-amber-200 bg-amber-50 text-amber-800'
+                                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                            : "border-amber-200 bg-amber-50 text-amber-800"
                                     }`}
                                 >
                                     {webOverview.connection_ok !== false
-                                        ? 'Terhubung'
-                                        : 'Perlu Sinkron'}{' '}
+                                        ? "Terhubung"
+                                        : "Perlu Sinkron"}{" "}
                                     · {webOverview.failed_logs_24h ?? 0} Error
                                 </span>
                                 <span
                                     title={webOverview.source_url}
                                     className="font-semibold text-navy"
                                 >
-                                    Koneksi Stok Gudang ke{' '}
+                                    Koneksi Stok Gudang ke{" "}
                                     {webOverview.connection_label ||
-                                        'Website junso.id'}
+                                        "Website junso.id"}
                                 </span>
                             </div>
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-text-muted">
                                 <span className="tabular-nums text-text-primary">
-                                    Stok Web Terdaftar:{' '}
+                                    Stok Web Terdaftar:{" "}
                                     <strong>
                                         {webOverview.web_stock_total.toLocaleString(
-                                            'id-ID',
-                                        )}{' '}
+                                            "id-ID",
+                                        )}{" "}
                                         pcs
-                                    </strong>{' '}
+                                    </strong>{" "}
                                     ({webOverview.listings_count} SKU)
                                 </span>
                                 <span className="tabular-nums text-text-primary">
-                                    Stok Gudang Jual CRM / Accurate:{' '}
+                                    Stok Gudang Jual CRM / Accurate:{" "}
                                     <strong className="text-navy">
                                         {webOverview.warehouse_sellable_stock.toLocaleString(
-                                            'id-ID',
-                                        )}{' '}
+                                            "id-ID",
+                                        )}{" "}
                                         pcs
                                     </strong>
                                 </span>
                                 {webOverview.last_synced_at && (
                                     <span>
-                                        Sinkron:{' '}
+                                        Sinkron:{" "}
                                         {formatDateTime(
                                             webOverview.last_synced_at,
                                         )}
@@ -376,29 +376,29 @@ export default function InventoryIndex() {
                             <button
                                 type="button"
                                 disabled={webSyncBusy !== null}
-                                onClick={() => runWebSync('pull')}
+                                onClick={() => runWebSync("pull")}
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle px-3 py-1.5 text-[11px] font-semibold bg-surface text-text-primary shadow-xs hover:bg-surface-muted disabled:opacity-60"
                             >
                                 <RefreshCw
-                                    className={`h-3.5 w-3.5 ${webSyncBusy === 'pull' ? 'animate-spin' : ''}`}
+                                    className={`h-3.5 w-3.5 ${webSyncBusy === "pull" ? "animate-spin" : ""}`}
                                 />
-                                {webSyncBusy === 'pull'
-                                    ? 'Menarik...'
-                                    : 'Tarik Data Web'}
+                                {webSyncBusy === "pull"
+                                    ? "Menarik..."
+                                    : "Tarik Data Web"}
                             </button>
                             {canViewReports && (
                                 <button
                                     type="button"
                                     disabled={webSyncBusy !== null}
-                                    onClick={() => runWebSync('push')}
+                                    onClick={() => runWebSync("push")}
                                     className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                                 >
                                     <RefreshCw
-                                        className={`h-3.5 w-3.5 ${webSyncBusy === 'push' ? 'animate-spin' : ''}`}
+                                        className={`h-3.5 w-3.5 ${webSyncBusy === "push" ? "animate-spin" : ""}`}
                                     />
-                                    {webSyncBusy === 'push'
-                                        ? 'Mengirim...'
-                                        : 'Kirim Stok Gudang ke Web'}
+                                    {webSyncBusy === "push"
+                                        ? "Mengirim..."
+                                        : "Kirim Stok Gudang ke Web"}
                                 </button>
                             )}
                         </div>
@@ -408,21 +408,21 @@ export default function InventoryIndex() {
                 <div className="flex flex-col gap-2.5 rounded-2xl border border-border-subtle bg-surface p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
                     <div className="no-scrollbar scroll-fade -mx-1 flex flex-nowrap gap-1.5 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:[mask-image:none]">
                         {[
-                            { key: 'all', label: `Semua Item (${allCount})` },
+                            { key: "all", label: `Semua Item (${allCount})` },
                             {
-                                key: 'sellable',
+                                key: "sellable",
                                 label: `Produk Jual (${sellableCount})`,
                             },
                             {
-                                key: 'material',
+                                key: "material",
                                 label: `Bahan Kemas (${materialCount})`,
                             },
                             {
-                                key: 'low_stock',
+                                key: "low_stock",
                                 label: `Stok Minimum (${lowStockCount})`,
                             },
                             {
-                                key: 'bundle',
+                                key: "bundle",
                                 label: `Paket Bundle (${bundleCount})`,
                             },
                         ].map((tab) => (
@@ -432,8 +432,8 @@ export default function InventoryIndex() {
                                 onClick={() => applyFilter(tab.key)}
                                 className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                                     filters.filter === tab.key
-                                        ? 'border-navy bg-navy text-white'
-                                        : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary'
+                                        ? "border-navy bg-navy text-white"
+                                        : "border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary"
                                 }`}
                             >
                                 {tab.label}
@@ -480,7 +480,7 @@ export default function InventoryIndex() {
                                 </th>
                                 <th className="px-4 py-3 text-right">
                                     Siap Jual / Aman
-                                    <InfoTip text="Stok Siap Jual = Stok Gudang dikurangi Cadangan Aman (Safety Buffer) untuk mencegah oversell di marketplace. Label ±hr adalah perkiraan hari sebelum stok habis." />
+                                    <InfoTip text="Stok Siap Jual = Stok Gudang dikurangi Cadangan Aman untuk mencegah oversell di marketplace. Label ±hr adalah perkiraan hari sebelum stok habis." />
                                 </th>
                                 <th className="px-4 py-3">
                                     Tersambung di Toko
@@ -515,7 +515,7 @@ export default function InventoryIndex() {
                                                     sku.accurate_code.toUpperCase() !==
                                                         sku.sku.toUpperCase() && (
                                                         <span className="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                                                            Kode Acc:{' '}
+                                                            Kode Acc:{" "}
                                                             {sku.accurate_code}
                                                         </span>
                                                     )}
@@ -542,20 +542,20 @@ export default function InventoryIndex() {
                                                 sku.unit) && (
                                                 <p className="mt-0.5 text-[11px] text-text-muted">
                                                     {sku.category_name ||
-                                                        'Umum'}{' '}
-                                                    · Satuan {sku.unit || 'PCS'}
+                                                        "Umum"}{" "}
+                                                    · Satuan {sku.unit || "PCS"}
                                                 </p>
                                             )}
                                             {sku.is_bundle &&
                                                 sku.bundle_items.length > 0 && (
                                                     <p className="mt-0.5 text-[11px] text-text-muted">
-                                                        Isi:{' '}
+                                                        Isi:{" "}
                                                         {sku.bundle_items
                                                             .map(
                                                                 (b) =>
                                                                     `${b.component_sku} x${b.qty}`,
                                                             )
-                                                            .join(' + ')}
+                                                            .join(" + ")}
                                                     </p>
                                                 )}
                                         </td>
@@ -572,8 +572,8 @@ export default function InventoryIndex() {
                                             <span
                                                 className={`text-sm font-semibold ${
                                                     sku.is_low
-                                                        ? 'text-danger'
-                                                        : 'text-text-primary'
+                                                        ? "text-danger"
+                                                        : "text-text-primary"
                                                 }`}
                                             >
                                                 {sku.effective_stock}
@@ -596,26 +596,26 @@ export default function InventoryIndex() {
                                                     .days_of_inventory !==
                                                     null ||
                                                     sku.forecast.urgency ===
-                                                        'critical') && (
+                                                        "critical") && (
                                                     <span
-                                                        title={`Terjual 30 hari: ${sku.forecast.sold_30d} pcs (${sku.forecast.avg_daily_sales}/hr)${sku.forecast.suggested_po_qty > 0 ? ` · Saran PO: +${sku.forecast.suggested_po_qty} pcs` : ''}`}
+                                                        title={`Terjual 30 hari: ${sku.forecast.sold_30d} pcs (${sku.forecast.avg_daily_sales}/hr)${sku.forecast.suggested_po_qty > 0 ? ` · Saran PO: +${sku.forecast.suggested_po_qty} pcs` : ""}`}
                                                         className={`mt-1 inline-block rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${
                                                             sku.forecast
                                                                 .urgency ===
-                                                            'critical'
-                                                                ? 'border-rose-200 bg-rose-50 text-rose-700'
+                                                            "critical"
+                                                                ? "border-rose-200 bg-rose-50 text-rose-700"
                                                                 : sku.forecast
-                                                                      .urgency ===
-                                                                    'warning'
-                                                                  ? 'border-amber-200 bg-amber-50 text-amber-800'
-                                                                  : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                                        .urgency ===
+                                                                    "warning"
+                                                                  ? "border-amber-200 bg-amber-50 text-amber-800"
+                                                                  : "border-emerald-200 bg-emerald-50 text-emerald-700"
                                                         }`}
                                                     >
                                                         {sku.forecast
                                                             .days_of_inventory !==
                                                         null
                                                             ? `±${sku.forecast.days_of_inventory} hr`
-                                                            : 'Perlu restock'}
+                                                            : "Perlu restock"}
                                                     </span>
                                                 )}
                                         </td>
@@ -645,22 +645,22 @@ export default function InventoryIndex() {
                                                                             ? channelBadgeClass(
                                                                                   l.channel_code,
                                                                               )
-                                                                            : 'bg-surface-muted text-text-muted line-through'
+                                                                            : "bg-surface-muted text-text-muted line-through"
                                                                     }`}
                                                                 >
                                                                     {
                                                                         l.channel_name
-                                                                    }{' '}
+                                                                    }{" "}
                                                                     (
                                                                     {l.last_synced_stock ??
-                                                                        '-'}
+                                                                        "-"}
                                                                     )
                                                                 </button>
                                                                 <button
                                                                     type="button"
                                                                     onClick={() =>
                                                                         guard(
-                                                                            'products.edit',
+                                                                            "products.edit",
                                                                             () =>
                                                                                 setRemapping(
                                                                                     {
@@ -687,13 +687,13 @@ export default function InventoryIndex() {
                                                                         ? channelBadgeClass(
                                                                               l.channel_code,
                                                                           )
-                                                                        : 'border-border-subtle bg-surface-muted text-text-muted line-through'
+                                                                        : "border-border-subtle bg-surface-muted text-text-muted line-through"
                                                                 }`}
                                                             >
-                                                                {l.channel_name}{' '}
+                                                                {l.channel_name}{" "}
                                                                 (
                                                                 {l.last_synced_stock ??
-                                                                    '-'}
+                                                                    "-"}
                                                                 )
                                                             </span>
                                                         ),
@@ -750,11 +750,11 @@ export default function InventoryIndex() {
                                                     className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-200 bg-indigo-50/70 px-2 py-1 text-[11px] font-semibold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
                                                 >
                                                     <RefreshCw
-                                                        className={`h-3 w-3 ${pushingSkuId === sku.id ? 'animate-spin' : ''}`}
+                                                        className={`h-3 w-3 ${pushingSkuId === sku.id ? "animate-spin" : ""}`}
                                                     />
                                                     {pushingSkuId === sku.id
-                                                        ? 'Kirim...'
-                                                        : 'Push'}
+                                                        ? "Kirim..."
+                                                        : "Push"}
                                                 </button>
                                             </div>
                                         </td>
@@ -805,19 +805,19 @@ export default function InventoryIndex() {
                                         {sku.is_bundle &&
                                             sku.bundle_items.length > 0 && (
                                                 <p className="mt-0.5 text-[11px] text-text-muted">
-                                                    Isi:{' '}
+                                                    Isi:{" "}
                                                     {sku.bundle_items
                                                         .map(
                                                             (b) =>
                                                                 `${b.component_sku} x${b.qty}`,
                                                         )
-                                                        .join(' + ')}
+                                                        .join(" + ")}
                                                 </p>
                                             )}
                                     </div>
                                     <div className="tabular-nums shrink-0 text-right">
                                         <p
-                                            className={`text-lg leading-none font-semibold ${sku.is_low ? 'text-danger' : 'text-text-primary'}`}
+                                            className={`text-lg leading-none font-semibold ${sku.is_low ? "text-danger" : "text-text-primary"}`}
                                         >
                                             {sku.effective_stock}
                                             <span className="ml-0.5 text-xs font-normal text-text-muted">
@@ -831,24 +831,24 @@ export default function InventoryIndex() {
                                             (sku.forecast.days_of_inventory !==
                                                 null ||
                                                 sku.forecast.urgency ===
-                                                    'critical') && (
+                                                    "critical") && (
                                                 <span
                                                     className={`mt-1 inline-block rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${
                                                         sku.forecast.urgency ===
-                                                        'critical'
-                                                            ? 'border-rose-200 bg-rose-50 text-rose-700'
+                                                        "critical"
+                                                            ? "border-rose-200 bg-rose-50 text-rose-700"
                                                             : sku.forecast
-                                                                  .urgency ===
-                                                                'warning'
-                                                              ? 'border-amber-200 bg-amber-50 text-amber-800'
-                                                              : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                                    .urgency ===
+                                                                "warning"
+                                                              ? "border-amber-200 bg-amber-50 text-amber-800"
+                                                              : "border-emerald-200 bg-emerald-50 text-emerald-700"
                                                     }`}
                                                 >
                                                     {sku.forecast
                                                         .days_of_inventory !==
                                                     null
                                                         ? `Habis ±${sku.forecast.days_of_inventory}h`
-                                                        : 'Perlu restock'}
+                                                        : "Perlu restock"}
                                                 </span>
                                             )}
                                     </div>
@@ -871,19 +871,19 @@ export default function InventoryIndex() {
                                                                 ? channelBadgeClass(
                                                                       l.channel_code,
                                                                   )
-                                                                : 'bg-surface-muted text-text-muted line-through'
+                                                                : "bg-surface-muted text-text-muted line-through"
                                                         }`}
                                                     >
                                                         {l.channel_name} (
                                                         {l.last_synced_stock ??
-                                                            '-'}
+                                                            "-"}
                                                         )
                                                     </button>
                                                     <button
                                                         type="button"
                                                         onClick={() =>
                                                             guard(
-                                                                'products.edit',
+                                                                "products.edit",
                                                                 () =>
                                                                     setRemapping(
                                                                         {
@@ -910,11 +910,11 @@ export default function InventoryIndex() {
                                                             ? channelBadgeClass(
                                                                   l.channel_code,
                                                               )
-                                                            : 'border-border-subtle bg-surface-muted text-text-muted line-through'
+                                                            : "border-border-subtle bg-surface-muted text-text-muted line-through"
                                                     }`}
                                                 >
                                                     {l.channel_name} (
-                                                    {l.last_synced_stock ?? '-'}
+                                                    {l.last_synced_stock ?? "-"}
                                                     )
                                                 </span>
                                             ),
@@ -962,13 +962,13 @@ export default function InventoryIndex() {
                                         <RefreshCw
                                             className={
                                                 pushingSkuId === sku.id
-                                                    ? 'animate-spin'
-                                                    : ''
+                                                    ? "animate-spin"
+                                                    : ""
                                             }
                                         />
                                         {pushingSkuId === sku.id
-                                            ? 'Mengirim…'
-                                            : 'Kirim ke toko'}
+                                            ? "Mengirim…"
+                                            : "Kirim ke toko"}
                                     </button>
                                 </div>
                             </div>
@@ -996,14 +996,14 @@ export default function InventoryIndex() {
                                             <span
                                                 className={`tabular-nums rounded-lg px-2 py-0.5 text-[11px] font-semibold ${
                                                     m.delta >= 0
-                                                        ? 'bg-emerald-50 text-emerald-700'
-                                                        : 'bg-rose-50 text-danger'
+                                                        ? "bg-emerald-50 text-emerald-700"
+                                                        : "bg-rose-50 text-danger"
                                                 }`}
                                             >
                                                 {m.delta > 0
                                                     ? `+${m.delta}`
                                                     : m.delta}
-                                                {' → '}Sisa {m.stock_after}
+                                                {" → "}Sisa {m.stock_after}
                                             </span>
                                         </div>
                                         <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-text-muted">
@@ -1055,8 +1055,8 @@ export default function InventoryIndex() {
                                                 <td
                                                     className={`py-2 pr-3 text-right font-semibold ${
                                                         m.delta >= 0
-                                                            ? 'text-emerald-700'
-                                                            : 'text-danger'
+                                                            ? "text-emerald-700"
+                                                            : "text-danger"
                                                     }`}
                                                 >
                                                     {m.delta > 0
@@ -1072,7 +1072,7 @@ export default function InventoryIndex() {
                                                 <td className="py-2 text-text-muted">
                                                     {m.note ??
                                                         m.reference_id ??
-                                                        '—'}
+                                                        "—"}
                                                 </td>
                                             </tr>
                                         ))}
@@ -1139,7 +1139,7 @@ function ImportAccurateCsvModal({ onClose }: { onClose: () => void }) {
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        form.post('/inventory/import-accurate', {
+        form.post("/inventory/import-accurate", {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => onClose(),
@@ -1173,7 +1173,7 @@ function ImportAccurateCsvModal({ onClose }: { onClose: () => void }) {
                         required
                         onChange={(e) =>
                             form.setData(
-                                'csv_file',
+                                "csv_file",
                                 e.target.files?.[0] ?? null,
                             )
                         }
@@ -1199,7 +1199,7 @@ function ImportAccurateCsvModal({ onClose }: { onClose: () => void }) {
                         disabled={form.processing}
                         className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
-                        {form.processing ? 'Mengimpor...' : 'Mulai Impor CSV'}
+                        {form.processing ? "Mengimpor..." : "Mulai Impor CSV"}
                     </button>
                 </div>
             </form>
@@ -1237,8 +1237,8 @@ function EditSkuModal({
     }>({
         name: sku.name,
         accurate_code: sku.accurate_code ?? sku.sku,
-        category_name: sku.category_name ?? 'Skincare',
-        unit: sku.unit ?? (sku.is_bundle ? 'Paket' : 'PCS'),
+        category_name: sku.category_name ?? "Skincare",
+        unit: sku.unit ?? (sku.is_bundle ? "Paket" : "PCS"),
         price: sku.price ?? 0,
         cost_price: sku.cost_price ?? 0,
         packaging_cost: sku.packaging_cost ?? 0,
@@ -1255,7 +1255,7 @@ function EditSkuModal({
     const addComponent = () => {
         const candidates = componentOptions.filter((c) => c.id !== sku.id);
         if (candidates.length === 0) return;
-        form.setData('bundle_items', [
+        form.setData("bundle_items", [
             ...form.data.bundle_items,
             { component_sku_id: candidates[0].id, qty: 1 },
         ]);
@@ -1292,7 +1292,7 @@ function EditSkuModal({
                     <input
                         required
                         value={form.data.name}
-                        onChange={(e) => form.setData('name', e.target.value)}
+                        onChange={(e) => form.setData("name", e.target.value)}
                         className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                     />
                     {form.errors.name && (
@@ -1310,7 +1310,7 @@ function EditSkuModal({
                         <input
                             value={form.data.accurate_code}
                             onChange={(e) =>
-                                form.setData('accurate_code', e.target.value)
+                                form.setData("accurate_code", e.target.value)
                             }
                             className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
                         />
@@ -1322,7 +1322,7 @@ function EditSkuModal({
                         <input
                             value={form.data.category_name}
                             onChange={(e) =>
-                                form.setData('category_name', e.target.value)
+                                form.setData("category_name", e.target.value)
                             }
                             className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                         />
@@ -1334,7 +1334,7 @@ function EditSkuModal({
                         <select
                             value={form.data.unit}
                             onChange={(e) =>
-                                form.setData('unit', e.target.value)
+                                form.setData("unit", e.target.value)
                             }
                             className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
                         >
@@ -1355,7 +1355,7 @@ function EditSkuModal({
                             min={0}
                             value={form.data.price}
                             onChange={(e) =>
-                                form.setData('price', Number(e.target.value))
+                                form.setData("price", Number(e.target.value))
                             }
                             className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                         />
@@ -1371,7 +1371,7 @@ function EditSkuModal({
                             value={form.data.safety_buffer}
                             onChange={(e) =>
                                 form.setData(
-                                    'safety_buffer',
+                                    "safety_buffer",
                                     Number(e.target.value),
                                 )
                             }
@@ -1389,7 +1389,7 @@ function EditSkuModal({
                             value={form.data.cost_price}
                             onChange={(e) =>
                                 form.setData(
-                                    'cost_price',
+                                    "cost_price",
                                     Number(e.target.value),
                                 )
                             }
@@ -1406,7 +1406,7 @@ function EditSkuModal({
                             value={form.data.packaging_cost}
                             onChange={(e) =>
                                 form.setData(
-                                    'packaging_cost',
+                                    "packaging_cost",
                                     Number(e.target.value),
                                 )
                             }
@@ -1420,7 +1420,7 @@ function EditSkuModal({
                         type="checkbox"
                         checked={form.data.is_sellable}
                         onChange={(e) =>
-                            form.setData('is_sellable', e.target.checked)
+                            form.setData("is_sellable", e.target.checked)
                         }
                         className="accent-navy"
                     />
@@ -1433,7 +1433,7 @@ function EditSkuModal({
                         type="checkbox"
                         checked={form.data.is_bundle}
                         onChange={(e) =>
-                            form.setData('is_bundle', e.target.checked)
+                            form.setData("is_bundle", e.target.checked)
                         }
                         className="accent-navy"
                     />
@@ -1469,7 +1469,7 @@ function EditSkuModal({
                                                 e.target.value,
                                             ),
                                         };
-                                        form.setData('bundle_items', next);
+                                        form.setData("bundle_items", next);
                                     }}
                                     className="flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
                                 >
@@ -1493,7 +1493,7 @@ function EditSkuModal({
                                             ...next[idx],
                                             qty: Number(e.target.value),
                                         };
-                                        form.setData('bundle_items', next);
+                                        form.setData("bundle_items", next);
                                     }}
                                     className="w-16 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs"
                                 />
@@ -1501,7 +1501,7 @@ function EditSkuModal({
                                     type="button"
                                     onClick={() =>
                                         form.setData(
-                                            'bundle_items',
+                                            "bundle_items",
                                             form.data.bundle_items.filter(
                                                 (_, i) => i !== idx,
                                             ),
@@ -1521,7 +1521,7 @@ function EditSkuModal({
                         type="checkbox"
                         checked={form.data.is_active}
                         onChange={(e) =>
-                            form.setData('is_active', e.target.checked)
+                            form.setData("is_active", e.target.checked)
                         }
                         className="accent-navy"
                     />
@@ -1541,7 +1541,7 @@ function EditSkuModal({
                         disabled={form.processing}
                         className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
-                        {form.processing ? 'Menyimpan...' : 'Simpan Perubahan'}
+                        {form.processing ? "Menyimpan..." : "Simpan Perubahan"}
                     </button>
                 </div>
             </form>
@@ -1559,11 +1559,11 @@ function LinkListingModal({
     onClose: () => void;
 }) {
     const defaultChannel =
-        channels.find((c) => c.code !== 'web_junso') ?? channels[0];
+        channels.find((c) => c.code !== "web_junso") ?? channels[0];
     const form = useForm({
         channel_id: defaultChannel?.id ?? 1,
-        external_product_id: '',
-        external_variant_id: '',
+        external_product_id: "",
+        external_variant_id: "",
         external_sku: sku.sku,
         sync_stock: true,
     });
@@ -1599,7 +1599,7 @@ function LinkListingModal({
                     <select
                         value={form.data.channel_id}
                         onChange={(e) =>
-                            form.setData('channel_id', Number(e.target.value))
+                            form.setData("channel_id", Number(e.target.value))
                         }
                         className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
                     >
@@ -1621,7 +1621,7 @@ function LinkListingModal({
                             value={form.data.external_product_id}
                             onChange={(e) =>
                                 form.setData(
-                                    'external_product_id',
+                                    "external_product_id",
                                     e.target.value,
                                 )
                             }
@@ -1637,7 +1637,7 @@ function LinkListingModal({
                             value={form.data.external_variant_id}
                             onChange={(e) =>
                                 form.setData(
-                                    'external_variant_id',
+                                    "external_variant_id",
                                     e.target.value,
                                 )
                             }
@@ -1654,7 +1654,7 @@ function LinkListingModal({
                     <input
                         value={form.data.external_sku}
                         onChange={(e) =>
-                            form.setData('external_sku', e.target.value)
+                            form.setData("external_sku", e.target.value)
                         }
                         className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                     />
@@ -1665,7 +1665,7 @@ function LinkListingModal({
                         type="checkbox"
                         checked={form.data.sync_stock}
                         onChange={(e) =>
-                            form.setData('sync_stock', e.target.checked)
+                            form.setData("sync_stock", e.target.checked)
                         }
                         className="accent-navy"
                     />
@@ -1685,7 +1685,7 @@ function LinkListingModal({
                         disabled={form.processing}
                         className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
-                        {form.processing ? 'Menyimpan...' : 'Simpan Tautan'}
+                        {form.processing ? "Menyimpan..." : "Simpan Tautan"}
                     </button>
                 </div>
             </form>
@@ -1700,7 +1700,7 @@ function AdjustStockModal({
     sku: SkuRow;
     onClose: () => void;
 }) {
-    const form = useForm({ delta: 0, note: '' });
+    const form = useForm({ delta: 0, note: "" });
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -1733,7 +1733,7 @@ function AdjustStockModal({
                         required
                         value={form.data.delta}
                         onChange={(e) =>
-                            form.setData('delta', Number(e.target.value))
+                            form.setData("delta", Number(e.target.value))
                         }
                         className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                     />
@@ -1744,7 +1744,7 @@ function AdjustStockModal({
                     </label>
                     <input
                         value={form.data.note}
-                        onChange={(e) => form.setData('note', e.target.value)}
+                        onChange={(e) => form.setData("note", e.target.value)}
                         placeholder="Contoh: Barang baru datang / cek fisik gudang"
                         className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                     />
@@ -1792,9 +1792,9 @@ function CreateSkuModal({
         is_bundle: boolean;
         bundle_items: Array<{ component_sku_id: number; qty: number }>;
     }>({
-        sku: '',
-        name: '',
-        category_name: '',
+        sku: "",
+        name: "",
+        category_name: "",
         price: 0,
         stock_on_hand: 0,
         safety_buffer: 2,
@@ -1804,7 +1804,7 @@ function CreateSkuModal({
 
     const addComponent = () => {
         if (componentOptions.length === 0) return;
-        form.setData('bundle_items', [
+        form.setData("bundle_items", [
             ...form.data.bundle_items,
             { component_sku_id: componentOptions[0].id, qty: 1 },
         ]);
@@ -1812,7 +1812,7 @@ function CreateSkuModal({
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        form.post('/inventory/skus', {
+        form.post("/inventory/skus", {
             onSuccess: () => onClose(),
         });
     };
@@ -1836,7 +1836,7 @@ function CreateSkuModal({
                             required
                             value={form.data.sku}
                             onChange={(e) =>
-                                form.setData('sku', e.target.value)
+                                form.setData("sku", e.target.value)
                             }
                             placeholder="JUNSO-PAKET-1"
                             className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
@@ -1852,7 +1852,7 @@ function CreateSkuModal({
                             min={0}
                             value={form.data.price}
                             onChange={(e) =>
-                                form.setData('price', Number(e.target.value))
+                                form.setData("price", Number(e.target.value))
                             }
                             className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                         />
@@ -1866,8 +1866,8 @@ function CreateSkuModal({
                     <input
                         required
                         value={form.data.name}
-                        onChange={(e) => form.setData('name', e.target.value)}
-                        placeholder="Contoh: Paket Glowing Pagi & Malam"
+                        onChange={(e) => form.setData("name", e.target.value)}
+                        placeholder="Contoh: Paket Glowing Pagi dan Malam"
                         className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                     />
                 </div>
@@ -1877,7 +1877,7 @@ function CreateSkuModal({
                         type="checkbox"
                         checked={form.data.is_bundle}
                         onChange={(e) =>
-                            form.setData('is_bundle', e.target.checked)
+                            form.setData("is_bundle", e.target.checked)
                         }
                         className="accent-navy"
                     />
@@ -1897,7 +1897,7 @@ function CreateSkuModal({
                                 value={form.data.stock_on_hand}
                                 onChange={(e) =>
                                     form.setData(
-                                        'stock_on_hand',
+                                        "stock_on_hand",
                                         Number(e.target.value),
                                     )
                                 }
@@ -1915,7 +1915,7 @@ function CreateSkuModal({
                             value={form.data.safety_buffer}
                             onChange={(e) =>
                                 form.setData(
-                                    'safety_buffer',
+                                    "safety_buffer",
                                     Number(e.target.value),
                                 )
                             }
@@ -1952,7 +1952,7 @@ function CreateSkuModal({
                                                 e.target.value,
                                             ),
                                         };
-                                        form.setData('bundle_items', next);
+                                        form.setData("bundle_items", next);
                                     }}
                                     className="flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
                                 >
@@ -1974,7 +1974,7 @@ function CreateSkuModal({
                                             ...next[idx],
                                             qty: Number(e.target.value),
                                         };
-                                        form.setData('bundle_items', next);
+                                        form.setData("bundle_items", next);
                                     }}
                                     className="w-16 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs"
                                 />
@@ -2010,7 +2010,7 @@ function RemapListingModal({
     skuOptions,
     onClose,
 }: {
-    listing: SkuRow['listings'][number];
+    listing: SkuRow["listings"][number];
     currentSku: SkuRow;
     skuOptions: Array<{
         id: number;
@@ -2021,7 +2021,7 @@ function RemapListingModal({
     }>;
     onClose: () => void;
 }) {
-    const [filterText, setFilterText] = useState('');
+    const [filterText, setFilterText] = useState("");
     const form = useForm({
         master_sku_id: currentSku.id,
         relink_orders: true,
@@ -2055,15 +2055,15 @@ function RemapListingModal({
                     </h2>
                     <p className="mt-0.5 text-xs text-text-muted">
                         Petakan listing marketplace ini ke Master SKU gudang
-                        yang benar agar stok &amp; laporan terhubung otomatis.
+                        yang benar agar stok dan laporan terhubung otomatis.
                     </p>
                 </div>
 
                 <div className="rounded-xl border border-border-subtle bg-surface-muted/50 p-3 text-xs">
                     <p className="font-semibold text-text-primary">
-                        {listing.channel_name} ·{' '}
+                        {listing.channel_name} ·{" "}
                         <span className="font-mono text-navy">
-                            {listing.external_sku || 'Tanpa Seller SKU'}
+                            {listing.external_sku || "Tanpa Seller SKU"}
                         </span>
                     </p>
                     {listing.external_name && (
@@ -2072,10 +2072,10 @@ function RemapListingModal({
                         </p>
                     )}
                     <p className="mt-1 text-[11px] text-text-muted">
-                        Saat ini tertaut ke:{' '}
+                        Saat ini tertaut ke:{" "}
                         <strong className="font-mono text-text-primary">
                             {currentSku.sku}
-                        </strong>{' '}
+                        </strong>{" "}
                         ({currentSku.name})
                     </p>
                 </div>
@@ -2094,7 +2094,7 @@ function RemapListingModal({
                         value={form.data.master_sku_id}
                         onChange={(e) =>
                             form.setData(
-                                'master_sku_id',
+                                "master_sku_id",
                                 Number(e.target.value),
                             )
                         }
@@ -2102,8 +2102,10 @@ function RemapListingModal({
                     >
                         {filtered.map((s) => (
                             <option key={s.id} value={s.id}>
-                                {s.sku} — {s.name}{' '}
-                                {s.is_bundle ? '(Paket)' : `(Stok ${s.stock_on_hand})`}
+                                {s.sku} — {s.name}{" "}
+                                {s.is_bundle
+                                    ? "(Paket)"
+                                    : `(Stok ${s.stock_on_hand})`}
                             </option>
                         ))}
                     </select>
@@ -2114,16 +2116,16 @@ function RemapListingModal({
                         type="checkbox"
                         checked={form.data.relink_orders}
                         onChange={(e) =>
-                            form.setData('relink_orders', e.target.checked)
+                            form.setData("relink_orders", e.target.checked)
                         }
                         className="mt-0.5 accent-navy"
                     />
                     <span>
-                        Ikut tautkan riwayat item pesanan dengan SKU{' '}
+                        Ikut tautkan riwayat item pesanan dengan SKU{" "}
                         <code className="font-mono">
-                            {listing.external_sku || '-'}
-                        </code>{' '}
-                        ke Master SKU tujuan agar analitik &amp; HPP akurat.
+                            {listing.external_sku || "-"}
+                        </code>{" "}
+                        ke Master SKU tujuan agar analitik dan HPP akurat.
                     </span>
                 </label>
 
@@ -2141,8 +2143,8 @@ function RemapListingModal({
                         className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
                         {form.processing
-                            ? 'Memindahkan...'
-                            : 'Simpan Pemetaan SKU'}
+                            ? "Memindahkan..."
+                            : "Simpan Pemetaan SKU"}
                     </button>
                 </div>
             </form>

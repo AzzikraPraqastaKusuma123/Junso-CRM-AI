@@ -1,15 +1,15 @@
-﻿import { Head, Link, usePage } from '@inertiajs/react';
-import { Check, Copy, MessageSquareText } from 'lucide-react';
-import { useState } from 'react';
-import { PageHeader, SectionCard } from '@/components/ui';
+﻿import { Head, Link, usePage } from "@inertiajs/react";
+import { Check, Copy, MessageSquareText } from "lucide-react";
+import { useState } from "react";
+import { PageHeader, SectionCard } from "@/components/ui";
 import {
     channelBadgeClass,
     formatDateTime,
     formatRupiah,
     rfmBadgeClass,
     statusBadgeClass,
-} from '@/lib/format';
-import type { CustomerInsight, SharedProps } from '@/types';
+} from "@/lib/format";
+import type { CustomerInsight, SharedProps } from "@/types";
 
 type CustomerShowProps = SharedProps & {
     customer: {
@@ -60,13 +60,13 @@ export default function CustomerShow() {
             const token =
                 document
                     .querySelector('meta[name="csrf-token"]')
-                    ?.getAttribute('content') ?? '';
+                    ?.getAttribute("content") ?? "";
             const res = await fetch(`/customers/${customer.id}/ai-insight`, {
-                method: 'POST',
+                method: "POST",
                 headers: {
-                    Accept: 'application/json',
-                    'X-CSRF-TOKEN': token,
-                    'X-Requested-With': 'XMLHttpRequest',
+                    Accept: "application/json",
+                    "X-CSRF-TOKEN": token,
+                    "X-Requested-With": "XMLHttpRequest",
                 },
             });
             if (res.ok) {
@@ -111,7 +111,7 @@ export default function CustomerShow() {
                                 className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                             >
                                 <MessageSquareText className="h-3.5 w-3.5" />
-                                {loading ? 'Memproses...' : 'Buat Sapaan WA'}
+                                {loading ? "Memproses..." : "Buat Sapaan WA"}
                             </button>
                         </>
                     }
@@ -210,12 +210,12 @@ export default function CustomerShow() {
                                         No. WhatsApp
                                     </dt>
                                     <dd className="font-mono font-semibold text-text-primary">
-                                        {customer.phone_normalized || '—'}
+                                        {customer.phone_normalized || "—"}
                                     </dd>
                                 </div>
                                 <div>
                                     <dt className="text-text-muted">Email</dt>
-                                    <dd>{customer.email || '—'}</dd>
+                                    <dd>{customer.email || "—"}</dd>
                                 </div>
                                 <div>
                                     <dt className="text-text-muted">
@@ -224,7 +224,7 @@ export default function CustomerShow() {
                                     <dd>
                                         {[customer.city, customer.province]
                                             .filter(Boolean)
-                                            .join(', ') || '—'}
+                                            .join(", ") || "—"}
                                     </dd>
                                 </div>
                                 <div>
@@ -236,7 +236,7 @@ export default function CustomerShow() {
                                         {canViewReports &&
                                         customer.total_spent !== null
                                             ? ` · ${formatRupiah(customer.total_spent)}`
-                                            : ''}
+                                            : ""}
                                     </dd>
                                 </div>
                                 <div>
@@ -258,10 +258,10 @@ export default function CustomerShow() {
                                     </dt>
                                     <dd className="font-mono font-semibold text-navy">
                                         {customer.member_no ||
-                                            'Belum terdaftar VIP'}
+                                            "Belum terdaftar VIP"}
                                         {customer.membership_status
                                             ? ` (${customer.membership_status})`
-                                            : ''}
+                                            : ""}
                                     </dd>
                                 </div>
                                 <div>
@@ -276,7 +276,7 @@ export default function CustomerShow() {
                                     <dt className="text-text-muted">
                                         Tipe Kulit
                                     </dt>
-                                    <dd>{customer.skin_type || '—'}</dd>
+                                    <dd>{customer.skin_type || "—"}</dd>
                                 </div>
                                 <div>
                                     <dt className="text-text-muted">
@@ -284,15 +284,15 @@ export default function CustomerShow() {
                                     </dt>
                                     <dd>
                                         {customer.goals.length > 0
-                                            ? customer.goals.join(', ')
-                                            : '—'}
+                                            ? customer.goals.join(", ")
+                                            : "—"}
                                     </dd>
                                 </div>
                                 <div>
                                     <dt className="text-text-muted">
                                         Produk yang Diminati
                                     </dt>
-                                    <dd>{customer.interest || '—'}</dd>
+                                    <dd>{customer.interest || "—"}</dd>
                                 </div>
                             </dl>
                         </SectionCard>
@@ -328,7 +328,7 @@ export default function CustomerShow() {
                                                 </span>
                                             </div>
                                             <p className="mt-1 text-xs text-text-muted">
-                                                {order.items_summary || '—'}
+                                                {order.items_summary || "—"}
                                             </p>
                                             <p className="text-[11px] text-text-muted">
                                                 {formatDateTime(
@@ -343,7 +343,7 @@ export default function CustomerShow() {
                                                     ? formatRupiah(
                                                           order.gross_amount,
                                                       )
-                                                    : 'Mode Staf'}
+                                                    : "Mode Staf"}
                                             </p>
                                             <span
                                                 className={`mt-1 inline-block rounded border px-1.5 py-0.5 text-[11px] font-semibold ${statusBadgeClass(order.status_unified)}`}

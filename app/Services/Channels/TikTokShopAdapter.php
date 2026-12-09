@@ -214,7 +214,7 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
                 'ok' => false,
                 'unconfigured' => true,
                 'mode' => 'live',
-                'message' => 'Akun TikTok Shop belum terhubung. Lengkapi App Key & App Secret di Setelan API lalu klik Sambungkan Akun TikTok Shop.',
+                'message' => 'Akun TikTok Shop belum terhubung. Lengkapi App Key dan App Secret di Setelan API lalu klik Sambungkan Akun TikTok Shop.',
             ];
         }
 

@@ -1,13 +1,9 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
-import { MessageCircle, RefreshCw, Search, Sparkles } from 'lucide-react';
-import { useState } from 'react';
-import { InfoTip, PageHeader, Pagination, SectionCard } from '@/components/ui';
-import {
-    formatDateTime,
-    formatRupiah,
-    rfmBadgeClass,
-} from '@/lib/format';
-import type { Paginated, SharedProps } from '@/types';
+import { Head, Link, router, usePage } from "@inertiajs/react";
+import { MessageCircle, RefreshCw, Search, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { InfoTip, PageHeader, Pagination, SectionCard } from "@/components/ui";
+import { formatDateTime, formatRupiah, rfmBadgeClass } from "@/lib/format";
+import type { Paginated, SharedProps } from "@/types";
 
 type CustomerRow = {
     id: number;
@@ -72,7 +68,7 @@ export default function CustomersIndex() {
 
     const handleRecalculateRfm = () => {
         router.post(
-            '/customers/recalculate-rfm',
+            "/customers/recalculate-rfm",
             {},
             {
                 preserveScroll: true,
@@ -82,9 +78,9 @@ export default function CustomersIndex() {
         );
     };
 
-    const navigate = (patch: Partial<CustomersProps['filters']>) => {
+    const navigate = (patch: Partial<CustomersProps["filters"]>) => {
         router.get(
-            '/customers',
+            "/customers",
             { ...filters, ...patch },
             { preserveState: true, replace: true },
         );
@@ -105,11 +101,9 @@ export default function CustomersIndex() {
                             className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                         >
                             <RefreshCw
-                                className={`h-3.5 w-3.5 ${recalculating ? 'animate-spin' : ''}`}
+                                className={`h-3.5 w-3.5 ${recalculating ? "animate-spin" : ""}`}
                             />
-                            {recalculating
-                                ? 'Menghitung...'
-                                : 'Perbarui Grup'}
+                            {recalculating ? "Menghitung..." : "Perbarui Grup"}
                         </button>
                     }
                 />
@@ -146,8 +140,8 @@ export default function CustomersIndex() {
                             </p>
                             <p className="tabular-nums mt-1 text-xl font-semibold text-text-primary">
                                 {customerSummary.points_total.toLocaleString(
-                                    'id-ID',
-                                )}{' '}
+                                    "id-ID",
+                                )}{" "}
                                 poin
                             </p>
                         </div>
@@ -157,12 +151,12 @@ export default function CustomersIndex() {
                 {repeatOrderQueue.length > 0 && (
                     <SectionCard
                         title={`Antrean Follow-Up Repeat Order Skincare (30–90 Hari · ${repeatDueCount} Pelanggan)`}
-                        subtitle="Siklus habis pakai skincare 1–3 bulan. Klik Chat WA untuk kirim pesan sapaan & tawaran restock otomatis."
+                        subtitle="Siklus habis pakai skincare 1–3 bulan. Klik Chat WA untuk kirim pesan sapaan dan tawaran restock otomatis."
                         action={
                             <button
                                 type="button"
                                 onClick={() =>
-                                    navigate({ segment: 'repeat_due' })
+                                    navigate({ segment: "repeat_due" })
                                 }
                                 className="text-xs font-semibold text-navy hover:underline"
                             >
@@ -185,11 +179,12 @@ export default function CustomersIndex() {
                                                 {item.name}
                                             </Link>
                                             <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 tabular-nums">
-                                                {item.days_since_last_order} hr lalu
+                                                {item.days_since_last_order} hr
+                                                lalu
                                             </span>
                                         </div>
                                         <p className="mt-1 truncate text-[11px] text-text-muted">
-                                            Terakhir beli:{' '}
+                                            Terakhir beli:{" "}
                                             <strong className="text-text-primary">
                                                 {item.last_product}
                                             </strong>
@@ -198,14 +193,14 @@ export default function CustomersIndex() {
                                             {item.orders_count}x belanja
                                             {item.skin_type
                                                 ? ` · Kulit ${item.skin_type}`
-                                                : ''}
-                                            {item.city ? ` · ${item.city}` : ''}
+                                                : ""}
+                                            {item.city ? ` · ${item.city}` : ""}
                                         </p>
                                     </div>
                                     <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-emerald-200/60 pt-2">
                                         <span className="truncate font-mono text-[11px] text-text-muted">
                                             {item.phone_normalized ||
-                                                'Belum ada nomor WA'}
+                                                "Belum ada nomor WA"}
                                         </span>
                                         {item.wa_url ? (
                                             <a
@@ -236,22 +231,22 @@ export default function CustomersIndex() {
                     <div className="no-scrollbar scroll-fade -mx-1 flex flex-nowrap gap-1.5 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:[mask-image:none]">
                         <button
                             type="button"
-                            onClick={() => navigate({ segment: 'all' })}
+                            onClick={() => navigate({ segment: "all" })}
                             className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                                filters.segment === 'all'
-                                    ? 'border-navy bg-navy text-white'
-                                    : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary'
+                                filters.segment === "all"
+                                    ? "border-navy bg-navy text-white"
+                                    : "border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary"
                             }`}
                         >
                             Semua Kelompok
                         </button>
                         <button
                             type="button"
-                            onClick={() => navigate({ segment: 'repeat_due' })}
+                            onClick={() => navigate({ segment: "repeat_due" })}
                             className={`inline-flex shrink-0 items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                                filters.segment === 'repeat_due'
-                                    ? 'border-emerald-700 bg-emerald-700 text-white'
-                                    : 'border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:border-emerald-600'
+                                filters.segment === "repeat_due"
+                                    ? "border-emerald-700 bg-emerald-700 text-white"
+                                    : "border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:border-emerald-600"
                             }`}
                         >
                             <Sparkles className="h-3 w-3" />
@@ -264,8 +259,8 @@ export default function CustomersIndex() {
                                 onClick={() => navigate({ segment: seg.value })}
                                 className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                                     filters.segment === seg.value
-                                        ? 'border-navy bg-navy text-white'
-                                        : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary'
+                                        ? "border-navy bg-navy text-white"
+                                        : "border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary"
                                 }`}
                             >
                                 {seg.label} ({seg.count})
@@ -308,16 +303,14 @@ export default function CustomersIndex() {
                                     Kelompok
                                     <InfoTip text="Segmentasi otomatis RFM berdasarkan kapan terakhir beli (Recency), seberapa sering beli (Frequency), dan total belanja (Monetary)." />
                                 </th>
-                                <th className="px-4 py-3">
-                                    Member VIP
-                                </th>
+                                <th className="px-4 py-3">Member VIP</th>
                                 <th className="px-4 py-3 text-right">
                                     Pesanan
                                 </th>
                                 <th className="px-4 py-3 text-right">
                                     {canViewReports
-                                        ? 'Total Belanja'
-                                        : 'Status Data'}
+                                        ? "Total Belanja"
+                                        : "Status Data"}
                                 </th>
                                 <th className="px-4 py-3">Belanja Terakhir</th>
                                 <th className="px-4 py-3 text-right">Aksi</th>
@@ -347,8 +340,8 @@ export default function CustomersIndex() {
                                                 {c.name}
                                             </Link>
                                             <p className="text-[11px] text-text-muted">
-                                                {c.phone_normalized || '—'} ·{' '}
-                                                {c.email || 'Tanpa email'}
+                                                {c.phone_normalized || "—"} ·{" "}
+                                                {c.email || "Tanpa email"}
                                             </p>
                                             {c.city && (
                                                 <p className="text-[11px] text-text-muted">
@@ -380,7 +373,7 @@ export default function CustomersIndex() {
                                             )}
                                             {c.skin_type && (
                                                 <p className="text-[11px] text-text-muted">
-                                                    Kulit: {c.skin_type} ·{' '}
+                                                    Kulit: {c.skin_type} ·{" "}
                                                     {c.points_balance} poin
                                                 </p>
                                             )}
@@ -392,7 +385,7 @@ export default function CustomersIndex() {
                                             {canViewReports &&
                                             c.total_spent !== null
                                                 ? formatRupiah(c.total_spent)
-                                                : 'Tersedia untuk Owner'}
+                                                : "Tersedia untuk Owner"}
                                         </td>
                                         <td className="px-4 py-3 text-text-muted">
                                             {formatDateTime(c.last_order_at)}
@@ -442,8 +435,8 @@ export default function CustomersIndex() {
                                         {c.name}
                                     </Link>
                                     <p className="text-[11px] text-text-muted">
-                                        {c.phone_normalized || '—'} ·{' '}
-                                        {c.city || '—'}
+                                        {c.phone_normalized || "—"} ·{" "}
+                                        {c.city || "—"}
                                     </p>
                                 </div>
                                 <span

@@ -111,7 +111,7 @@ class AffiliateHubController extends Controller
                 $an = $omniSync->syncTikTokAnalytics($channel, 29);
                 $hist = $omniSync->syncTikTokAffiliateHistory($channel, 360);
                 if (! $an['skipped']) {
-                    $analyticsMsg = "Analitik video & LIVE TikTok diperbarui ({$an['video_synced']} video 29h, backfill {$hist['chunks_scanned']} jendela: {$hist['videos_synced']} video & {$hist['lives_synced']} LIVE affiliate). ";
+                    $analyticsMsg = "Analitik video dan LIVE TikTok diperbarui ({$an['video_synced']} video 29h, backfill {$hist['chunks_scanned']} jendela: {$hist['videos_synced']} video & {$hist['lives_synced']} LIVE affiliate). ";
                 }
             } catch (\Throwable) {
                 // Tetap lanjutkan sinkron affiliate orders.
@@ -234,7 +234,7 @@ class AffiliateHubController extends Controller
 
         return back()->with(
             'success',
-            "Verifikasi selesai: {$res['verified']} akun valid (followers & viewers tercatat), {$res['not_found']} belum ditemukan di Creator Marketplace (dari {$res['checked']} akun dicek)."
+            "Verifikasi selesai: {$res['verified']} akun valid (followers dan viewers tercatat), {$res['not_found']} belum ditemukan di Creator Marketplace (dari {$res['checked']} akun dicek)."
         );
     }
 
@@ -424,7 +424,7 @@ class AffiliateHubController extends Controller
             'fields' => $cleanFields,
         ]);
 
-        return back()->with('success', "Pertanyaan & pengaturan formulir \"{$affiliateForm->title}\" berhasil disimpan.");
+        return back()->with('success', "Pertanyaan dan pengaturan formulir \"{$affiliateForm->title}\" berhasil disimpan.");
     }
 
     public function toggleForm(AffiliateForm $affiliateForm): RedirectResponse

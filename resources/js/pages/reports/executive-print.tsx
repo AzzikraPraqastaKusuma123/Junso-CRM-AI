@@ -1,8 +1,8 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowLeft, Printer } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { formatRupiah } from '@/lib/format';
-import type { SharedProps } from '@/types';
+import { Head, Link, router, usePage } from "@inertiajs/react";
+import { ArrowLeft, Printer } from "lucide-react";
+import type { ReactNode } from "react";
+import { formatRupiah } from "@/lib/format";
+import type { SharedProps } from "@/types";
 
 type PrintReportProps = SharedProps & {
     period: string;
@@ -73,16 +73,16 @@ type PrintReportProps = SharedProps & {
         days_of_inventory: number | null;
         estimated_stockout_date: string | null;
         suggested_po_qty: number;
-        urgency: 'critical' | 'warning' | 'safe' | 'idle';
+        urgency: "critical" | "warning" | "safe" | "idle";
     }>;
 };
 
 const PERIOD_OPTIONS = [
-    { key: 'today', label: 'Hari Ini' },
-    { key: '30d', label: '30 Hari' },
-    { key: 'this_month', label: 'Bulan Ini' },
-    { key: 'this_year', label: 'Tahun Ini' },
-    { key: 'all', label: 'Semua' },
+    { key: "today", label: "Hari Ini" },
+    { key: "30d", label: "30 Hari" },
+    { key: "this_month", label: "Bulan Ini" },
+    { key: "this_year", label: "Tahun Ini" },
+    { key: "all", label: "Semua" },
 ];
 
 export default function ExecutivePrintReport() {
@@ -100,7 +100,7 @@ export default function ExecutivePrintReport() {
 
     const changePeriod = (next: string) => {
         router.get(
-            '/reports/executive-print',
+            "/reports/executive-print",
             { period: next },
             { replace: true },
         );
@@ -137,8 +137,8 @@ export default function ExecutivePrintReport() {
                                     onClick={() => changePeriod(opt.key)}
                                     className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
                                         period === opt.key
-                                            ? 'bg-[#0B1739] text-white'
-                                            : 'border border-slate-200 bg-white text-slate-600 hover:text-slate-900'
+                                            ? "bg-[#0B1739] text-white"
+                                            : "border border-slate-200 bg-white text-slate-600 hover:text-slate-900"
                                     }`}
                                 >
                                     {opt.label}
@@ -166,7 +166,7 @@ export default function ExecutivePrintReport() {
                             JUNSO OMNICHANNEL CRM · LAPORAN EKSEKUTIF
                         </p>
                         <h1 className="mt-1 text-xl font-bold text-slate-900 sm:text-2xl">
-                            Ringkasan Bisnis &amp; Profitabilitas ({periodLabel})
+                            Ringkasan Bisnis dan Profitabilitas ({periodLabel})
                         </h1>
                         <p className="mt-0.5 text-xs text-slate-500">
                             100% Data Riil Database · Website junso.id, Shopee,
@@ -184,7 +184,7 @@ export default function ExecutivePrintReport() {
                 {/* 1. Ringkasan Keuangan */}
                 <section className="mt-5">
                     <h2 className="text-xs font-bold tracking-wide text-[#0B1739] uppercase">
-                        1. Kinerja Keuangan &amp; Margin
+                        1. Kinerja Keuangan dan Margin
                     </h2>
                     <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                         <MetricBox
@@ -237,7 +237,7 @@ export default function ExecutivePrintReport() {
                                         Fee Kanal
                                     </th>
                                     <th className="px-2.5 py-2 text-right font-semibold">
-                                        HPP &amp; Biaya
+                                        HPP dan Biaya
                                     </th>
                                     <th className="px-2.5 py-2 text-right font-semibold">
                                         Profit Bersih
@@ -251,7 +251,7 @@ export default function ExecutivePrintReport() {
                                             {ch.channel_name}
                                         </td>
                                         <td className="px-2.5 py-2 text-right">
-                                            {ch.orders_count} / {ch.units_sold}{' '}
+                                            {ch.orders_count} / {ch.units_sold}{" "}
                                             pcs
                                         </td>
                                         <td className="px-2.5 py-2 text-right">
@@ -269,7 +269,7 @@ export default function ExecutivePrintReport() {
                                             )}
                                         </td>
                                         <td
-                                            className={`px-2.5 py-2 text-right font-bold ${ch.net_profit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}
+                                            className={`px-2.5 py-2 text-right font-bold ${ch.net_profit >= 0 ? "text-emerald-700" : "text-rose-700"}`}
                                         >
                                             {formatRupiah(ch.net_profit)}
                                         </td>
@@ -280,7 +280,7 @@ export default function ExecutivePrintReport() {
                     </div>
                 </section>
 
-                {/* 3. Produk Terlaris & Performa LIVE/Konten */}
+                {/* 3. Produk Terlaris dan Performa LIVE/Konten */}
                 <section className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
                     <div>
                         <h2 className="text-xs font-bold tracking-wide text-[#0B1739] uppercase">
@@ -331,7 +331,7 @@ export default function ExecutivePrintReport() {
 
                     <div>
                         <h2 className="text-xs font-bold tracking-wide text-[#0B1739] uppercase">
-                            4. Ringkasan LIVE, Konten &amp; Pelanggan
+                            4. Ringkasan LIVE, Konten dan Pelanggan
                         </h2>
                         <div className="mt-2 space-y-2 text-xs">
                             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
@@ -341,16 +341,16 @@ export default function ExecutivePrintReport() {
                                 <p className="mt-1 tabular-nums text-slate-600">
                                     {(
                                         salesSnapshot?.live?.sessions ?? 0
-                                    ).toLocaleString('id-ID')}{' '}
-                                    sesi ·{' '}
+                                    ).toLocaleString("id-ID")}{" "}
+                                    sesi ·{" "}
                                     {(
                                         salesSnapshot?.live?.views ?? 0
-                                    ).toLocaleString('id-ID')}{' '}
-                                    penonton ·{' '}
+                                    ).toLocaleString("id-ID")}{" "}
+                                    penonton ·{" "}
                                     {(
                                         salesSnapshot?.live?.orders ?? 0
-                                    ).toLocaleString('id-ID')}{' '}
-                                    order · GMV{' '}
+                                    ).toLocaleString("id-ID")}{" "}
+                                    order · GMV{" "}
                                     <strong>
                                         {formatRupiah(
                                             salesSnapshot?.live?.gmv ?? 0,
@@ -365,12 +365,12 @@ export default function ExecutivePrintReport() {
                                 <p className="mt-1 tabular-nums text-slate-600">
                                     {(
                                         salesSnapshot?.content?.posts ?? 0
-                                    ).toLocaleString('id-ID')}{' '}
-                                    video ·{' '}
+                                    ).toLocaleString("id-ID")}{" "}
+                                    video ·{" "}
                                     {(
                                         salesSnapshot?.content?.views ?? 0
-                                    ).toLocaleString('id-ID')}{' '}
-                                    tayangan · GMV{' '}
+                                    ).toLocaleString("id-ID")}{" "}
+                                    tayangan · GMV{" "}
                                     <strong>
                                         {formatRupiah(
                                             salesSnapshot?.content?.gmv ?? 0,
@@ -383,15 +383,15 @@ export default function ExecutivePrintReport() {
                                     Basis Pelanggan CRM
                                 </p>
                                 <p className="mt-1 tabular-nums text-slate-600">
-                                    Total{' '}
+                                    Total{" "}
                                     <strong>
                                         {kpis.total_customers.toLocaleString(
-                                            'id-ID',
+                                            "id-ID",
                                         )}
-                                    </strong>{' '}
-                                    pelanggan · Member VIP Aktif:{' '}
-                                    <strong>{kpis.active_vips}</strong> · Rata-rata
-                                    order:{' '}
+                                    </strong>{" "}
+                                    pelanggan · Member VIP Aktif:{" "}
+                                    <strong>{kpis.active_vips}</strong> ·
+                                    Rata-rata order:{" "}
                                     <strong>
                                         {formatRupiah(kpis.avg_order_value)}
                                     </strong>
@@ -401,10 +401,10 @@ export default function ExecutivePrintReport() {
                     </div>
                 </section>
 
-                {/* 5. Prediksi Stok Habis & Rekomendasi PO */}
+                {/* 5. Prediksi Stok Habis dan Rekomendasi PO */}
                 <section className="mt-6">
                     <h2 className="text-xs font-bold tracking-wide text-[#0B1739] uppercase">
-                        5. Prediksi Stok Habis &amp; Rekomendasi Restock Maklon
+                        5. Prediksi Stok Habis dan Rekomendasi Restock Maklon
                     </h2>
                     {restockAlerts.length === 0 ? (
                         <p className="mt-2 text-xs text-slate-500">
@@ -416,7 +416,7 @@ export default function ExecutivePrintReport() {
                                 <thead>
                                     <tr className="border-b border-slate-300 bg-slate-50 text-[11px] text-slate-600">
                                         <th className="px-2.5 py-1.5 text-left font-semibold">
-                                            SKU &amp; Nama Produk
+                                            SKU dan Nama Produk
                                         </th>
                                         <th className="px-2.5 py-1.5 text-right font-semibold">
                                             Stok Gudang
@@ -438,7 +438,7 @@ export default function ExecutivePrintReport() {
                                             <td className="px-2.5 py-1.5">
                                                 <span className="font-mono font-semibold text-[#0B1739]">
                                                     {item.sku}
-                                                </span>{' '}
+                                                </span>{" "}
                                                 — {item.name}
                                             </td>
                                             <td className="px-2.5 py-1.5 text-right font-semibold">
@@ -450,22 +450,22 @@ export default function ExecutivePrintReport() {
                                             </td>
                                             <td
                                                 className={`px-2.5 py-1.5 text-right font-semibold ${
-                                                    item.urgency === 'critical'
-                                                        ? 'text-rose-700'
+                                                    item.urgency === "critical"
+                                                        ? "text-rose-700"
                                                         : item.urgency ===
-                                                            'warning'
-                                                          ? 'text-amber-700'
-                                                          : 'text-emerald-700'
+                                                            "warning"
+                                                          ? "text-amber-700"
+                                                          : "text-emerald-700"
                                                 }`}
                                             >
                                                 {item.days_of_inventory !== null
                                                     ? `±${item.days_of_inventory} hari`
-                                                    : 'Di bawah buffer'}
+                                                    : "Di bawah buffer"}
                                             </td>
                                             <td className="px-2.5 py-1.5 text-right font-bold text-[#0B1739]">
                                                 {item.suggested_po_qty > 0
                                                     ? `+${item.suggested_po_qty} pcs`
-                                                    : 'Aman'}
+                                                    : "Aman"}
                                             </td>
                                         </tr>
                                     ))}
@@ -499,12 +499,12 @@ function MetricBox({
         <div
             className={`rounded-xl border p-3 ${
                 highlight
-                    ? 'border-[#0B1739] bg-[#0B1739] text-white'
-                    : 'border-slate-200 bg-slate-50/70 text-slate-900'
+                    ? "border-[#0B1739] bg-[#0B1739] text-white"
+                    : "border-slate-200 bg-slate-50/70 text-slate-900"
             }`}
         >
             <p
-                className={`text-[11px] font-medium ${highlight ? 'text-white/80' : 'text-slate-500'}`}
+                className={`text-[11px] font-medium ${highlight ? "text-white/80" : "text-slate-500"}`}
             >
                 {label}
             </p>
@@ -512,7 +512,7 @@ function MetricBox({
                 {value}
             </p>
             <p
-                className={`mt-0.5 text-[10px] ${highlight ? 'text-white/85' : 'text-slate-500'}`}
+                className={`mt-0.5 text-[10px] ${highlight ? "text-white/85" : "text-slate-500"}`}
             >
                 {sub}
             </p>

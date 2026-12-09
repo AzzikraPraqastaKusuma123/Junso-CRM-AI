@@ -12,6 +12,7 @@ import {
     Download,
     FileSpreadsheet,
     KeyRound,
+    DatabaseBackup,
     LayoutGrid,
     LogOut,
     Menu,
@@ -81,7 +82,10 @@ function playAlertChime() {
             osc.type = "sine";
             osc.frequency.value = freq;
             gain.gain.setValueAtTime(0.05, now + i * 0.09);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.14);
+            gain.gain.exponentialRampToValueAtTime(
+                0.001,
+                now + i * 0.09 + 0.14,
+            );
             osc.connect(gain);
             gain.connect(ctx.destination);
             osc.start(now + i * 0.09);
@@ -193,7 +197,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
         setLiveAdminAlerts(props.adminAlerts ?? null);
     }, [props.adminAlerts]);
 
-    // Polling real-time untuk Administrator & Owner setiap 30 detik (saat tab aktif)
+    // Polling real-time untuk Administrator dan Owner setiap 30 detik (saat tab aktif)
     // agar gangguan API, Webhook, atau Token langsung muncul tanpa perlu refresh halaman.
     useEffect(() => {
         if (
@@ -349,7 +353,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             icon: BarChart3,
         };
         const live: NavItem = {
-            label: "LIVE & Konten",
+            label: "LIVE dan Konten",
             shortLabel: "LIVE",
             href: "/live",
             icon: Video,
@@ -397,10 +401,16 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 alert: true,
             };
             const tokensItem: NavItem = {
-                label: "Monitor Token & AI",
+                label: "Monitor Token dan AI",
                 shortLabel: "Token",
                 href: "/admin/tokens",
                 icon: KeyRound,
+            };
+            const backupItem: NavItem = {
+                label: "Backup Data",
+                shortLabel: "Backup",
+                href: "/admin/backups",
+                icon: DatabaseBackup,
             };
             const toko: NavItem = {
                 label: "Toko Online",
@@ -420,7 +430,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 alert: true,
             };
             const produkAdmin: NavItem = {
-                label: "Produk & Stok",
+                label: "Produk dan Stok",
                 shortLabel: "Produk",
                 href: "/inventory",
                 icon: Boxes,
@@ -450,7 +460,14 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
 
             return {
                 groups: [
-                    { items: [beranda("/admin"), alertsItem, tokensItem] },
+                    {
+                        items: [
+                            beranda("/admin"),
+                            alertsItem,
+                            tokensItem,
+                            backupItem,
+                        ],
+                    },
                     {
                         title: "Sistem",
                         items: [
@@ -622,7 +639,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
         );
     };
 
-    /** mode: full = drawer HP / tablet terbuka, auto = ikon di tablet & penuh di desktop, rail = diciutkan */
+    /** mode: full = drawer HP / tablet terbuka, auto = ikon di tablet dan penuh di desktop, rail = diciutkan */
     const renderSidebar = (
         mode: "full" | "auto" | "rail",
         showCollapseToggle = false,
@@ -732,7 +749,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                     className="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] hover:bg-surface-muted"
                                 >
                                     <KeyRound className="h-4 w-4 text-text-muted" />
-                                    Profil & keamanan
+                                    Profil dan keamanan
                                 </Link>
                                 {role === "owner" && (
                                     <a
@@ -885,7 +902,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 <button
                                     type="button"
                                     onClick={() => setPaletteOpen(true)}
-                                    title="Buka Navigasi & Pencarian Cepat (Ctrl+K)"
+                                    title="Buka Navigasi dan Pencarian Cepat (Ctrl+K)"
                                     className="absolute top-1/2 right-2 -translate-y-1/2 rounded border border-border-subtle bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-text-muted hover:border-navy hover:text-navy"
                                 >
                                     Ctrl+K
@@ -905,7 +922,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 type="button"
                                 onClick={() => setPaletteOpen(true)}
                                 className="rounded-lg p-2 text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary md:hidden"
-                                aria-label="Cari & loncat menu cepat"
+                                aria-label="Cari dan loncat menu cepat"
                             >
                                 <Search className="h-[18px] w-[18px]" />
                             </button>
@@ -927,7 +944,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                             },
                                         )
                                     }
-                                    title="Refresh manual semua API terhubung (Website junso.id, TikTok Shop, Affiliate & Konten)"
+                                    title="Refresh manual semua API terhubung (Website junso.id, TikTok Shop, Affiliate dan Konten)"
                                     className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-[12px] font-semibold text-text-primary shadow-xs transition-colors hover:border-navy hover:bg-surface-muted disabled:opacity-60 sm:px-3"
                                 >
                                     <RefreshCw
@@ -946,8 +963,8 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 onClick={toggleSound}
                                 title={
                                     soundEnabled
-                                        ? "Suara notifikasi aktif (klik untuk bisukan)"
-                                        : "Suara notifikasi dibisukan (klik untuk aktifkan)"
+                                        ? "Suara notifikasi aktif. Klik untuk membisukan"
+                                        : "Suara notifikasi dibisukan. Klik untuk mengaktifkan"
                                 }
                                 aria-label={
                                     soundEnabled
@@ -1041,7 +1058,9 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                                                 {item.title}
                                                             </p>
                                                             <p className="truncate text-text-muted">
-                                                                {item.channel_name}{" "}
+                                                                {
+                                                                    item.channel_name
+                                                                }{" "}
                                                                 · {item.message}
                                                             </p>
                                                         </Link>

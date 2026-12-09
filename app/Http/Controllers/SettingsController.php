@@ -96,6 +96,6 @@ class SettingsController extends Controller
         $validated['tiktok_env'] = 'production';
         $settings->update($validated);
 
-        return back()->with('success', 'Pengaturan Hub Omnichannel & AI berhasil disimpan.');
+        return back()->with('success', 'Pengaturan Hub Omnichannel dan AI berhasil disimpan.');
     }
 }

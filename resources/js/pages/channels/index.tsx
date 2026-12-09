@@ -1,4 +1,4 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from "@inertiajs/react";
 import {
     CheckCircle2,
     Circle,
@@ -10,20 +10,20 @@ import {
     RefreshCw,
     ShoppingBag,
     Users,
-} from 'lucide-react';
-import { useState } from 'react';
-import { PageHeader, WorkflowStepsBar } from '@/components/ui';
-import { channelBadgeClass, formatDateTime } from '@/lib/format';
-import type { SharedProps } from '@/types';
+} from "lucide-react";
+import { useState } from "react";
+import { PageHeader, WorkflowStepsBar } from "@/components/ui";
+import { channelBadgeClass, formatDateTime } from "@/lib/format";
+import type { SharedProps } from "@/types";
 
 type ChannelItem = {
     id: number;
-    code: 'web_junso' | 'shopee' | 'tiktok';
+    code: "web_junso" | "shopee" | "tiktok";
     label: string;
     name: string;
     shop_name: string | null;
     external_shop_id: string | null;
-    mode: 'live';
+    mode: "live";
     is_active: boolean;
     is_configured?: boolean;
     has_token: boolean;
@@ -68,23 +68,23 @@ type ConnectionState = {
 function connectionState(ch: ChannelItem): ConnectionState {
     if (!ch.is_active) {
         return {
-            label: 'Nonaktif',
-            tone: 'border-border-subtle bg-surface-muted text-text-muted',
-            detail: 'Sinkronisasi kanal ini dimatikan.',
+            label: "Nonaktif",
+            tone: "border-border-subtle bg-surface-muted text-text-muted",
+            detail: "Sinkronisasi kanal ini dimatikan.",
         };
     }
 
-    if (ch.code === 'web_junso') {
+    if (ch.code === "web_junso") {
         return ch.is_configured
             ? {
-                  label: 'Terhubung',
-                  tone: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-                  detail: 'Bridge API website aktif.',
+                  label: "Terhubung",
+                  tone: "border-emerald-200 bg-emerald-50 text-emerald-800",
+                  detail: "Bridge API website aktif.",
               }
             : {
-                  label: 'Belum Diatur',
-                  tone: 'border-amber-200 bg-amber-50 text-amber-800',
-                  detail: 'Isi Bridge Secret di Pengaturan API.',
+                  label: "Belum Diatur",
+                  tone: "border-amber-200 bg-amber-50 text-amber-800",
+                  detail: "Isi Bridge Secret di Pengaturan API.",
               };
     }
 
@@ -94,24 +94,24 @@ function connectionState(ch: ChannelItem): ConnectionState {
 
     if (ch.is_configured && expired && !ch.has_refresh_token) {
         return {
-            label: 'Token Kedaluwarsa',
-            tone: 'border-red-200 bg-red-50 text-red-700',
-            detail: 'Sambungkan ulang akun toko.',
+            label: "Token Kedaluwarsa",
+            tone: "border-red-200 bg-red-50 text-red-700",
+            detail: "Sambungkan ulang akun toko.",
         };
     }
 
     if (ch.is_configured) {
         return {
-            label: 'Terhubung (Toko Asli)',
-            tone: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-            detail: 'Data ditarik langsung dari API marketplace.',
+            label: "Terhubung ke Toko Asli",
+            tone: "border-emerald-200 bg-emerald-50 text-emerald-800",
+            detail: "Data ditarik langsung dari API marketplace.",
         };
     }
 
     return {
-        label: 'Belum Terhubung',
-        tone: 'border-amber-200 bg-amber-50 text-amber-800',
-        detail: 'Lengkapi kredensial di Setelan API lalu klik Sambungkan Akun untuk koneksi langsung ke toko asli.',
+        label: "Belum Terhubung",
+        tone: "border-amber-200 bg-amber-50 text-amber-800",
+        detail: "Lengkapi kredensial di Setelan API lalu klik Sambungkan Akun untuk koneksi langsung ke toko asli.",
     };
 }
 
@@ -120,12 +120,12 @@ function SetupChecklist({ ch }: { ch: ChannelItem }) {
         {
             done: !!ch.has_app_keys,
             text:
-                ch.code === 'shopee'
-                    ? 'Partner ID dan Partner Key diisi'
-                    : 'App Key dan App Secret diisi',
+                ch.code === "shopee"
+                    ? "Partner ID dan Partner Key diisi"
+                    : "App Key dan App Secret diisi",
         },
-        { done: ch.has_token, text: 'Akun toko disambungkan (OAuth)' },
-        { done: !!ch.is_configured, text: 'Shop ID dan token aktif' },
+        { done: ch.has_token, text: "Akun toko disambungkan (OAuth)" },
+        { done: !!ch.is_configured, text: "Shop ID dan token aktif" },
     ];
 
     return (
@@ -133,7 +133,7 @@ function SetupChecklist({ ch }: { ch: ChannelItem }) {
             {steps.map((s) => (
                 <li
                     key={s.text}
-                    className={`flex items-center gap-1.5 ${s.done ? 'text-emerald-700' : 'text-text-muted'}`}
+                    className={`flex items-center gap-1.5 ${s.done ? "text-emerald-700" : "text-text-muted"}`}
                 >
                     {s.done ? (
                         <CheckCircle2 className="h-3.5 w-3.5" />
@@ -185,16 +185,16 @@ export default function ChannelsIndex() {
                             type="button"
                             disabled={busyAction !== null}
                             onClick={() =>
-                                runAction('sync-all', '/channels/sync-all')
+                                runAction("sync-all", "/channels/sync-all")
                             }
                             className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                         >
                             <RefreshCw
-                                className={`h-3.5 w-3.5 ${busyAction === 'sync-all' ? 'animate-spin' : ''}`}
+                                className={`h-3.5 w-3.5 ${busyAction === "sync-all" ? "animate-spin" : ""}`}
                             />
-                            {busyAction === 'sync-all'
-                                ? 'Menyinkronkan...'
-                                : 'Sinkron Semua 3 Kanal'}
+                            {busyAction === "sync-all"
+                                ? "Menyinkronkan..."
+                                : "Sinkron Semua 3 Kanal"}
                         </button>
                     }
                 />
@@ -203,21 +203,21 @@ export default function ChannelsIndex() {
                     steps={[
                         {
                             step: 1,
-                            title: 'Isi Setelan API',
-                            href: '/settings',
-                            tone: 'slate',
+                            title: "Isi Setelan API",
+                            href: "/settings",
+                            tone: "slate",
                         },
                         {
                             step: 2,
-                            title: 'Cek Koneksi',
+                            title: "Cek Koneksi",
                             count: activeCount,
-                            countLabel: 'aktif',
-                            tone: 'indigo',
+                            countLabel: "aktif",
+                            tone: "indigo",
                         },
                         {
                             step: 3,
-                            title: 'Tarik Data Toko',
-                            tone: 'teal',
+                            title: "Tarik Data Toko",
+                            tone: "teal",
                         },
                     ]}
                 />
@@ -240,13 +240,14 @@ export default function ChannelsIndex() {
                                             {ch.shop_name || ch.name}
                                         </h2>
                                         <p className="text-xs text-text-muted">
-                                            ID Toko:{' '}
-                                            {ch.external_shop_id || 'Belum diisi'}{' '}
-                                            ·{' '}
+                                            ID Toko:{" "}
+                                            {ch.external_shop_id ||
+                                                "Belum diisi"}{" "}
+                                            ·{" "}
                                             <span className="font-semibold">
                                                 {ch.is_configured
-                                                    ? 'Toko Asli (Live)'
-                                                    : 'Belum Terhubung'}
+                                                    ? "Toko Asli (Live)"
+                                                    : "Belum Terhubung"}
                                             </span>
                                         </p>
                                     </div>
@@ -262,7 +263,7 @@ export default function ChannelsIndex() {
                                     {connectionState(ch).detail}
                                 </p>
 
-                                {ch.code !== 'web_junso' && (
+                                {ch.code !== "web_junso" && (
                                     <SetupChecklist ch={ch} />
                                 )}
 
@@ -283,16 +284,20 @@ export default function ChannelsIndex() {
                                             {ch.orders_count} pesanan
                                         </p>
                                     </div>
-                                    {ch.code === 'web_junso' && webOverview && (
+                                    {ch.code === "web_junso" && webOverview && (
                                         <div className="col-span-2 grid grid-cols-2 gap-2 rounded-xl border border-indigo-100 bg-indigo-50/40 p-2.5 text-[11px]">
                                             <div>
                                                 <p className="text-text-muted">
                                                     Stok Web vs Gudang
                                                 </p>
                                                 <p className="tabular-nums font-semibold text-text-primary">
-                                                    {webOverview.web_stock_total.toLocaleString('id-ID')}{' '}
-                                                    web /{' '}
-                                                    {webOverview.warehouse_sellable_stock.toLocaleString('id-ID')}{' '}
+                                                    {webOverview.web_stock_total.toLocaleString(
+                                                        "id-ID",
+                                                    )}{" "}
+                                                    web /{" "}
+                                                    {webOverview.warehouse_sellable_stock.toLocaleString(
+                                                        "id-ID",
+                                                    )}{" "}
                                                     gudang
                                                 </p>
                                             </div>
@@ -301,44 +306,47 @@ export default function ChannelsIndex() {
                                                     Pelanggan dan Member
                                                 </p>
                                                 <p className="tabular-nums font-semibold text-text-primary">
-                                                    {webOverview.customers_count}{' '}
-                                                    akun ·{' '}
-                                                    {webOverview.active_members}{' '}
-                                                    member ·{' '}
-                                                    {webOverview.points_total}{' '}
+                                                    {
+                                                        webOverview.customers_count
+                                                    }{" "}
+                                                    akun ·{" "}
+                                                    {webOverview.active_members}{" "}
+                                                    member ·{" "}
+                                                    {webOverview.points_total}{" "}
                                                     poin
                                                 </p>
                                             </div>
                                             <div className="col-span-2 text-[11px] text-text-muted">
-                                                Sumber:{' '}
+                                                Sumber:{" "}
                                                 <span className="font-mono font-semibold text-navy">
                                                     {webOverview.source_url}
-                                                </span>{' '}
+                                                </span>{" "}
                                                 · {webOverview.units_sold} pcs
-                                                terjual ({webOverview.units_total}{' '}
-                                                pcs dipesan)
+                                                terjual (
+                                                {webOverview.units_total} pcs
+                                                dipesan)
                                             </div>
                                         </div>
                                     )}
                                     <div className="col-span-2 space-y-0.5">
                                         <p className="text-text-muted">
-                                            Sinkron terakhir:{' '}
+                                            Sinkron terakhir:{" "}
                                             <span className="text-text-primary">
                                                 {formatDateTime(
                                                     ch.last_synced_at,
                                                 )}
                                             </span>
                                         </p>
-                                        {ch.code !== 'web_junso' &&
+                                        {ch.code !== "web_junso" &&
                                             ch.has_token && (
                                                 <p className="text-text-muted">
-                                                    Token berlaku s/d:{' '}
+                                                    Token berlaku s/d:{" "}
                                                     <span className="text-text-primary">
                                                         {formatDateTime(
                                                             ch.token_expires_at ??
                                                                 null,
                                                         )}
-                                                    </span>{' '}
+                                                    </span>{" "}
                                                     (diperbarui otomatis)
                                                 </p>
                                             )}
@@ -361,8 +369,8 @@ export default function ChannelsIndex() {
                                     >
                                         <Link2 className="h-3.5 w-3.5" />
                                         {busyAction === `${ch.id}-test`
-                                            ? 'Mengecek...'
-                                            : 'Cek Koneksi'}
+                                            ? "Mengecek..."
+                                            : "Cek Koneksi"}
                                     </button>
                                     <button
                                         type="button"
@@ -388,8 +396,8 @@ export default function ChannelsIndex() {
                                     >
                                         <PackageCheck className="h-3.5 w-3.5" />
                                         {busyAction === `${ch.id}-products`
-                                            ? 'Menarik...'
-                                            : 'Tarik Produk'}
+                                            ? "Menarik..."
+                                            : "Tarik Produk"}
                                     </button>
                                     <button
                                         type="button"
@@ -404,12 +412,12 @@ export default function ChannelsIndex() {
                                     >
                                         <ShoppingBag className="h-3.5 w-3.5" />
                                         {busyAction === `${ch.id}-orders`
-                                            ? 'Menarik...'
-                                            : 'Tarik Pesanan'}
+                                            ? "Menarik..."
+                                            : "Tarik Pesanan"}
                                     </button>
                                 </div>
 
-                                {ch.code === 'web_junso' ? (
+                                {ch.code === "web_junso" ? (
                                     <div className="space-y-2">
                                         <button
                                             type="button"
@@ -423,10 +431,9 @@ export default function ChannelsIndex() {
                                             className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-[11px] font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                                         >
                                             <Users className="h-3.5 w-3.5" />
-                                            {busyAction ===
-                                            `${ch.id}-customers`
-                                                ? 'Menarik Member...'
-                                                : 'Tarik Member'}
+                                            {busyAction === `${ch.id}-customers`
+                                                ? "Menarik Member..."
+                                                : "Tarik Member"}
                                         </button>
                                         <button
                                             type="button"
@@ -440,16 +447,16 @@ export default function ChannelsIndex() {
                                             className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-[11px] font-semibold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
                                         >
                                             <RefreshCw
-                                                className={`h-3.5 w-3.5 ${busyAction === `${ch.id}-push` ? 'animate-spin' : ''}`}
+                                                className={`h-3.5 w-3.5 ${busyAction === `${ch.id}-push` ? "animate-spin" : ""}`}
                                             />
                                             {busyAction === `${ch.id}-push`
-                                                ? 'Mengirim Stok...'
-                                                : 'Push Stok ke Website'}
+                                                ? "Mengirim Stok..."
+                                                : "Push Stok ke Website"}
                                         </button>
                                     </div>
                                 ) : (
                                     <div className="space-y-2">
-                                        {ch.code === 'tiktok' && (
+                                        {ch.code === "tiktok" && (
                                             <button
                                                 type="button"
                                                 disabled={busyAction !== null}
@@ -464,8 +471,8 @@ export default function ChannelsIndex() {
                                                 <Radio className="h-3.5 w-3.5" />
                                                 {busyAction ===
                                                 `${ch.id}-analytics`
-                                                    ? 'Menarik Live & Video...'
-                                                    : 'Tarik Live & Konten (API)'}
+                                                    ? "Menarik Live dan Video..."
+                                                    : "Tarik Live dan Konten (API)"}
                                             </button>
                                         )}
                                         <button
@@ -480,10 +487,10 @@ export default function ChannelsIndex() {
                                             className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-[11px] font-semibold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
                                         >
                                             <RefreshCw
-                                                className={`h-3.5 w-3.5 ${busyAction === `${ch.id}-push` ? 'animate-spin' : ''}`}
+                                                className={`h-3.5 w-3.5 ${busyAction === `${ch.id}-push` ? "animate-spin" : ""}`}
                                             />
                                             {busyAction === `${ch.id}-push`
-                                                ? 'Mengirim Stok...'
+                                                ? "Mengirim Stok..."
                                                 : `Push Stok ke ${ch.label}`}
                                         </button>
                                         {ch.has_refresh_token && (
@@ -501,8 +508,8 @@ export default function ChannelsIndex() {
                                                 <KeyRound className="h-3.5 w-3.5" />
                                                 {busyAction ===
                                                 `${ch.id}-refresh`
-                                                    ? 'Memperbarui...'
-                                                    : 'Perbarui Token Sekarang'}
+                                                    ? "Memperbarui..."
+                                                    : "Perbarui Token Sekarang"}
                                             </button>
                                         )}
                                         {ch.oauth_url ? (
@@ -539,13 +546,13 @@ export default function ChannelsIndex() {
                         </p>
                         <div className="mt-2 grid gap-2 sm:grid-cols-2">
                             <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
-                                Callback Shopee:{' '}
+                                Callback Shopee:{" "}
                                 <span className="break-all font-mono text-navy">
                                     {callbackUrls.shopee}
                                 </span>
                             </p>
                             <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
-                                Callback TikTok Shop:{' '}
+                                Callback TikTok Shop:{" "}
                                 <span className="break-all font-mono text-navy">
                                     {callbackUrls.tiktok}
                                 </span>
@@ -558,7 +565,7 @@ export default function ChannelsIndex() {
                                 Alamat ini masih lokal (127.0.0.1). Shopee dan
                                 TikTok hanya menerima redirect dan webhook ke
                                 domain publik HTTPS. Jalankan CRM di domain
-                                publik (misalnya crm.junso.id) sebelum
+                                publik seperti crm.junso.id sebelum
                                 menyambungkan toko asli.
                             </p>
                         )}
@@ -584,12 +591,12 @@ function EditChannelModal({
     onClose: () => void;
 }) {
     const form = useForm({
-        shop_name: channel.shop_name ?? '',
-        external_shop_id: channel.external_shop_id ?? '',
-        mode: 'live' as const,
+        shop_name: channel.shop_name ?? "",
+        external_shop_id: channel.external_shop_id ?? "",
+        mode: "live" as const,
         is_active: channel.is_active,
-        access_token: '',
-        shop_cipher: '',
+        access_token: "",
+        shop_cipher: "",
     });
 
     const submit = (e: React.FormEvent) => {
@@ -618,7 +625,7 @@ function EditChannelModal({
                     <input
                         value={form.data.shop_name}
                         onChange={(e) =>
-                            form.setData('shop_name', e.target.value)
+                            form.setData("shop_name", e.target.value)
                         }
                         className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                     />
@@ -631,34 +638,34 @@ function EditChannelModal({
                     <input
                         value={form.data.external_shop_id}
                         onChange={(e) =>
-                            form.setData('external_shop_id', e.target.value)
+                            form.setData("external_shop_id", e.target.value)
                         }
                         className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                     />
                 </div>
 
-                {channel.code !== 'web_junso' && (
+                {channel.code !== "web_junso" && (
                     <div>
                         <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            Access Token (biarkan kosong bila tidak diubah)
+                            Access Token, kosongkan bila tidak diubah
                         </label>
                         <input
                             type="password"
                             value={form.data.access_token}
                             onChange={(e) =>
-                                form.setData('access_token', e.target.value)
+                                form.setData("access_token", e.target.value)
                             }
                             placeholder={
                                 channel.has_token
-                                    ? 'Token sudah tersimpan aman'
-                                    : 'Tempel access token'
+                                    ? "Token sudah tersimpan aman"
+                                    : "Tempel access token"
                             }
                             className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                         />
                     </div>
                 )}
 
-                {channel.code === 'tiktok' && (
+                {channel.code === "tiktok" && (
                     <div>
                         <label className="mb-1 block text-xs font-semibold text-text-primary">
                             TikTok Shop Cipher
@@ -666,7 +673,7 @@ function EditChannelModal({
                         <input
                             value={form.data.shop_cipher}
                             onChange={(e) =>
-                                form.setData('shop_cipher', e.target.value)
+                                form.setData("shop_cipher", e.target.value)
                             }
                             placeholder="Opsional untuk API TikTok Shop"
                             className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
@@ -679,7 +686,7 @@ function EditChannelModal({
                         type="checkbox"
                         checked={form.data.is_active}
                         onChange={(e) =>
-                            form.setData('is_active', e.target.checked)
+                            form.setData("is_active", e.target.checked)
                         }
                         className="accent-navy"
                     />

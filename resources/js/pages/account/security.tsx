@@ -1,21 +1,21 @@
-﻿import { Head, useForm, usePage } from '@inertiajs/react';
-import { Camera, KeyRound, Save, ShieldCheck, Trash2 } from 'lucide-react';
-import { useRef, useState } from 'react';
+﻿import { Head, useForm, usePage } from "@inertiajs/react";
+import { Camera, KeyRound, Save, ShieldCheck, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
 import {
     AVATAR_PRESETS,
     type AvatarPresetKey,
     RolePersonAvatar,
-} from '@/components/owner-note-widgets';
-import { SectionCard } from '@/components/ui';
-import { formatDateTime } from '@/lib/format';
-import type { SharedProps } from '@/types';
+} from "@/components/owner-note-widgets";
+import { SectionCard } from "@/components/ui";
+import { formatDateTime } from "@/lib/format";
+import type { SharedProps } from "@/types";
 
 type SecurityProps = SharedProps & {
     profile: {
         id: number;
         name: string;
         email: string;
-        role: 'administrator' | 'owner' | 'karyawan';
+        role: "administrator" | "owner" | "karyawan";
         role_label: string;
         avatar_url: string | null;
         avatar_preset: string;
@@ -47,17 +47,17 @@ export default function AccountSecurity() {
     }>({
         name: profile.name,
         avatar_preset: (profile.avatar_preset ||
-            (profile.role === 'owner'
-                ? 'owner_female'
-                : 'staff_casual')) as AvatarPresetKey,
+            (profile.role === "owner"
+                ? "owner_female"
+                : "staff_casual")) as AvatarPresetKey,
         avatar: null,
         remove_avatar: false,
     });
 
     const form = useForm({
-        current_password: '',
-        password: '',
-        password_confirmation: '',
+        current_password: "",
+        password: "",
+        password_confirmation: "",
     });
 
     const handlePickPhoto = (file: File | null) => {
@@ -78,13 +78,13 @@ export default function AccountSecurity() {
         }));
         setPhotoPreview(null);
         if (fileInputRef.current) {
-            fileInputRef.current.value = '';
+            fileInputRef.current.value = "";
         }
     };
 
     const submitProfile = (e: React.FormEvent) => {
         e.preventDefault();
-        profileForm.post('/account/profile', {
+        profileForm.post("/account/profile", {
             forceFormData: true,
             preserveScroll: true,
         });
@@ -92,7 +92,7 @@ export default function AccountSecurity() {
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        form.put('/account/password', {
+        form.put("/account/password", {
             onSuccess: () => form.reset(),
         });
     };
@@ -118,9 +118,9 @@ export default function AccountSecurity() {
                             <div className="flex flex-wrap items-center gap-3.5 rounded-2xl border border-border-subtle bg-surface-muted/40 p-3.5">
                                 <RolePersonAvatar
                                     variant={
-                                        profile.role === 'owner'
-                                            ? 'owner'
-                                            : 'karyawan'
+                                        profile.role === "owner"
+                                            ? "owner"
+                                            : "karyawan"
                                     }
                                     avatarUrl={photoPreview}
                                     preset={profileForm.data.avatar_preset}
@@ -152,7 +152,7 @@ export default function AccountSecurity() {
                                     value={profileForm.data.name}
                                     onChange={(e) =>
                                         profileForm.setData(
-                                            'name',
+                                            "name",
                                             e.target.value,
                                         )
                                     }
@@ -224,23 +224,23 @@ export default function AccountSecurity() {
                                                 type="button"
                                                 onClick={() =>
                                                     profileForm.setData(
-                                                        'avatar_preset',
+                                                        "avatar_preset",
                                                         opt.key,
                                                     )
                                                 }
                                                 className={`flex flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition-all ${
                                                     selected
-                                                        ? 'border-navy bg-indigo-50/70 ring-1 ring-navy'
-                                                        : 'border-border-subtle hover:border-navy/40'
+                                                        ? "border-navy bg-indigo-50/70 ring-1 ring-navy"
+                                                        : "border-border-subtle hover:border-navy/40"
                                                 }`}
                                             >
                                                 <RolePersonAvatar
                                                     variant={
                                                         opt.key.startsWith(
-                                                            'owner',
+                                                            "owner",
                                                         )
-                                                            ? 'owner'
-                                                            : 'karyawan'
+                                                            ? "owner"
+                                                            : "karyawan"
                                                     }
                                                     preset={opt.key}
                                                     size="md"
@@ -256,7 +256,7 @@ export default function AccountSecurity() {
 
                             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3 text-[11px] text-text-muted">
                                 <span>
-                                    Login:{' '}
+                                    Login:{" "}
                                     {formatDateTime(profile.last_login_at)}
                                 </span>
                                 <button
@@ -266,8 +266,8 @@ export default function AccountSecurity() {
                                 >
                                     <Save className="h-3.5 w-3.5" />
                                     {profileForm.processing
-                                        ? 'Menyimpan...'
-                                        : 'Simpan Profil'}
+                                        ? "Menyimpan..."
+                                        : "Simpan Profil"}
                                 </button>
                             </div>
                         </form>
@@ -289,7 +289,7 @@ export default function AccountSecurity() {
                                     value={form.data.current_password}
                                     onChange={(e) =>
                                         form.setData(
-                                            'current_password',
+                                            "current_password",
                                             e.target.value,
                                         )
                                     }
@@ -313,7 +313,7 @@ export default function AccountSecurity() {
                                         value={form.data.password}
                                         onChange={(e) =>
                                             form.setData(
-                                                'password',
+                                                "password",
                                                 e.target.value,
                                             )
                                         }
@@ -337,7 +337,7 @@ export default function AccountSecurity() {
                                         value={form.data.password_confirmation}
                                         onChange={(e) =>
                                             form.setData(
-                                                'password_confirmation',
+                                                "password_confirmation",
                                                 e.target.value,
                                             )
                                         }
@@ -383,7 +383,7 @@ export default function AccountSecurity() {
                                             </span>
                                         </div>
                                         <p className="mt-1 font-mono text-[11px] text-text-muted">
-                                            IP: {log.ip_address || '—'}
+                                            IP: {log.ip_address || "—"}
                                         </p>
                                         {log.note && (
                                             <p className="mt-0.5 text-[11px] text-text-muted">
@@ -422,10 +422,10 @@ export default function AccountSecurity() {
                                                     {log.event}
                                                 </td>
                                                 <td className="px-2 py-2.5 font-mono text-[11px] text-text-muted">
-                                                    {log.ip_address || '—'}
+                                                    {log.ip_address || "—"}
                                                 </td>
                                                 <td className="py-2.5 pl-2 text-text-muted">
-                                                    {log.note || '—'}
+                                                    {log.note || "—"}
                                                 </td>
                                             </tr>
                                         ))}

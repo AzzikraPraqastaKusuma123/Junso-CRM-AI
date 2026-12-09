@@ -17,7 +17,7 @@ class ShopeeMediaController extends Controller
     {
         $url = $media->videoAuthorizeUrl();
         if ($url === null) {
-            return redirect()->route('settings.index')->with('error', 'Isi Partner ID & Partner Key Shopee Video terlebih dahulu lalu Simpan Pengaturan.');
+            return redirect()->route('settings.index')->with('error', 'Isi Partner ID dan Partner Key Shopee Video terlebih dahulu lalu Simpan Pengaturan.');
         }
 
         return redirect()->away($url);
@@ -64,7 +64,7 @@ class ShopeeMediaController extends Controller
     {
         $url = $media->liveAuthorizeUrl();
         if ($url === null) {
-            return redirect()->route('settings.index')->with('error', 'Isi Partner ID & Partner Key Shopee Live terlebih dahulu lalu Simpan Pengaturan.');
+            return redirect()->route('settings.index')->with('error', 'Isi Partner ID dan Partner Key Shopee Live terlebih dahulu lalu Simpan Pengaturan.');
         }
 
         return redirect()->away($url);

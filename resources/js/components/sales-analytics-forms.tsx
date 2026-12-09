@@ -204,7 +204,7 @@ function ProductPicker({
     return (
         <div>
             <label className={labelCls}>
-                Produk yang dipromosikan &amp; pcs terjual
+                Produk yang dipromosikan dan pcs terjual
             </label>
             <div className="space-y-1.5">
                 {value.map((row, idx) => {
@@ -862,8 +862,8 @@ export function ImportModal({
                 </p>
                 {!canViewFinancials && (
                     <p className="mt-1.5">
-                        Kolom rupiah (GMV/biaya iklan) diabaikan untuk akun
-                        Karyawan.
+                        Kolom rupiah seperti GMV dan biaya iklan diabaikan untuk
+                        akun Karyawan.
                     </p>
                 )}
                 <a

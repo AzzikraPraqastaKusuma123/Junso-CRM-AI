@@ -4,7 +4,9 @@ namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
+use ZipArchive;
 
 /**
  * Backup database SQL terkompresi (.sql.gz) berbasis PHP murni (berjalan di MySQL
@@ -12,7 +14,10 @@ use RuntimeException;
  */
 class DatabaseBackupService
 {
-    public const FILE_PATTERN = '/^junso-backup-\d{8}-\d{6}\.sql\.gz$/';
+    public const FILE_PATTERN = '/^junso-(backup-\d{8}-\d{6}\.sql\.gz|lengkap-\d{8}-\d{6}\.zip)$/';
+
+    /** Tabel sementara: strukturnya ikut, isinya tidak perlu dipindah. */
+    private const SKIP_DATA_TABLES = ['cache', 'cache_locks', 'sessions'];
 
     public function directory(): string
     {
@@ -47,7 +52,7 @@ class DatabaseBackupService
             gzwrite($gz, '-- Generated: '.now('Asia/Jakarta')->toIso8601String()."\n");
             gzwrite($gz, "-- Driver: {$driver}\n\n");
             if ($driver === 'mysql') {
-                gzwrite($gz, "SET FOREIGN_KEY_CHECKS=0;\n\n");
+                gzwrite($gz, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\nSET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n\n");
             }
 
             foreach ($tables as $table) {
@@ -68,11 +73,20 @@ class DatabaseBackupService
                     }
                 }
 
-                // Stream per 250 baris agar memori tetap hemat untuk tabel log besar.
+                if (in_array($table, self::SKIP_DATA_TABLES, true)) {
+                    gzwrite($gz, "\n");
+
+                    continue;
+                }
+
+                // Stream per 250 baris dengan urutan tetap agar tidak ada baris terlewat/terduplikasi.
+                $orderColumn = Schema::hasColumn($table, 'id') ? 'id' : (Schema::getColumnListing($table)[0] ?? null);
                 $offset = 0;
                 $chunkSize = 250;
                 while (true) {
-                    $rows = DB::table($table)->offset($offset)->limit($chunkSize)->get();
+                    $rows = DB::table($table)
+                        ->when($orderColumn !== null, fn ($q) => $q->orderBy($orderColumn))
+                        ->offset($offset)->limit($chunkSize)->get();
                     if ($rows->isEmpty()) {
                         break;
                     }
@@ -141,6 +155,69 @@ class DatabaseBackupService
         usort($out, fn (array $a, array $b): int => strcmp($b['filename'], $a['filename']));
 
         return $out;
+    }
+
+    /**
+     * Backup Lengkap untuk pindah hosting: database (.sql.gz) + semua file unggahan
+     * (foto profil, lampiran NOT, file chat asisten) dalam satu ZIP.
+     * APP_KEY sengaja TIDAK disertakan; simpan terpisah di tempat aman.
+     *
+     * @return array{filename: string, size_bytes: int, files_count: int, database: string, created_at: string}
+     */
+    public function createFullBackup(): array
+    {
+        $db = $this->createBackup();
+        $filename = 'junso-lengkap-'.now('Asia/Jakarta')->format('Ymd-His').'.zip';
+        $fullPath = $this->directory().DIRECTORY_SEPARATOR.$filename;
+
+        $zip = new ZipArchive;
+        if ($zip->open($fullPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            throw new RuntimeException('Gagal membuat file ZIP backup lengkap.');
+        }
+
+        $zip->addFile($this->directory().DIRECTORY_SEPARATOR.$db['filename'], 'database/'.$db['filename']);
+
+        $filesCount = 0;
+        $roots = [
+            'files/private' => storage_path('app/private'),
+            'files/public' => storage_path('app/public'),
+        ];
+        foreach ($roots as $prefix => $root) {
+            if (! File::isDirectory($root)) {
+                continue;
+            }
+            foreach (File::allFiles($root) as $file) {
+                $relative = str_replace(DIRECTORY_SEPARATOR, '/', $file->getRelativePathname());
+                // Folder backup sendiri tidak ikut agar ZIP tidak membengkak berulang.
+                if ($prefix === 'files/private' && str_starts_with($relative, 'backups/')) {
+                    continue;
+                }
+                if ($file->getFilename() === '.gitignore') {
+                    continue;
+                }
+                $zip->addFile($file->getPathname(), $prefix.'/'.$relative);
+                $filesCount++;
+            }
+        }
+
+        $zip->addFromString('PETUNJUK-PEMULIHAN.txt', implode("\n", [
+            'BACKUP LENGKAP JUNSO CRM',
+            'Dibuat: '.now('Asia/Jakarta')->format('d-m-Y H:i').' WIB',
+            '',
+            '1. Database: impor database/'.$db['filename'].' lewat phpMyAdmin (menu Import) ke database kosong di hosting.',
+            '2. File unggahan: salin isi files/private ke storage/app/private, dan files/public ke storage/app/public di hosting.',
+            '3. Pakai APP_KEY yang SAMA dengan server lama di file .env hosting. Tanpa APP_KEY yang sama, kunci API tersimpan tidak bisa dibuka.',
+            '4. Jalankan: php artisan migrate --force lalu php artisan storage:link',
+        ]));
+        $zip->close();
+
+        return [
+            'filename' => $filename,
+            'size_bytes' => (int) File::size($fullPath),
+            'files_count' => $filesCount,
+            'database' => $db['filename'],
+            'created_at' => now()->toIso8601String(),
+        ];
     }
 
     public function resolveBackupPath(string $filename): ?string

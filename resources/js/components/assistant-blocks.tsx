@@ -458,7 +458,7 @@ function renderInline(line: string) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Data & Chart Blocks                                                 */
+/* Data dan Chart Blocks                                                 */
 /* ------------------------------------------------------------------ */
 
 const toneCardStyle: Record<string, { text: string; bar: string; bg: string }> =
@@ -1021,7 +1021,7 @@ function AssistantLineChart({
                             )}
                         </svg>
 
-                        {/* Titik & label nilai dalam HTML agar tidak ikut tertarik (bulat sempurna). */}
+                        {/* Titik dan label nilai dalam HTML agar tidak ikut tertarik (bulat sempurna). */}
                         {pts.map((p, i) => {
                             const isPeak = i === peakIdx && p.value > 0;
                             const isActive = activeIdx === i;

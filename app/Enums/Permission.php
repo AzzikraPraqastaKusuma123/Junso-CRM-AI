@@ -19,12 +19,12 @@ enum Permission: string
     public function label(): string
     {
         return match ($this) {
-            self::ProductsEdit => 'Ubah produk & harga jual',
-            self::StockManage => 'Koreksi & kirim stok',
+            self::ProductsEdit => 'Ubah produk dan harga jual',
+            self::StockManage => 'Koreksi dan kirim stok',
             self::OrdersManage => 'Proses pesanan',
-            self::WarehouseManage => 'Gudang: PO & stok opname',
-            self::SalesManage => 'Live & konten',
-            self::FinanceManage => 'Keuangan: biaya & HPP',
+            self::WarehouseManage => 'Gudang: PO dan stok opname',
+            self::SalesManage => 'Live dan konten',
+            self::FinanceManage => 'Keuangan: biaya dan HPP',
             self::AffiliateFormsEdit => 'Ubah formulir affiliate',
         };
     }
@@ -34,9 +34,9 @@ enum Permission: string
         return match ($this) {
             self::ProductsEdit => 'Tambah/ubah produk, harga jual, stok minimum, dan tautan toko online.',
             self::StockManage => 'Koreksi stok manual dan kirim stok ke website/marketplace.',
-            self::OrdersManage => 'Kirim pesanan, sinkron pesanan, input & impor pesanan manual.',
+            self::OrdersManage => 'Kirim pesanan, sinkron pesanan, input dan impor pesanan manual.',
             self::WarehouseManage => 'Buat/terima/batalkan PO dan jalankan stok opname.',
-            self::SalesManage => 'Catat, ubah, impor, dan hapus data Live & konten.',
+            self::SalesManage => 'Catat, ubah, impor, dan hapus data Live dan konten.',
             self::FinanceManage => 'Catat/hapus biaya operasional dan ubah HPP produk.',
             self::AffiliateFormsEdit => 'Buat, ubah pertanyaan/isi, dan aktif/nonaktifkan formulir pendaftaran affiliate. Hapus formulir tetap khusus Owner/Admin.',
         };

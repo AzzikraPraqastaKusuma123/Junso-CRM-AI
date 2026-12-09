@@ -1,4 +1,4 @@
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from "@inertiajs/react";
 import {
     CalendarClock,
     ChevronRight,
@@ -12,9 +12,9 @@ import {
     TrendingUp,
     Video,
     X,
-} from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { SharedProps } from '@/types';
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { SharedProps } from "@/types";
 
 export type LiveDayRow = {
     date: string;
@@ -58,7 +58,7 @@ export type LiveScheduleRow = {
     live_url: string | null;
     scheduled_at: string;
     planned_minutes: number;
-    status: 'scheduled' | 'started' | 'missed' | 'cancelled';
+    status: "scheduled" | "started" | "missed" | "cancelled";
     live_session_id: number | null;
 };
 
@@ -130,26 +130,26 @@ export type LiveMonitorData = {
     refreshed_at: string;
 };
 
-type Metric = 'live_views' | 'content_views' | 'minutes' | 'orders';
+type Metric = "live_views" | "content_views" | "minutes" | "orders";
 
 const METRICS: { key: Metric; label: string; unit: string }[] = [
-    { key: 'live_views', label: 'View LIVE', unit: 'view' },
-    { key: 'content_views', label: 'View Konten', unit: 'view baru' },
-    { key: 'minutes', label: 'Durasi LIVE', unit: 'menit' },
-    { key: 'orders', label: 'Pesanan LIVE', unit: 'pesanan' },
+    { key: "live_views", label: "View LIVE", unit: "view" },
+    { key: "content_views", label: "View Konten", unit: "view baru" },
+    { key: "minutes", label: "Durasi LIVE", unit: "menit" },
+    { key: "orders", label: "Pesanan LIVE", unit: "pesanan" },
 ];
 
-const nf = new Intl.NumberFormat('id-ID');
+const nf = new Intl.NumberFormat("id-ID");
 export const fmt = (n: number) => nf.format(n);
 export const compact = (n: number) =>
-    new Intl.NumberFormat('id-ID', {
-        notation: 'compact',
+    new Intl.NumberFormat("id-ID", {
+        notation: "compact",
         maximumFractionDigits: 1,
     }).format(n);
 export const rupiah = (n: number) =>
-    new Intl.NumberFormat('id-ID', {
-        style: 'currency',
-        currency: 'IDR',
+    new Intl.NumberFormat("id-ID", {
+        style: "currency",
+        currency: "IDR",
         maximumFractionDigits: 0,
     }).format(n);
 
@@ -158,14 +158,14 @@ export function duration(minutes: number): string {
         return `${minutes} mnt`;
     }
     const m = minutes % 60;
-    return `${Math.floor(minutes / 60)} jam${m > 0 ? ` ${m} mnt` : ''}`;
+    return `${Math.floor(minutes / 60)} jam${m > 0 ? ` ${m} mnt` : ""}`;
 }
 
 export function clock(iso: string): string {
-    return new Date(iso).toLocaleTimeString('id-ID', {
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: 'Asia/Jakarta',
+    return new Date(iso).toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Asia/Jakarta",
     });
 }
 
@@ -182,9 +182,9 @@ function Delta({ now, before }: { now: number; before: number | undefined }) {
     const up = pct >= 0;
     return (
         <span
-            className={`text-[11px] font-medium tabular-nums ${up ? 'text-emerald-700' : 'text-rose-700'}`}
+            className={`text-[11px] font-medium tabular-nums ${up ? "text-emerald-700" : "text-rose-700"}`}
         >
-            {up ? '▲' : '▼'} {Math.abs(pct)}% vs kemarin
+            {up ? "▲" : "▼"} {Math.abs(pct)}% vs kemarin
         </span>
     );
 }
@@ -208,9 +208,9 @@ export function useLiveMonitor(initial: LiveMonitorData) {
         const ctrl = new AbortController();
         inflight.current = ctrl;
         try {
-            const res = await fetch('/live-monitor', {
-                headers: { Accept: 'application/json' },
-                credentials: 'same-origin',
+            const res = await fetch("/live-monitor", {
+                headers: { Accept: "application/json" },
+                credentials: "same-origin",
                 signal: ctrl.signal,
             });
             if (res.ok) {
@@ -227,7 +227,7 @@ export function useLiveMonitor(initial: LiveMonitorData) {
     useEffect(() => {
         const timer = window.setInterval(
             () => {
-                if (document.visibilityState === 'visible') {
+                if (document.visibilityState === "visible") {
                     void refresh();
                 }
             },
@@ -235,15 +235,15 @@ export function useLiveMonitor(initial: LiveMonitorData) {
         );
         const ticker = window.setInterval(() => setTick((t) => t + 1), 15_000);
         const onVisible = () => {
-            if (document.visibilityState === 'visible') {
+            if (document.visibilityState === "visible") {
                 void refresh();
             }
         };
-        document.addEventListener('visibilitychange', onVisible);
+        document.addEventListener("visibilitychange", onVisible);
         return () => {
             window.clearInterval(timer);
             window.clearInterval(ticker);
-            document.removeEventListener('visibilitychange', onVisible);
+            document.removeEventListener("visibilitychange", onVisible);
             inflight.current?.abort();
         };
     }, [isLive, refresh]);
@@ -252,24 +252,24 @@ export function useLiveMonitor(initial: LiveMonitorData) {
 }
 
 /**
- * Status sambungan otomatis TikTok. Semua angka LIVE & konten masuk sendiri dari
+ * Status sambungan otomatis TikTok. Semua angka LIVE dan konten masuk sendiri dari
  * TikTok Shop; banner ini memberi tahu bila belum tersambung atau sinkron gagal.
  */
 export function TikTokSyncBanner({ data }: { data: LiveMonitorData }) {
     const { auth } = usePage<SharedProps>().props;
-    const isAdmin = auth.user?.role === 'administrator';
+    const isAdmin = auth.user?.role === "administrator";
 
     if (!data.connected || !data.auto_sync || data.sync_failed) {
         const title = !data.connected
-            ? 'Belum tersambung ke TikTok Shop'
+            ? "Belum tersambung ke TikTok Shop"
             : data.sync_failed
-              ? 'Sinkron TikTok terakhir gagal'
-              : 'Sinkron otomatis TikTok belum dinyalakan';
+              ? "Sinkron TikTok terakhir gagal"
+              : "Sinkron otomatis TikTok belum dinyalakan";
         const hint = !data.connected
-            ? 'Setelah tersambung, LIVE, view, pesanan, dan konten masuk sendiri ke sini tanpa perlu diisi.'
+            ? "Setelah tersambung, LIVE, view, pesanan, dan konten masuk sendiri ke sini tanpa perlu diisi."
             : data.sync_failed
-              ? 'Data terakhir tetap ditampilkan. Sistem mencoba lagi otomatis setiap 2 menit.'
-              : 'Nyalakan "Sinkron otomatis Live & Video" di Setelan API agar data masuk sendiri.';
+              ? "Data terakhir tetap ditampilkan. Sistem mencoba lagi otomatis setiap 2 menit."
+              : 'Nyalakan "Sinkron otomatis Live dan Video" di Setelan API agar data masuk sendiri.';
         return (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-amber-100 bg-amber-50/70 px-4 py-2.5">
                 <Plug className="h-4 w-4 shrink-0 text-amber-700" />
@@ -279,21 +279,21 @@ export function TikTokSyncBanner({ data }: { data: LiveMonitorData }) {
                     </p>
                     <p className="text-[11px] text-amber-800">
                         {hint}
-                        {!isAdmin && ' Hubungi Administrator.'}
+                        {!isAdmin && " Hubungi Administrator."}
                     </p>
                 </div>
                 {isAdmin && (
                     <Link
                         href={
                             data.connected && !data.sync_failed
-                                ? '/settings'
-                                : '/channels'
+                                ? "/settings"
+                                : "/channels"
                         }
                         className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-navy px-2.5 text-xs font-medium text-white hover:bg-navy-hover"
                     >
                         {data.connected && !data.sync_failed
-                            ? 'Buka Setelan API'
-                            : 'Buka Toko Online'}
+                            ? "Buka Setelan API"
+                            : "Buka Toko Online"}
                         <ChevronRight className="h-3 w-3" />
                     </Link>
                 )}
@@ -310,10 +310,10 @@ export function TikTokSyncBanner({ data }: { data: LiveMonitorData }) {
     );
 }
 
-/** Kartu dashboard: hanya menampilkan data (kontrol LIVE ada di halaman LIVE & Konten). */
+/** Kartu dashboard: hanya menampilkan data (kontrol LIVE ada di halaman LIVE dan Konten). */
 export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
     const { data, isLive } = useLiveMonitor(initial);
-    const [metric, setMetric] = useState<Metric>('live_views');
+    const [metric, setMetric] = useState<Metric>("live_views");
     const [showTable, setShowTable] = useState(false);
     const [hover, setHover] = useState<number | null>(null);
 
@@ -333,7 +333,7 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                 <div className="min-w-0">
                     <h2 className="flex items-center gap-2 text-[15px] font-semibold text-text-primary">
                         <Radio className="h-4 w-4 text-rose-600" />
-                        LIVE & Konten
+                        LIVE dan Konten
                     </h2>
                     <p className="text-xs text-text-muted">
                         Data otomatis dari TikTok Shop, tanpa input manual.
@@ -352,7 +352,7 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
 
             <TikTokSyncBanner data={data} />
 
-            {/* Ringkasan Tanggal Persis LIVE Terakhir & Konten Terakhir */}
+            {/* Ringkasan Tanggal Persis LIVE Terakhir dan Konten Terakhir */}
             {(data.latest_live || data.latest_content) && (
                 <div className="grid grid-cols-1 gap-px border-b border-border-subtle bg-border-subtle sm:grid-cols-2">
                     <div className="bg-surface/90 px-4 py-2.5 text-xs">
@@ -364,15 +364,15 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                                 <p className="mt-0.5 font-semibold text-text-primary">
                                     {new Date(
                                         data.latest_live.started_at,
-                                    ).toLocaleString('id-ID', {
-                                        weekday: 'short',
-                                        day: 'numeric',
-                                        month: 'short',
-                                        year: 'numeric',
-                                        hour: '2-digit',
-                                        minute: '2-digit',
-                                        timeZone: 'Asia/Jakarta',
-                                    })}{' '}
+                                    ).toLocaleString("id-ID", {
+                                        weekday: "short",
+                                        day: "numeric",
+                                        month: "short",
+                                        year: "numeric",
+                                        hour: "2-digit",
+                                        minute: "2-digit",
+                                        timeZone: "Asia/Jakarta",
+                                    })}{" "}
                                     WIB
                                     {data.latest_live.is_live && (
                                         <span className="ml-1.5 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
@@ -381,9 +381,9 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                                     )}
                                 </p>
                                 <p className="mt-0.5 truncate text-[11px] text-text-muted">
-                                    {data.latest_live.host_name} ·{' '}
-                                    {fmt(data.latest_live.views)} view ·{' '}
-                                    {fmt(data.latest_live.likes)} like ·{' '}
+                                    {data.latest_live.host_name} ·{" "}
+                                    {fmt(data.latest_live.views)} view ·{" "}
+                                    {fmt(data.latest_live.likes)} like ·{" "}
                                     {fmt(data.latest_live.comments)} komen
                                 </p>
                             </>
@@ -403,21 +403,21 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                                     {data.latest_content.posted_at
                                         ? `${new Date(
                                               data.latest_content.posted_at,
-                                          ).toLocaleString('id-ID', {
-                                              weekday: 'short',
-                                              day: 'numeric',
-                                              month: 'short',
-                                              year: 'numeric',
-                                              hour: '2-digit',
-                                              minute: '2-digit',
-                                              timeZone: 'Asia/Jakarta',
+                                          ).toLocaleString("id-ID", {
+                                              weekday: "short",
+                                              day: "numeric",
+                                              month: "short",
+                                              year: "numeric",
+                                              hour: "2-digit",
+                                              minute: "2-digit",
+                                              timeZone: "Asia/Jakarta",
                                           })} WIB`
-                                        : '—'}
+                                        : "—"}
                                 </p>
                                 <p className="mt-0.5 truncate text-[11px] text-text-muted">
-                                    {data.latest_content.title} ·{' '}
-                                    {fmt(data.latest_content.views)} view ·{' '}
-                                    {fmt(data.latest_content.likes)} like ·{' '}
+                                    {data.latest_content.title} ·{" "}
+                                    {fmt(data.latest_content.views)} view ·{" "}
+                                    {fmt(data.latest_content.likes)} like ·{" "}
                                     {fmt(data.latest_content.comments)} komen
                                 </p>
                             </>
@@ -446,21 +446,21 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
             <div className="grid grid-cols-2 gap-px bg-border-subtle sm:grid-cols-4">
                 {[
                     {
-                        label: 'LIVE hari ini',
+                        label: "LIVE hari ini",
                         value: `${t.lives} sesi`,
                         sub: t.minutes > 0 ? duration(t.minutes) : null,
                         now: t.minutes,
                         before: y?.minutes,
                     },
                     {
-                        label: 'View LIVE',
+                        label: "View LIVE",
                         value: fmt(t.live_views),
                         sub: t.peak > 0 ? `puncak ${fmt(t.peak)}` : null,
                         now: t.live_views,
                         before: y?.live_views,
                     },
                     {
-                        label: 'View konten baru',
+                        label: "View konten baru",
                         value: fmt(t.content_views),
                         sub:
                             t.new_posts > 0
@@ -470,7 +470,7 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                         before: y?.content_views,
                     },
                     {
-                        label: 'Pesanan dari LIVE',
+                        label: "Pesanan dari LIVE",
                         value: fmt(t.orders),
                         sub:
                             data.financial && t.gmv
@@ -513,8 +513,8 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                                 onClick={() => setMetric(m.key)}
                                 className={`h-6 rounded-md px-2 text-[11px] font-medium ${
                                     metric === m.key
-                                        ? 'bg-navy text-white'
-                                        : 'bg-surface-muted text-text-muted hover:text-text-primary'
+                                        ? "bg-navy text-white"
+                                        : "bg-surface-muted text-text-muted hover:text-text-primary"
                                 }`}
                             >
                                 {m.label}
@@ -527,14 +527,14 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                         className="ml-auto inline-flex h-6 items-center gap-1 rounded-md px-2 text-[11px] text-text-muted hover:bg-surface-muted hover:text-text-primary"
                     >
                         <Table2 className="h-3 w-3" />
-                        {showTable ? 'Grafik' : 'Tabel'}
+                        {showTable ? "Grafik" : "Tabel"}
                     </button>
                 </div>
 
                 {!hasAnyData ? (
                     <p className="rounded-lg border border-dashed border-border-subtle px-3 py-6 text-center text-xs text-text-muted">
                         Belum ada LIVE atau konten dalam 14 hari terakhir. Data
-                        muncul setelah LIVE dicatat di halaman LIVE & Konten
+                        muncul setelah LIVE dicatat di halaman LIVE dan Konten
                         atau TikTok Shop tersambung.
                     </p>
                 ) : showTable ? (
@@ -546,10 +546,10 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                                 <>
                                     <b className="text-text-primary">
                                         {hovered.label}
-                                    </b>{' '}
-                                    · {fmt(hovered[metric])} {metricInfo.unit} ·{' '}
+                                    </b>{" "}
+                                    · {fmt(hovered[metric])} {metricInfo.unit} ·{" "}
                                     {hovered.lives} LIVE (
-                                    {duration(hovered.minutes)}) ·{' '}
+                                    {duration(hovered.minutes)}) ·{" "}
                                     {hovered.new_posts} konten baru
                                 </>
                             ) : (
@@ -580,9 +580,9 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                                         <div
                                             className={`w-full max-w-7 rounded-t ${
                                                 isToday
-                                                    ? 'bg-rose-500'
-                                                    : 'bg-navy/80'
-                                            } ${hover === i ? 'opacity-100' : hover !== null ? 'opacity-50' : ''}`}
+                                                    ? "bg-rose-500"
+                                                    : "bg-navy/80"
+                                            } ${hover === i ? "opacity-100" : hover !== null ? "opacity-50" : ""}`}
                                             style={{ height: `${h}%` }}
                                         />
                                     </div>
@@ -625,15 +625,15 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                                         <span className="min-w-0 truncate">
                                             <b className="text-text-primary">
                                                 {s.host_name}
-                                            </b>{' '}
+                                            </b>{" "}
                                             <span className="text-text-muted">
-                                                {dayLabel(s.started_at)}{' '}
-                                                {clock(s.started_at)} ·{' '}
+                                                {dayLabel(s.started_at)}{" "}
+                                                {clock(s.started_at)} ·{" "}
                                                 {duration(s.minutes)}
                                             </span>
                                         </span>
                                         <span className="shrink-0 text-text-secondary tabular-nums">
-                                            {compact(s.views)} view ·{' '}
+                                            {compact(s.views)} view ·{" "}
                                             {fmt(s.orders)} pesanan
                                         </span>
                                     </Link>
@@ -692,9 +692,9 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                                             </span>
                                             <p className="text-[10px] text-text-muted tabular-nums">
                                                 {c.posted_at
-                                                    ? `Diunggah ${new Date(c.posted_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' })} · ${clock(c.posted_at)} WIB`
-                                                    : 'Tanggal belum tersedia'}
-                                                {handle ? ` · ${handle}` : ''}
+                                                    ? `Diunggah ${new Date(c.posted_at).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" })} · ${clock(c.posted_at)} WIB`
+                                                    : "Tanggal belum tersedia"}
+                                                {handle ? ` · ${handle}` : ""}
                                             </p>
                                         </div>
                                         <span className="shrink-0 text-right text-text-secondary tabular-nums">
@@ -725,16 +725,16 @@ type InsightData = {
 };
 
 const TONE: Record<string, string> = {
-    positive: 'border-emerald-100 bg-emerald-50/60 text-emerald-800',
-    warning: 'border-amber-100 bg-amber-50/60 text-amber-800',
-    info: 'border-sky-100 bg-sky-50/60 text-sky-800',
+    positive: "border-emerald-100 bg-emerald-50/60 text-emerald-800",
+    warning: "border-amber-100 bg-amber-50/60 text-amber-800",
+    info: "border-sky-100 bg-sky-50/60 text-sky-800",
 };
 
 export function BoldText({ text }: { text: string }) {
     return (
         <>
             {text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
-                part.startsWith('**') && part.endsWith('**') ? (
+                part.startsWith("**") && part.endsWith("**") ? (
                     <strong key={i} className="font-semibold text-text-primary">
                         {part.slice(2, -2)}
                     </strong>
@@ -747,7 +747,7 @@ export function BoldText({ text }: { text: string }) {
 }
 
 /**
- * Analisis AI LIVE & konten 30 hari. Dimuat terpisah setelah halaman tampil
+ * Analisis AI LIVE dan konten 30 hari. Dimuat terpisah setelah halaman tampil
  * (tidak memperlambat dashboard) dan di-cache server 1 jam.
  */
 export function LiveAiInsight({ compact = false }: { compact?: boolean }) {
@@ -760,10 +760,10 @@ export function LiveAiInsight({ compact = false }: { compact?: boolean }) {
         setFailed(false);
         try {
             const res = await fetch(
-                `/live/insight${refresh ? '?refresh=1' : ''}`,
+                `/live/insight${refresh ? "?refresh=1" : ""}`,
                 {
-                    headers: { Accept: 'application/json' },
-                    credentials: 'same-origin',
+                    headers: { Accept: "application/json" },
+                    credentials: "same-origin",
                 },
             );
             if (!res.ok) {
@@ -786,14 +786,14 @@ export function LiveAiInsight({ compact = false }: { compact?: boolean }) {
             <div className="mb-2 flex flex-wrap items-center gap-2">
                 <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-text-primary">
                     <Sparkles className="h-3.5 w-3.5 text-violet-600" />
-                    Analisis AI LIVE & Konten
+                    Analisis AI LIVE dan Konten
                 </h3>
                 <span className="text-[11px] text-text-muted">
                     30 hari terakhir
                 </span>
                 {data && (
                     <span className="rounded bg-violet-50 px-1.5 py-px text-[10px] font-medium text-violet-700">
-                        {data.engine === 'gemini' ? 'Ditulis AI' : 'Otomatis'}
+                        {data.engine === "gemini" ? "Ditulis AI" : "Otomatis"}
                     </span>
                 )}
                 <button
@@ -804,9 +804,9 @@ export function LiveAiInsight({ compact = false }: { compact?: boolean }) {
                     className="ml-auto inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] text-text-muted hover:bg-surface-muted hover:text-text-primary disabled:opacity-60"
                 >
                     <RefreshCw
-                        className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`}
+                        className={`h-3 w-3 ${loading ? "animate-spin" : ""}`}
                     />
-                    {loading ? 'Menganalisis...' : 'Analisis ulang'}
+                    {loading ? "Menganalisis..." : "Analisis ulang"}
                 </button>
             </div>
 
@@ -824,13 +824,13 @@ export function LiveAiInsight({ compact = false }: { compact?: boolean }) {
             ) : data ? (
                 <>
                     <p
-                        className={`text-[13px] leading-relaxed text-text-secondary ${compact ? 'line-clamp-4 sm:line-clamp-none' : ''}`}
+                        className={`text-[13px] leading-relaxed text-text-secondary ${compact ? "line-clamp-4 sm:line-clamp-none" : ""}`}
                     >
                         <BoldText text={data.summary} />
                     </p>
                     {data.highlights.length > 0 && (
                         <div
-                            className={`mt-3 grid gap-2 ${compact ? 'sm:grid-cols-2' : 'sm:grid-cols-2 xl:grid-cols-4'}`}
+                            className={`mt-3 grid gap-2 ${compact ? "sm:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-4"}`}
                         >
                             {data.highlights.map((h) => (
                                 <div
@@ -906,13 +906,13 @@ export function DailyTable({
                                 {r.lives}
                             </td>
                             <td className="px-2 py-1.5 text-right whitespace-nowrap">
-                                {r.minutes > 0 ? duration(r.minutes) : '–'}
+                                {r.minutes > 0 ? duration(r.minutes) : "–"}
                             </td>
                             <td className="px-2 py-1.5 text-right">
                                 {fmt(r.live_views)}
                             </td>
                             <td className="px-2 py-1.5 text-right">
-                                {r.peak > 0 ? fmt(r.peak) : '–'}
+                                {r.peak > 0 ? fmt(r.peak) : "–"}
                             </td>
                             <td className="px-2 py-1.5 text-right">
                                 {fmt(r.orders)}
@@ -937,7 +937,7 @@ export function DailyTable({
 }
 
 export const inputCls =
-    'h-8 w-full rounded-lg border border-border-subtle bg-surface px-2 text-[13px] text-text-primary outline-none focus:border-navy';
+    "h-8 w-full rounded-lg border border-border-subtle bg-surface px-2 text-[13px] text-text-primary outline-none focus:border-navy";
 
 function errorText(errs: Record<string, string>, fallback: string): string {
     return Object.values(errs)[0] ?? fallback;
@@ -945,7 +945,7 @@ function errorText(errs: Record<string, string>, fallback: string): string {
 
 function Field({
     label,
-    className = '',
+    className = "",
     children,
 }: {
     label: string;
@@ -970,11 +970,11 @@ function nextHourWib(): string {
 
 export function ScheduleLiveForm({ onDone }: { onDone: () => void }) {
     const [form, setForm] = useState({
-        host_name: '',
-        title: '',
-        live_url: '',
+        host_name: "",
+        title: "",
+        live_url: "",
         scheduled_at: nextHourWib(),
-        planned_minutes: '60',
+        planned_minutes: "60",
     });
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -988,22 +988,22 @@ export function ScheduleLiveForm({ onDone }: { onDone: () => void }) {
                 e.preventDefault();
                 setBusy(true);
                 setError(null);
-                router.post('/live-schedules', form, {
+                router.post("/live-schedules", form, {
                     preserveScroll: true,
                     preserveState: true,
                     onSuccess: onDone,
                     onError: (errs) =>
-                        setError(errorText(errs, 'Gagal menyimpan jadwal.')),
+                        setError(errorText(errs, "Gagal menyimpan jadwal.")),
                     onFinish: () => setBusy(false),
                 });
             }}
         >
-            <Field label="Tanggal & jam (WIB)" className="col-span-2">
+            <Field label="Tanggal dan jam (WIB)" className="col-span-2">
                 <input
                     type="datetime-local"
                     required
                     value={form.scheduled_at}
-                    onChange={(e) => set('scheduled_at', e.target.value)}
+                    onChange={(e) => set("scheduled_at", e.target.value)}
                     className={inputCls}
                 />
             </Field>
@@ -1012,7 +1012,7 @@ export function ScheduleLiveForm({ onDone }: { onDone: () => void }) {
                     required
                     maxLength={120}
                     value={form.host_name}
-                    onChange={(e) => set('host_name', e.target.value)}
+                    onChange={(e) => set("host_name", e.target.value)}
                     placeholder="Nama host"
                     className={inputCls}
                 />
@@ -1023,7 +1023,7 @@ export function ScheduleLiveForm({ onDone }: { onDone: () => void }) {
                     min={10}
                     max={720}
                     value={form.planned_minutes}
-                    onChange={(e) => set('planned_minutes', e.target.value)}
+                    onChange={(e) => set("planned_minutes", e.target.value)}
                     className={inputCls}
                 />
             </Field>
@@ -1031,7 +1031,7 @@ export function ScheduleLiveForm({ onDone }: { onDone: () => void }) {
                 <input
                     maxLength={180}
                     value={form.title}
-                    onChange={(e) => set('title', e.target.value)}
+                    onChange={(e) => set("title", e.target.value)}
                     placeholder="mis. Flash sale sunscreen"
                     className={inputCls}
                 />
@@ -1041,22 +1041,22 @@ export function ScheduleLiveForm({ onDone }: { onDone: () => void }) {
                     type="url"
                     maxLength={500}
                     value={form.live_url}
-                    onChange={(e) => set('live_url', e.target.value)}
+                    onChange={(e) => set("live_url", e.target.value)}
                     placeholder="https://www.tiktok.com/@junso/live"
                     className={inputCls}
                 />
             </Field>
             <div className="col-span-2 flex items-center justify-between gap-2 sm:col-span-6">
                 <p className="text-[11px] text-text-muted">
-                    Owner & karyawan diberi tahu sekarang dan 15 menit sebelum
+                    Owner dan karyawan diberi tahu sekarang dan 15 menit sebelum
                     LIVE.
                 </p>
                 <button
                     type="submit"
-                    disabled={busy || form.host_name.trim() === ''}
+                    disabled={busy || form.host_name.trim() === ""}
                     className="h-8 shrink-0 rounded-lg bg-navy px-3 text-xs font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                 >
-                    {busy ? 'Menyimpan...' : 'Simpan jadwal'}
+                    {busy ? "Menyimpan..." : "Simpan jadwal"}
                 </button>
             </div>
             {error && (
@@ -1071,7 +1071,7 @@ export function ScheduleLiveForm({ onDone }: { onDone: () => void }) {
 export function minutesAgo(iso: string): string {
     const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
     if (m < 1) {
-        return 'baru saja';
+        return "baru saja";
     }
     return m < 60 ? `${m} menit lalu` : `${Math.floor(m / 60)} jam lalu`;
 }
@@ -1092,17 +1092,17 @@ export function LiveNowPanel({
 
     const stats: { label: string; value: string; strong?: boolean }[] = [
         {
-            label: 'Penonton saat ini',
+            label: "Penonton saat ini",
             value: fmt(s.current_viewers),
             strong: true,
         },
-        { label: 'Total view', value: fmt(s.views) },
-        { label: 'Puncak', value: s.peak > 0 ? fmt(s.peak) : '–' },
-        { label: 'Like', value: fmt(s.likes) },
-        { label: 'Pesanan', value: fmt(s.orders) },
+        { label: "Total view", value: fmt(s.views) },
+        { label: "Puncak", value: s.peak > 0 ? fmt(s.peak) : "–" },
+        { label: "Like", value: fmt(s.likes) },
+        { label: "Pesanan", value: fmt(s.orders) },
         financial && s.gmv !== null
-            ? { label: 'Omzet', value: rupiah(s.gmv) }
-            : { label: 'Pcs terjual', value: fmt(s.units) },
+            ? { label: "Omzet", value: rupiah(s.gmv) }
+            : { label: "Pcs terjual", value: fmt(s.units) },
     ];
 
     return (
@@ -1140,11 +1140,11 @@ export function LiveNowPanel({
                 {stats.map((k) => (
                     <div
                         key={k.label}
-                        className={`rounded-lg border px-2.5 py-1.5 ${k.strong ? 'border-rose-200 bg-surface' : 'border-border-subtle bg-surface/70'}`}
+                        className={`rounded-lg border px-2.5 py-1.5 ${k.strong ? "border-rose-200 bg-surface" : "border-border-subtle bg-surface/70"}`}
                     >
                         <p className="text-[10px] text-text-muted">{k.label}</p>
                         <p
-                            className={`font-semibold text-text-primary tabular-nums ${k.strong ? 'text-lg' : 'text-[15px]'}`}
+                            className={`font-semibold text-text-primary tabular-nums ${k.strong ? "text-lg" : "text-[15px]"}`}
                         >
                             {k.value}
                         </p>
@@ -1156,7 +1156,7 @@ export function LiveNowPanel({
 
             <p className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-text-muted">
                 <span>
-                    Otomatis dari TikTok Shop · diperbarui{' '}
+                    Otomatis dari TikTok Shop · diperbarui{" "}
                     {minutesAgo(s.updated_at)}
                 </span>
                 {stale && (
@@ -1169,7 +1169,7 @@ export function LiveNowPanel({
     );
 }
 /** Grafik garis penonton selama LIVE (satu seri, dengan penunjuk saat diarahkan). */
-export function ViewerChart({ points }: { points: LiveNowRow['timeline'] }) {
+export function ViewerChart({ points }: { points: LiveNowRow["timeline"] }) {
     const [hover, setHover] = useState<number | null>(null);
     if (points.length < 2) {
         return (
@@ -1180,8 +1180,8 @@ export function ViewerChart({ points }: { points: LiveNowRow['timeline'] }) {
     }
 
     const useViewers = points.some((p) => p.viewers > 0);
-    const key = useViewers ? 'viewers' : 'views';
-    const label = useViewers ? 'penonton' : 'view';
+    const key = useViewers ? "viewers" : "views";
+    const label = useViewers ? "penonton" : "view";
     const W = 600;
     const H = 90;
     const max = Math.max(1, ...points.map((p) => p[key]));
@@ -1195,17 +1195,17 @@ export function ViewerChart({ points }: { points: LiveNowRow['timeline'] }) {
         H - 4 - (p[key] / max) * (H - 12),
     ]);
     const path = xy
-        .map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`)
-        .join(' ');
+        .map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`)
+        .join(" ");
     const h = hover !== null ? points[hover] : points[points.length - 1];
 
     return (
         <div className="mt-3">
             <div className="mb-1 flex justify-between text-[11px] text-text-muted tabular-nums">
                 <span>
-                    {hover !== null ? clock(h.t) : 'Terakhir'}:{' '}
+                    {hover !== null ? clock(h.t) : "Terakhir"}:{" "}
                     <b className="text-text-primary">{fmt(h[key])}</b> {label}
-                    {' · '}
+                    {" · "}
                     {fmt(h.orders)} pesanan
                 </span>
                 <span>Puncak grafik {fmt(max)}</span>
@@ -1269,19 +1269,19 @@ export function ViewerChart({ points }: { points: LiveNowRow['timeline'] }) {
 
 export function dayLabel(iso: string): string {
     const fmtDay = (d: Date) =>
-        d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+        d.toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
     const day = fmtDay(new Date(iso));
     if (day === fmtDay(new Date())) {
-        return 'Hari ini';
+        return "Hari ini";
     }
     if (day === fmtDay(new Date(Date.now() + 86_400_000))) {
-        return 'Besok';
+        return "Besok";
     }
-    return new Date(iso).toLocaleDateString('id-ID', {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        timeZone: 'Asia/Jakarta',
+    return new Date(iso).toLocaleDateString("id-ID", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        timeZone: "Asia/Jakarta",
     });
 }
 
@@ -1295,11 +1295,11 @@ function countdown(iso: string): string | null {
         : `${Math.floor(m / 60)} jam ${m % 60} menit lagi`;
 }
 
-const STATUS_BADGE: Record<LiveScheduleRow['status'], [string, string]> = {
-    scheduled: ['Terjadwal', 'bg-sky-50 text-sky-700'],
-    started: ['Sudah LIVE', 'bg-emerald-50 text-emerald-700'],
-    missed: ['Terlewat', 'bg-amber-50 text-amber-700'],
-    cancelled: ['Dibatalkan', 'bg-surface-muted text-text-muted'],
+const STATUS_BADGE: Record<LiveScheduleRow["status"], [string, string]> = {
+    scheduled: ["Terjadwal", "bg-sky-50 text-sky-700"],
+    started: ["Sudah LIVE", "bg-emerald-50 text-emerald-700"],
+    missed: ["Terlewat", "bg-amber-50 text-amber-700"],
+    cancelled: ["Dibatalkan", "bg-surface-muted text-text-muted"],
 };
 
 export function ScheduleList({
@@ -1319,7 +1319,7 @@ export function ScheduleList({
     const cancel = (id: number) => {
         setBusyId(id);
         router.visit(`/live-schedules/${id}`, {
-            method: 'delete',
+            method: "delete",
             preserveScroll: true,
             preserveState: true,
             onSuccess: onChanged,
@@ -1337,7 +1337,7 @@ export function ScheduleList({
                 {rows.map((r) => {
                     const [statusLabel, statusCls] = STATUS_BADGE[r.status];
                     const cd =
-                        r.status === 'scheduled'
+                        r.status === "scheduled"
                             ? countdown(r.scheduled_at)
                             : null;
                     return (
@@ -1358,7 +1358,7 @@ export function ScheduleList({
                                     {r.host_name}
                                     {r.title && (
                                         <span className="font-normal text-text-secondary">
-                                            {' '}
+                                            {" "}
                                             · {r.title}
                                         </span>
                                     )}
@@ -1389,7 +1389,7 @@ export function ScheduleList({
                                         Link
                                     </a>
                                 )}
-                                {canManage && r.status === 'scheduled' && (
+                                {canManage && r.status === "scheduled" && (
                                     <button
                                         type="button"
                                         disabled={busyId === r.id}

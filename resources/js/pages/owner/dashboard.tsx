@@ -418,7 +418,7 @@ export default function OwnerDashboard() {
                     />
                 </section>
 
-                {/* Laporan & Strategi AI Harian */}
+                {/* Laporan dan Strategi AI Harian */}
                 <DailyBriefingCard role="owner" />
 
                 {/* Perlu tindakan */}
@@ -641,115 +641,137 @@ export default function OwnerDashboard() {
                             <Empty>Belum ada pesanan.</Empty>
                         ) : (
                             <>
-                            {/* HP: daftar ringkas, bukan tabel yang terpotong */}
-                            <ul className="divide-y divide-border-subtle border-t border-border-subtle sm:hidden">
-                                {recentOrders.slice(0, 6).map((o) => (
-                                    <li key={o.id}>
-                                        <Link
-                                            href={`/orders/${o.id}`}
-                                            className="flex items-center gap-3 px-4 py-3 active:bg-surface-muted"
-                                        >
-                                            <span
-                                                className="h-8 w-1 shrink-0 rounded-full"
-                                                style={{ backgroundColor: channelColorHex(o.channel_code) }}
-                                            />
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <p className="truncate text-[13px] font-medium text-text-primary">
-                                                        {o.buyer_name || o.order_number}
-                                                    </p>
-                                                    <p className="shrink-0 text-[13px] font-semibold text-text-primary tabular-nums">
-                                                        {formatRupiah(o.gross_amount)}
-                                                    </p>
-                                                </div>
-                                                <div className="mt-0.5 flex items-center justify-between gap-2">
-                                                    <p className="truncate text-xs text-text-muted tabular-nums">
-                                                        {o.order_number} · {formatDateTime(o.ordered_at)}
-                                                    </p>
-                                                    <StatusPill status={o.status_unified} label={o.status_label} />
-                                                </div>
-                                            </div>
-                                        </Link>
-                                    </li>
-                                ))}
-                            </ul>
-                            <div className="hidden overflow-x-auto sm:block">
-                                <table className="w-full text-[13px]">
-                                    <thead>
-                                        <tr className="border-y border-border-subtle bg-surface-muted/60 text-left text-xs text-text-muted">
-                                            <Th>Pesanan</Th>
-                                            <Th className="hidden md:table-cell">
-                                                Pembeli
-                                            </Th>
-                                            <Th>Status</Th>
-                                            <Th className="text-right">
-                                                Total
-                                            </Th>
-                                            <Th className="hidden text-right sm:table-cell">
-                                                Waktu
-                                            </Th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {recentOrders.slice(0, 7).map((o) => (
-                                            <tr
-                                                key={o.id}
-                                                onClick={() =>
-                                                    router.visit(
-                                                        `/orders/${o.id}`,
-                                                    )
-                                                }
-                                                className="cursor-pointer border-b border-border-subtle last:border-b-0 hover:bg-surface-muted/50"
+                                {/* HP: daftar ringkas, bukan tabel yang terpotong */}
+                                <ul className="divide-y divide-border-subtle border-t border-border-subtle sm:hidden">
+                                    {recentOrders.slice(0, 6).map((o) => (
+                                        <li key={o.id}>
+                                            <Link
+                                                href={`/orders/${o.id}`}
+                                                className="flex items-center gap-3 px-4 py-3 active:bg-surface-muted"
                                             >
-                                                <td className="px-5 py-3">
-                                                    <Link
-                                                        href={`/orders/${o.id}`}
-                                                        className="font-medium text-text-primary hover:text-navy"
-                                                        onClick={(e) =>
-                                                            e.stopPropagation()
-                                                        }
-                                                    >
-                                                        {o.order_number}
-                                                    </Link>
-                                                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-text-muted">
-                                                        <span
-                                                            className="h-1.5 w-1.5 rounded-full"
-                                                            style={{
-                                                                backgroundColor:
-                                                                    channelColorHex(
-                                                                        o.channel_code,
-                                                                    ),
-                                                            }}
+                                                <span
+                                                    className="h-8 w-1 shrink-0 rounded-full"
+                                                    style={{
+                                                        backgroundColor:
+                                                            channelColorHex(
+                                                                o.channel_code,
+                                                            ),
+                                                    }}
+                                                />
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <p className="truncate text-[13px] font-medium text-text-primary">
+                                                            {o.buyer_name ||
+                                                                o.order_number}
+                                                        </p>
+                                                        <p className="shrink-0 text-[13px] font-semibold text-text-primary tabular-nums">
+                                                            {formatRupiah(
+                                                                o.gross_amount,
+                                                            )}
+                                                        </p>
+                                                    </div>
+                                                    <div className="mt-0.5 flex items-center justify-between gap-2">
+                                                        <p className="truncate text-xs text-text-muted tabular-nums">
+                                                            {o.order_number} ·{" "}
+                                                            {formatDateTime(
+                                                                o.ordered_at,
+                                                            )}
+                                                        </p>
+                                                        <StatusPill
+                                                            status={
+                                                                o.status_unified
+                                                            }
+                                                            label={
+                                                                o.status_label
+                                                            }
                                                         />
-                                                        {o.channel_name}
-                                                    </p>
-                                                </td>
-                                                <td className="hidden px-5 py-3 text-text-primary md:table-cell">
-                                                    {o.buyer_name}
-                                                </td>
-                                                <td className="px-5 py-3">
-                                                    <StatusPill
-                                                        status={
-                                                            o.status_unified
-                                                        }
-                                                        label={o.status_label}
-                                                    />
-                                                </td>
-                                                <td className="px-5 py-3 text-right font-medium text-text-primary tabular-nums">
-                                                    {formatRupiah(
-                                                        o.gross_amount,
-                                                    )}
-                                                </td>
-                                                <td className="hidden px-5 py-3 text-right text-xs text-text-muted tabular-nums sm:table-cell">
-                                                    {formatDateTime(
-                                                        o.ordered_at,
-                                                    )}
-                                                </td>
+                                                    </div>
+                                                </div>
+                                            </Link>
+                                        </li>
+                                    ))}
+                                </ul>
+                                <div className="hidden overflow-x-auto sm:block">
+                                    <table className="w-full text-[13px]">
+                                        <thead>
+                                            <tr className="border-y border-border-subtle bg-surface-muted/60 text-left text-xs text-text-muted">
+                                                <Th>Pesanan</Th>
+                                                <Th className="hidden md:table-cell">
+                                                    Pembeli
+                                                </Th>
+                                                <Th>Status</Th>
+                                                <Th className="text-right">
+                                                    Total
+                                                </Th>
+                                                <Th className="hidden text-right sm:table-cell">
+                                                    Waktu
+                                                </Th>
                                             </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
+                                        </thead>
+                                        <tbody>
+                                            {recentOrders
+                                                .slice(0, 7)
+                                                .map((o) => (
+                                                    <tr
+                                                        key={o.id}
+                                                        onClick={() =>
+                                                            router.visit(
+                                                                `/orders/${o.id}`,
+                                                            )
+                                                        }
+                                                        className="cursor-pointer border-b border-border-subtle last:border-b-0 hover:bg-surface-muted/50"
+                                                    >
+                                                        <td className="px-5 py-3">
+                                                            <Link
+                                                                href={`/orders/${o.id}`}
+                                                                className="font-medium text-text-primary hover:text-navy"
+                                                                onClick={(e) =>
+                                                                    e.stopPropagation()
+                                                                }
+                                                            >
+                                                                {o.order_number}
+                                                            </Link>
+                                                            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-text-muted">
+                                                                <span
+                                                                    className="h-1.5 w-1.5 rounded-full"
+                                                                    style={{
+                                                                        backgroundColor:
+                                                                            channelColorHex(
+                                                                                o.channel_code,
+                                                                            ),
+                                                                    }}
+                                                                />
+                                                                {o.channel_name}
+                                                            </p>
+                                                        </td>
+                                                        <td className="hidden px-5 py-3 text-text-primary md:table-cell">
+                                                            {o.buyer_name}
+                                                        </td>
+                                                        <td className="px-5 py-3">
+                                                            <StatusPill
+                                                                status={
+                                                                    o.status_unified
+                                                                }
+                                                                label={
+                                                                    o.status_label
+                                                                }
+                                                            />
+                                                        </td>
+                                                        <td className="px-5 py-3 text-right font-medium text-text-primary tabular-nums">
+                                                            {formatRupiah(
+                                                                o.gross_amount,
+                                                            )}
+                                                        </td>
+                                                        <td className="hidden px-5 py-3 text-right text-xs text-text-muted tabular-nums sm:table-cell">
+                                                            {formatDateTime(
+                                                                o.ordered_at,
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                        </tbody>
+                                    </table>
+                                </div>
                             </>
                         )}
                     </Panel>
@@ -820,7 +842,8 @@ export default function OwnerDashboard() {
                                 salesSnapshot.stock_risks.length > 0 && (
                                     <div className="mb-3 space-y-1 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2">
                                         <p className="text-[11px] font-semibold text-amber-800">
-                                            Perkiraan stok habis (laju 7 hari)
+                                            Perkiraan stok habis menurut laju 7
+                                            hari
                                         </p>
                                         {salesSnapshot.stock_risks.map((p) => (
                                             <div

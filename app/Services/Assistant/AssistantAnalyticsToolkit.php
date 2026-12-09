@@ -25,7 +25,6 @@ use App\Services\LiveContentHealthService;
 use App\Services\SalesAnalyticsService;
 use App\Services\TokenMonitorService;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;

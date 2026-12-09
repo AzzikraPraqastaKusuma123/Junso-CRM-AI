@@ -13,6 +13,7 @@ use App\Services\Assistant\FileService;
 use App\Services\Assistant\GeminiAssistant;
 use App\Services\AssistantService;
 use App\Services\CrmSettingsService;
+use App\Support\CleanText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -57,7 +58,12 @@ class AssistantController extends Controller
 
         if ($ai->isConfigured()) {
             try {
-                return response()->json($ai->answer($user, $validated['message'], $history, $page, $fileIds, $context));
+                $answer = $ai->answer($user, $validated['message'], $history, $page, $fileIds, $context);
+                if (is_string($answer['reply'] ?? null)) {
+                    $answer['reply'] = CleanText::polish($answer['reply']);
+                }
+
+                return response()->json($answer);
             } catch (Throwable $e) {
                 Log::warning('Asisten: Gemini gagal, memakai mesin aturan', ['error' => $e->getMessage()]);
                 $res = $rules->answer($user, $validated['message'], $context, $page, $fileIds, $history);
@@ -148,7 +154,7 @@ class AssistantController extends Controller
 
         return response()->json([
             'suggestions' => $role === UserRole::Administrator
-                ? ['Status koneksi & antisipasi gangguan API', 'Analisis pemakaian token AI & proyeksi kuota', 'Audit keamanan & login gagal 24 jam', 'Cek jadwal notifikasi harian']
+                ? ['Status koneksi dan antisipasi gangguan API', 'Analisis pemakaian token AI dan proyeksi kuota', 'Audit keamanan dan login gagal 24 jam', 'Cek jadwal notifikasi harian']
                 : $assistant->pageSuggestions((string) $request->query('page', '/'), $role === UserRole::Owner),
         ]);
     }
@@ -301,6 +307,6 @@ class AssistantController extends Controller
             $briefings->notifyRole($b, 'manual-'.now('Asia/Jakarta')->format('Hi'));
         }
 
-        return response()->json(['ok' => true, 'message' => 'Update harian dibuat ulang & notifikasi dikirim ke semua peran.']);
+        return response()->json(['ok' => true, 'message' => 'Update harian dibuat ulang dan notifikasi dikirim ke semua peran.']);
     }
 }

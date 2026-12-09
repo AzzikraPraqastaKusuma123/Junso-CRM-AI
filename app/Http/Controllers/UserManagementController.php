@@ -214,7 +214,7 @@ class UserManagementController extends Controller
             'is_active' => $nextActive,
         ]);
 
-        return back()->with('success', "Data & role akun {$user->name} berhasil diperbarui.");
+        return back()->with('success', "Data dan role akun {$user->name} berhasil diperbarui.");
     }
 
     public function resetPassword(Request $request, User $user): RedirectResponse
@@ -347,7 +347,7 @@ class UserManagementController extends Controller
 
         $user->forceFill($payload)->save();
 
-        return back()->with('success', 'Profil & avatar Anda berhasil diperbarui.');
+        return back()->with('success', 'Profil dan avatar Anda berhasil diperbarui.');
     }
 
     public function showAvatar(User $user): BinaryFileResponse

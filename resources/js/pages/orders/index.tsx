@@ -189,7 +189,9 @@ export default function OrdersIndex() {
                                 <RefreshCw
                                     className={syncingAll ? "animate-spin" : ""}
                                 />
-                                {syncingAll ? "Menyinkronkan…" : "Sinkron pesanan"}
+                                {syncingAll
+                                    ? "Menyinkronkan…"
+                                    : "Sinkron pesanan"}
                             </button>
                             <Link
                                 href="/orders/packing-slip?status=ready_to_ship"
@@ -222,7 +224,7 @@ export default function OrdersIndex() {
                     }
                 />
 
-                {/* Kartu Ringkasan Jumlah Per Toko & Event Offline */}
+                {/* Kartu Ringkasan Jumlah Per Toko dan Event Offline */}
                 {channelSummary.length > 0 && (
                     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
                         <button
@@ -268,7 +270,11 @@ export default function OrdersIndex() {
                                         orders={ch.orders_count}
                                         units={ch.units_count}
                                         ready={ch.ready_count}
-                                        gross={canViewReports ? ch.gross_amount : null}
+                                        gross={
+                                            canViewReports
+                                                ? ch.gross_amount
+                                                : null
+                                        }
                                     />
                                 </button>
 
@@ -485,7 +491,8 @@ export default function OrdersIndex() {
                                             <p className="text-[11px] text-text-muted">
                                                 {order.event_name
                                                     ? `Event: ${order.event_name}`
-                                                    : order.shipping_city || "—"}{" "}
+                                                    : order.shipping_city ||
+                                                      "—"}{" "}
                                                 · {order.items_count} barang
                                                 {order.payment_method
                                                     ? ` · ${order.payment_method}`
@@ -844,8 +851,8 @@ function ManualOrderModal({
                         </h2>
                         <p className="mt-0.5 text-xs text-text-muted">
                             Catat penjualan offline di Event/Acara, Shopee,
-                            TikTok Shop, atau Website agar stok gudang &amp;
-                            omzet langsung terhitung otomatis.
+                            TikTok Shop, atau Website agar stok gudang dan omzet
+                            langsung terhitung otomatis.
                         </p>
                     </div>
                     <button
@@ -901,7 +908,7 @@ function ManualOrderModal({
                                 className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
                             >
                                 <option value="completed">
-                                    Selesai (Langsung Terjual)
+                                    Selesai, Langsung Terjual
                                 </option>
                                 <option value="ready_to_ship">
                                     Siap Dikemas
@@ -951,7 +958,9 @@ function ManualOrderModal({
                                         className="w-full rounded-xl border border-purple-200 bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
                                     >
                                         <option value="QRIS">QRIS</option>
-                                        <option value="Cash">Tunai / Cash</option>
+                                        <option value="Cash">
+                                            Tunai / Cash
+                                        </option>
                                         <option value="Transfer">
                                             Transfer Bank
                                         </option>
@@ -1244,9 +1253,8 @@ function ImportMarketplaceCsvModal({
                             Impor CSV Pesanan Shopee atau TikTok
                         </h2>
                         <p className="mt-1 text-xs text-text-muted">
-                            Mendukung CSV ekspor Shopee Seller Centre (No.
-                            Pesanan, Nomor Referensi SKU, Jumlah) dan TikTok
-                            Shop Seller Center (Order ID, Seller SKU, Quantity).
+                            Mendukung CSV ekspor Shopee Seller Centre dan TikTok
+                            Shop Seller Center.
                         </p>
                     </div>
                     <button
@@ -1468,9 +1476,7 @@ function PackingVerifyModal({
             setCameraError(null);
             const DetectorCtor = (
                 window as unknown as {
-                    BarcodeDetector?: new (opts: {
-                        formats: string[];
-                    }) => {
+                    BarcodeDetector?: new (opts: { formats: string[] }) => {
                         detect: (
                             src: HTMLVideoElement,
                         ) => Promise<Array<{ rawValue: string }>>;
@@ -1479,7 +1485,7 @@ function PackingVerifyModal({
             ).BarcodeDetector;
             if (!navigator.mediaDevices?.getUserMedia) {
                 setCameraError(
-                    "Browser tidak mengizinkan akses kamera (gunakan scanner USB atau ketik kode SKU).",
+                    "Browser tidak mengizinkan akses kamera. Gunakan scanner USB atau ketik kode SKU.",
                 );
                 setCameraOn(false);
                 return;
@@ -1504,7 +1510,13 @@ function PackingVerifyModal({
                     await videoRef.current.play();
                 }
                 const detector = new DetectorCtor({
-                    formats: ["code_128", "ean_13", "ean_8", "qr_code", "code_39"],
+                    formats: [
+                        "code_128",
+                        "ean_13",
+                        "ean_8",
+                        "qr_code",
+                        "code_39",
+                    ],
                 });
                 let lastCode = "";
                 let lastAt = 0;
@@ -1634,7 +1646,7 @@ function PackingVerifyModal({
                     </p>
                 )}
 
-                {/* Progress Bar & Daftar Item */}
+                {/* Progress Bar dan Daftar Item */}
                 <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs font-semibold">
                         <span>Progress Verifikasi</span>
@@ -1681,7 +1693,9 @@ function PackingVerifyModal({
                                         {!complete && (
                                             <button
                                                 type="button"
-                                                onClick={() => handleCode(it.sku)}
+                                                onClick={() =>
+                                                    handleCode(it.sku)
+                                                }
                                                 className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[11px] font-semibold text-navy hover:border-navy"
                                             >
                                                 +1

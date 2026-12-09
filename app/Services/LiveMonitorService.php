@@ -99,7 +99,7 @@ class LiveMonitorService
         foreach ($soon as $s) {
             $s->update(['reminded_at' => now()]);
             $minutes = max(0, (int) ceil(now()->diffInMinutes($s->scheduled_at, false)));
-            $this->notifyTeam(null, ($minutes > 0 ? "{$minutes} menit lagi" : 'Sekarang').": LIVE {$s->host_name} pukul ".$s->scheduled_at->copy()->timezone(self::TZ)->format('H.i').' WIB'.($s->title ? " – {$s->title}" : '').'. Siapkan produk & host.', 'live.reminder');
+            $this->notifyTeam(null, ($minutes > 0 ? "{$minutes} menit lagi" : 'Sekarang').": LIVE {$s->host_name} pukul ".$s->scheduled_at->copy()->timezone(self::TZ)->format('H.i').' WIB'.($s->title ? " – {$s->title}" : '').'. Siapkan produk dan host.', 'live.reminder');
             $count++;
         }
 

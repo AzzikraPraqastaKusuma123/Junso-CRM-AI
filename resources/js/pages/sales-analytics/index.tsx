@@ -300,7 +300,7 @@ export default function SalesAnalyticsIndex(props: Props) {
         area: string;
     } | null>(null);
 
-    // Auto-refresh data real-time tiap 30 detik (saat tab aktif & tidak ada modal terbuka).
+    // Auto-refresh data real-time tiap 30 detik (saat tab aktif dan tidak ada modal terbuka).
     useEffect(() => {
         if (!autoRefresh || typeof window === "undefined") {
             return;
@@ -371,8 +371,8 @@ export default function SalesAnalyticsIndex(props: Props) {
                     title="Analisis Penjualan"
                     description={
                         canViewFinancials
-                            ? "Pcs terjual per produk & kanal, omzet, laba, proyeksi stok, serta performa Live dan konten dalam satu tempat."
-                            : "Pcs terjual per produk & kanal, proyeksi stok, serta performa Live dan konten. Nilai rupiah hanya terlihat oleh Owner."
+                            ? "Pcs terjual per produk dan kanal, omzet, laba, proyeksi stok, serta performa Live dan konten dalam satu tempat."
+                            : "Pcs terjual per produk dan kanal, proyeksi stok, serta performa Live dan konten. Nilai rupiah hanya terlihat oleh Owner."
                     }
                     actions={
                         <>
@@ -1412,7 +1412,7 @@ function LiveTab({
                 <Empty>
                     Klik <b>Catat Live</b> setelah sesi selesai (cukup ±30
                     detik), atau <b>Impor CSV</b> dari ekspor TikTok Seller
-                    Center. Data ini akan dihubungkan ke penjualan produk &
+                    Center. Data ini akan dihubungkan ke penjualan produk dan
                     stok.
                 </Empty>
             </SectionCard>
@@ -1423,7 +1423,7 @@ function LiveTab({
         <div className="space-y-3.5">
             <KpiGrid>
                 <Kpi
-                    label="Views Live & Penonton"
+                    label="Views Live dan Penonton"
                     value={nf(s.views_total)}
                     hint={`${nf(s.unique_viewers)} unik (UV)${s.peak_viewers > 0 ? ` · puncak ${nf(s.peak_viewers)}` : ""}`}
                 />
@@ -1433,7 +1433,7 @@ function LiveTab({
                     hint={`${nf(s.orders)} order${s.buyers > 0 ? ` · ${nf(s.buyers)} pembeli` : ""} · ${s.units_per_hour.toLocaleString("id-ID")} pcs/jam`}
                 />
                 <Kpi
-                    label="Sesi & Interaksi Live"
+                    label="Sesi dan Interaksi Live"
                     value={`${nf(s.sessions)} sesi`}
                     hint={`${fmtMinutes(s.minutes)} · ${nf(s.likes)} likes · +${nf(s.new_followers)} follower`}
                 />
@@ -1532,8 +1532,8 @@ function LiveTab({
                 subtitle={
                     canViewFinancials
                         ? feeRatePct !== null
-                            ? `Estimasi laba = GMV − potongan TikTok ${feeRatePct}% (rata-rata nyata dari pesanan yang sudah cair) − HPP produk − iklan (perlu pcs per produk).`
-                            : "Estimasi laba muncul setelah TikTok mencairkan pesanan (potongan resmi dari Finance API, bukan tebakan persen)."
+                            ? `Estimasi laba = GMV − potongan TikTok ${feeRatePct}% rata-rata pesanan yang sudah cair − HPP produk − iklan.`
+                            : "Estimasi laba muncul setelah TikTok mencairkan pesanan, memakai potongan resmi, bukan tebakan persen."
                         : "Anda dapat mengubah sesi yang Anda catat sendiri."
                 }
             >
@@ -1765,7 +1765,7 @@ function ContentTab({
     const organicBanner = organicConnected ? null : (
         <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
             Video yang tampil baru dari <b>TikTok Shop</b>. Agar semua video
-            akun TikTok (termasuk yang tanpa keranjang) ikut masuk tabel,
+            akun TikTok, termasuk yang tanpa keranjang, ikut masuk tabel,
             sambungkan akun di{" "}
             <a href="/settings" className="font-semibold underline">
                 Pengaturan → Konten TikTok
@@ -1947,8 +1947,8 @@ function ContentTable({
             title="Daftar konten"
             subtitle={
                 posts.length >= 3
-                    ? "Semua video TikTok Shop & akun TikTok digabung dalam satu tabel. Label dihitung dari median views & order per 1.000 views periode ini."
-                    : "Semua video TikTok Shop & akun TikTok digabung dalam satu tabel. Label performa muncul setelah ada minimal 3 konten."
+                    ? "Semua video TikTok Shop dan akun TikTok digabung dalam satu tabel. Label dihitung dari median views dan order per 1.000 views periode ini."
+                    : "Semua video TikTok Shop dan akun TikTok digabung dalam satu tabel. Label performa muncul setelah ada minimal 3 konten."
             }
         >
             <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -1961,7 +1961,7 @@ function ContentTable({
                         { key: "shop", label: `TikTok Shop (${shopCount})` },
                         {
                             key: "organik",
-                            label: `Organik & lainnya (${posts.length - shopCount})`,
+                            label: `Organik dan lainnya (${posts.length - shopCount})`,
                         },
                     ]}
                 />

@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link } from "@inertiajs/react";
 import {
     CheckCircle2,
     ChevronLeft,
@@ -6,9 +6,9 @@ import {
     HelpCircle,
     Sparkles,
     X,
-} from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import type { PaginatorLink } from '@/types';
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { PaginatorLink } from "@/types";
 
 export function Pagination({
     links,
@@ -29,14 +29,14 @@ export function Pagination({
             {links.map((link, index) => (
                 <Link
                     key={index}
-                    href={link.url ?? '#'}
+                    href={link.url ?? "#"}
                     preserveScroll
-                    aria-current={link.active ? 'page' : undefined}
+                    aria-current={link.active ? "page" : undefined}
                     className={`inline-flex h-8 min-w-8 items-center justify-center rounded-lg border px-2.5 text-xs font-medium tabular-nums transition-colors ${
                         link.active
-                            ? 'border-navy bg-navy text-white shadow-xs'
-                            : 'border-border-subtle bg-surface text-text-muted hover:bg-surface-muted hover:text-text-primary'
-                    } ${!link.url ? 'pointer-events-none opacity-40' : ''}`}
+                            ? "border-navy bg-navy text-white shadow-xs"
+                            : "border-border-subtle bg-surface text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                    } ${!link.url ? "pointer-events-none opacity-40" : ""}`}
                     dangerouslySetInnerHTML={{ __html: link.label }}
                 />
             ))}
@@ -68,7 +68,7 @@ export function PageHeader({
                         className="mb-2 inline-flex items-center gap-1 text-xs font-medium text-text-muted transition-colors hover:text-navy"
                     >
                         <ChevronLeft className="h-3.5 w-3.5" />
-                        {backLabel || 'Kembali'}
+                        {backLabel || "Kembali"}
                     </Link>
                 )}
                 {context && (
@@ -103,7 +103,7 @@ export type WorkflowStepItem = {
     countLabel?: string;
     href?: string;
     onClick?: () => void;
-    tone?: 'indigo' | 'teal' | 'amber' | 'slate';
+    tone?: "indigo" | "teal" | "amber" | "slate";
 };
 
 export function WorkflowStepsBar({
@@ -115,14 +115,14 @@ export function WorkflowStepsBar({
 }) {
     const gridCols =
         steps.length >= 4
-            ? 'grid-cols-2 lg:grid-cols-4'
-            : 'grid-cols-1 sm:grid-cols-3';
+            ? "grid-cols-2 lg:grid-cols-4"
+            : "grid-cols-1 sm:grid-cols-3";
 
     const toneBadge: Record<string, string> = {
-        indigo: 'bg-indigo-50 text-navy ring-1 ring-indigo-200/70',
-        teal: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70',
-        amber: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/70',
-        slate: 'bg-surface-muted text-text-primary ring-1 ring-border-subtle',
+        indigo: "bg-indigo-50 text-navy ring-1 ring-indigo-200/70",
+        teal: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70",
+        amber: "bg-amber-50 text-amber-800 ring-1 ring-amber-200/70",
+        slate: "bg-surface-muted text-text-primary ring-1 ring-border-subtle",
     };
 
     return (
@@ -135,21 +135,23 @@ export function WorkflowStepsBar({
             <div className={`grid gap-2 ${gridCols}`}>
                 {steps.map((item) => {
                     const interactive = !!(item.onClick || item.href);
-                    const hasCount = typeof item.count === 'number';
+                    const hasCount = typeof item.count === "number";
                     const isAlert =
-                        item.tone === 'amber' && hasCount && (item.count ?? 0) > 0;
+                        item.tone === "amber" &&
+                        hasCount &&
+                        (item.count ?? 0) > 0;
                     const inner = (
                         <div
                             className={`group flex h-full items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 transition-all duration-150 ${
                                 isAlert
-                                    ? 'border-amber-200/80 bg-amber-50/40 hover:border-amber-300 hover:bg-amber-50/80'
-                                    : 'border-transparent bg-surface-muted/45 hover:border-navy/15 hover:bg-surface hover:shadow-xs'
-                            } ${interactive ? 'cursor-pointer' : ''}`}
+                                    ? "border-amber-200/80 bg-amber-50/40 hover:border-amber-300 hover:bg-amber-50/80"
+                                    : "border-transparent bg-surface-muted/45 hover:border-navy/15 hover:bg-surface hover:shadow-xs"
+                            } ${interactive ? "cursor-pointer" : ""}`}
                         >
                             <div className="flex min-w-0 items-center gap-3">
                                 <span
                                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold tabular-nums transition-transform duration-150 group-hover:scale-105 ${
-                                        toneBadge[item.tone ?? 'indigo'] ??
+                                        toneBadge[item.tone ?? "indigo"] ??
                                         toneBadge.indigo
                                     }`}
                                 >
@@ -163,13 +165,13 @@ export function WorkflowStepsBar({
                                         <p
                                             className={`text-xs tabular-nums ${
                                                 isAlert
-                                                    ? 'font-semibold text-amber-800'
-                                                    : 'text-text-muted'
+                                                    ? "font-semibold text-amber-800"
+                                                    : "text-text-muted"
                                             }`}
                                         >
                                             <span className="font-semibold text-text-primary">
                                                 {item.count}
-                                            </span>{' '}
+                                            </span>{" "}
                                             {item.countLabel}
                                         </p>
                                     )}
@@ -222,7 +224,7 @@ export function SectionCard({
     subtitle,
     action,
     children,
-    className = '',
+    className = "",
 }: {
     title: string;
     subtitle?: string;
@@ -257,7 +259,7 @@ export function SectionCard({
  * supaya tombol di semua halaman terasa dari sistem yang sama.
  */
 const btnBase =
-    'inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3.5 text-[13px] font-medium whitespace-nowrap transition-all duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-55 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0';
+    "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3.5 text-[13px] font-medium whitespace-nowrap transition-all duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-55 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0";
 
 export const btn = {
     primary: `${btnBase} bg-navy text-white shadow-xs hover:bg-navy-hover hover:shadow-sm`,
@@ -290,8 +292,8 @@ export function Segmented<T extends string>({
             aria-label={label}
             className={`no-scrollbar h-9 max-w-full overflow-x-auto rounded-lg border border-border-subtle bg-surface-muted/70 p-0.5 ${
                 stretch
-                    ? 'flex w-full *:flex-1 max-sm:*:px-1 max-sm:*:text-xs sm:inline-flex sm:w-auto sm:*:flex-none'
-                    : 'inline-flex'
+                    ? "flex w-full *:flex-1 max-sm:*:px-1 max-sm:*:text-xs sm:inline-flex sm:w-auto sm:*:flex-none"
+                    : "inline-flex"
             }`}
         >
             {options.map((opt) => {
@@ -305,8 +307,8 @@ export function Segmented<T extends string>({
                         onClick={() => onChange(opt.key)}
                         className={`shrink-0 rounded-md px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
                             active
-                                ? 'bg-surface text-text-primary shadow-xs ring-1 ring-border-subtle'
-                                : 'text-text-muted hover:text-text-primary'
+                                ? "bg-surface text-text-primary shadow-xs ring-1 ring-border-subtle"
+                                : "text-text-muted hover:text-text-primary"
                         }`}
                     >
                         {opt.label}
@@ -323,7 +325,7 @@ export function Tabs<T extends string>({
     value,
     onChange,
     label,
-    className = '',
+    className = "",
 }: {
     tabs: ReadonlyArray<{ key: T; label: string; count?: number }>;
     value: T;
@@ -348,17 +350,17 @@ export function Tabs<T extends string>({
                         onClick={() => onChange(tab.key)}
                         className={`relative -mb-px inline-flex h-10 shrink-0 items-center gap-1.5 border-b-2 text-[13px] font-medium whitespace-nowrap transition-colors ${
                             active
-                                ? 'border-navy text-text-primary'
-                                : 'border-transparent text-text-muted hover:text-text-primary'
+                                ? "border-navy text-text-primary"
+                                : "border-transparent text-text-muted hover:text-text-primary"
                         }`}
                     >
                         {tab.label}
-                        {typeof tab.count === 'number' && (
+                        {typeof tab.count === "number" && (
                             <span
                                 className={`rounded-md px-1.5 py-px text-[11px] tabular-nums ${
                                     active
-                                        ? 'bg-navy/[0.07] text-navy'
-                                        : 'bg-surface-muted text-text-muted'
+                                        ? "bg-navy/[0.07] text-navy"
+                                        : "bg-surface-muted text-text-muted"
                                 }`}
                             >
                                 {tab.count}
@@ -372,12 +374,12 @@ export function Tabs<T extends string>({
 }
 
 /**
- * Tooltip bahasa sederhana yang ramah HP & desktop (klik/tap untuk buka/tutup,
+ * Tooltip bahasa sederhana yang ramah HP dan desktop (klik/tap untuk buka/tutup,
  * aman tidak terpotong di tepi layar).
  */
 export function InfoTip({
     text,
-    label = 'Penjelasan istilah',
+    label = "Penjelasan istilah",
 }: {
     text: string;
     label?: string;
@@ -388,23 +390,29 @@ export function InfoTip({
     useEffect(() => {
         if (!open) return;
         const onDown = (e: MouseEvent) => {
-            if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+            if (
+                wrapRef.current &&
+                !wrapRef.current.contains(e.target as Node)
+            ) {
                 setOpen(false);
             }
         };
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setOpen(false);
+            if (e.key === "Escape") setOpen(false);
         };
-        document.addEventListener('mousedown', onDown);
-        document.addEventListener('keydown', onKey);
+        document.addEventListener("mousedown", onDown);
+        document.addEventListener("keydown", onKey);
         return () => {
-            document.removeEventListener('mousedown', onDown);
-            document.removeEventListener('keydown', onKey);
+            document.removeEventListener("mousedown", onDown);
+            document.removeEventListener("keydown", onKey);
         };
     }, [open]);
 
     return (
-        <span ref={wrapRef} className="relative inline-flex items-center align-middle">
+        <span
+            ref={wrapRef}
+            className="relative inline-flex items-center align-middle"
+        >
             <button
                 type="button"
                 aria-label={label}
@@ -430,7 +438,7 @@ export function InfoTip({
 }
 
 const ROLE_CHECKLIST: Record<
-    'administrator' | 'owner' | 'karyawan',
+    "administrator" | "owner" | "karyawan",
     {
         heading: string;
         subtitle: string;
@@ -438,68 +446,68 @@ const ROLE_CHECKLIST: Record<
     }
 > = {
     administrator: {
-        heading: 'Panduan Cepat Administrator',
+        heading: "Panduan Cepat Administrator",
         subtitle:
-            '3 langkah utama memastikan semua jalur API, token, dan backup selalu sehat.',
+            "3 langkah utama memastikan semua jalur API, token, dan backup selalu sehat.",
         items: [
             {
-                title: 'Uji Semua Jalur & Token AI',
-                hint: 'Jalankan diagnostik 1-klik, cek durasi token TikTok/Shopee, & backup DB.',
-                href: '/admin/tokens',
+                title: "Uji Semua Jalur dan Token AI",
+                hint: "Jalankan diagnostik 1-klik, cek durasi token TikTok/Shopee, dan backup DB.",
+                href: "/admin/tokens",
             },
             {
-                title: 'Cek Koneksi Toko Online',
-                hint: 'Pastikan Website junso.id, TikTok Shop, dan Shopee terhubung.',
-                href: '/channels',
+                title: "Cek Koneksi Toko Online",
+                hint: "Pastikan Website junso.id, TikTok Shop, dan Shopee terhubung.",
+                href: "/channels",
             },
             {
-                title: 'Atur Alert Telegram & Kuota AI',
-                hint: 'Aktifkan notifikasi gangguan otomatis & batas token AI harian.',
-                href: '/settings',
+                title: "Atur Alert Telegram dan Kuota AI",
+                hint: "Aktifkan notifikasi gangguan otomatis dan batas token AI harian.",
+                href: "/settings",
             },
         ],
     },
     owner: {
-        heading: 'Panduan Cepat Owner',
+        heading: "Panduan Cepat Owner",
         subtitle:
-            'Maksimalkan laporan profit riil, prediksi restock, dan laporan eksekutif PDF.',
+            "Maksimalkan laporan profit riil, prediksi restock, dan laporan eksekutif PDF.",
         items: [
             {
-                title: 'Lengkapi HPP & Rekonsiliasi TikTok',
-                hint: 'Isi modal SKU & tarik potongan asli statement TikTok Finance.',
-                href: '/finance',
+                title: "Lengkapi HPP dan Rekonsiliasi TikTok",
+                hint: "Isi modal SKU dan tarik potongan asli statement TikTok Finance.",
+                href: "/finance",
             },
             {
-                title: 'Cek Prediksi Stok Habis (Restock)',
-                hint: 'Lihat saran PO maklon 45 hari berdasarkan kecepatan jual riil.',
-                href: '/warehouse',
+                title: "Cek Prediksi Stok Habis (Restock)",
+                hint: "Lihat saran PO maklon 45 hari berdasarkan kecepatan jual riil.",
+                href: "/warehouse",
             },
             {
-                title: 'Cetak Laporan Eksekutif PDF',
-                hint: 'Ringkasan omzet, laba bersih, top produk & stok siap rapat.',
-                href: '/reports/executive-print',
+                title: "Cetak Laporan Eksekutif PDF",
+                hint: "Ringkasan omzet, laba bersih, top produk dan stok siap rapat.",
+                href: "/reports/executive-print",
             },
         ],
     },
     karyawan: {
-        heading: 'Panduan Kerja Cepat Tim Operasional',
+        heading: "Panduan Kerja Cepat Tim Operasional",
         subtitle:
-            'Alur harian anti salah kirim & jaga repeat order pelanggan skincare.',
+            "Alur harian anti salah kirim dan jaga repeat order pelanggan skincare.",
         items: [
             {
-                title: 'Cek Packing & Cetak Packing Slip',
-                hint: 'Gunakan scanner barcode/SKU sebelum buat resi pesanan siap kemas.',
-                href: '/orders?status=ready_to_ship',
+                title: "Cek Packing dan Cetak Packing Slip",
+                hint: "Gunakan scanner barcode/SKU sebelum buat resi pesanan siap kemas.",
+                href: "/orders?status=ready_to_ship",
             },
             {
-                title: 'Follow-Up Repeat Order via WA',
-                hint: 'Sapa pelanggan 30–90 hari terakhir dengan pesan otomatis 1 klik.',
-                href: '/customers?segment=repeat_due',
+                title: "Follow-Up Repeat Order via WA",
+                hint: "Sapa pelanggan 30–90 hari terakhir dengan pesan otomatis 1 klik.",
+                href: "/customers?segment=repeat_due",
             },
             {
-                title: 'Pantau Tugas Harian (NOT)',
-                hint: 'Periksa instruksi Owner & kirim bukti kerja langsung di chat NOT.',
-                href: '/tasks',
+                title: "Pantau Tugas Harian (NOT)",
+                hint: "Periksa instruksi Owner dan kirim bukti kerja langsung di chat NOT.",
+                href: "/tasks",
             },
         ],
     },
@@ -509,13 +517,13 @@ const ROLE_CHECKLIST: Record<
 export function RoleOnboardingChecklist({
     role,
 }: {
-    role: 'administrator' | 'owner' | 'karyawan';
+    role: "administrator" | "owner" | "karyawan";
 }) {
     const storageKey = `junso.onboarding.dismissed.${role}`;
     const [dismissed, setDismissed] = useState(true);
 
     useEffect(() => {
-        setDismissed(window.localStorage.getItem(storageKey) === '1');
+        setDismissed(window.localStorage.getItem(storageKey) === "1");
     }, [storageKey]);
 
     if (dismissed) {
@@ -536,10 +544,10 @@ export function RoleOnboardingChecklist({
                             {cfg.heading}
                         </h2>
                         <p className="text-xs text-text-muted">
-                            {cfg.subtitle} · Tekan{' '}
+                            {cfg.subtitle} · Tekan{" "}
                             <kbd className="rounded border border-border-subtle bg-surface px-1 py-0.5 font-mono text-[10px] font-semibold text-navy">
                                 Ctrl+K
-                            </kbd>{' '}
+                            </kbd>{" "}
                             kapan saja untuk loncat menu cepat.
                         </p>
                     </div>
@@ -547,7 +555,7 @@ export function RoleOnboardingChecklist({
                 <button
                     type="button"
                     onClick={() => {
-                        window.localStorage.setItem(storageKey, '1');
+                        window.localStorage.setItem(storageKey, "1");
                         setDismissed(true);
                     }}
                     title="Sembunyikan panduan ini"

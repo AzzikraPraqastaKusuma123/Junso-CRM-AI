@@ -26,10 +26,13 @@ use App\Models\TikTokAffiliateOrder;
 use App\Models\User;
 use App\Services\ActivityService;
 use App\Services\CrmSettingsService;
+use App\Services\DatabaseBackupService;
 use App\Services\ErpReportService;
 use App\Services\LiveContentHealthService;
 use App\Services\TokenMonitorService;
+use App\Support\CleanText;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -128,9 +131,9 @@ class BriefingService
 
         $timeLabel = $slot === 'evening' ? '17:00 WIB' : $this->briefingTime().' WIB';
         $message = match ($role) {
-            UserRole::Owner => "Laporan & Strategi Bisnis ({$timeLabel}) sudah siap — lihat penjelasan data, analisis, proyeksi ke depan & strategi prioritas.",
-            UserRole::Karyawan => "Briefing & Strategi Marketing ({$timeLabel}) sudah siap — cek analisis LIVE, konten, affiliate & rencana campaign hari ini.",
-            UserRole::Administrator => "Laporan Kesehatan Sistem & API ({$timeLabel}) sudah siap — cek status sinkronisasi, token OAuth/AI & keamanan.",
+            UserRole::Owner => "Laporan dan Strategi Bisnis ({$timeLabel}) sudah siap — lihat penjelasan data, analisis, proyeksi ke depan dan strategi prioritas.",
+            UserRole::Karyawan => "Briefing dan Strategi Marketing ({$timeLabel}) sudah siap — cek analisis LIVE, konten, affiliate dan rencana campaign hari ini.",
+            UserRole::Administrator => "Laporan Kesehatan Sistem dan API ({$timeLabel}) sudah siap — cek status sinkronisasi, token OAuth/AI dan keamanan.",
         };
 
         $event = app(ActivityService::class)->record(
@@ -195,14 +198,19 @@ class BriefingService
             ? $this->adminBriefing($date)
             : $this->businessBriefing($date, $role === UserRole::Owner);
 
-        $narrative = $this->ai->write($this->aiPrompt($role, $data['facts']), 'assistant.briefing', 1600);
+        $prompt = $this->aiPrompt($role, $data['facts']);
+        $narrative = $this->ai->write($prompt, 'assistant.briefing', 1600);
+        // Keluaran model kadang memuat huruf rusak (aksara asing di tengah kata): tulis ulang sekali.
+        if ($narrative !== null && CleanText::hasForeignGlyphs($narrative)) {
+            $narrative = $this->ai->write($prompt, 'assistant.briefing', 1600) ?? $narrative;
+        }
         if ($narrative !== null && $role !== UserRole::Owner) {
-            $narrative = (string) preg_replace('/Rp\s?-?[\d.,]+(\s?(jt|juta|rb|ribu|miliar|m)\b)?/iu', '(disembunyikan)', $narrative);
+            $narrative = (string) preg_replace('/Rp\s?-?[\d.,]+(\s?(jt|juta|rb|ribu|miliar|m)\b)?/iu', 'nilai rupiah tidak ditampilkan', $narrative);
         }
 
         $payload = [
-            'reply' => $narrative ?? $data['reply'],
-            'blocks' => $data['blocks'],
+            'reply' => CleanText::polish((string) ($narrative ?? $data['reply'])),
+            'blocks' => self::polishBlocks($data['blocks']),
             'suggestions' => $data['suggestions'],
             'engine' => $narrative !== null ? $this->ai->provider() : 'rules',
         ];
@@ -390,7 +398,7 @@ class BriefingService
         // Narasi terstruktur 4 bagian (Penjelasan, Analisis, Proyeksi Ke Depannya, Strategi) untuk mode lokal/fallback.
         $lines = [];
         if ($owner) {
-            $lines[] = '## Penjelasan & Ringkasan Harian';
+            $lines[] = '## Penjelasan dan Ringkasan Harian';
             if ($y['orders'] > 0) {
                 $diff = $prev['units'] > 0 ? (int) round(($y['units'] - $prev['units']) / $prev['units'] * 100) : null;
                 $lines[] = "📊 **Kemarin ({$yLabel}):** Terjual **{$y['units']} pcs** dari **{$y['orders']} pesanan lunas**, omzet **".$this->rp($y['gross']).'** (net payout **'.$this->rp($y['net']).'**)'
@@ -400,7 +408,7 @@ class BriefingService
                     .($lastPaid ? ' Pesanan lunas terakhir tercatat pada **'.Carbon::parse($lastPaid)->timezone(self::TZ)->locale('id')->translatedFormat('j F Y').'**.' : '');
             }
 
-            $lines[] = '## Analisis Performa & Titik Kritis';
+            $lines[] = '## Analisis Performa dan Titik Kritis';
             $analysisPts = [];
             if ($week7['units'] > 0) {
                 $analysisPts[] = "**Tren 7 Hari:** **{$week7['units']} pcs** ({$week7['orders']} order, omzet **".$this->rp($week7['gross']).'**)'
@@ -411,7 +419,7 @@ class BriefingService
                 $analysisPts[] = "**LIVE Kemarin:** **{$liveY->count()} sesi** (".$this->formatDuration($liveMinutesY).'), **'.number_format($liveViewsY, 0, ',', '.').' views**, **'.$liveOrdersY.' order**'
                     .($liveGmvY > 0 ? ' (GMV **'.$this->rp($liveGmvY).'**).' : '.');
             } elseif ($live7->isNotEmpty() || $organicTotal > 0) {
-                $analysisPts[] = '**LIVE & Konten:** 7 hari terakhir ada **'.$live7->count().' sesi LIVE** (**'.number_format($liveViews7, 0, ',', '.').' views**)'
+                $analysisPts[] = '**LIVE dan Konten:** 7 hari terakhir ada **'.$live7->count().' sesi LIVE** (**'.number_format($liveViews7, 0, ',', '.').' views**)'
                     .($organicTotal > 0 ? " dan **{$organicTotal} video organik TikTok** (**".number_format($organicViews, 0, ',', '.').' views**).' : '.');
             }
             if ($lowAll->isNotEmpty()) {
@@ -421,11 +429,11 @@ class BriefingService
                 $lines[] = implode("\n", array_map(fn (string $p): string => '- '.$p, $analysisPts));
             }
 
-            $lines[] = '## Proyeksi & Arah Ke Depannya';
+            $lines[] = '## Proyeksi dan Arah Ke Depannya';
             $forecastPts = [
                 $projected7dUnits > 0
-                    ? "Dengan laju saat ini, proyeksi 7 hari ke depan berada di kisaran **{$projected7dUnits} pcs** (estimasi omzet **".$this->rp($projected7dGross).'**); optimasi bundling & jam LIVE **'.$bestHourText.'** berpeluang mendorong kenaikan konversi.'
-                    : "Fokus 7 hari ke depan adalah mengaktifkan kembali trafik organik & LIVE di jam potensial **{$bestHourText}** agar pipeline penjualan kembali bergerak.",
+                    ? "Dengan laju saat ini, proyeksi 7 hari ke depan berada di kisaran **{$projected7dUnits} pcs** (estimasi omzet **".$this->rp($projected7dGross).'**); optimasi bundling dan jam LIVE **'.$bestHourText.'** berpeluang mendorong kenaikan konversi.'
+                    : "Fokus 7 hari ke depan adalah mengaktifkan kembali trafik organik dan LIVE di jam potensial **{$bestHourText}** agar pipeline penjualan kembali bergerak.",
                 $atRiskCustomers > 0
                     ? "Ada **{$atRiskCustomers} pelanggan At Risk/Hibernating** dan **{$skinClubActive} member Skin Club aktif** yang bisa dikonversi menjadi repeat order bulan ini."
                     : "Basis **{$skinClubActive} member Skin Club aktif** siap digarap untuk program bundling rutin bulanan.",
@@ -433,10 +441,10 @@ class BriefingService
             $lines[] = implode("\n", array_map(fn (string $p): string => '- '.$p, $forecastPts));
 
             $lines[] = '## Strategi Eksekutif Prioritas';
-            $lines[] = '🎯 **Rencana Aksi & Strategi Hari Ini** disusun terurut berdasarkan dampak terbesar pada daftar di samping/bawah.';
+            $lines[] = '🎯 **Rencana Aksi dan Strategi Hari Ini** disusun terurut berdasarkan dampak terbesar pada daftar di samping/bawah.';
         } else {
             // KARYAWAN — FOKUS UTAMA MARKETING (0 RUPIAH!)
-            $lines[] = '## Penjelasan Performa Marketing & Konten';
+            $lines[] = '## Penjelasan Performa Marketing dan Konten';
             if ($liveY->isNotEmpty()) {
                 $lines[] = "🎬 **Performa LIVE Kemarin ({$yLabel}):** **{$liveY->count()} sesi** (durasi **".$this->formatDuration($liveMinutesY).'**) mencatat **'
                     .number_format($liveViewsY, 0, ',', '.').' views**, **'.number_format($liveLikesY, 0, ',', '.').' likes**, **'
@@ -446,47 +454,47 @@ class BriefingService
                     .$this->formatDuration($liveMinutesToday).'**, **'.number_format($liveViewsToday, 0, ',', '.').' views**, **'
                     .number_format($liveLikesToday, 0, ',', '.').' likes**) · total 7 hari **'.$live7->count().' sesi** (**'.number_format($liveViews7, 0, ',', '.').' views**).';
             } else {
-                $lines[] = "🎬 **Trafik LIVE & Video:** 7 hari terakhir tercatat **{$live7->count()} sesi LIVE** (**"
+                $lines[] = "🎬 **Trafik LIVE dan Video:** 7 hari terakhir tercatat **{$live7->count()} sesi LIVE** (**"
                     .number_format($liveViews7, 0, ',', '.')." views**, **{$liveOrders7} order**) dan **{$organicTotal} video organik TikTok** (**"
                     .number_format($organicViews, 0, ',', '.').' total views**).';
             }
-            $lines[] = "📊 **Dampak Penjualan & Operasional:** Kemarin terjual **{$y['units']} pcs** ({$y['orders']} order lunas) · tren 7 hari **{$week7['units']} pcs**"
+            $lines[] = "📊 **Dampak Penjualan dan Operasional:** Kemarin terjual **{$y['units']} pcs** ({$y['orders']} order lunas) · tren 7 hari **{$week7['units']} pcs**"
                 .($weekGrowth !== null ? ' ('.($weekGrowth >= 0 ? "+{$weekGrowth}%" : "{$weekGrowth}%").' vs minggu lalu)' : '')
                 ." · antrean siap kirim **{$toShip} paket**.";
 
             $lines[] = '## Analisis Marketing Mendalam';
             $mPts = [];
-            $mPts[] = "**Jam Prime-Time LIVE:** Pola performa terbaik berada di slot **{$bestHourText}** — cocok untuk sesi hero product & flash bundling.";
+            $mPts[] = "**Jam Prime-Time LIVE:** Pola performa terbaik berada di slot **{$bestHourText}** — cocok untuk sesi hero product dan flash bundling.";
             if ($topSkus7 !== []) {
-                $mPts[] = '**Produk Paling Diminati (7 hari):** **'.$topSkus7[0]['name']."** ({$topSkus7[0]['units']} pcs) — jadikan hook utama di 3 detik pertama video & pin keranjang #1.";
+                $mPts[] = '**Produk Paling Diminati (7 hari):** **'.$topSkus7[0]['name']."** ({$topSkus7[0]['units']} pcs) — jadikan hook utama di 3 detik pertama video dan pin keranjang #1.";
             }
             if ($slowMovers !== []) {
                 $slowNames = implode(', ', array_map(fn (array $s): string => $s['name'], array_slice($slowMovers, 0, 2)));
-                $mPts[] = "**Produk Butuh Dorongan Konten:** **{$slowNames}** belum bergerak 14 hari terakhir padahal stok tersedia — buat konten edukasi *problem-solution* & perbandingan manfaat.";
+                $mPts[] = "**Produk Butuh Dorongan Konten:** **{$slowNames}** belum bergerak 14 hari terakhir padahal stok tersedia — buat konten edukasi *problem-solution* dan perbandingan manfaat.";
             }
             if ($ctaOpportunities !== []) {
-                $mPts[] = '**Celah Konversi Video:** Video **"'.$ctaOpportunities[0]['title'].'"** ramai (**'.number_format($ctaOpportunities[0]['views'], 0, ',', '.').' views**) namun belum pecah order — perkuat CTA ke keranjang kuning & komentar tersemat.';
+                $mPts[] = '**Celah Konversi Video:** Video **"'.$ctaOpportunities[0]['title'].'"** ramai (**'.number_format($ctaOpportunities[0]['views'], 0, ',', '.').' views**) namun belum pecah order — perkuat CTA ke keranjang kuning dan komentar tersemat.';
             }
             $lines[] = implode("\n", array_map(fn (string $p): string => '- '.$p, $mPts));
 
-            $lines[] = '## Rencana & Arah Marketing Ke Depannya';
+            $lines[] = '## Rencana dan Arah Marketing Ke Depannya';
             $planPts = [
                 "**Agenda 7 Hari Ke Depan:** Targetkan jadwal LIVE rutin di **{$bestHourText}** dengan fokus demo pemakaian nyata skincare pria Junso + paket bundling agar rasio konversi meningkat.",
                 $affVerified > 0
-                    ? "**Aktivasi Affiliate:** Dorong **{$affVerified} kreator terverifikasi** (saat ini **".number_format($affClicks, 0, ',', '.').' klik link**) dengan brief hook produk unggulan & tautan tracking aktif.'
-                    : '**Ekspansi Konten & Affiliate:** Perbanyak video review jujur, *before-after* pemakaian, dan rekrut kreator baru lewat form affiliate resmi.',
+                    ? "**Aktivasi Affiliate:** Dorong **{$affVerified} kreator terverifikasi** (saat ini **".number_format($affClicks, 0, ',', '.').' klik link**) dengan brief hook produk unggulan dan tautan tracking aktif.'
+                    : '**Ekspansi Konten dan Affiliate:** Perbanyak video review jujur, *before-after* pemakaian, dan rekrut kreator baru lewat form affiliate resmi.',
             ];
             $lines[] = implode("\n", array_map(fn (string $p): string => '- '.$p, $planPts));
 
-            $lines[] = '## Strategi Eksekusi Marketing & Operasional Hari Ini';
-            $lines[] = '🎯 **Checklist Strategi Marketing & Fokus Tim Hari Ini** sudah disusun siap praktik di bawah.';
+            $lines[] = '## Strategi Eksekusi Marketing dan Operasional Hari Ini';
+            $lines[] = '🎯 **Checklist Strategi Marketing dan Fokus Tim Hari Ini** sudah disusun siap praktik di bawah.';
         }
 
         $strategies = [];
         if (! $owner) {
             // Prioritaskan strategi marketing di urutan teratas untuk Karyawan (0 Rupiah)
             if ($liveY->isEmpty() && $contentY === 0) {
-                $strategies[] = ['text' => "Strategi Konten & LIVE: Jadwalkan minimal 1 sesi LIVE di jam prime-time ({$bestHourText}) + 1 video pendek edukasi/review skincare pria dengan hook kuat di 3 detik awal.", 'tone' => 'warning'];
+                $strategies[] = ['text' => "Strategi Konten dan LIVE: Jadwalkan minimal 1 sesi LIVE di jam prime-time ({$bestHourText}) + 1 video pendek edukasi/review skincare pria dengan hook kuat di 3 detik awal.", 'tone' => 'warning'];
             } else {
                 $strategies[] = ['text' => "Optimasi Jam LIVE: Pertahankan jadwal LIVE di slot {$bestHourText}, pin produk terlaris di keranjang #1, dan arahkan penonton ke paket bundling.", 'tone' => 'positive'];
             }
@@ -494,40 +502,40 @@ class BriefingService
                 $strategies[] = ['text' => 'Optimasi CTA Video: Tindak lanjuti video ramai "'.$ctaOpportunities[0]['title'].'" ('.number_format($ctaOpportunities[0]['views'], 0, ',', '.').' views) dengan reply komentar video + pin keranjang produk terkait.', 'tone' => 'info'];
             }
             if ($slowMovers !== []) {
-                $strategies[] = ['text' => 'Dorong Produk Lambat: Angkat '.$slowMovers[0]['name'].' (stok '.$slowMovers[0]['stock'].' pcs) menjadi tema konten problem-solution & bundling minggu ini.', 'tone' => 'info'];
+                $strategies[] = ['text' => 'Dorong Produk Lambat: Angkat '.$slowMovers[0]['name'].' (stok '.$slowMovers[0]['stock'].' pcs) menjadi tema konten problem-solution dan bundling minggu ini.', 'tone' => 'info'];
             }
             if ($affVerified > 0) {
-                $strategies[] = ['text' => "Follow-Up Kreator Affiliate: Kirim brief ide konten mingguan & tracking link ke {$affVerified} kreator terverifikasi ({$affClicks} klik tercatat).", 'tone' => 'positive'];
+                $strategies[] = ['text' => "Follow-Up Kreator Affiliate: Kirim brief ide konten mingguan dan tracking link ke {$affVerified} kreator terverifikasi ({$affClicks} klik tercatat).", 'tone' => 'positive'];
             }
             if ($atRiskCustomers > 0) {
-                $strategies[] = ['text' => "Campaign Repeat Order WA: Sapa {$atRiskCustomers} pelanggan lama (segmen At Risk/Hibernating) dengan tips pemakaian & pengingat restok produk harian.", 'tone' => 'info'];
+                $strategies[] = ['text' => "Campaign Repeat Order WA: Sapa {$atRiskCustomers} pelanggan lama (segmen At Risk/Hibernating) dengan tips pemakaian dan pengingat restok produk harian.", 'tone' => 'info'];
             }
             if ($toShip > 0) {
-                $strategies[] = ['text' => "Dukungan Operasional: Kemas & kirim {$toShip} paket siap kirim hari ini agar rating toko & pengiriman tetap maksimal.", 'tone' => 'warning'];
+                $strategies[] = ['text' => "Dukungan Operasional: Kemas dan kirim {$toShip} paket siap kirim hari ini agar rating toko dan pengiriman tetap maksimal.", 'tone' => 'warning'];
             }
             if ($low->isNotEmpty()) {
                 $names = $low->take(2)->map(fn ($s) => "{$s->name} ({$s->stock_on_hand} pcs)")->implode(', ');
                 $strategies[] = ['text' => "Cek Stok Promo: Koordinasikan stok menipis ({$names}) sebelum dijadikan hero campaign/LIVE.", 'tone' => 'danger'];
             }
             if ($activeTasks > 0) {
-                $strategies[] = ['text' => "Fokus Tugas NOT: Selesaikan {$activeTasks} tugas aktif & kirim bukti kerja di kolom NOT.", 'tone' => null];
+                $strategies[] = ['text' => "Fokus Tugas NOT: Selesaikan {$activeTasks} tugas aktif dan kirim bukti kerja di kolom NOT.", 'tone' => null];
             }
         } else {
             if ($toShip > 0) {
-                $strategies[] = ['text' => "Prioritas Operasional: Kemas & kirim {$toShip} pesanan siap kirim hari ini agar SLA toko tetap hijau.", 'tone' => 'warning'];
+                $strategies[] = ['text' => "Prioritas Operasional: Kemas dan kirim {$toShip} pesanan siap kirim hari ini agar SLA toko tetap hijau.", 'tone' => 'warning'];
             }
             if ($low->isNotEmpty()) {
                 $names = $low->take(3)->map(fn ($s) => "{$s->name} ({$s->stock_on_hand} pcs)")->implode(', ');
-                $strategies[] = ['text' => "Strategi Stok & PO: Segera restok / buat PO untuk {$names} sebelum stok habis lintas kanal.", 'tone' => 'danger'];
+                $strategies[] = ['text' => "Strategi Stok dan PO: Segera restok / buat PO untuk {$names} sebelum stok habis lintas kanal.", 'tone' => 'danger'];
             }
             if ($atRiskCustomers > 0) {
-                $strategies[] = ['text' => "Strategi Retensi CRM: Follow-up {$atRiskCustomers} pelanggan segmen At Risk/Hibernating dengan penawaran repeat order & poin Skin Club ({$skinClubActive} member aktif).", 'tone' => 'info'];
+                $strategies[] = ['text' => "Strategi Retensi CRM: Follow-up {$atRiskCustomers} pelanggan segmen At Risk/Hibernating dengan penawaran repeat order dan poin Skin Club ({$skinClubActive} member aktif).", 'tone' => 'info'];
             }
             if ($liveY->isEmpty() && $contentY === 0) {
-                $strategies[] = ['text' => "Strategi Trafik & LIVE: Jadwalkan minimal 1 sesi LIVE di jam ramai ({$bestHourText}) & dorong konten review produk unggulan hari ini.", 'tone' => 'warning'];
+                $strategies[] = ['text' => "Strategi Trafik dan LIVE: Jadwalkan minimal 1 sesi LIVE di jam ramai ({$bestHourText}) dan dorong konten review produk unggulan hari ini.", 'tone' => 'warning'];
             }
             if ($affVerified > 0) {
-                $strategies[] = ['text' => "Strategi Skala Affiliate: Dorong {$affVerified} kreator terverifikasi membuat konten bundling & bagikan tracking link ({$affClicks} klik tercatat).", 'tone' => 'positive'];
+                $strategies[] = ['text' => "Strategi Skala Affiliate: Dorong {$affVerified} kreator terverifikasi membuat konten bundling dan bagikan tracking link ({$affClicks} klik tercatat).", 'tone' => 'positive'];
             }
             if ($toReview > 0) {
                 $strategies[] = ['text' => "Delegasi Tim: Ada {$toReview} tugas NOT menunggu ACC/review Anda.", 'tone' => 'warning'];
@@ -614,21 +622,21 @@ class BriefingService
         }
         $platformTableRows[] = $owner
             ? [
-                'TikTok Konten & LIVE',
+                'TikTok Konten dan LIVE',
                 number_format($totalLiveAll, 0, ',', '.').' sesi LIVE',
                 number_format($totalVideosAll, 0, ',', '.').' video',
                 '—',
                 number_format($totalVideoViewsAll + $totalLiveViewsAll, 0, ',', '.').' total views',
             ]
             : [
-                'TikTok Konten & LIVE',
+                'TikTok Konten dan LIVE',
                 number_format($totalLiveAll, 0, ',', '.').' sesi LIVE',
                 number_format($totalVideosAll, 0, ',', '.').' video',
                 '—',
                 number_format($totalVideoViewsAll + $totalLiveViewsAll, 0, ',', '.').' total views',
             ];
         $platformTableRows[] = [
-            'Affiliate & CRM',
+            'Affiliate dan CRM',
             number_format($affTotalCreators, 0, ',', '.').' kreator ('.$affVerified.' verified)',
             number_format($affOrdersTotal, 0, ',', '.').' order aff',
             $owner ? '—' : number_format($skinClubActive, 0, ',', '.').' VIP',
@@ -639,8 +647,8 @@ class BriefingService
             'type' => 'table',
             'title' => 'Total data setiap platform',
             'columns' => $owner
-                ? ['Platform', 'Total Order / Sesi', 'Unit / Konten', 'Total Omzet', 'Katalog & Aktivitas']
-                : ['Platform', 'Total Order / Sesi', 'Unit / Konten', 'Siap Kirim / VIP', 'Katalog & Aktivitas'],
+                ? ['Platform', 'Total Order / Sesi', 'Unit / Konten', 'Total Omzet', 'Katalog dan Aktivitas']
+                : ['Platform', 'Total Order / Sesi', 'Unit / Konten', 'Siap Kirim / VIP', 'Katalog dan Aktivitas'],
             'rows' => $platformTableRows,
         ];
 
@@ -682,8 +690,8 @@ class BriefingService
                 ? "Laporan sesi LIVE ({$yLabel} & 7 hari terakhir)"
                 : 'Laporan sesi LIVE terbaru (otomatis rekap tiap '.$this->briefingTime().' WIB)',
             'columns' => $owner
-                ? ['Waktu & Host', 'Platform', 'Durasi', 'Views / Peak', 'Likes / Komen', 'Order / GMV']
-                : ['Waktu & Host', 'Platform', 'Durasi', 'Views / Peak', 'Likes / Komen', 'Order / Unit'],
+                ? ['Waktu dan Host', 'Platform', 'Durasi', 'Views / Peak', 'Likes / Komen', 'Order / GMV']
+                : ['Waktu dan Host', 'Platform', 'Durasi', 'Views / Peak', 'Likes / Komen', 'Order / Unit'],
             'rows' => $liveTableRows !== []
                 ? $liveTableRows
                 : [['Belum ada sesi LIVE tercatat', '—', '—', '0', '—', $owner ? '0 ord · Rp 0' : '0 ord · 0 pcs']],
@@ -722,7 +730,7 @@ class BriefingService
         if ($strategies !== []) {
             $blocks[] = [
                 'type' => 'list',
-                'title' => $owner ? 'Strategi eksekutif & fokus hari ini' : 'Strategi marketing & fokus hari ini',
+                'title' => $owner ? 'Strategi eksekutif dan fokus hari ini' : 'Strategi marketing dan fokus hari ini',
                 'items' => array_slice($strategies, 0, 6),
             ];
         }
@@ -731,8 +739,8 @@ class BriefingService
             'reply' => implode("\n\n", $lines),
             'blocks' => $blocks,
             'suggestions' => $owner
-                ? ['Analisis performa 7 hari, proyeksi & strategi ke depan', 'Bandingkan semua platform, margin & konten', 'Proyeksi stok kritis & saran restok', 'Evaluasi kreator affiliate & strategi skala']
-                : ['Strategi marketing, konten & LIVE minggu ini', 'Ide hook & angle konten untuk produk lambat', 'Analisis jam LIVE terbaik & optimasi konversi', 'Performa kreator affiliate & klik tracking link'],
+                ? ['Analisis performa 7 hari, proyeksi dan strategi ke depan', 'Bandingkan semua platform, margin dan konten', 'Proyeksi stok kritis dan saran restok', 'Evaluasi kreator affiliate dan strategi skala']
+                : ['Strategi marketing, konten dan LIVE minggu ini', 'Ide hook dan angle konten untuk produk lambat', 'Analisis jam LIVE terbaik dan optimasi konversi', 'Performa kreator affiliate dan klik tracking link'],
             'facts' => [
                 'tanggal_laporan' => $date->toDateString(),
                 'jadwal_rutin' => $this->briefingTime().' WIB setiap hari',
@@ -838,7 +846,7 @@ class BriefingService
 
         $adminPlatformTable = [
             'type' => 'table',
-            'title' => 'Total data & status API setiap platform',
+            'title' => 'Total data dan status API setiap platform',
             'columns' => ['Platform', 'Status', 'Listing', 'Total Order', 'Sync Terakhir'],
             'rows' => array_map(function (array $p) use ($channels): array {
                 $ch = $channels->first(fn (Channel $c) => $c->code->value === $p['code']);
@@ -858,7 +866,7 @@ class BriefingService
 
         return [
             'reply' => "## Penjelasan Status Sistem\n🛡️ Kemarin tercatat **{$ok} sinkronisasi berhasil**, **{$failed} gagal**, **{$openAlerts->count()} alert API aktif**, dan **{$badLogins} percobaan login gagal**.\n\n"
-                ."## Analisis & Antisipasi Ke Depannya\n"
+                ."## Analisis dan Antisipasi Ke Depannya\n"
                 .($todo === []
                     ? '- Seluruh sambungan API, token OAuth, kuota AI, dan keamanan akses terpantau stabil. Tetap pantau jadwal pembaruan token otomatis tiap 30 menit.'
                     : '- Terdapat **'.count($todo).' temuan teknis** yang perlu ditindaklanjuti lebih awal agar sinkronisasi stok, order, dan data LIVE tidak terputus ke depannya.'),
@@ -872,9 +880,9 @@ class BriefingService
                 $adminPlatformBar,
                 ['type' => 'line', 'title' => 'Tren sinkronisasi berhasil 7 hari', 'unit' => 'sync', 'points' => $syncPoints],
                 $adminPlatformTable,
-                $todo !== [] ? ['type' => 'list', 'title' => 'Strategi pencegahan & fokus sistem', 'items' => $todo] : null,
+                $todo !== [] ? ['type' => 'list', 'title' => 'Strategi pencegahan dan fokus sistem', 'items' => $todo] : null,
             ])),
-            'suggestions' => ['Status koneksi & antisipasi gangguan API', 'Analisis pemakaian token AI & proyeksi kuota', 'Audit keamanan & login gagal 24 jam', 'Jumlah akun tim'],
+            'suggestions' => ['Status koneksi dan antisipasi gangguan API', 'Analisis pemakaian token AI dan proyeksi kuota', 'Audit keamanan dan login gagal 24 jam', 'Jumlah akun tim'],
             'facts' => [
                 'tanggal_laporan' => $date->toDateString(),
                 'sinkron_berhasil' => $ok,
@@ -884,7 +892,40 @@ class BriefingService
                 'akun_nonaktif' => $inactiveUsers,
                 'koneksi_api' => array_map(fn ($c) => ['nama' => $c['label'], 'status' => $c['status'], 'detail' => $c['detail']], $liveConnections),
                 'anggaran_token_ai' => $aiBudget,
+                ...$this->systemFacts($channels),
             ],
+        ];
+    }
+
+    /**
+     * Data tambahan khusus dasbor sistem Administrator: backup, scheduler, job, token kanal, disk, akun.
+     *
+     * @param  Collection<int, Channel>  $channels
+     * @return array<string, mixed>
+     */
+    private function systemFacts($channels): array
+    {
+        $backups = app(DatabaseBackupService::class)->listBackups();
+        $lastBackup = $backups[0] ?? null;
+        $freeBytes = @disk_free_space(base_path());
+
+        return [
+            'backup_terakhir' => $lastBackup === null ? 'BELUM ADA BACKUP' : [
+                'waktu' => $lastBackup['created_at'],
+                'ukuran_mb' => round($lastBackup['size_bytes'] / 1048576, 2),
+                'jumlah_file_backup' => count($backups),
+            ],
+            'scheduler_terakhir_jalan' => SyncLog::query()->max('created_at'),
+            'job_antrian_gagal' => Schema::hasTable('failed_jobs') ? DB::table('failed_jobs')->count() : 0,
+            'kanal' => $channels->map(fn ($c): array => [
+                'nama' => $c->name,
+                'aktif' => (bool) $c->is_active,
+                'sinkron_terakhir' => $c->last_synced_at?->toIso8601String(),
+                'token_berakhir' => $c->token_expires_at?->toIso8601String(),
+            ])->values()->all(),
+            'ruang_disk_bebas_gb' => $freeBytes !== false ? round($freeBytes / 1073741824, 1) : null,
+            'akun_belum_pernah_ganti_sandi' => Schema::hasColumn('users', 'password_changed_at') ? User::query()->whereNull('password_changed_at')->count() : null,
+            'jumlah_akun' => User::query()->count(),
         ];
     }
 
@@ -969,23 +1010,29 @@ class BriefingService
         $name = (string) $this->settings->get('assistant_name') ?: 'Asisten Junso';
 
         $instruction = match ($role) {
-            UserRole::Owner => "Pembaca adalah OWNER (Eksekutif) brand skincare pria Junso Indonesia. Susun Laporan, Analisis, Proyeksi & Strategi Harian yang lengkap, tajam, dan mudah dipindai menggunakan TEPAT 4 heading markdown ini:\n"
-                ."## Penjelasan & Ringkasan Harian\n(Jelaskan kinerja kemarin & 7 hari terakhir dengan omzet/net payout/unit serta perbandingan antar kanal)\n"
-                ."## Analisis Performa & Titik Kritis\n(Bedah penyebab kenaikan/penurunan, produk terlaris vs lambat, efektivitas LIVE/konten/affiliate, serta risiko stok kritis)\n"
-                ."## Proyeksi & Arah Ke Depannya\n(Berikan proyeksi 7–30 hari ke depan: tren penjualan, potensi repeat order Skin Club/At Risk, peluang pertumbuhan terbesar & risiko yang perlu diantisipasi)\n"
-                ."## Strategi Eksekutif Prioritas\n(Tulis 3 keputusan/langkah strategis konkret untuk hari ini & minggu ini yang siap dieksekusi atau didelegasikan via NOT).",
-            UserRole::Karyawan => "Pembaca adalah KARYAWAN dengan FOKUS UTAMA MARKETING (Konten Video, LIVE Streaming, Affiliate & Konversi Produk) + dukungan operasional. DILARANG KERAS menyebut rupiah, omzet, laba, harga, HPP, GMV, komisi, atau biaya!\n"
-                ."Susun Briefing & Strategi Marketing Harian yang aplikatif dan memotivasi menggunakan TEPAT 4 heading markdown ini:\n"
-                ."## Penjelasan Performa Marketing & Konten\n(Jelaskan data LIVE, views/likes video organik & TikTok Shop, unit terjual dalam pcs, klik affiliate, serta antrean paket siap kirim)\n"
-                ."## Analisis LIVE, Video & Konversi Produk\n(Soroti jam LIVE terbaik, produk yang sedang diminati vs produk lambat 14 hari yang butuh dorongan konten, dan video ramai views yang belum pecah order)\n"
-                ."## Rencana & Arah Marketing Ke Depannya\n(Susun arah tema campaign 7 hari ke depan: jadwal LIVE prime-time, produk hero/bundling yang wajib diangkat, aktivasi kreator affiliate, & antisipasi stok produk promo)\n"
-                ."## Strategi Eksekusi Marketing Hari Ini\n(Tulis 3 langkah marketing konkret hari ini: ide hook/angle konten spesifik produk Junso, teknik optimasi LIVE & keranjang kuning, serta follow-up repeat-order pelanggan tanpa menyebut uang).",
-            UserRole::Administrator => "Pembaca adalah ADMINISTRATOR IT sistem. Bahas HANYA kesehatan sinkronisasi, status koneksi API (junso.id, TikTok, Shopee), alert gangguan aktif, keamanan login, dan kuota token AI (wajib menyebut kata \"sinkronisasi\"). Susun dengan 4 heading markdown singkat:\n"
-                ."## Penjelasan Status Sistem\n## Analisis Sinkronisasi & Keamanan\n## Antisipasi Ke Depannya\n## Langkah Pencegahan Prioritas",
+            UserRole::Owner => "Pembaca adalah OWNER (Eksekutif) brand skincare pria Junso Indonesia. Susun Laporan, Analisis, Proyeksi dan Strategi Harian yang lengkap, tajam, dan mudah dipindai menggunakan TEPAT 4 heading markdown ini:\n"
+                ."## Penjelasan dan Ringkasan Harian\n(Jelaskan kinerja kemarin dan 7 hari terakhir dengan omzet/net payout/unit serta perbandingan antar kanal)\n"
+                ."## Analisis Performa dan Titik Kritis\n(Bedah penyebab kenaikan/penurunan, produk terlaris vs lambat, efektivitas LIVE/konten/affiliate, serta risiko stok kritis)\n"
+                ."## Proyeksi dan Arah Ke Depannya\n(Berikan proyeksi 7–30 hari ke depan: tren penjualan, potensi repeat order Skin Club/At Risk, peluang pertumbuhan terbesar dan risiko yang perlu diantisipasi)\n"
+                ."## Strategi Eksekutif Prioritas\n(Tulis 3 keputusan/langkah strategis konkret untuk hari ini dan minggu ini yang siap dieksekusi atau didelegasikan via NOT).",
+            UserRole::Karyawan => "Pembaca adalah KARYAWAN dengan FOKUS UTAMA MARKETING (Konten Video, LIVE Streaming, Affiliate dan Konversi Produk) + dukungan operasional. DILARANG KERAS menyebut rupiah, omzet, laba, harga, HPP, GMV, komisi, atau biaya!\n"
+                ."Susun Briefing dan Strategi Marketing Harian yang aplikatif dan memotivasi menggunakan TEPAT 4 heading markdown ini:\n"
+                ."## Penjelasan Performa Marketing dan Konten\n(Jelaskan data LIVE, views/likes video organik dan TikTok Shop, unit terjual dalam pcs, klik affiliate, serta antrean paket siap kirim)\n"
+                ."## Analisis LIVE, Video dan Konversi Produk\n(Soroti jam LIVE terbaik, produk yang sedang diminati vs produk lambat 14 hari yang butuh dorongan konten, dan video ramai views yang belum pecah order)\n"
+                ."## Rencana dan Arah Marketing Ke Depannya\n(Susun arah tema campaign 7 hari ke depan: jadwal LIVE prime-time, produk hero/bundling yang wajib diangkat, aktivasi kreator affiliate, dan antisipasi stok produk promo)\n"
+                ."## Strategi Eksekusi Marketing Hari Ini\n(Tulis 3 langkah marketing konkret hari ini: ide hook/angle konten spesifik produk Junso, teknik optimasi LIVE dan keranjang kuning, serta follow-up repeat-order pelanggan tanpa menyebut uang).",
+            UserRole::Administrator => "Pembaca adalah ADMINISTRATOR IT. Ini laporan DASBOR SISTEM: bahas HANYA sinkronisasi, koneksi API tiap kanal dan masa berlaku tokennya, alert gangguan, keamanan login dan akun, backup database, scheduler, job gagal, ruang disk, serta kuota token AI. DILARANG membahas penjualan, pesanan, omzet, LIVE, konten, atau affiliate. Wajib menyebut kata \"sinkronisasi\". Susun dengan TEPAT 4 heading markdown ini:\n"
+                ."## Status Sistem Hari Ini\n(Ringkas sinkronisasi berhasil dan gagal, koneksi API, scheduler, backup terakhir)\n"
+                ."## Keamanan dan Akun\n(Login gagal, akun nonaktif, akun yang belum pernah ganti sandi)\n"
+                ."## Risiko dan Antisipasi\n(Token yang segera berakhir, backup yang terlambat, ruang disk, kuota AI)\n"
+                ."## Tindakan Admin Hari Ini\n(3 langkah konkret, berurutan dari yang paling penting)",
         };
 
-        return "Kamu adalah {$name}, analis bisnis, marketing & sistem senior Junso Indonesia.\n{$instruction}\n\n"
-            .'Aturan wajib: Bahasa Indonesia profesional & jernih. Gunakan **tebal** pada angka/istilah penting dan poin "- " yang rapi. Jangan memakai huruf miring (*...*) dan jangan membuka dengan sapaan waktu (pagi/siang/malam) karena laporan bisa diperbarui kapan saja. Bedakan tegas periode data (kemarin, 7 hari, bulan berjalan, akumulasi sepanjang waktu) dan sebutkan periodenya setiap kali menulis angka; akumulasi sepanjang waktu TIDAK BOLEH disebut sebagai penjualan kemarin/hari ini. JANGAN mengarang angka di luar JSON. Bila penjualan/LIVE kemarin 0, sampaikan jujur dan langsung arahkan ke analisis & strategi ke depan.'
+        return "Kamu adalah {$name}, analis bisnis, marketing dan sistem senior Junso Indonesia.\n{$instruction}\n\n"
+            .'Aturan wajib: Bahasa Indonesia profesional dan jernih. Gunakan **tebal** pada angka/istilah penting dan poin "- " yang rapi. Jangan memakai huruf miring, jangan memakai simbol & (tulis "dan"), jangan menulis penjelasan di dalam tanda kurung (masukkan ke kalimat biasa), dan jangan membuka dengan sapaan waktu (pagi/siang/malam) karena laporan bisa diperbarui kapan saja. Bedakan tegas periode data (kemarin, 7 hari, bulan berjalan, akumulasi sepanjang waktu) dan sebutkan periodenya setiap kali menulis angka; akumulasi sepanjang waktu TIDAK BOLEH disebut sebagai penjualan kemarin/hari ini. JANGAN mengarang angka di luar JSON.'
+            .($role === UserRole::Administrator
+                ? ' Bila semua normal, katakan singkat bahwa sistem sehat lalu fokus pada pencegahan.'
+                : ' Bila penjualan/LIVE kemarin 0, sampaikan jujur dan langsung arahkan ke analisis dan strategi ke depan.')
             ."\n\nDATA RIIL HARIAN:\n".json_encode($facts, JSON_UNESCAPED_UNICODE);
     }
 
@@ -1209,5 +1256,24 @@ class BriefingService
     private function rp(int $v): string
     {
         return 'Rp '.number_format($v, 0, ',', '.');
+    }
+
+    /**
+     * Rapikan teks naratif di blok (judul, poin strategi) tanpa mengubah angka/data tabel.
+     *
+     * @param  array<int|string, mixed>  $blocks
+     * @return array<int|string, mixed>
+     */
+    private static function polishBlocks(array $blocks): array
+    {
+        foreach ($blocks as $k => $v) {
+            if (is_array($v)) {
+                $blocks[$k] = self::polishBlocks($v);
+            } elseif (is_string($v) && in_array($k, ['title', 'text', 'subtitle', 'note', 'caption'], true)) {
+                $blocks[$k] = CleanText::polish($v);
+            }
+        }
+
+        return $blocks;
     }
 }

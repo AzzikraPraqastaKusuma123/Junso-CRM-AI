@@ -122,7 +122,7 @@ class TokenMonitorService
                 message: "Pemakaian token AI {$p['label']} tercatat {$usedFmt} dari batas {$limitFmt} token ({$p['pct']}%).",
                 channel: null,
                 severity: $isExceeded ? SystemAlert::SEVERITY_CRITICAL : SystemAlert::SEVERITY_WARNING,
-                actionHint: 'Pantau rincian pemakaian di Monitor Token & AI atau sesuaikan batas kuota di Setelan API.',
+                actionHint: 'Pantau rincian pemakaian di Monitor Token dan AI atau sesuaikan batas kuota di Setelan API.',
                 actionUrl: '/admin/tokens',
             );
         }

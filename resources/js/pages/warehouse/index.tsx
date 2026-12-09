@@ -1,4 +1,4 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from "@inertiajs/react";
 import {
     AlertTriangle,
     CheckCircle2,
@@ -8,11 +8,11 @@ import {
     RefreshCw,
     ShieldCheck,
     TrendingDown,
-} from 'lucide-react';
-import { useState } from 'react';
-import { PageHeader, SectionCard, Tabs } from '@/components/ui';
-import { formatDateTime, formatRupiah } from '@/lib/format';
-import type { SharedProps } from '@/types';
+} from "lucide-react";
+import { useState } from "react";
+import { PageHeader, SectionCard, Tabs } from "@/components/ui";
+import { formatDateTime, formatRupiah } from "@/lib/format";
+import type { SharedProps } from "@/types";
 
 type PoItem = {
     id: number;
@@ -99,7 +99,7 @@ type RestockRow = {
     days_of_inventory: number | null;
     estimated_stockout_date: string | null;
     suggested_po_qty: number;
-    urgency: 'critical' | 'warning' | 'safe' | 'idle';
+    urgency: "critical" | "warning" | "safe" | "idle";
     cost_price: number | null;
 };
 
@@ -133,8 +133,8 @@ export default function WarehouseErpIndex() {
         restockRecommendations = [],
     } = usePage<WarehouseProps>().props;
 
-    const [activeTab, setActiveTab] = useState<'po' | 'batches' | 'opname'>(
-        'po',
+    const [activeTab, setActiveTab] = useState<"po" | "batches" | "opname">(
+        "po",
     );
     const [showCreatePo, setShowCreatePo] = useState(false);
     const [poPreset, setPoPreset] = useState<{
@@ -148,9 +148,9 @@ export default function WarehouseErpIndex() {
     );
     const [busyId, setBusyId] = useState<string | null>(null);
 
-    const runWebSync = (mode: 'pull' | 'push') => {
+    const runWebSync = (mode: "pull" | "push") => {
         const endpoint =
-            mode === 'pull' ? '/orders/sync-all' : '/inventory/push-all-web';
+            mode === "pull" ? "/orders/sync-all" : "/inventory/push-all-web";
         router.post(
             endpoint,
             {},
@@ -168,11 +168,11 @@ export default function WarehouseErpIndex() {
 
     const startOpname = () => {
         router.post(
-            '/warehouse/opnames',
+            "/warehouse/opnames",
             {},
             {
                 preserveScroll: true,
-                onStart: () => setBusyId('create-opname'),
+                onStart: () => setBusyId("create-opname"),
                 onFinish: () => setBusyId(null),
             },
         );
@@ -199,8 +199,8 @@ export default function WarehouseErpIndex() {
                     title="Gudang Maklon"
                     description={
                         canManageErp
-                            ? 'Kelola Purchase Order ke maklon, pantau tanggal kedaluwarsa BPOM, dan setujui Stock Opname agar stok tersinkron ke semua toko.'
-                            : 'Terima barang PO dari maklon beserta nomor batch dan tanggal kedaluwarsa, lalu laporkan hitung fisik Stock Opname.'
+                            ? "Kelola Purchase Order ke maklon, pantau tanggal kedaluwarsa BPOM, dan setujui Stock Opname agar stok tersinkron ke semua toko."
+                            : "Terima barang PO dari maklon beserta nomor batch dan tanggal kedaluwarsa, lalu laporkan hitung fisik Stock Opname."
                     }
                     actions={
                         canManageErp ? (
@@ -212,9 +212,9 @@ export default function WarehouseErpIndex() {
                                     className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle px-3.5 h-9 text-[13px] font-medium bg-surface text-text-primary shadow-xs hover:bg-surface-muted disabled:opacity-60"
                                 >
                                     <ClipboardList className="h-3.5 w-3.5" />
-                                    {busyId === 'create-opname'
-                                        ? 'Membuat...'
-                                        : 'Mulai Stock Opname'}
+                                    {busyId === "create-opname"
+                                        ? "Membuat..."
+                                        : "Mulai Stock Opname"}
                                 </button>
                                 <button
                                     type="button"
@@ -240,47 +240,47 @@ export default function WarehouseErpIndex() {
                                     className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                                         webOverview.connection_ok !== false &&
                                         (webOverview.failed_logs_24h ?? 0) === 0
-                                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                            : 'border-amber-200 bg-amber-50 text-amber-800'
+                                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                            : "border-amber-200 bg-amber-50 text-amber-800"
                                     }`}
                                 >
                                     {webOverview.connection_ok !== false
-                                        ? 'Terhubung'
-                                        : 'Perlu Sinkron'}{' '}
+                                        ? "Terhubung"
+                                        : "Perlu Sinkron"}{" "}
                                     · {webOverview.failed_logs_24h ?? 0} Error
                                 </span>
                                 <span
                                     title={webOverview.source_url}
                                     className="font-semibold text-navy"
                                 >
-                                    Koneksi Stok Gudang ke{' '}
+                                    Koneksi Stok Gudang ke{" "}
                                     {webOverview.connection_label ||
-                                        'Website junso.id'}
+                                        "Website junso.id"}
                                 </span>
                             </div>
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-text-muted">
                                 <span className="tabular-nums text-text-primary">
-                                    Stok Web Aktif:{' '}
+                                    Stok Web Aktif:{" "}
                                     <strong>
                                         {webOverview.web_stock_total.toLocaleString(
-                                            'id-ID',
-                                        )}{' '}
+                                            "id-ID",
+                                        )}{" "}
                                         pcs
-                                    </strong>{' '}
+                                    </strong>{" "}
                                     ({webOverview.listings_count} SKU)
                                 </span>
                                 <span className="tabular-nums text-text-primary">
-                                    Stok Gudang Jual CRM / Accurate:{' '}
+                                    Stok Gudang Jual CRM / Accurate:{" "}
                                     <strong className="text-navy">
                                         {webOverview.warehouse_sellable_stock.toLocaleString(
-                                            'id-ID',
-                                        )}{' '}
+                                            "id-ID",
+                                        )}{" "}
                                         pcs
                                     </strong>
                                 </span>
                                 {webOverview.last_synced_at && (
                                     <span>
-                                        Sinkron:{' '}
+                                        Sinkron:{" "}
                                         {formatDateTime(
                                             webOverview.last_synced_at,
                                         )}
@@ -293,29 +293,29 @@ export default function WarehouseErpIndex() {
                             <button
                                 type="button"
                                 disabled={busyId !== null}
-                                onClick={() => runWebSync('pull')}
+                                onClick={() => runWebSync("pull")}
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle px-3 py-1.5 text-[11px] font-semibold bg-surface text-text-primary shadow-xs hover:bg-surface-muted disabled:opacity-60"
                             >
                                 <RefreshCw
-                                    className={`h-3.5 w-3.5 ${busyId === 'web-pull' ? 'animate-spin' : ''}`}
+                                    className={`h-3.5 w-3.5 ${busyId === "web-pull" ? "animate-spin" : ""}`}
                                 />
-                                {busyId === 'web-pull'
-                                    ? 'Menarik...'
-                                    : 'Tarik Data Web'}
+                                {busyId === "web-pull"
+                                    ? "Menarik..."
+                                    : "Tarik Data Web"}
                             </button>
                             {canManageErp && (
                                 <button
                                     type="button"
                                     disabled={busyId !== null}
-                                    onClick={() => runWebSync('push')}
+                                    onClick={() => runWebSync("push")}
                                     className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                                 >
                                     <RefreshCw
-                                        className={`h-3.5 w-3.5 ${busyId === 'web-push' ? 'animate-spin' : ''}`}
+                                        className={`h-3.5 w-3.5 ${busyId === "web-push" ? "animate-spin" : ""}`}
                                     />
-                                    {busyId === 'web-push'
-                                        ? 'Mengirim...'
-                                        : 'Kirim Stok Gudang ke Web'}
+                                    {busyId === "web-push"
+                                        ? "Mengirim..."
+                                        : "Kirim Stok Gudang ke Web"}
                                 </button>
                             )}
                         </div>
@@ -327,15 +327,15 @@ export default function WarehouseErpIndex() {
                         <div className="flex items-center gap-2">
                             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
                             <span>
-                                Perhatian FEFO: Ada{' '}
-                                <strong>{expiringCount} batch produk</strong>{' '}
+                                Perhatian FEFO: Ada{" "}
+                                <strong>{expiringCount} batch produk</strong>{" "}
                                 yang sudah kedaluwarsa atau mendekati 90 hari
                                 expired.
                             </span>
                         </div>
                         <button
                             type="button"
-                            onClick={() => setActiveTab('batches')}
+                            onClick={() => setActiveTab("batches")}
                             className="rounded-lg bg-amber-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
                         >
                             Lihat Batch
@@ -345,17 +345,17 @@ export default function WarehouseErpIndex() {
 
                 {restockRecommendations.length > 0 && (
                     <SectionCard
-                        title="Prediksi Stok Habis & Saran Restock (Kecepatan Jual 30 Hari Riil)"
-                        subtitle="Menghitung sisa hari stok berdasarkan transaksi lunas 30 hari terakhir (target cadangan 45 hari)."
+                        title="Prediksi Stok Habis dan Saran Restock"
+                        subtitle="Menghitung sisa hari stok berdasarkan transaksi lunas 30 hari terakhir, dengan target cadangan 45 hari."
                     >
                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
                             {restockRecommendations.slice(0, 6).map((r) => {
                                 const badgeCls =
-                                    r.urgency === 'critical'
-                                        ? 'border-rose-200 bg-rose-50 text-rose-700'
-                                        : r.urgency === 'warning'
-                                          ? 'border-amber-200 bg-amber-50 text-amber-800'
-                                          : 'border-emerald-200 bg-emerald-50 text-emerald-700';
+                                    r.urgency === "critical"
+                                        ? "border-rose-200 bg-rose-50 text-rose-700"
+                                        : r.urgency === "warning"
+                                          ? "border-amber-200 bg-amber-50 text-amber-800"
+                                          : "border-emerald-200 bg-emerald-50 text-emerald-700";
                                 return (
                                     <div
                                         key={r.master_sku_id}
@@ -373,26 +373,26 @@ export default function WarehouseErpIndex() {
                                                     {r.days_of_inventory !==
                                                     null
                                                         ? `Habis ±${r.days_of_inventory} hari`
-                                                        : 'Di bawah buffer'}
+                                                        : "Di bawah buffer"}
                                                 </span>
                                             </div>
                                             <p className="mt-1 line-clamp-1 font-semibold text-text-primary">
                                                 {r.name}
                                             </p>
                                             <p className="mt-1 text-[11px] text-text-muted tabular-nums">
-                                                Stok:{' '}
+                                                Stok:{" "}
                                                 <strong className="text-text-primary">
                                                     {r.effective_stock} pcs
-                                                </strong>{' '}
-                                                · Terjual 30h: {r.sold_30d} pcs (
-                                                {r.avg_daily_sales}/hr)
+                                                </strong>{" "}
+                                                · Terjual 30h: {r.sold_30d} pcs
+                                                ({r.avg_daily_sales}/hr)
                                             </p>
                                         </div>
                                         <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border-subtle/70 pt-2">
                                             <span className="text-[11px] font-semibold text-navy tabular-nums">
                                                 {r.suggested_po_qty > 0
                                                     ? `Saran PO: +${r.suggested_po_qty} pcs`
-                                                    : 'Stok masih cukup'}
+                                                    : "Stok masih cukup"}
                                             </span>
                                             {canManageErp &&
                                                 r.suggested_po_qty > 0 && (
@@ -430,20 +430,32 @@ export default function WarehouseErpIndex() {
                     value={activeTab}
                     onChange={setActiveTab}
                     tabs={[
-                        { key: 'po', label: 'PO maklon', count: purchaseOrders.length },
-                        { key: 'batches', label: 'Batch BPOM', count: stockBatches.length },
-                        { key: 'opname', label: 'Stock opname', count: stockOpnames.length },
+                        {
+                            key: "po",
+                            label: "PO maklon",
+                            count: purchaseOrders.length,
+                        },
+                        {
+                            key: "batches",
+                            label: "Batch BPOM",
+                            count: stockBatches.length,
+                        },
+                        {
+                            key: "opname",
+                            label: "Stock opname",
+                            count: stockOpnames.length,
+                        },
                     ]}
                 />
 
-                {activeTab === 'po' && (
-                    <SectionCard title="Daftar Purchase Order (PO Maklon / Supplier)">
+                {activeTab === "po" && (
+                    <SectionCard title="Daftar Purchase Order">
                         {purchaseOrders.length === 0 ? (
                             <p className="py-8 text-center text-xs text-text-muted">
-                                Belum ada Purchase Order.{' '}
+                                Belum ada Purchase Order.{" "}
                                 {canManageErp
-                                    ? 'Klik “Buat PO Maklon” untuk memulai restock.'
-                                    : 'PO baru dari Owner akan muncul di sini saat barang perlu diterima.'}
+                                    ? "Klik “Buat PO Maklon” untuk memulai restock."
+                                    : "PO baru dari Owner akan muncul di sini saat barang perlu diterima."}
                             </p>
                         ) : (
                             <div className="space-y-3">
@@ -461,21 +473,21 @@ export default function WarehouseErpIndex() {
                                                     <span
                                                         className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
                                                             po.status ===
-                                                            'received'
-                                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                            "received"
+                                                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                                                                 : po.status ===
-                                                                    'cancelled'
-                                                                  ? 'border-rose-200 bg-rose-50 text-rose-700'
-                                                                  : 'border-amber-200 bg-amber-50 text-amber-800'
+                                                                    "cancelled"
+                                                                  ? "border-rose-200 bg-rose-50 text-rose-700"
+                                                                  : "border-amber-200 bg-amber-50 text-amber-800"
                                                         }`}
                                                     >
                                                         {po.status ===
-                                                        'received'
-                                                            ? 'Diterima'
+                                                        "received"
+                                                            ? "Diterima"
                                                             : po.status ===
-                                                                'cancelled'
-                                                              ? 'Dibatalkan'
-                                                              : 'Menunggu Datang'}
+                                                                "cancelled"
+                                                              ? "Dibatalkan"
+                                                              : "Menunggu Datang"}
                                                     </span>
                                                 </div>
                                                 <p className="mt-1 font-semibold text-text-primary">
@@ -485,10 +497,10 @@ export default function WarehouseErpIndex() {
                                                     Dibuat: {po.creator_name}
                                                     {po.expected_date
                                                         ? ` · Estimasi tiba ${po.expected_date}`
-                                                        : ''}
+                                                        : ""}
                                                     {po.received_at
                                                         ? ` · Diterima ${formatDateTime(po.received_at)}`
-                                                        : ''}
+                                                        : ""}
                                                 </p>
                                             </div>
 
@@ -501,7 +513,7 @@ export default function WarehouseErpIndex() {
                                                             )}
                                                         </span>
                                                     )}
-                                                {po.status === 'ordered' && (
+                                                {po.status === "ordered" && (
                                                     <>
                                                         <button
                                                             type="button"
@@ -548,22 +560,22 @@ export default function WarehouseErpIndex() {
                                                             {item.sku}
                                                         </span>
                                                         <span className="tabular-nums font-semibold">
-                                                            Order:{' '}
-                                                            {item.qty_ordered}{' '}
+                                                            Order:{" "}
+                                                            {item.qty_ordered}{" "}
                                                             pcs
                                                             {po.status ===
-                                                            'received'
+                                                            "received"
                                                                 ? ` · Masuk ${item.qty_received}`
-                                                                : ''}
+                                                                : ""}
                                                         </span>
                                                     </div>
                                                     {item.batch_code && (
                                                         <p className="mt-0.5 text-[11px] text-text-muted">
-                                                            Batch:{' '}
+                                                            Batch:{" "}
                                                             {item.batch_code}
                                                             {item.expired_at
                                                                 ? ` · Exp ${item.expired_at}`
-                                                                : ''}
+                                                                : ""}
                                                         </p>
                                                     )}
                                                 </div>
@@ -576,7 +588,7 @@ export default function WarehouseErpIndex() {
                     </SectionCard>
                 )}
 
-                {activeTab === 'batches' && (
+                {activeTab === "batches" && (
                     <SectionCard title="Daftar Batch Kedaluwarsa BPOM">
                         {stockBatches.length === 0 ? (
                             <p className="py-8 text-center text-xs text-text-muted">
@@ -597,19 +609,19 @@ export default function WarehouseErpIndex() {
                                             <span
                                                 className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
                                                     b.is_expired
-                                                        ? 'border-rose-200 bg-rose-50 text-rose-700'
+                                                        ? "border-rose-200 bg-rose-50 text-rose-700"
                                                         : b.is_expiring_soon
-                                                          ? 'border-amber-200 bg-amber-50 text-amber-800'
-                                                          : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                          ? "border-amber-200 bg-amber-50 text-amber-800"
+                                                          : "border-emerald-200 bg-emerald-50 text-emerald-700"
                                                 }`}
                                             >
                                                 {b.is_expired
-                                                    ? 'Kedaluwarsa'
+                                                    ? "Kedaluwarsa"
                                                     : b.is_expiring_soon
                                                       ? `Sisa ${b.days_left} hari`
                                                       : b.expired_at
                                                         ? `Exp ${b.expired_at}`
-                                                        : 'Tanpa Exp'}
+                                                        : "Tanpa Exp"}
                                             </span>
                                         </div>
                                         <p className="mt-1 font-semibold text-text-primary">
@@ -619,7 +631,7 @@ export default function WarehouseErpIndex() {
                                             Batch: {b.batch_code}
                                         </p>
                                         <p className="tabular-nums mt-1 text-[11px] font-semibold text-text-primary">
-                                            Jumlah: {b.qty_remaining} /{' '}
+                                            Jumlah: {b.qty_remaining} /{" "}
                                             {b.qty_initial} pcs
                                         </p>
                                     </div>
@@ -629,7 +641,7 @@ export default function WarehouseErpIndex() {
                     </SectionCard>
                 )}
 
-                {activeTab === 'opname' && (
+                {activeTab === "opname" && (
                     <SectionCard title="Sesi Stock Opname">
                         {stockOpnames.length === 0 ? (
                             <p className="py-8 text-center text-xs text-text-muted">
@@ -651,36 +663,36 @@ export default function WarehouseErpIndex() {
                                                     <span
                                                         className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
                                                             op.status ===
-                                                            'approved'
-                                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                            "approved"
+                                                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                                                                 : op.status ===
-                                                                    'submitted'
-                                                                  ? 'border-indigo-200 bg-indigo-50 text-navy'
-                                                                  : 'border-amber-200 bg-amber-50 text-amber-800'
+                                                                    "submitted"
+                                                                  ? "border-indigo-200 bg-indigo-50 text-navy"
+                                                                  : "border-amber-200 bg-amber-50 text-amber-800"
                                                         }`}
                                                     >
                                                         {op.status ===
-                                                        'approved'
-                                                            ? 'Disetujui'
+                                                        "approved"
+                                                            ? "Disetujui"
                                                             : op.status ===
-                                                                'submitted'
-                                                              ? 'Menunggu Approval Owner'
-                                                              : 'Sedang Dihitung'}
+                                                                "submitted"
+                                                              ? "Menunggu Approval Owner"
+                                                              : "Sedang Dihitung"}
                                                     </span>
                                                 </div>
                                                 <p className="mt-1 text-[11px] text-text-muted">
                                                     Dibuat: {op.creator_name}
                                                     {op.submitter_name
                                                         ? ` · Dihitung: ${op.submitter_name}`
-                                                        : ''}
+                                                        : ""}
                                                     {op.approver_name
                                                         ? ` · Disetujui: ${op.approver_name}`
-                                                        : ''}
+                                                        : ""}
                                                 </p>
                                             </div>
 
                                             <div className="flex flex-wrap gap-2">
-                                                {op.status !== 'approved' && (
+                                                {op.status !== "approved" && (
                                                     <button
                                                         type="button"
                                                         onClick={() =>
@@ -690,14 +702,14 @@ export default function WarehouseErpIndex() {
                                                         }
                                                         className="rounded-xl border border-border-subtle px-3 py-1.5 text-[11px] font-semibold bg-surface text-text-primary shadow-xs hover:bg-surface-muted"
                                                     >
-                                                        {op.status === 'open'
-                                                            ? 'Isi Hitung Fisik'
-                                                            : 'Ubah Hitung Fisik'}
+                                                        {op.status === "open"
+                                                            ? "Isi Hitung Fisik"
+                                                            : "Ubah Hitung Fisik"}
                                                     </button>
                                                 )}
                                                 {canManageErp &&
                                                     op.status ===
-                                                        'submitted' && (
+                                                        "submitted" && (
                                                         <button
                                                             type="button"
                                                             disabled={
@@ -713,8 +725,8 @@ export default function WarehouseErpIndex() {
                                                             <ShieldCheck className="h-3.5 w-3.5" />
                                                             {busyId ===
                                                             `approve-${op.id}`
-                                                                ? 'Menerapkan...'
-                                                                : 'Setujui Stok'}
+                                                                ? "Menerapkan..."
+                                                                : "Setujui Stok"}
                                                         </button>
                                                     )}
                                             </div>
@@ -730,20 +742,20 @@ export default function WarehouseErpIndex() {
                                                         key={it.id}
                                                         className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${
                                                             it.variance > 0
-                                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                                                : 'border-rose-200 bg-rose-50 text-rose-700'
+                                                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                                : "border-rose-200 bg-rose-50 text-rose-700"
                                                         }`}
                                                     >
-                                                        {it.sku}:{' '}
+                                                        {it.sku}:{" "}
                                                         {it.variance > 0
                                                             ? `+${it.variance}`
-                                                            : it.variance}{' '}
+                                                            : it.variance}{" "}
                                                         pcs
                                                         {canManageErp &&
                                                         it.variance_value !==
                                                             null
                                                             ? ` (${formatRupiah(it.variance_value)})`
-                                                            : ''}
+                                                            : ""}
                                                     </span>
                                                 ))}
                                             {op.items.every(
@@ -806,9 +818,9 @@ function CreatePoModal({
     onClose: () => void;
 }) {
     const form = useForm({
-        supplier_name: 'PT Maklon Skincare Indonesia',
-        expected_date: '',
-        note: preset ? 'Dibuat dari rekomendasi prediksi restock 45 hari' : '',
+        supplier_name: "PT Maklon Skincare Indonesia",
+        expected_date: "",
+        note: preset ? "Dibuat dari rekomendasi prediksi restock 45 hari" : "",
         items: preset
             ? [
                   {
@@ -830,7 +842,7 @@ function CreatePoModal({
 
     const addRow = () => {
         if (skuOptions.length === 0) return;
-        form.setData('items', [
+        form.setData("items", [
             ...form.data.items,
             {
                 master_sku_id: skuOptions[0].id,
@@ -842,7 +854,7 @@ function CreatePoModal({
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        form.post('/warehouse/purchase-orders', {
+        form.post("/warehouse/purchase-orders", {
             preserveScroll: true,
             onSuccess: () => onClose(),
         });
@@ -855,7 +867,7 @@ function CreatePoModal({
                 className="max-h-[90dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
                 <h2 className="border-b border-border-subtle pb-3 text-base font-semibold text-text-primary">
-                    Buat Purchase Order (PO Maklon)
+                    Buat Purchase Order
                 </h2>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -867,7 +879,7 @@ function CreatePoModal({
                             required
                             value={form.data.supplier_name}
                             onChange={(e) =>
-                                form.setData('supplier_name', e.target.value)
+                                form.setData("supplier_name", e.target.value)
                             }
                             className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                         />
@@ -880,7 +892,7 @@ function CreatePoModal({
                             type="date"
                             value={form.data.expected_date}
                             onChange={(e) =>
-                                form.setData('expected_date', e.target.value)
+                                form.setData("expected_date", e.target.value)
                             }
                             className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                         />
@@ -915,7 +927,7 @@ function CreatePoModal({
                                         master_sku_id: skuId,
                                         unit_cost: found?.cost_price ?? 0,
                                     };
-                                    form.setData('items', next);
+                                    form.setData("items", next);
                                 }}
                                 className="col-span-6 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs"
                             >
@@ -935,7 +947,7 @@ function CreatePoModal({
                                         ...next[idx],
                                         qty_ordered: Number(e.target.value),
                                     };
-                                    form.setData('items', next);
+                                    form.setData("items", next);
                                 }}
                                 placeholder="Qty"
                                 className="col-span-3 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs"
@@ -950,7 +962,7 @@ function CreatePoModal({
                                         ...next[idx],
                                         unit_cost: Number(e.target.value),
                                     };
-                                    form.setData('items', next);
+                                    form.setData("items", next);
                                 }}
                                 placeholder="HPP/pcs"
                                 className="col-span-3 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs"
@@ -965,7 +977,7 @@ function CreatePoModal({
                     </label>
                     <input
                         value={form.data.note}
-                        onChange={(e) => form.setData('note', e.target.value)}
+                        onChange={(e) => form.setData("note", e.target.value)}
                         placeholder="Catatan batch / QC untuk gudang"
                         className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                     />
@@ -984,7 +996,7 @@ function CreatePoModal({
                         disabled={form.processing}
                         className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
-                        {form.processing ? 'Menyimpan...' : 'Buat PO'}
+                        {form.processing ? "Menyimpan..." : "Buat PO"}
                     </button>
                 </div>
             </form>
@@ -1000,8 +1012,8 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
             name: it.name,
             qty_ordered: it.qty_ordered,
             qty_received: it.qty_ordered,
-            batch_code: '',
-            expired_at: '',
+            batch_code: "",
+            expired_at: "",
         })),
     });
 
@@ -1038,7 +1050,7 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
                             <p className="font-semibold text-text-primary">
                                 <span className="font-mono text-navy">
                                     {it.sku}
-                                </span>{' '}
+                                </span>{" "}
                                 — Order {it.qty_ordered} pcs
                             </p>
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -1058,7 +1070,7 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
                                                     e.target.value,
                                                 ),
                                             };
-                                            form.setData('items', next);
+                                            form.setData("items", next);
                                         }}
                                         className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
                                     />
@@ -1075,7 +1087,7 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
                                                 ...next[idx],
                                                 batch_code: e.target.value,
                                             };
-                                            form.setData('items', next);
+                                            form.setData("items", next);
                                         }}
                                         placeholder="Opsional (otomatis)"
                                         className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
@@ -1094,7 +1106,7 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
                                                 ...next[idx],
                                                 expired_at: e.target.value,
                                             };
-                                            form.setData('items', next);
+                                            form.setData("items", next);
                                         }}
                                         className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
                                     />
@@ -1118,8 +1130,8 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
                         className="rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
                     >
                         {form.processing
-                            ? 'Memproses...'
-                            : 'Konfirmasi Terima Barang'}
+                            ? "Memproses..."
+                            : "Konfirmasi Terima Barang"}
                     </button>
                 </div>
             </form>
@@ -1141,7 +1153,7 @@ function CountOpnameModal({
             name: it.name,
             system_qty: it.system_qty,
             physical_qty: it.physical_qty ?? it.system_qty,
-            reason: it.reason ?? '',
+            reason: it.reason ?? "",
         })),
     });
 
@@ -1164,8 +1176,8 @@ function CountOpnameModal({
                         Hitung Fisik {opname.opname_number}
                     </h2>
                     <p className="mt-0.5 text-[11px] text-text-muted">
-                        Masukkan jumlah botol/pcs riil di rak gudang. Owner
-                        akan meninjau selisih sebelum diterapkan ke 3 toko.
+                        Masukkan jumlah botol/pcs riil di rak gudang. Owner akan
+                        meninjau selisih sebelum diterapkan ke 3 toko.
                     </p>
                 </div>
 
@@ -1182,15 +1194,15 @@ function CountOpnameModal({
                                         {it.sku}
                                     </span>
                                     <p className="truncate text-[11px] text-text-muted">
-                                        Sistem: {it.system_qty} pcs ·{' '}
+                                        Sistem: {it.system_qty} pcs ·{" "}
                                         <span
                                             className={
                                                 variance === 0
-                                                    ? 'text-emerald-700'
-                                                    : 'font-semibold text-rose-700'
+                                                    ? "text-emerald-700"
+                                                    : "font-semibold text-rose-700"
                                             }
                                         >
-                                            Selisih:{' '}
+                                            Selisih:{" "}
                                             {variance > 0
                                                 ? `+${variance}`
                                                 : variance}
@@ -1210,7 +1222,7 @@ function CountOpnameModal({
                                                     e.target.value,
                                                 ),
                                             };
-                                            form.setData('items', next);
+                                            form.setData("items", next);
                                         }}
                                         className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
                                     />
@@ -1224,9 +1236,9 @@ function CountOpnameModal({
                                                 ...next[idx],
                                                 reason: e.target.value,
                                             };
-                                            form.setData('items', next);
+                                            form.setData("items", next);
                                         }}
-                                        placeholder="Alasan selisih (bila ada)"
+                                        placeholder="Alasan selisih, bila ada"
                                         className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
                                     />
                                 </div>
@@ -1248,9 +1260,7 @@ function CountOpnameModal({
                         disabled={form.processing}
                         className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
-                        {form.processing
-                            ? 'Mengirim...'
-                            : 'Kirim Hasil Opname'}
+                        {form.processing ? "Mengirim..." : "Kirim Hasil Opname"}
                     </button>
                 </div>
             </form>

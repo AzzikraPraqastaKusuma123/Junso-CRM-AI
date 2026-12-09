@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { router } from "@inertiajs/react";
 import {
     CalendarRange,
     CheckCircle2,
@@ -8,8 +8,8 @@ import {
     Sparkles,
     Users,
     X,
-} from 'lucide-react';
-import { Fragment, useEffect, useState } from 'react';
+} from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
 
 export type WeeklyRecapRow = {
     id: number;
@@ -61,7 +61,7 @@ function Bold({ text }: { text: string }) {
     return (
         <>
             {text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
-                part.startsWith('**') && part.endsWith('**') ? (
+                part.startsWith("**") && part.endsWith("**") ? (
                     <strong key={i} className="font-semibold text-text-primary">
                         {part.slice(2, -2)}
                     </strong>
@@ -74,9 +74,9 @@ function Bold({ text }: { text: string }) {
 }
 
 function shortDate(iso: string): string {
-    return new Date(`${iso}T00:00:00`).toLocaleDateString('id-ID', {
-        day: 'numeric',
-        month: 'short',
+    return new Date(`${iso}T00:00:00`).toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "short",
     });
 }
 
@@ -100,15 +100,15 @@ export function WeeklyRecapModal({
     const recap = recaps.find((r) => r.id === currentId) ?? recaps[0] ?? null;
 
     useEffect(() => {
-        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
+        const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
     }, [onClose]);
 
     const regenerate = () => {
         setBusy(true);
         router.post(
-            '/tasks/weekly-recap/regenerate',
+            "/tasks/weekly-recap/regenerate",
             {},
             {
                 preserveScroll: true,
@@ -167,8 +167,8 @@ export function WeeklyRecapModal({
                             >
                                 <Sparkles className="h-4 w-4" />
                                 {busy
-                                    ? 'Membuat...'
-                                    : 'Buat ringkasan minggu lalu'}
+                                    ? "Membuat..."
+                                    : "Buat ringkasan minggu lalu"}
                             </button>
                         )}
                     </div>
@@ -190,9 +190,9 @@ export function WeeklyRecapModal({
                                 ))}
                             </select>
                             <span className="rounded-md bg-violet-50 px-2 py-1 text-[11px] font-medium text-violet-700">
-                                {recap.engine === 'gemini'
-                                    ? 'Ditulis asisten AI'
-                                    : 'Ringkasan otomatis'}
+                                {recap.engine === "gemini"
+                                    ? "Ditulis asisten AI"
+                                    : "Ringkasan otomatis"}
                             </span>
                             {canRegenerate && recap.id === recaps[0]?.id && (
                                 <button
@@ -203,7 +203,7 @@ export function WeeklyRecapModal({
                                     className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle px-2.5 text-xs text-text-muted hover:bg-surface-muted hover:text-text-primary disabled:opacity-60"
                                 >
                                     <RefreshCw
-                                        className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`}
+                                        className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`}
                                     />
                                     Perbarui
                                 </button>
@@ -217,11 +217,11 @@ export function WeeklyRecapModal({
                         {t && (
                             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                                 {[
-                                    ['NOT selesai', t.completed],
-                                    ['Masih berjalan', t.open],
-                                    ['Lewat jadwal', t.overdue],
+                                    ["NOT selesai", t.completed],
+                                    ["Masih berjalan", t.open],
+                                    ["Lewat jadwal", t.overdue],
                                     [
-                                        'Pesan & bukti',
+                                        "Pesan dan bukti",
                                         `${t.messages} · ${t.proofs}`,
                                     ],
                                 ].map(([label, value]) => (
@@ -326,14 +326,14 @@ export function WeeklyRecapModal({
                                     className="flex items-center justify-between gap-2 px-2 py-1.5 text-[13px]"
                                 >
                                     <span className="min-w-0 truncate text-text-primary">
-                                        {p.name}{' '}
+                                        {p.name}{" "}
                                         <span className="text-[11px] text-text-muted">
                                             {p.role}
                                         </span>
                                     </span>
                                     <span className="shrink-0 text-[11px] text-text-muted tabular-nums">
-                                        {p.completed} selesai · {p.open}{' '}
-                                        berjalan · {p.messages} pesan ·{' '}
+                                        {p.completed} selesai · {p.open}{" "}
+                                        berjalan · {p.messages} pesan ·{" "}
                                         {p.proofs} bukti
                                     </span>
                                 </div>

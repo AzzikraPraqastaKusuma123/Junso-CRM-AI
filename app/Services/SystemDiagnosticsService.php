@@ -49,7 +49,7 @@ class SystemDiagnosticsService
         $checks[] = $this->measure('database', 'Database Utama', function (): array {
             DB::select('SELECT 1');
 
-            return ['status' => 'ok', 'message' => 'Koneksi database '.config('database.default').' aktif & responsif.'];
+            return ['status' => 'ok', 'message' => 'Koneksi database '.config('database.default').' aktif dan responsif.'];
         });
 
         // 2. Scheduler Otomatis
@@ -140,10 +140,10 @@ class SystemDiagnosticsService
             if ($tgOk || $mailOk) {
                 $via = array_values(array_filter([$tgOk ? 'Telegram' : null, $mailOk ? 'Email' : null]));
 
-                return ['status' => 'ok', 'message' => 'Aktif melalui '.implode(' & ', $via).'.'];
+                return ['status' => 'ok', 'message' => 'Aktif melalui '.implode(' dan ', $via).'.'];
             }
 
-            return ['status' => 'warn', 'message' => 'Telegram & Email belum diaktifkan (alert hanya tampil di layar browser).'];
+            return ['status' => 'warn', 'message' => 'Telegram dan Email belum diaktifkan (alert hanya tampil di layar browser).'];
         });
 
         $summary = [

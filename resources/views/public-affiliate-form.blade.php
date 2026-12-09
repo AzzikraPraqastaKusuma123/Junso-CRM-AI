@@ -25,7 +25,7 @@
 
         <main class="mx-auto w-full max-w-2xl px-3 py-6 sm:px-6 sm:py-10">
             <div class="space-y-4">
-                {{-- Kartu Identitas Formulir (Mandiri Tanpa Navbar & Tanpa Tautan Login) --}}
+                {{-- Kartu Identitas Formulir (Mandiri Tanpa Navbar dan Tanpa Tautan Login) --}}
                 <section class="overflow-hidden rounded-3xl border border-[#09103A]/10 bg-white shadow-sm">
                     <div class="bg-gradient-to-r from-[#09103A] via-[#14225C] to-[#1E2E73] px-5 py-5 text-white sm:px-7 sm:py-6">
                         <div class="flex items-center justify-between gap-3">

@@ -179,7 +179,7 @@ export default function SettingsIndex() {
                                 error={form.errors.junso_web_base_url}
                             />
                             <SecretInput
-                                label="Kunci Rahasia Website (Bridge Secret)"
+                                label="Kunci Rahasia Website"
                                 {...secretProps("junso_bridge_secret")}
                             />
                         </div>
@@ -228,7 +228,7 @@ export default function SettingsIndex() {
                                 />
                                 {callbackUrls?.shopee && (
                                     <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
-                                        Redirect URL OAuth Shopee (Seller In-House System):{" "}
+                                        Redirect URL OAuth Shopee:{" "}
                                         <span className="break-all font-mono text-navy">
                                             {callbackUrls.shopee}
                                         </span>
@@ -260,7 +260,7 @@ export default function SettingsIndex() {
                                     {...secretProps("tiktok_app_secret")}
                                 />
                                 <Field
-                                    label="Service ID TikTok (Partner Center)"
+                                    label="Service ID TikTok Partner Center"
                                     value={form.data.tiktok_service_id}
                                     onChange={(v) =>
                                         form.setData("tiktok_service_id", v)
@@ -285,7 +285,7 @@ export default function SettingsIndex() {
                                     <span>
                                         Tarik otomatis data{" "}
                                         <strong>
-                                            TikTok Live &amp; Konten Video
+                                            TikTok Live dan Konten Video
                                         </strong>{" "}
                                         via Analytics API setiap kali sinkron
                                         otomatis berjalan (butuh scope{" "}
@@ -305,11 +305,11 @@ export default function SettingsIndex() {
                         </SectionCard>
                     </div>
 
-                    <SectionCard title="Konten TikTok (semua video akun, bukan hanya TikTok Shop)">
+                    <SectionCard title="Konten TikTok Organik">
                         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                             <div className="space-y-3">
                                 <Field
-                                    label="Client Key (TikTok for Developers)"
+                                    label="Client Key TikTok for Developers"
                                     value={form.data.tiktok_content_client_key}
                                     onChange={(v) =>
                                         form.setData(
@@ -322,15 +322,15 @@ export default function SettingsIndex() {
                                     }
                                 />
                                 <SecretInput
-                                    label="Client Secret (TikTok for Developers)"
+                                    label="Client Secret TikTok for Developers"
                                     {...secretProps(
                                         "tiktok_content_client_secret",
                                     )}
                                 />
                                 <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
                                     Daftarkan Redirect URI ini di aplikasi
-                                    TikTok for Developers (Login Kit), dengan
-                                    produk Display API dan scope{" "}
+                                    TikTok for Developers bagian Login Kit,
+                                    dengan produk Display API dan scope{" "}
                                     <code className="font-mono">
                                         user.info.basic, video.list
                                     </code>
@@ -344,18 +344,22 @@ export default function SettingsIndex() {
                         </div>
                     </SectionCard>
 
-                    <SectionCard title="Shopee Video &amp; Shopee Live (App Terpisah Shopee Open Platform)">
+                    <SectionCard title="Shopee Video dan Shopee Live">
                         <p className="mb-3 text-xs text-text-muted">
                             Sesuai dokumentasi Shopee Open Platform v2, fitur{" "}
-                            <b>Shopee Video Management</b> (<code>v2.video</code>) dan{" "}
-                            <b>Livestream Management</b> (<code>v2.livestream</code>, User-type API) menggunakan App Type terpisah dari{" "}
-                            <i>Seller In-House System</i>. Isi jika Anda sudah membuat App-nya di{" "}
-                            <code>open.shopee.com</code>.
+                            <b>Shopee Video Management</b> (
+                            <code>v2.video</code>) dan{" "}
+                            <b>Livestream Management</b> (
+                            <code>v2.livestream</code>, User-type API)
+                            menggunakan App Type terpisah dari{" "}
+                            <i>Seller In-House System</i>. Isi jika Anda sudah
+                            membuat App-nya di <code>open.shopee.com</code>.
                         </p>
                         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                             <div className="space-y-3 rounded-xl border border-border-subtle p-3.5">
                                 <p className="text-xs font-semibold text-text-primary">
-                                    1. Shopee Video (<code>v2.video.get_video_list</code>)
+                                    1. Shopee Video (
+                                    <code>v2.video.get_video_list</code>)
                                 </p>
                                 <Field
                                     label="Partner ID Shopee Video"
@@ -384,8 +388,12 @@ export default function SettingsIndex() {
                                             kind="video"
                                             configured={shopeeVideo.configured}
                                             connected={shopeeVideo.connected}
-                                            accountLabel={shopeeVideo.account_id}
-                                            lastSyncedAt={shopeeVideo.last_synced_at}
+                                            accountLabel={
+                                                shopeeVideo.account_id
+                                            }
+                                            lastSyncedAt={
+                                                shopeeVideo.last_synced_at
+                                            }
                                             lastError={shopeeVideo.last_error}
                                         />
                                     </>
@@ -394,7 +402,8 @@ export default function SettingsIndex() {
 
                             <div className="space-y-3 rounded-xl border border-border-subtle p-3.5">
                                 <p className="text-xs font-semibold text-text-primary">
-                                    2. Shopee Live (<code>v2.livestream</code> · User OAuth)
+                                    2. Shopee Live (<code>v2.livestream</code> ·
+                                    User OAuth)
                                 </p>
                                 <Field
                                     label="Partner ID Shopee Live"
@@ -428,7 +437,9 @@ export default function SettingsIndex() {
                                                     ? `User #${shopeeLive.user_id}`
                                                     : null
                                             }
-                                            lastSyncedAt={shopeeLive.last_synced_at}
+                                            lastSyncedAt={
+                                                shopeeLive.last_synced_at
+                                            }
                                             lastError={shopeeLive.last_error}
                                         />
                                     </>
@@ -532,10 +543,10 @@ export default function SettingsIndex() {
                                                 Google Gemini API (Rekomendasi)
                                             </option>
                                             <option value="openai">
-                                                OpenAI API (Chat &amp; Laporan)
+                                                OpenAI API (Chat dan Laporan)
                                             </option>
                                             <option value="local">
-                                                Tanpa AI (mesin data bawaan)
+                                                Tanpa AI, mesin data bawaan
                                             </option>
                                         </select>
                                     </div>
@@ -555,7 +566,7 @@ export default function SettingsIndex() {
                                         label={
                                             form.data.ai_provider === "openai"
                                                 ? "Kunci API OpenAI"
-                                                : "Kunci API Gemini (AI Studio)"
+                                                : "Kunci API Gemini"
                                         }
                                         {...secretProps("ai_api_key")}
                                     />
@@ -573,18 +584,19 @@ export default function SettingsIndex() {
                                                 rel="noreferrer noopener"
                                                 className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-navy-hover"
                                             >
-                                                Buat API Key di Google AI Studio →
+                                                Buat API Key di Google AI Studio
+                                                →
                                             </a>
                                         </div>
                                         <div className="flex flex-wrap gap-1.5">
                                             {[
                                                 {
                                                     id: "gemini-3.5-flash-lite",
-                                                    note: "Rekomendasi · Cepat & Super Hemat",
+                                                    note: "Rekomendasi · Cepat dan Super Hemat",
                                                 },
                                                 {
                                                     id: "gemini-3.5-flash",
-                                                    note: "Lebih Cerdas & Seimbang",
+                                                    note: "Lebih Cerdas dan Seimbang",
                                                 },
                                                 {
                                                     id: "gemini-3.8-flash",
@@ -627,11 +639,15 @@ export default function SettingsIndex() {
                                             Status Kunci API:{" "}
                                             {secretsSet.ai_api_key ? (
                                                 <span className="font-semibold text-emerald-700">
-                                                    Sudah tersimpan · Gemini AI siap dipakai
+                                                    Sudah tersimpan · Gemini AI
+                                                    siap dipakai
                                                 </span>
                                             ) : (
                                                 <span className="font-semibold text-amber-800">
-                                                    Belum diisi — buat kunci gratis di Google AI Studio, tempel di kolom Kunci API Gemini, lalu klik Simpan.
+                                                    Belum diisi — buat kunci
+                                                    gratis di Google AI Studio,
+                                                    tempel di kolom Kunci API
+                                                    Gemini, lalu klik Simpan.
                                                 </span>
                                             )}{" "}
                                             Setelah simpan, uji koneksi live di{" "}
@@ -639,7 +655,7 @@ export default function SettingsIndex() {
                                                 href="/admin/tokens"
                                                 className="font-semibold text-navy hover:underline"
                                             >
-                                                Monitor Token &amp; AI
+                                                Monitor Token dan AI
                                             </a>
                                             .
                                         </p>
@@ -749,7 +765,7 @@ export default function SettingsIndex() {
                             Setiap kali API TikTok Shop, Shopee, Website
                             junso.id, Webhook, push stok, atau refresh token
                             mengalami error, peringatan otomatis langsung tampil
-                            di banner &amp; menu <strong>Alert Sistem</strong>{" "}
+                            di banner dan menu <strong>Alert Sistem</strong>{" "}
                             Administrator. Isi Telegram atau Email di bawah jika
                             ingin menerima peringatan juga di luar browser.
                         </p>
@@ -831,7 +847,7 @@ export default function SettingsIndex() {
     );
 }
 
-/** Pratinjau & ganti avatar asisten (unggah terpisah dari form utama). */
+/** Pratinjau dan ganti avatar asisten (unggah terpisah dari form utama). */
 function AssistantIdentity({
     name,
     avatarUrl,
@@ -946,7 +962,7 @@ function AssistantIdentity({
     );
 }
 
-/** Tes koneksi Gemini & buat ulang update harian. */
+/** Tes koneksi Gemini dan buat ulang update harian. */
 function AssistantActions() {
     const [result, setResult] = useState<{
         ok: boolean;
@@ -1135,7 +1151,7 @@ function TikTokContentStatus({
     if (!status.configured) {
         return (
             <div className="rounded-xl border border-border-subtle bg-surface-muted/50 p-3 text-xs text-text-muted">
-                Isi Client Key &amp; Client Secret lalu klik{" "}
+                Isi Client Key dan Client Secret lalu klik{" "}
                 <b>Simpan Pengaturan</b>. Setelah itu tombol{" "}
                 <b>Sambungkan Akun TikTok</b> muncul di sini.
             </div>
@@ -1237,7 +1253,7 @@ function ShopeeMediaStatus({
     if (!configured) {
         return (
             <p className="rounded-lg bg-surface-muted/60 px-2.5 py-2 text-[11px] text-text-muted">
-                Isi Partner ID &amp; Key {label} lalu klik{" "}
+                Isi Partner ID dan Key {label} lalu klik{" "}
                 <b>Simpan Pengaturan</b> untuk memunculkan tombol sambungkan.
             </p>
         );

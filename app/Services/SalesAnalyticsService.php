@@ -716,18 +716,18 @@ class SalesAnalyticsService
 
         if ($financial && ($summary['cost_missing_count'] ?? 0) > 0) {
             $add('warning', 'produk', "HPP {$summary['cost_missing_count']} produk terjual belum diisi",
-                'Laba & margin produk tersebut belum bisa dihitung. Isi HPP di menu Keuangan agar profit akurat.');
+                'Laba dan margin produk tersebut belum bisa dihitung. Isi HPP di menu Keuangan agar profit akurat.');
         }
 
         if ($financial && $live['summary']['roas'] !== null && $live['summary']['roas'] < 1.5) {
             $add('danger', 'live', 'ROAS iklan Live rendah ('.$live['summary']['roas'].'x)',
-                'Omzet Live belum menutup biaya iklan dengan aman setelah potongan platform & HPP. Evaluasi target iklan.');
+                'Omzet Live belum menutup biaya iklan dengan aman setelah potongan platform dan HPP. Evaluasi target iklan.');
         }
 
         $ramaiSepi = collect($content['posts'])->where('classification', 'ramai_sepi');
         if ($ramaiSepi->isNotEmpty()) {
             $add('warning', 'konten', $ramaiSepi->count().' konten ramai ditonton tapi sepi beli',
-                'Contoh: "'.$ramaiSepi->first()['title'].'". Tambahkan CTA keranjang kuning & tautkan produk yang relevan.');
+                'Contoh: "'.$ramaiSepi->first()['title'].'". Tambahkan CTA keranjang kuning dan tautkan produk yang relevan.');
         }
 
         $pillars = $content['pillars'];

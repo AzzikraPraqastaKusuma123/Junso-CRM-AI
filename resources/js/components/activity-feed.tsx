@@ -55,7 +55,10 @@ export function AccessRequestDialog() {
 
     useEffect(() => {
         const onEvent = (e: Event) =>
-            open((e as CustomEvent<{ permission: PermissionCode }>).detail.permission);
+            open(
+                (e as CustomEvent<{ permission: PermissionCode }>).detail
+                    .permission,
+            );
         window.addEventListener(REQUEST_EVENT, onEvent);
         return () => window.removeEventListener(REQUEST_EVENT, onEvent);
     }, [open]);
@@ -116,7 +119,9 @@ export function AccessRequestDialog() {
                     </span>
                     <div className="min-w-0 flex-1">
                         <p className="text-[15px] font-semibold text-text-primary">
-                            {done ? "Permintaan terkirim" : "Perlu izin dari Administrator"}
+                            {done
+                                ? "Permintaan terkirim"
+                                : "Perlu izin dari Administrator"}
                         </p>
                         <p className="mt-0.5 text-[13px] text-text-muted">
                             {done ??
@@ -202,7 +207,9 @@ export function useActivityFeed(initial: ActivityFeedData | undefined) {
     const [feed, setFeed] = useState<ActivityFeedData>(
         initial ?? { unread: 0, items: [] },
     );
-    const [toast, setToast] = useState<ActivityFeedData["items"][number] | null>(null);
+    const [toast, setToast] = useState<
+        ActivityFeedData["items"][number] | null
+    >(null);
     const lastTop = useRef<number>(initial?.items[0]?.id ?? 0);
 
     // Props baru dari navigasi Inertia.
@@ -236,7 +243,10 @@ export function useActivityFeed(initial: ActivityFeedData | undefined) {
         setFeed((f) =>
             f.unread === 0
                 ? f
-                : { unread: 0, items: f.items.map((i) => ({ ...i, unread: false })) },
+                : {
+                      unread: 0,
+                      items: f.items.map((i) => ({ ...i, unread: false })),
+                  },
         );
         fetch("/activity/read", {
             method: "POST",
@@ -257,7 +267,10 @@ function timeAgo(iso: string | null): string {
     if (diff < 60) return "baru saja";
     if (diff < 3600) return `${Math.floor(diff / 60)} mnt lalu`;
     if (diff < 86400) return `${Math.floor(diff / 3600)} jam lalu`;
-    return new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+    return new Date(iso).toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "short",
+    });
 }
 
 /** Bagian "Perubahan terbaru" di dropdown lonceng. */
@@ -301,7 +314,9 @@ export function ActivityFeedList({
                                                 ? "Asisten Junso"
                                                 : item.actor}
                                         </strong>{" "}
-                                        <span className="text-text-muted">· {item.module}</span>
+                                        <span className="text-text-muted">
+                                            · {item.module}
+                                        </span>
                                     </span>
                                     <span className="mt-0.5 block text-[12px] leading-snug text-text-primary">
                                         {item.message}
@@ -396,7 +411,8 @@ export function ActivityToast({
                     <p
                         className={`text-[12px] font-semibold ${isBriefing ? "text-white" : "text-text-primary"}`}
                     >
-                        {isBriefing ? "Asisten Junso" : item.actor} · {item.module}
+                        {isBriefing ? "Asisten Junso" : item.actor} ·{" "}
+                        {item.module}
                     </p>
                     <p
                         className={`mt-0.5 text-[12px] leading-snug ${isBriefing ? "text-white/90" : "text-text-primary"}`}

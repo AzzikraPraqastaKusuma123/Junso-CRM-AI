@@ -26,7 +26,7 @@ class AffiliateFormService
             ['slug' => 'affiliate-junso'],
             [
                 'title' => 'Pendataan JUNSO Affiliate Program',
-                'description' => 'Halo Kak! Terima kasih sudah menjadi affiliate JUNSO. Data ini kami gunakan untuk mengirim bahan konten siap pakai, mencatat performa penjualan, dan memasukkan Kakak ke program bonus & reward affiliate. Pengisian hanya sekitar 1 menit.',
+                'description' => 'Halo Kak! Terima kasih sudah menjadi affiliate JUNSO. Data ini kami gunakan untuk mengirim bahan konten siap pakai, mencatat performa penjualan, dan memasukkan Kakak ke program bonus dan reward affiliate. Pengisian hanya sekitar 1 menit.',
                 'thank_you_message' => 'Terima kasih Kak! Data akun affiliate Kakak sudah diterima oleh tim JUNSO Official. Tim kami akan segera menghubungi lewat WhatsApp untuk pengiriman bahan konten dan info reward affiliate.',
                 'is_active' => true,
                 'require_access_code' => false,
@@ -69,7 +69,7 @@ class AffiliateFormService
                 'label' => 'Nomor WhatsApp',
                 'type' => 'phone',
                 'placeholder' => '08xxxxxxxxxx',
-                'helper' => 'Pastikan aktif di WhatsApp untuk pengiriman bahan konten & reward',
+                'helper' => 'Pastikan aktif di WhatsApp untuk pengiriman bahan konten dan reward',
                 'required' => true,
                 'options' => [],
                 'system_map' => 'whatsapp',

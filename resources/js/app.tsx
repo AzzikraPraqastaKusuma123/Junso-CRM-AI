@@ -1,14 +1,14 @@
-import { createInertiaApp, router } from '@inertiajs/react';
-import CrmLayout from '@/layouts/crm-layout';
+import { createInertiaApp, router } from "@inertiajs/react";
+import CrmLayout from "@/layouts/crm-layout";
 
 // Layar muat saat pindah halaman / menyimpan data. Muncul hanya bila proses
 // lebih dari 200 ms supaya perpindahan cepat tidak berkedip. Pembaruan latar
 // (partial reload, prefetch, async) tidak memunculkan layar muat.
-if (typeof window !== 'undefined') {
+if (typeof window !== "undefined") {
     let timer: number | undefined;
-    const loader = () => document.getElementById('junso-loader');
+    const loader = () => document.getElementById("junso-loader");
 
-    router.on('start', (event) => {
+    router.on("start", (event) => {
         const visit = event.detail.visit;
         if (
             visit.only.length > 0 ||
@@ -22,10 +22,10 @@ if (typeof window !== 'undefined') {
         timer = window.setTimeout(() => {
             const el = loader();
             if (el) {
-                el.querySelector('.jl-text')!.textContent =
-                    visit.method === 'get' ? 'Memuat halaman…' : 'Menyimpan…';
-                el.classList.add('is-nav');
-                el.classList.remove('is-hidden');
+                el.querySelector(".jl-text")!.textContent =
+                    visit.method === "get" ? "Memuat halaman…" : "Menyimpan…";
+                el.classList.add("is-nav");
+                el.classList.remove("is-hidden");
             }
         }, 200);
     });
@@ -36,46 +36,46 @@ if (typeof window !== 'undefined') {
     const ignoreStrayFileDrop = (e: DragEvent) => {
         if (
             e.dataTransfer &&
-            Array.from(e.dataTransfer.types).includes('Files')
+            Array.from(e.dataTransfer.types).includes("Files")
         ) {
             e.preventDefault();
         }
     };
-    window.addEventListener('dragover', ignoreStrayFileDrop);
-    window.addEventListener('drop', ignoreStrayFileDrop);
+    window.addEventListener("dragover", ignoreStrayFileDrop);
+    window.addEventListener("drop", ignoreStrayFileDrop);
 
-    router.on('finish', () => {
+    router.on("finish", () => {
         window.clearTimeout(timer);
-        loader()?.classList.add('is-hidden');
+        loader()?.classList.add("is-hidden");
     });
 }
 
 if (
-    typeof window !== 'undefined' &&
-    'serviceWorker' in navigator &&
-    !window.location.pathname.startsWith('/f/')
+    typeof window !== "undefined" &&
+    "serviceWorker" in navigator &&
+    !window.location.pathname.startsWith("/f/")
 ) {
-    window.addEventListener('load', () => {
+    window.addEventListener("load", () => {
         navigator.serviceWorker
-            .register('/sw.js')
+            .register("/sw.js")
             .then((reg) => {
                 if (reg.waiting) {
                     window.dispatchEvent(
-                        new CustomEvent('junso:sw-waiting', { detail: reg }),
+                        new CustomEvent("junso:sw-waiting", { detail: reg }),
                     );
                 }
-                reg.addEventListener('updatefound', () => {
+                reg.addEventListener("updatefound", () => {
                     const installing = reg.installing;
                     if (!installing) {
                         return;
                     }
-                    installing.addEventListener('statechange', () => {
+                    installing.addEventListener("statechange", () => {
                         if (
-                            installing.state === 'installed' &&
+                            installing.state === "installed" &&
                             navigator.serviceWorker.controller
                         ) {
                             window.dispatchEvent(
-                                new CustomEvent('junso:sw-waiting', {
+                                new CustomEvent("junso:sw-waiting", {
                                     detail: reg,
                                 }),
                             );
@@ -89,15 +89,15 @@ if (
 
 createInertiaApp({
     title: (title) => {
-        if (!title) return 'Junso CRM';
-        if (title.includes('JUNSO Official')) return title;
+        if (!title) return "Junso CRM";
+        if (title.includes("JUNSO Official")) return title;
         return `${title} — Junso CRM`;
     },
     layout: (name) =>
-        name.startsWith('auth/') || name.startsWith('public/')
+        name.startsWith("auth/") || name.startsWith("public/")
             ? undefined
             : CrmLayout,
     progress: {
-        color: '#2C3B7E',
+        color: "#2C3B7E",
     },
 });

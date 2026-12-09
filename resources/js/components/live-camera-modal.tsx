@@ -6,17 +6,17 @@ import {
     RotateCcw,
     SwitchCamera,
     X,
-} from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-export type CameraFacingMode = 'environment' | 'user';
+export type CameraFacingMode = "environment" | "user";
 
 export function LiveCameraModal({
     open,
     onClose,
     onCapture,
-    initialFacingMode = 'environment',
-    title = 'Kamera Live',
+    initialFacingMode = "environment",
+    title = "Kamera Live",
 }: {
     open: boolean;
     onClose: () => void;
@@ -27,8 +27,8 @@ export function LiveCameraModal({
     const [facingMode, setFacingMode] =
         useState<CameraFacingMode>(initialFacingMode);
     const [status, setStatus] = useState<
-        'starting' | 'live' | 'preview' | 'error'
-    >('starting');
+        "starting" | "live" | "preview" | "error"
+    >("starting");
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [capturedFile, setCapturedFile] = useState<File | null>(null);
     const [capturedUrl, setCapturedUrl] = useState<string | null>(null);
@@ -63,12 +63,12 @@ export function LiveCameraModal({
         if (!open) {
             stopStream();
             clearPreview();
-            setStatus('starting');
+            setStatus("starting");
             setErrorMessage(null);
             return;
         }
         setFacingMode(initialFacingMode);
-        setStatus('starting');
+        setStatus("starting");
         setErrorMessage(null);
     }, [open, initialFacingMode, stopStream, clearPreview]);
 
@@ -78,16 +78,16 @@ export function LiveCameraModal({
         }
 
         const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
+            if (e.key === "Escape") {
                 onClose();
             }
         };
-        window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
     }, [open, onClose]);
 
     useEffect(() => {
-        if (!open || status === 'preview') {
+        if (!open || status === "preview") {
             return;
         }
 
@@ -95,17 +95,17 @@ export function LiveCameraModal({
 
         const bootCamera = async () => {
             stopStream();
-            setStatus('starting');
+            setStatus("starting");
             setErrorMessage(null);
 
             if (
-                typeof navigator === 'undefined' ||
+                typeof navigator === "undefined" ||
                 !navigator.mediaDevices ||
-                typeof navigator.mediaDevices.getUserMedia !== 'function'
+                typeof navigator.mediaDevices.getUserMedia !== "function"
             ) {
-                setStatus('error');
+                setStatus("error");
                 setErrorMessage(
-                    'Kamera live di browser membutuhkan koneksi HTTPS/localhost. Anda tetap bisa memakai tombol Kamera HP atau Galeri di bawah.',
+                    "Kamera live di browser membutuhkan koneksi HTTPS/localhost. Anda tetap bisa memakai tombol Kamera HP atau Galeri di bawah.",
                 );
                 return;
             }
@@ -139,38 +139,38 @@ export function LiveCameraModal({
                     await videoRef.current.play().catch(() => {});
                 }
                 if (!cancelled) {
-                    setStatus('live');
+                    setStatus("live");
                 }
             } catch (err) {
                 if (cancelled) {
                     return;
                 }
                 const errName =
-                    err instanceof DOMException ? err.name : 'CameraError';
+                    err instanceof DOMException ? err.name : "CameraError";
                 if (
-                    errName === 'NotAllowedError' ||
-                    errName === 'PermissionDeniedError'
+                    errName === "NotAllowedError" ||
+                    errName === "PermissionDeniedError"
                 ) {
                     setErrorMessage(
-                        'Izin kamera ditolak oleh browser. Izinkan akses kamera di pengaturan browser atau pakai tombol Kamera HP di bawah.',
+                        "Izin kamera ditolak oleh browser. Izinkan akses kamera di pengaturan browser atau pakai tombol Kamera HP di bawah.",
                     );
                 } else if (
-                    errName === 'NotFoundError' ||
-                    errName === 'DevicesNotFoundError'
+                    errName === "NotFoundError" ||
+                    errName === "DevicesNotFoundError"
                 ) {
                     setErrorMessage(
-                        'Kamera tidak ditemukan pada perangkat ini. Silakan pilih foto dari Galeri atau Kamera HP.',
+                        "Kamera tidak ditemukan pada perangkat ini. Silakan pilih foto dari Galeri atau Kamera HP.",
                     );
-                } else if (errName === 'NotReadableError') {
+                } else if (errName === "NotReadableError") {
                     setErrorMessage(
-                        'Kamera sedang dipakai aplikasi lain. Tutup aplikasi kamera lain lalu tekan Coba Lagi.',
+                        "Kamera sedang dipakai aplikasi lain. Tutup aplikasi kamera lain lalu tekan Coba Lagi.",
                     );
                 } else {
                     setErrorMessage(
-                        'Kamera live gagal dibuka di browser ini. Anda tetap bisa mengambil foto lewat tombol Kamera HP di bawah.',
+                        "Kamera live gagal dibuka di browser ini. Anda tetap bisa mengambil foto lewat tombol Kamera HP di bawah.",
                     );
                 }
-                setStatus('error');
+                setStatus("error");
             }
         };
 
@@ -180,7 +180,7 @@ export function LiveCameraModal({
             cancelled = true;
             stopStream();
         };
-    }, [open, facingMode, retryTick, status === 'preview', stopStream]);
+    }, [open, facingMode, retryTick, status === "preview", stopStream]);
 
     if (!open) {
         return null;
@@ -188,10 +188,10 @@ export function LiveCameraModal({
 
     const handleSwitchCamera = (nextMode?: CameraFacingMode) => {
         const target: CameraFacingMode =
-            nextMode ?? (facingMode === 'environment' ? 'user' : 'environment');
+            nextMode ?? (facingMode === "environment" ? "user" : "environment");
         clearPreview();
         setFacingMode(target);
-        setStatus('starting');
+        setStatus("starting");
     };
 
     const handleCapture = () => {
@@ -207,10 +207,10 @@ export function LiveCameraModal({
         const width = Math.max(1, Math.round(rawWidth * scale));
         const height = Math.max(1, Math.round(rawHeight * scale));
 
-        const canvas = document.createElement('canvas');
+        const canvas = document.createElement("canvas");
         canvas.width = width;
         canvas.height = height;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext("2d");
         if (!ctx) {
             return;
         }
@@ -221,11 +221,11 @@ export function LiveCameraModal({
                 if (!blob) {
                     return;
                 }
-                const label = facingMode === 'user' ? 'depan' : 'belakang';
+                const label = facingMode === "user" ? "depan" : "belakang";
                 const file = new File(
                     [blob],
                     `kamera-${label}-${Date.now()}.jpg`,
-                    { type: 'image/jpeg' },
+                    { type: "image/jpeg" },
                 );
                 clearPreview();
                 const objectUrl = URL.createObjectURL(file);
@@ -233,9 +233,9 @@ export function LiveCameraModal({
                 setCapturedFile(file);
                 setCapturedUrl(objectUrl);
                 stopStream();
-                setStatus('preview');
+                setStatus("preview");
             },
-            'image/jpeg',
+            "image/jpeg",
             0.88,
         );
     };
@@ -271,11 +271,11 @@ export function LiveCameraModal({
                 ref={nativeCamRef}
                 type="file"
                 accept="image/*"
-                capture={facingMode === 'user' ? 'user' : 'environment'}
+                capture={facingMode === "user" ? "user" : "environment"}
                 className="hidden"
                 onChange={(e) => {
                     handleFallbackFile(e.target.files?.[0] ?? null);
-                    e.target.value = '';
+                    e.target.value = "";
                 }}
             />
             <input
@@ -285,7 +285,7 @@ export function LiveCameraModal({
                 className="hidden"
                 onChange={(e) => {
                     handleFallbackFile(e.target.files?.[0] ?? null);
-                    e.target.value = '';
+                    e.target.value = "";
                 }}
             />
 
@@ -301,9 +301,9 @@ export function LiveCameraModal({
                                 {title}
                             </h2>
                             <p className="text-[11px] text-slate-300">
-                                {facingMode === 'environment'
-                                    ? 'Kamera Belakang aktif'
-                                    : 'Kamera Depan aktif'}
+                                {facingMode === "environment"
+                                    ? "Kamera Belakang aktif"
+                                    : "Kamera Depan aktif"}
                             </p>
                         </div>
                     </div>
@@ -313,23 +313,23 @@ export function LiveCameraModal({
                             <button
                                 type="button"
                                 onClick={() =>
-                                    handleSwitchCamera('environment')
+                                    handleSwitchCamera("environment")
                                 }
                                 className={`rounded-lg px-2.5 py-1 transition-colors ${
-                                    facingMode === 'environment'
-                                        ? 'bg-teal-600 text-white'
-                                        : 'text-slate-300 hover:text-white'
+                                    facingMode === "environment"
+                                        ? "bg-teal-600 text-white"
+                                        : "text-slate-300 hover:text-white"
                                 }`}
                             >
                                 Belakang
                             </button>
                             <button
                                 type="button"
-                                onClick={() => handleSwitchCamera('user')}
+                                onClick={() => handleSwitchCamera("user")}
                                 className={`rounded-lg px-2.5 py-1 transition-colors ${
-                                    facingMode === 'user'
-                                        ? 'bg-teal-600 text-white'
-                                        : 'text-slate-300 hover:text-white'
+                                    facingMode === "user"
+                                        ? "bg-teal-600 text-white"
+                                        : "text-slate-300 hover:text-white"
                                 }`}
                             >
                                 Depan
@@ -349,13 +349,13 @@ export function LiveCameraModal({
 
                 {/* Viewfinder / Preview */}
                 <div className="relative flex min-h-[280px] flex-1 items-center justify-center overflow-hidden bg-black sm:aspect-[4/3] sm:flex-none">
-                    {status === 'preview' && capturedUrl ? (
+                    {status === "preview" && capturedUrl ? (
                         <img
                             src={capturedUrl}
                             alt="Hasil foto kamera"
                             className="h-full w-full object-contain"
                         />
-                    ) : status === 'error' ? (
+                    ) : status === "error" ? (
                         <div className="max-w-sm space-y-3 px-6 py-8 text-center">
                             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-500/20 text-rose-300">
                                 <Camera className="h-6 w-6" />
@@ -366,7 +366,9 @@ export function LiveCameraModal({
                             <div className="flex flex-wrap justify-center gap-2 pt-1">
                                 <button
                                     type="button"
-                                    onClick={() => nativeCamRef.current?.click()}
+                                    onClick={() =>
+                                        nativeCamRef.current?.click()
+                                    }
                                     className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-teal-600 px-3.5 h-9 text-[13px] font-medium text-white hover:bg-teal-500"
                                 >
                                     <Camera className="h-3.5 w-3.5" />
@@ -383,7 +385,7 @@ export function LiveCameraModal({
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        setStatus('starting');
+                                        setStatus("starting");
                                         setRetryTick((t) => t + 1);
                                     }}
                                     className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-white/20 px-3.5 h-9 text-[13px] font-medium text-slate-200 hover:bg-white/10"
@@ -401,31 +403,31 @@ export function LiveCameraModal({
                                 playsInline
                                 muted
                                 className={`h-full w-full object-cover ${
-                                    facingMode === 'user' ? '-scale-x-100' : ''
+                                    facingMode === "user" ? "-scale-x-100" : ""
                                 }`}
                             />
 
-                            {status === 'starting' && (
+                            {status === "starting" && (
                                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-950/75">
                                     <RefreshCw className="h-6 w-6 animate-spin text-teal-400" />
                                     <p className="text-xs font-medium text-slate-200">
-                                        Menyalakan kamera{' '}
-                                        {facingMode === 'user'
-                                            ? 'depan'
-                                            : 'belakang'}
+                                        Menyalakan kamera{" "}
+                                        {facingMode === "user"
+                                            ? "depan"
+                                            : "belakang"}
                                         ...
                                     </p>
                                 </div>
                             )}
 
-                            {status === 'live' && (
+                            {status === "live" && (
                                 <>
                                     <div className="pointer-events-none absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-xs">
                                         <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
-                                        LIVE ·{' '}
-                                        {facingMode === 'user'
-                                            ? 'Depan'
-                                            : 'Belakang'}
+                                        LIVE ·{" "}
+                                        {facingMode === "user"
+                                            ? "Depan"
+                                            : "Belakang"}
                                     </div>
                                     <div className="pointer-events-none absolute inset-6 rounded-2xl border border-white/20" />
                                 </>
@@ -436,13 +438,13 @@ export function LiveCameraModal({
 
                 {/* Tombol Kontrol Bawah */}
                 <div className="pb-safe border-t border-white/10 bg-slate-950 px-4 py-3.5">
-                    {status === 'preview' ? (
+                    {status === "preview" ? (
                         <div className="flex items-center justify-between gap-2.5">
                             <button
                                 type="button"
                                 onClick={() => {
                                     clearPreview();
-                                    setStatus('starting');
+                                    setStatus("starting");
                                 }}
                                 className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/15"
                             >
@@ -471,7 +473,7 @@ export function LiveCameraModal({
 
                             <button
                                 type="button"
-                                disabled={status !== 'live'}
+                                disabled={status !== "live"}
                                 onClick={handleCapture}
                                 aria-label="Ambil foto"
                                 className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-4 border-white/35 bg-white text-slate-950 shadow-lg transition-transform active:scale-95 disabled:opacity-40"
@@ -486,9 +488,9 @@ export function LiveCameraModal({
                             >
                                 <SwitchCamera className="h-4 w-4" />
                                 <span>
-                                    {facingMode === 'environment'
-                                        ? 'Depan'
-                                        : 'Belakang'}
+                                    {facingMode === "environment"
+                                        ? "Depan"
+                                        : "Belakang"}
                                 </span>
                             </button>
                         </div>

@@ -1,6 +1,6 @@
 /**
  * Avatar asisten Junso AI.
- * Mendukung bentuk lingkaran (`circle`) untuk tombol floating & header,
+ * Mendukung bentuk lingkaran (`circle`) untuk tombol floating dan header,
  * atau `squircle` untuk kartu/setelan — tanpa bingkai kotak yang bertabrakan.
  */
 export function AssistantAvatar({
@@ -59,7 +59,7 @@ export function AssistantAvatar({
                     d="M14 11.2H26A3.8 3.8 0 0 1 29.8 15V21.8A3.8 3.8 0 0 1 26 25.6H19.6L14.8 29.6V25.6H14A3.8 3.8 0 0 1 10.2 21.8V15A3.8 3.8 0 0 1 14 11.2Z"
                     fill="#ffffff"
                 />
-                {/* Mata & senyum ramah */}
+                {/* Mata dan senyum ramah */}
                 <circle cx="16.8" cy="17.6" r="1.45" fill="#09103a" />
                 <circle cx="23.2" cy="17.6" r="1.45" fill="#09103a" />
                 <path

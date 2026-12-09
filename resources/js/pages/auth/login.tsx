@@ -1,4 +1,4 @@
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, useForm, usePage } from "@inertiajs/react";
 import {
     ArrowLeft,
     Eye,
@@ -8,9 +8,9 @@ import {
     RefreshCw,
     Send,
     ShieldCheck,
-} from 'lucide-react';
-import { useState } from 'react';
-import type { SharedProps } from '@/types';
+} from "lucide-react";
+import { useState } from "react";
+import type { SharedProps } from "@/types";
 
 type LoginProps = SharedProps & {
     captchaUrl: string;
@@ -22,9 +22,9 @@ export default function Login() {
     const [showPassword, setShowPassword] = useState(false);
 
     const form = useForm({
-        email: '',
-        password: '',
-        captcha: '',
+        email: "",
+        password: "",
+        captcha: "",
         remember: true,
     });
 
@@ -36,10 +36,10 @@ export default function Login() {
     const [helpOpen, setHelpOpen] = useState(false);
     const [helpSent, setHelpSent] = useState<string | null>(null);
     const [tooMany, setTooMany] = useState(false);
-    const help = useForm({ email: '', contact: '', message: '', website: '' });
+    const help = useForm({ email: "", contact: "", message: "", website: "" });
 
     const openHelp = () => {
-        help.setData('email', form.data.email);
+        help.setData("email", form.data.email);
         setHelpSent(null);
         setTooMany(false);
         setHelpOpen(true);
@@ -48,12 +48,12 @@ export default function Login() {
     const submitHelp = (e: React.FormEvent) => {
         e.preventDefault();
         setTooMany(false);
-        help.post('/login/help', {
+        help.post("/login/help", {
             preserveScroll: true,
             onSuccess: (page) => {
                 const flash = (page.props as Partial<SharedProps>).flash;
                 setHelpSent(
-                    flash?.success ?? 'Permintaan terkirim ke Administrator.',
+                    flash?.success ?? "Permintaan terkirim ke Administrator.",
                 );
                 setHelpOpen(false);
                 help.reset();
@@ -69,9 +69,9 @@ export default function Login() {
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        form.post('/login', {
+        form.post("/login", {
             onError: () => {
-                form.setData('captcha', '');
+                form.setData("captcha", "");
                 reloadCaptcha();
             },
         });
@@ -124,7 +124,7 @@ export default function Login() {
                                     autoFocus
                                     value={help.data.email}
                                     onChange={(e) =>
-                                        help.setData('email', e.target.value)
+                                        help.setData("email", e.target.value)
                                     }
                                     placeholder="nama@junso.id"
                                     className="w-full rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-sm outline-none focus:border-navy"
@@ -137,7 +137,7 @@ export default function Login() {
                             </div>
                             <div>
                                 <label className="mb-1.5 block text-xs font-semibold text-text-primary">
-                                    No. WhatsApp{' '}
+                                    No. WhatsApp{" "}
                                     <span className="font-normal text-text-muted">
                                         (opsional, agar Admin bisa menghubungi)
                                     </span>
@@ -148,7 +148,7 @@ export default function Login() {
                                     maxLength={120}
                                     value={help.data.contact}
                                     onChange={(e) =>
-                                        help.setData('contact', e.target.value)
+                                        help.setData("contact", e.target.value)
                                     }
                                     placeholder="08xx-xxxx-xxxx"
                                     className="w-full rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-sm outline-none focus:border-navy"
@@ -156,7 +156,7 @@ export default function Login() {
                             </div>
                             <div>
                                 <label className="mb-1.5 block text-xs font-semibold text-text-primary">
-                                    Pesan untuk Admin{' '}
+                                    Pesan untuk Admin{" "}
                                     <span className="font-normal text-text-muted">
                                         (opsional)
                                     </span>
@@ -166,7 +166,7 @@ export default function Login() {
                                     maxLength={500}
                                     value={help.data.message}
                                     onChange={(e) =>
-                                        help.setData('message', e.target.value)
+                                        help.setData("message", e.target.value)
                                     }
                                     placeholder="Contoh: saya lupa sandi setelah ganti HP."
                                     className="w-full resize-none rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-sm outline-none focus:border-navy"
@@ -181,7 +181,7 @@ export default function Login() {
                                 aria-hidden="true"
                                 value={help.data.website}
                                 onChange={(e) =>
-                                    help.setData('website', e.target.value)
+                                    help.setData("website", e.target.value)
                                 }
                                 className="hidden"
                             />
@@ -207,8 +207,8 @@ export default function Login() {
                                 >
                                     <Send className="h-4 w-4" />
                                     {help.processing
-                                        ? 'Mengirim...'
-                                        : 'Kirim ke Admin'}
+                                        ? "Mengirim..."
+                                        : "Kirim ke Admin"}
                                 </button>
                             </div>
                         </form>
@@ -227,7 +227,7 @@ export default function Login() {
                                         value={form.data.email}
                                         onChange={(e) =>
                                             form.setData(
-                                                'email',
+                                                "email",
                                                 e.target.value,
                                             )
                                         }
@@ -249,15 +249,15 @@ export default function Login() {
                                         <input
                                             type={
                                                 showPassword
-                                                    ? 'text'
-                                                    : 'password'
+                                                    ? "text"
+                                                    : "password"
                                             }
                                             required
                                             autoComplete="current-password"
                                             value={form.data.password}
                                             onChange={(e) =>
                                                 form.setData(
-                                                    'password',
+                                                    "password",
                                                     e.target.value,
                                                 )
                                             }
@@ -317,7 +317,7 @@ export default function Login() {
                                             value={form.data.captcha}
                                             onChange={(e) =>
                                                 form.setData(
-                                                    'captcha',
+                                                    "captcha",
                                                     e.target.value.toUpperCase(),
                                                 )
                                             }
@@ -339,7 +339,7 @@ export default function Login() {
                                             checked={form.data.remember}
                                             onChange={(e) =>
                                                 form.setData(
-                                                    'remember',
+                                                    "remember",
                                                     e.target.checked,
                                                 )
                                             }
@@ -363,14 +363,14 @@ export default function Login() {
                                 >
                                     <Lock className="h-4 w-4" />
                                     {form.processing
-                                        ? 'Memverifikasi...'
-                                        : 'Masuk'}
+                                        ? "Memverifikasi..."
+                                        : "Masuk"}
                                 </button>
                             </form>
 
                             <p className="mt-4 text-center text-[11px] leading-relaxed text-text-muted">
                                 Setelah masuk, Anda otomatis diarahkan ke ruang
-                                kerja sesuai akun Anda.{' '}
+                                kerja sesuai akun Anda.{" "}
                                 <button
                                     type="button"
                                     onClick={openHelp}

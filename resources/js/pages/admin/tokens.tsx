@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from "@inertiajs/react";
 import {
     Activity,
     AlertTriangle,
@@ -14,15 +14,15 @@ import {
     Sparkles,
     Trash2,
     Zap,
-} from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { InfoTip, PageHeader, SectionCard } from '@/components/ui';
-import { formatDateTime } from '@/lib/format';
-import type { SharedProps } from '@/types';
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { InfoTip, PageHeader, SectionCard } from "@/components/ui";
+import { formatDateTime } from "@/lib/format";
+import type { SharedProps } from "@/types";
 
 type ChannelTokenItem = {
     id: number;
-    code: 'web_junso' | 'shopee' | 'tiktok';
+    code: "web_junso" | "shopee" | "tiktok";
     name: string;
     shop_name: string;
     external_shop_id: string | null;
@@ -34,7 +34,7 @@ type ChannelTokenItem = {
     expires_at: string | null;
     remaining_seconds: number | null;
     remaining_label: string;
-    status: 'active' | 'expiring_soon' | 'expired' | 'unconfigured';
+    status: "active" | "expiring_soon" | "expired" | "unconfigured";
     last_synced_at: string | null;
 };
 
@@ -68,12 +68,12 @@ type BudgetStatus = {
     daily_used: number;
     daily_pct: number | null;
     daily_bar_pct: number | null;
-    daily_status: 'ok' | 'warning' | 'exceeded' | 'unlimited';
+    daily_status: "ok" | "warning" | "exceeded" | "unlimited";
     monthly_limit: number;
     monthly_used: number;
     monthly_pct: number | null;
     monthly_bar_pct: number | null;
-    monthly_status: 'ok' | 'warning' | 'exceeded' | 'unlimited';
+    monthly_status: "ok" | "warning" | "exceeded" | "unlimited";
 };
 
 type DiagnosticsPayload = {
@@ -82,7 +82,7 @@ type DiagnosticsPayload = {
     checks: Array<{
         key: string;
         label: string;
-        status: 'ok' | 'warn' | 'error';
+        status: "ok" | "warn" | "error";
         latency_ms: number;
         message: string;
     }>;
@@ -146,7 +146,7 @@ type TokenMonitorPayload = {
             model: string;
             feature: string;
             feature_label: string;
-            status: 'success' | 'failed';
+            status: "success" | "failed";
             prompt_tokens: number;
             output_tokens: number;
             thought_tokens: number;
@@ -166,7 +166,7 @@ type PageProps = SharedProps & {
 };
 
 function fmtNum(n: number): string {
-    return n.toLocaleString('id-ID');
+    return n.toLocaleString("id-ID");
 }
 
 function fmtBytes(bytes: number): string {
@@ -175,7 +175,11 @@ function fmtBytes(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function formatCountdown(expiresAt: string | null, nowMs: number, fallback: string): string {
+function formatCountdown(
+    expiresAt: string | null,
+    nowMs: number,
+    fallback: string,
+): string {
     if (!expiresAt) {
         return fallback;
     }
@@ -190,31 +194,34 @@ function formatCountdown(expiresAt: string | null, nowMs: number, fallback: stri
     if (h > 0 || d > 0) parts.push(`${h} jam`);
     parts.push(`${m} mnt`);
     parts.push(`${s} dtk`);
-    const text = parts.join(' ');
+    const text = parts.join(" ");
     return diffSec <= 0 ? `Kedaluwarsa ${text} lalu` : `Sisa ${text}`;
 }
 
-function statusPill(status: ChannelTokenItem['status']): { label: string; cls: string } {
+function statusPill(status: ChannelTokenItem["status"]): {
+    label: string;
+    cls: string;
+} {
     switch (status) {
-        case 'active':
+        case "active":
             return {
-                label: 'Login Aktif · Gratis',
-                cls: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+                label: "Login Aktif · Gratis",
+                cls: "border-emerald-200 bg-emerald-50 text-emerald-700",
             };
-        case 'expiring_soon':
+        case "expiring_soon":
             return {
-                label: 'Segera Diperpanjang',
-                cls: 'border-amber-200 bg-amber-50 text-amber-800',
+                label: "Segera Diperpanjang",
+                cls: "border-amber-200 bg-amber-50 text-amber-800",
             };
-        case 'expired':
+        case "expired":
             return {
-                label: 'Perlu Login Ulang',
-                cls: 'border-red-200 bg-red-50 text-red-700',
+                label: "Perlu Login Ulang",
+                cls: "border-red-200 bg-red-50 text-red-700",
             };
         default:
             return {
-                label: 'Belum Terhubung',
-                cls: 'border-border-subtle bg-surface-muted text-text-muted',
+                label: "Belum Terhubung",
+                cls: "border-border-subtle bg-surface-muted text-text-muted",
             };
     }
 }
@@ -252,15 +259,15 @@ export default function AdminTokensPage() {
     useEffect(() => {
         let cancelled = false;
         const poll = async () => {
-            if (document.visibilityState !== 'visible') {
+            if (document.visibilityState !== "visible") {
                 return;
             }
             try {
                 const res = await fetch(
                     `/admin/tokens/live?days=${data.period_days}`,
                     {
-                        headers: { Accept: 'application/json' },
-                        credentials: 'same-origin',
+                        headers: { Accept: "application/json" },
+                        credentials: "same-origin",
                     },
                 );
                 if (!res.ok || cancelled) {
@@ -292,7 +299,7 @@ export default function AdminTokensPage() {
 
     const changePeriod = (days: number) => {
         router.get(
-            '/admin/tokens',
+            "/admin/tokens",
             { days },
             { preserveScroll: true, replace: true },
         );
@@ -328,12 +335,12 @@ export default function AdminTokensPage() {
 
     return (
         <>
-            <Head title="Monitor Token & AI" />
+            <Head title="Monitor Token dan AI" />
 
             <div className="space-y-4">
                 <PageHeader
-                    title="Monitor Kunci Login Toko & Pemakaian Token AI"
-                    description="Pantau masa aktif kunci login API toko online (100% gratis & auto-perpanjang) serta jumlah pemakaian token AI riil langsung dari respons resmi Gemini / OpenAI."
+                    title="Monitor Kunci Login Toko dan Pemakaian Token AI"
+                    description="Pantau masa aktif kunci login API toko online (100% gratis dan auto-perpanjang) serta jumlah pemakaian token AI riil langsung dari respons resmi Gemini / OpenAI."
                     actions={
                         <div className="flex flex-wrap items-center gap-2">
                             <button
@@ -341,33 +348,36 @@ export default function AdminTokensPage() {
                                 disabled={busyKey !== null}
                                 onClick={() =>
                                     runPost(
-                                        'diagnostics',
-                                        '/admin/tokens/diagnostics',
+                                        "diagnostics",
+                                        "/admin/tokens/diagnostics",
                                     )
                                 }
                                 className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                             >
                                 <ShieldCheck
-                                    className={`h-3.5 w-3.5 ${busyKey === 'diagnostics' ? 'animate-pulse' : ''}`}
+                                    className={`h-3.5 w-3.5 ${busyKey === "diagnostics" ? "animate-pulse" : ""}`}
                                 />
-                                {busyKey === 'diagnostics'
-                                    ? 'Menguji Semua Jalur...'
-                                    : 'Uji Semua Jalur (1-Klik)'}
+                                {busyKey === "diagnostics"
+                                    ? "Menguji Semua Jalur..."
+                                    : "Uji Semua Jalur (1-Klik)"}
                             </button>
                             <button
                                 type="button"
                                 disabled={busyKey !== null}
                                 onClick={() =>
-                                    runPost('check-ai', '/admin/tokens/check-ai')
+                                    runPost(
+                                        "check-ai",
+                                        "/admin/tokens/check-ai",
+                                    )
                                 }
                                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary hover:bg-surface-muted disabled:opacity-60"
                             >
                                 <Sparkles
-                                    className={`h-3.5 w-3.5 ${busyKey === 'check-ai' ? 'animate-pulse' : ''}`}
+                                    className={`h-3.5 w-3.5 ${busyKey === "check-ai" ? "animate-pulse" : ""}`}
                                 />
-                                {busyKey === 'check-ai'
-                                    ? 'Mengecek API AI...'
-                                    : 'Cek Token AI'}
+                                {busyKey === "check-ai"
+                                    ? "Mengecek API AI..."
+                                    : "Cek Token AI"}
                             </button>
                             <Link
                                 href="/settings"
@@ -382,8 +392,8 @@ export default function AdminTokensPage() {
 
                 {/* 1. Masa Aktif Kunci Login API per Kanal (100% Gratis) */}
                 <SectionCard
-                    title="Kunci Login API Toko Online (Gratis · Real-Time)"
-                    subtitle="Koneksi API TikTok Shop, Shopee, dan Website junso.id 100% gratis (bukan kuota berbayar). Hitung mundur di bawah adalah masa aktif sesi keamanan login yang diperpanjang otomatis oleh sistem."
+                    title="Kunci Login API Toko Online"
+                    subtitle="Koneksi API TikTok Shop, Shopee, dan Website junso.id gratis, bukan kuota berbayar. Hitung mundur di bawah adalah masa aktif sesi keamanan login yang diperpanjang otomatis oleh sistem."
                     action={
                         <Link
                             href="/channels"
@@ -419,7 +429,7 @@ export default function AdminTokensPage() {
                                                     {tk.shop_name}
                                                     {tk.external_shop_id
                                                         ? ` · ${tk.external_shop_id}`
-                                                        : ''}
+                                                        : ""}
                                                 </p>
                                             </div>
                                             <span
@@ -435,9 +445,9 @@ export default function AdminTokensPage() {
                                                 <span>{tk.token_type}</span>
                                                 <InfoTip
                                                     text={
-                                                        tk.code === 'web_junso'
-                                                            ? 'Kunci penghubung resmi antara CRM dan Website junso.id. Gratis dan berlaku permanen tanpa kedaluwarsa.'
-                                                            : 'Ini adalah kunci sesi keamanan login OAuth, bukan kuota/pulsa berbayar. API toko online 100% gratis dan diperpanjang otomatis sebelum masa aktif 7 harinya habis.'
+                                                        tk.code === "web_junso"
+                                                            ? "Kunci penghubung resmi antara CRM dan Website junso.id. Gratis dan berlaku permanen tanpa kedaluwarsa."
+                                                            : "Ini adalah kunci sesi keamanan login OAuth, bukan kuota/pulsa berbayar. API toko online 100% gratis dan diperpanjang otomatis sebelum masa aktif 7 harinya habis."
                                                     }
                                                 />
                                             </p>
@@ -446,7 +456,7 @@ export default function AdminTokensPage() {
                                             </p>
                                             {tk.expires_at && (
                                                 <p className="mt-0.5 text-[11px] text-text-muted">
-                                                    Sesi aktif s/d:{' '}
+                                                    Sesi aktif s/d:{" "}
                                                     <span className="font-medium text-text-primary">
                                                         {formatDateTime(
                                                             tk.expires_at,
@@ -454,7 +464,7 @@ export default function AdminTokensPage() {
                                                     </span>
                                                 </p>
                                             )}
-                                            {tk.code !== 'web_junso' &&
+                                            {tk.code !== "web_junso" &&
                                                 tk.is_configured && (
                                                     <p className="mt-1 text-[10px] text-emerald-700">
                                                         100% gratis (bukan kuota
@@ -466,26 +476,26 @@ export default function AdminTokensPage() {
 
                                         <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-text-muted">
                                             <span>
-                                                Kunci Login:{' '}
+                                                Kunci Login:{" "}
                                                 <strong className="text-text-primary">
                                                     {tk.has_access_token
-                                                        ? 'Tersimpan'
-                                                        : 'Kosong'}
+                                                        ? "Tersimpan"
+                                                        : "Kosong"}
                                                 </strong>
                                             </span>
-                                            {tk.code !== 'web_junso' && (
+                                            {tk.code !== "web_junso" && (
                                                 <span>
-                                                    Auto-Perpanjang:{' '}
+                                                    Auto-Perpanjang:{" "}
                                                     <strong className="text-text-primary">
                                                         {tk.has_refresh_token
-                                                            ? 'Aktif (Otomatis)'
-                                                            : 'Belum ada'}
+                                                            ? "Aktif (Otomatis)"
+                                                            : "Belum ada"}
                                                     </strong>
                                                 </span>
                                             )}
                                         </div>
                                         <p className="mt-1 text-[11px] text-text-muted">
-                                            Sinkron terakhir:{' '}
+                                            Sinkron terakhir:{" "}
                                             {formatDateTime(tk.last_synced_at)}
                                         </p>
                                     </div>
@@ -503,11 +513,11 @@ export default function AdminTokensPage() {
                                             className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-navy hover:border-navy disabled:opacity-60"
                                         >
                                             <RefreshCw
-                                                className={`h-3.5 w-3.5 ${busyKey === `refresh-${tk.id}` ? 'animate-spin' : ''}`}
+                                                className={`h-3.5 w-3.5 ${busyKey === `refresh-${tk.id}` ? "animate-spin" : ""}`}
                                             />
                                             {busyKey === `refresh-${tk.id}`
-                                                ? 'Memperpanjang...'
-                                                : 'Perpanjang Sesi Login Sekarang'}
+                                                ? "Memperpanjang..."
+                                                : "Perpanjang Sesi Login Sekarang"}
                                         </button>
                                     )}
                                 </div>
@@ -516,9 +526,9 @@ export default function AdminTokensPage() {
                     </div>
                 </SectionCard>
 
-                {/* 2. Status Kunci & Kapasitas Token AI */}
+                {/* 2. Status Kunci dan Kapasitas Token AI */}
                 <SectionCard
-                    title="Status & Kapasitas Token AI"
+                    title="Status dan Kapasitas Token AI"
                     action={
                         <div className="flex items-center gap-1">
                             {[7, 14, 30, 90].map((d) => (
@@ -528,8 +538,8 @@ export default function AdminTokensPage() {
                                     onClick={() => changePeriod(d)}
                                     className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                                         data.period_days === d
-                                            ? 'bg-navy text-white'
-                                            : 'border border-border-subtle bg-surface text-text-muted hover:text-text-primary'
+                                            ? "bg-navy text-white"
+                                            : "border border-border-subtle bg-surface text-text-muted hover:text-text-primary"
                                     }`}
                                 >
                                     {d} hari
@@ -548,13 +558,13 @@ export default function AdminTokensPage() {
                                 <span
                                     className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
                                         aiConfig.is_external_ai
-                                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                            : 'border-amber-200 bg-amber-50 text-amber-800'
+                                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                            : "border-amber-200 bg-amber-50 text-amber-800"
                                     }`}
                                 >
                                     {aiConfig.is_external_ai
-                                        ? 'Terhubung API Eksternal'
-                                        : 'Mode Lokal (0 Token API)'}
+                                        ? "Terhubung API Eksternal"
+                                        : "Mode Lokal (0 Token API)"}
                                 </span>
                             </div>
                             <dl className="mt-3 grid grid-cols-2 gap-2">
@@ -580,8 +590,8 @@ export default function AdminTokensPage() {
                                     </dt>
                                     <dd className="font-semibold text-text-primary">
                                         {aiConfig.api_key_set
-                                            ? 'Tersimpan Aman'
-                                            : 'Belum Diisi'}
+                                            ? "Tersimpan Aman"
+                                            : "Belum Diisi"}
                                     </dd>
                                 </div>
                                 <div>
@@ -589,10 +599,9 @@ export default function AdminTokensPage() {
                                         Kapasitas Context / Output
                                     </dt>
                                     <dd className="font-semibold text-text-primary tabular-nums">
-                                        {aiConfig.last_check
-                                            ?.input_token_limit
+                                        {aiConfig.last_check?.input_token_limit
                                             ? `${fmtNum(aiConfig.last_check.input_token_limit)} in / ${fmtNum(aiConfig.last_check.output_token_limit ?? 0)} out`
-                                            : 'Klik "Cek Token & Koneksi AI"'}
+                                            : 'Klik "Cek Token dan Koneksi AI"'}
                                     </dd>
                                 </div>
                             </dl>
@@ -616,21 +625,21 @@ export default function AdminTokensPage() {
                                         </p>
                                     </div>
                                     <p className="text-[11px] text-text-muted">
-                                        Dicek pada:{' '}
+                                        Dicek pada:{" "}
                                         {formatDateTime(
                                             aiConfig.last_check.checked_at,
                                         )}
                                         {aiConfig.last_check.http_status
                                             ? ` · HTTP ${aiConfig.last_check.http_status}`
-                                            : ''}
+                                            : ""}
                                     </p>
                                 </div>
                             ) : (
                                 <p className="mt-2.5 text-[11px] text-text-muted">
-                                    Belum pernah dicek. Klik tombol{' '}
-                                    <strong>Cek Token &amp; Koneksi AI</strong>{' '}
-                                    di kanan atas untuk mengecek status Kunci
-                                    API, batas kapasitas token model asli, dan
+                                    Belum pernah dicek. Klik tombol{" "}
+                                    <strong>Cek Token dan Koneksi AI</strong> di
+                                    kanan atas untuk mengecek status Kunci API,
+                                    batas kapasitas token model asli, dan
                                     mencatat pemakaian token riil.
                                 </p>
                             )}
@@ -638,7 +647,7 @@ export default function AdminTokensPage() {
                                 <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
                                     Saat ini AI masih memakai mesin lokal tanpa
                                     API Key. Jika ingin memakai Gemini / OpenAI
-                                    dan melihat pemakaian token riilnya, atur di{' '}
+                                    dan melihat pemakaian token riilnya, atur di{" "}
                                     <Link
                                         href="/settings"
                                         className="font-semibold underline"
@@ -656,14 +665,14 @@ export default function AdminTokensPage() {
                         <div className="rounded-xl border border-border-subtle bg-surface p-3.5">
                             <p className="text-[11px] font-medium text-text-muted">
                                 Token AI Hari Ini
-                                <InfoTip text="Jumlah token input + output asli yang dilaporkan langsung oleh API Gemini / OpenAI setiap kali fitur AI dipanggil (bukan perkiraan)." />
+                                <InfoTip text="Jumlah token input + output asli yang dilaporkan langsung oleh API Gemini / OpenAI setiap kali fitur AI dipanggil. Ini angka asli, bukan perkiraan." />
                             </p>
                             <p className="mt-1 text-2xl font-bold text-navy tabular-nums">
                                 {fmtNum(aiUsage.today.total_tokens)}
                             </p>
                             <p className="mt-1 text-[11px] text-text-muted tabular-nums">
-                                {fmtNum(aiUsage.today.prompt_tokens)} input ·{' '}
-                                {fmtNum(aiUsage.today.output_tokens)} output ·{' '}
+                                {fmtNum(aiUsage.today.prompt_tokens)} input ·{" "}
+                                {fmtNum(aiUsage.today.output_tokens)} output ·{" "}
                                 {fmtNum(aiUsage.today.requests)} panggilan
                             </p>
                         </div>
@@ -676,11 +685,11 @@ export default function AdminTokensPage() {
                                 {fmtNum(aiUsage.period.total_tokens)}
                             </p>
                             <p className="mt-1 text-[11px] text-text-muted tabular-nums">
-                                {fmtNum(aiUsage.period.prompt_tokens)} in ·{' '}
+                                {fmtNum(aiUsage.period.prompt_tokens)} in ·{" "}
                                 {fmtNum(aiUsage.period.output_tokens)} out
                                 {aiUsage.period.thought_tokens > 0
                                     ? ` · ${fmtNum(aiUsage.period.thought_tokens)} thinking`
-                                    : ''}
+                                    : ""}
                             </p>
                         </div>
 
@@ -692,7 +701,7 @@ export default function AdminTokensPage() {
                                 {fmtNum(aiUsage.all_time.total_tokens)}
                             </p>
                             <p className="mt-1 text-[11px] text-text-muted tabular-nums">
-                                {fmtNum(aiUsage.all_time.success)} sukses ·{' '}
+                                {fmtNum(aiUsage.all_time.success)} sukses ·{" "}
                                 {fmtNum(aiUsage.all_time.failed)} gagal
                             </p>
                         </div>
@@ -704,22 +713,22 @@ export default function AdminTokensPage() {
                             <p className="mt-1 text-2xl font-bold text-text-primary tabular-nums">
                                 {aiUsage.period.avg_latency_ms > 0
                                     ? `${fmtNum(aiUsage.period.avg_latency_ms)} ms`
-                                    : '–'}
+                                    : "–"}
                             </p>
                             <p className="mt-1 text-[11px] text-text-muted tabular-nums">
-                                Total {fmtNum(aiUsage.period.requests)}{' '}
+                                Total {fmtNum(aiUsage.period.requests)}{" "}
                                 panggilan API tercatat
                             </p>
                         </div>
                     </div>
 
-                    {/* Batas Kuota Token AI Harian & Bulanan */}
+                    {/* Batas Kuota Token AI Harian dan Bulanan */}
                     {budget && (
                         <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
                             {(
                                 [
                                     {
-                                        title: 'Batas Kuota Token AI Harian',
+                                        title: "Batas Kuota Token AI Harian",
                                         used: budget.daily_used,
                                         limit: budget.daily_limit,
                                         pct: budget.daily_pct,
@@ -727,7 +736,7 @@ export default function AdminTokensPage() {
                                         status: budget.daily_status,
                                     },
                                     {
-                                        title: 'Batas Kuota Token AI Bulanan',
+                                        title: "Batas Kuota Token AI Bulanan",
                                         used: budget.monthly_used,
                                         limit: budget.monthly_limit,
                                         pct: budget.monthly_pct,
@@ -737,11 +746,11 @@ export default function AdminTokensPage() {
                                 ] as const
                             ).map((b) => {
                                 const barCls =
-                                    b.status === 'exceeded'
-                                        ? 'bg-red-600'
-                                        : b.status === 'warning'
-                                          ? 'bg-amber-500'
-                                          : 'bg-emerald-600';
+                                    b.status === "exceeded"
+                                        ? "bg-red-600"
+                                        : b.status === "warning"
+                                          ? "bg-amber-500"
+                                          : "bg-emerald-600";
                                 return (
                                     <div
                                         key={b.title}
@@ -759,7 +768,7 @@ export default function AdminTokensPage() {
                                         </div>
                                         <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-surface-muted">
                                             <div
-                                                className={`h-full rounded-full transition-all ${b.limit > 0 ? barCls : 'bg-navy/40'}`}
+                                                className={`h-full rounded-full transition-all ${b.limit > 0 ? barCls : "bg-navy/40"}`}
                                                 style={{
                                                     width: `${b.limit > 0 ? Math.max(2, b.bar ?? 0) : b.used > 0 ? 15 : 0}%`,
                                                 }}
@@ -767,12 +776,12 @@ export default function AdminTokensPage() {
                                         </div>
                                         <p className="mt-1.5 text-[11px] text-text-muted">
                                             {b.limit > 0
-                                                ? b.status === 'exceeded'
-                                                    ? 'Batas tercapai — Alert Kritis aktif dikirim ke Administrator.'
-                                                    : b.status === 'warning'
-                                                      ? 'Mendekati batas (≥ 80%) — Alert Peringatan aktif.'
-                                                      : 'Pemakaian aman dalam batas kuota.'
-                                                : 'Atur batas harian/bulanan di Setelan API untuk peringatan biaya otomatis.'}
+                                                ? b.status === "exceeded"
+                                                    ? "Batas tercapai — Alert Kritis aktif dikirim ke Administrator."
+                                                    : b.status === "warning"
+                                                      ? "Mendekati batas (≥ 80%) — Alert Peringatan aktif."
+                                                      : "Pemakaian aman dalam batas kuota."
+                                                : "Atur batas harian/bulanan di Setelan API untuk peringatan biaya otomatis."}
                                         </p>
                                     </div>
                                 );
@@ -814,8 +823,8 @@ export default function AdminTokensPage() {
                                                     }}
                                                     className={`w-full max-w-6 rounded-t-md transition-all ${
                                                         day.total_tokens > 0
-                                                            ? 'bg-navy'
-                                                            : 'bg-surface-muted'
+                                                            ? "bg-navy"
+                                                            : "bg-surface-muted"
                                                     }`}
                                                 />
                                             </div>
@@ -830,7 +839,7 @@ export default function AdminTokensPage() {
                     </div>
                 </SectionCard>
 
-                {/* 3. Rincian per Fitur & per Model */}
+                {/* 3. Rincian per Fitur dan per Model */}
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     <SectionCard
                         title={`Pemakaian per Fitur (${data.period_days} Hari)`}
@@ -931,7 +940,7 @@ export default function AdminTokensPage() {
                                                     {fmtNum(m.requests)}
                                                 </td>
                                                 <td className="py-2 text-right text-text-muted">
-                                                    {fmtNum(m.avg_latency_ms)}{' '}
+                                                    {fmtNum(m.avg_latency_ms)}{" "}
                                                     ms
                                                 </td>
                                                 <td className="py-2 text-right font-semibold text-navy">
@@ -978,7 +987,7 @@ export default function AdminTokensPage() {
                                             Waktu
                                         </th>
                                         <th className="py-2 text-left font-medium">
-                                            Fitur &amp; Pengguna
+                                            Fitur dan Pengguna
                                         </th>
                                         <th className="py-2 text-left font-medium">
                                             Model
@@ -1014,7 +1023,7 @@ export default function AdminTokensPage() {
                                                     {row.user_name}
                                                     {row.error_message
                                                         ? ` · ${row.error_message}`
-                                                        : ''}
+                                                        : ""}
                                                 </p>
                                             </td>
                                             <td className="py-2 font-mono text-[11px] text-text-secondary">
@@ -1035,14 +1044,14 @@ export default function AdminTokensPage() {
                                             <td className="py-2 text-right">
                                                 <span
                                                     className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                                                        row.status === 'success'
-                                                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                                            : 'border-red-200 bg-red-50 text-red-700'
+                                                        row.status === "success"
+                                                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                            : "border-red-200 bg-red-50 text-red-700"
                                                     }`}
                                                 >
-                                                    {row.status === 'success'
-                                                        ? `OK${row.http_status ? ` ${row.http_status}` : ''}`
-                                                        : `Gagal${row.http_status ? ` ${row.http_status}` : ''}`}
+                                                    {row.status === "success"
+                                                        ? `OK${row.http_status ? ` ${row.http_status}` : ""}`
+                                                        : `Gagal${row.http_status ? ` ${row.http_status}` : ""}`}
                                                 </span>
                                             </td>
                                         </tr>
@@ -1052,7 +1061,7 @@ export default function AdminTokensPage() {
                         </div>
                     )}
                 </SectionCard>
-                {/* 5. Diagnostik Koneksi Penuh (1-Klik) & Auto-Backup Database */}
+                {/* 5. Diagnostik Koneksi Penuh (1-Klik) dan Auto-Backup Database */}
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                     <SectionCard
                         title="Diagnostik Seluruh Jalur Koneksi (Real-Time)"
@@ -1062,16 +1071,16 @@ export default function AdminTokensPage() {
                                 disabled={busyKey !== null}
                                 onClick={() =>
                                     runPost(
-                                        'diagnostics',
-                                        '/admin/tokens/diagnostics',
+                                        "diagnostics",
+                                        "/admin/tokens/diagnostics",
                                     )
                                 }
                                 className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-xs font-semibold text-navy hover:border-navy disabled:opacity-60"
                             >
                                 <ShieldCheck className="h-3.5 w-3.5" />
-                                {busyKey === 'diagnostics'
-                                    ? 'Menguji...'
-                                    : 'Jalankan Uji Penuh'}
+                                {busyKey === "diagnostics"
+                                    ? "Menguji..."
+                                    : "Jalankan Uji Penuh"}
                             </button>
                         }
                     >
@@ -1086,29 +1095,29 @@ export default function AdminTokensPage() {
                             <div className="space-y-2.5">
                                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-muted/60 px-3 py-2 text-[11px]">
                                     <span className="font-semibold text-text-primary">
-                                        {diagnostics.summary.ok} Normal ·{' '}
-                                        {diagnostics.summary.warn} Peringatan ·{' '}
+                                        {diagnostics.summary.ok} Normal ·{" "}
+                                        {diagnostics.summary.warn} Peringatan ·{" "}
                                         {diagnostics.summary.error} Error
                                     </span>
                                     <span className="text-text-muted">
-                                        Terakhir:{' '}
+                                        Terakhir:{" "}
                                         {formatDateTime(diagnostics.checked_at)}
                                     </span>
                                 </div>
                                 <div className="space-y-2">
                                     {diagnostics.checks.map((c) => {
                                         const badgeCls =
-                                            c.status === 'ok'
-                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                                : c.status === 'warn'
-                                                  ? 'border-amber-200 bg-amber-50 text-amber-800'
-                                                  : 'border-red-200 bg-red-50 text-red-700';
+                                            c.status === "ok"
+                                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                : c.status === "warn"
+                                                  ? "border-amber-200 bg-amber-50 text-amber-800"
+                                                  : "border-red-200 bg-red-50 text-red-700";
                                         const label =
-                                            c.status === 'ok'
-                                                ? 'Normal'
-                                                : c.status === 'warn'
-                                                  ? 'Perhatian'
-                                                  : 'Error';
+                                            c.status === "ok"
+                                                ? "Normal"
+                                                : c.status === "warn"
+                                                  ? "Perhatian"
+                                                  : "Error";
                                         return (
                                             <div
                                                 key={c.key}
@@ -1122,7 +1131,7 @@ export default function AdminTokensPage() {
                                                         <span className="text-[11px] text-text-muted tabular-nums">
                                                             {fmtNum(
                                                                 c.latency_ms,
-                                                            )}{' '}
+                                                            )}{" "}
                                                             ms
                                                         </span>
                                                         <span
@@ -1150,26 +1159,26 @@ export default function AdminTokensPage() {
                                 type="button"
                                 disabled={busyKey !== null}
                                 onClick={() =>
-                                    runPost('backup', '/admin/tokens/backup')
+                                    runPost("backup", "/admin/tokens/backup")
                                 }
                                 className="inline-flex items-center gap-1.5 rounded-lg bg-navy px-2.5 py-1 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                             >
                                 <Database className="h-3.5 w-3.5" />
-                                {busyKey === 'backup'
-                                    ? 'Membuat Backup...'
-                                    : 'Buat Backup Sekarang'}
+                                {busyKey === "backup"
+                                    ? "Membuat Backup..."
+                                    : "Buat Backup Sekarang"}
                             </button>
                         }
                     >
                         <p className="mb-3 text-[11px] leading-relaxed text-text-muted">
-                            Jadwal otomatis berjalan setiap hari pukul{' '}
+                            Jadwal otomatis berjalan setiap hari pukul{" "}
                             <strong>02.30 WIB</strong> dan menyimpan riwayat 14
                             hari terakhir secara terkompresi di server. Anda
-                            juga bisa membuat &amp; mengunduh backup kapan saja.
+                            juga bisa membuat dan mengunduh backup kapan saja.
                         </p>
                         {backups.length === 0 ? (
                             <div className="rounded-xl border border-dashed border-border-subtle py-6 text-center text-xs text-text-muted">
-                                Belum ada file backup tersimpan. Klik{' '}
+                                Belum ada file backup tersimpan. Klik{" "}
                                 <strong>Buat Backup Sekarang</strong> untuk
                                 membuat salinan penuh database.
                             </div>
@@ -1185,7 +1194,7 @@ export default function AdminTokensPage() {
                                                 {b.filename}
                                             </p>
                                             <p className="text-[11px] text-text-muted">
-                                                {fmtBytes(b.size_bytes)} ·{' '}
+                                                {fmtBytes(b.size_bytes)} ·{" "}
                                                 {formatDateTime(b.created_at)}
                                             </p>
                                         </div>

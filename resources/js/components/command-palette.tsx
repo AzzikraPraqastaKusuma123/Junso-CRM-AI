@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { router } from "@inertiajs/react";
 import {
     Activity,
     AlertTriangle,
@@ -23,9 +23,9 @@ import {
     Users,
     Video,
     X,
-} from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useGlobalSearch } from '@/components/global-search';
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useGlobalSearch } from "@/components/global-search";
 
 type PaletteEntry = {
     id: string;
@@ -38,105 +38,108 @@ type PaletteEntry = {
 };
 
 function quickRoutesForRole(role: string): PaletteEntry[] {
-    if (role === 'administrator') {
+    if (role === "administrator") {
         return [
             {
-                id: 'nav-admin',
-                group: 'Navigasi Cepat',
-                title: 'Beranda Administrator',
-                subtitle: 'Kontrol sistem, keamanan & status toko',
-                href: '/admin',
-                keywords: 'home dashboard admin',
+                id: "nav-admin",
+                group: "Navigasi Cepat",
+                title: "Beranda Administrator",
+                subtitle: "Kontrol sistem, keamanan dan status toko",
+                href: "/admin",
+                keywords: "home dashboard admin",
                 icon: LayoutGrid,
             },
             {
-                id: 'nav-tokens',
-                group: 'Navigasi Cepat',
-                title: 'Monitor Token, AI, Diagnostik & Backup DB',
-                subtitle: 'Durasi token OAuth, kuota AI, uji 1-klik, & backup .sql.gz',
-                href: '/admin/tokens',
-                keywords: 'token ai gemini diagnostik backup database',
+                id: "nav-tokens",
+                group: "Navigasi Cepat",
+                title: "Monitor Token, AI, Diagnostik dan Backup DB",
+                subtitle:
+                    "Durasi token OAuth, kuota AI, uji 1-klik, dan backup .sql.gz",
+                href: "/admin/tokens",
+                keywords: "token ai gemini diagnostik backup database",
                 icon: KeyRound,
             },
             {
-                id: 'nav-alerts',
-                group: 'Navigasi Cepat',
-                title: 'Alert Sistem & Kesehatan API',
-                subtitle: 'Pantau gangguan API & webhook real-time',
-                href: '/admin/alerts',
-                keywords: 'error gangguan alert',
+                id: "nav-alerts",
+                group: "Navigasi Cepat",
+                title: "Alert Sistem dan Kesehatan API",
+                subtitle: "Pantau gangguan API dan webhook real-time",
+                href: "/admin/alerts",
+                keywords: "error gangguan alert",
                 icon: AlertTriangle,
             },
             {
-                id: 'nav-channels',
-                group: 'Navigasi Cepat',
-                title: 'Toko Online (Website, TikTok, Shopee)',
-                subtitle: 'Kelola sambungan OAuth & sinkronisasi kanal',
-                href: '/channels',
-                keywords: 'tiktok shopee website sync',
+                id: "nav-channels",
+                group: "Navigasi Cepat",
+                title: "Toko Online: Website, TikTok, Shopee",
+                subtitle: "Kelola sambungan OAuth dan sinkronisasi kanal",
+                href: "/channels",
+                keywords: "tiktok shopee website sync",
                 icon: Radio,
             },
             {
-                id: 'nav-live',
-                group: 'Navigasi Cepat',
-                title: 'LIVE & Konten Video',
-                subtitle: 'Story LIVE per menit & performa konten TikTok',
-                href: '/live',
-                keywords: 'live video tiktok konten',
+                id: "nav-live",
+                group: "Navigasi Cepat",
+                title: "LIVE dan Konten Video",
+                subtitle: "Story LIVE per menit dan performa konten TikTok",
+                href: "/live",
+                keywords: "live video tiktok konten",
                 icon: Video,
             },
             {
-                id: 'nav-affiliates-admin',
-                group: 'Navigasi Cepat',
-                title: 'Data & Performa Affiliate (Live)',
-                subtitle: 'Data anggota affiliate & performa TikTok Shop otomatis real-time',
-                href: '/affiliates',
-                keywords: 'affiliate live performa tiktok shopee kreator',
+                id: "nav-affiliates-admin",
+                group: "Navigasi Cepat",
+                title: "Data dan Performa Affiliate (Live)",
+                subtitle:
+                    "Data anggota affiliate dan performa TikTok Shop otomatis real-time",
+                href: "/affiliates",
+                keywords: "affiliate live performa tiktok shopee kreator",
                 icon: UserPlus,
             },
             {
-                id: 'nav-affiliate-forms-admin',
-                group: 'Navigasi Cepat',
-                title: 'Form Affiliate & Editor Pertanyaan',
-                subtitle: 'Kelola link publik tanpa navbar, edit pertanyaan, & kode akses',
-                href: '/affiliates/forms',
-                keywords: 'form affiliate link pertanyaan editor kode',
+                id: "nav-affiliate-forms-admin",
+                group: "Navigasi Cepat",
+                title: "Form Affiliate dan Editor Pertanyaan",
+                subtitle:
+                    "Kelola link publik tanpa navbar, edit pertanyaan, dan kode akses",
+                href: "/affiliates/forms",
+                keywords: "form affiliate link pertanyaan editor kode",
                 icon: FileSpreadsheet,
             },
             {
-                id: 'nav-inventory',
-                group: 'Navigasi Cepat',
-                title: 'Produk, Stok & Pemetaan SKU',
-                subtitle: 'Daftar Master SKU & mapping listing toko',
-                href: '/inventory',
-                keywords: 'sku produk stok mapping',
+                id: "nav-inventory",
+                group: "Navigasi Cepat",
+                title: "Produk, Stok dan Pemetaan SKU",
+                subtitle: "Daftar Master SKU dan mapping listing toko",
+                href: "/inventory",
+                keywords: "sku produk stok mapping",
                 icon: Boxes,
             },
             {
-                id: 'nav-users',
-                group: 'Navigasi Cepat',
-                title: 'Akun Tim & Hak Akses',
-                subtitle: 'Kelola user, reset sandi, dan izin modul',
-                href: '/users',
-                keywords: 'user password izin akses',
+                id: "nav-users",
+                group: "Navigasi Cepat",
+                title: "Akun Tim dan Hak Akses",
+                subtitle: "Kelola user, reset sandi, dan izin modul",
+                href: "/users",
+                keywords: "user password izin akses",
                 icon: Users,
             },
             {
-                id: 'nav-logs',
-                group: 'Navigasi Cepat',
-                title: 'Log Sinkronisasi',
-                subtitle: 'Riwayat panggilan API & webhook',
-                href: '/sync-logs',
-                keywords: 'log sync webhook',
+                id: "nav-logs",
+                group: "Navigasi Cepat",
+                title: "Log Sinkronisasi",
+                subtitle: "Riwayat panggilan API dan webhook",
+                href: "/sync-logs",
+                keywords: "log sync webhook",
                 icon: Activity,
             },
             {
-                id: 'nav-settings',
-                group: 'Navigasi Cepat',
-                title: 'Setelan API, Telegram & Batas Token AI',
-                subtitle: 'Kredensial API, notifikasi alert & batas kuota AI',
-                href: '/settings',
-                keywords: 'pengaturan api key telegram email kuota',
+                id: "nav-settings",
+                group: "Navigasi Cepat",
+                title: "Setelan API, Telegram dan Batas Token AI",
+                subtitle: "Kredensial API, notifikasi alert dan batas kuota AI",
+                href: "/settings",
+                keywords: "pengaturan api key telegram email kuota",
                 icon: Settings,
             },
         ];
@@ -144,144 +147,154 @@ function quickRoutesForRole(role: string): PaletteEntry[] {
 
     const shared: PaletteEntry[] = [
         {
-            id: 'nav-home',
-            group: 'Navigasi Cepat',
-            title: role === 'owner' ? 'Beranda Owner (Ringkasan)' : 'Beranda Karyawan',
-            subtitle: role === 'owner' ? 'Omzet, profit, dan performa seluruh kanal' : 'Antrean kerja & packing harian',
-            href: role === 'owner' ? '/owner' : '/karyawan',
-            keywords: 'home dashboard ringkasan',
+            id: "nav-home",
+            group: "Navigasi Cepat",
+            title:
+                role === "owner"
+                    ? "Beranda Owner (Ringkasan)"
+                    : "Beranda Karyawan",
+            subtitle:
+                role === "owner"
+                    ? "Omzet, profit, dan performa seluruh kanal"
+                    : "Antrean kerja dan packing harian",
+            href: role === "owner" ? "/owner" : "/karyawan",
+            keywords: "home dashboard ringkasan",
             icon: LayoutGrid,
         },
         {
-            id: 'nav-orders',
-            group: 'Navigasi Cepat',
-            title: 'Pesanan Masuk & Verifikasi Packing',
-            subtitle: 'Antrean pesanan, scanner barcode, & buat resi',
-            href: '/orders',
-            keywords: 'order pesanan resi scan barcode',
+            id: "nav-orders",
+            group: "Navigasi Cepat",
+            title: "Pesanan Masuk dan Verifikasi Packing",
+            subtitle: "Antrean pesanan, scanner barcode, dan buat resi",
+            href: "/orders",
+            keywords: "order pesanan resi scan barcode",
             icon: ShoppingBag,
         },
         {
-            id: 'nav-packing',
-            group: 'Aksi Cepat',
-            title: 'Cetak Packing Slip & Pick List',
-            subtitle: 'Lembar daftar ambil barang & checklist packing siap cetak',
-            href: '/orders/packing-slip?status=ready_to_ship',
-            keywords: 'cetak print packing slip pick list',
+            id: "nav-packing",
+            group: "Aksi Cepat",
+            title: "Cetak Packing Slip dan Pick List",
+            subtitle:
+                "Lembar daftar ambil barang dan checklist packing siap cetak",
+            href: "/orders/packing-slip?status=ready_to_ship",
+            keywords: "cetak print packing slip pick list",
             icon: Printer,
         },
         {
-            id: 'nav-inventory',
-            group: 'Navigasi Cepat',
-            title: 'Stok Gudang, Prediksi Habis & Mapping SKU',
-            subtitle: 'Kelola SKU, stok minimum, dan tautan toko online',
-            href: '/inventory',
-            keywords: 'stok gudang sku mapping restock',
+            id: "nav-inventory",
+            group: "Navigasi Cepat",
+            title: "Stok Gudang, Prediksi Habis dan Mapping SKU",
+            subtitle: "Kelola SKU, stok minimum, dan tautan toko online",
+            href: "/inventory",
+            keywords: "stok gudang sku mapping restock",
             icon: Boxes,
         },
         {
-            id: 'nav-warehouse',
-            group: 'Navigasi Cepat',
-            title: 'Gudang Maklon, PO & Prediksi Restock',
-            subtitle: 'Purchase Order maklon, batch BPOM, & Stock Opname',
-            href: '/warehouse',
-            keywords: 'po maklon batch expired opname restock',
+            id: "nav-warehouse",
+            group: "Navigasi Cepat",
+            title: "Gudang Maklon, PO dan Prediksi Restock",
+            subtitle: "Purchase Order maklon, batch BPOM, dan Stock Opname",
+            href: "/warehouse",
+            keywords: "po maklon batch expired opname restock",
             icon: ClipboardList,
         },
         {
-            id: 'nav-customers',
-            group: 'Navigasi Cepat',
-            title: 'Data Pelanggan & Antrean Follow-Up WA',
-            subtitle: 'Profil pelanggan RFM & sapaan repeat order 30–90 hari',
-            href: '/customers',
-            keywords: 'pelanggan customer rfm whatsapp repeat order',
+            id: "nav-customers",
+            group: "Navigasi Cepat",
+            title: "Data Pelanggan dan Antrean Follow-Up WA",
+            subtitle: "Profil pelanggan RFM dan sapaan repeat order 30–90 hari",
+            href: "/customers",
+            keywords: "pelanggan customer rfm whatsapp repeat order",
             icon: Users,
         },
         {
-            id: 'nav-affiliates',
-            group: 'Navigasi Cepat',
-            title: 'Data & Performa Affiliate (Live)',
-            subtitle: 'Database akun affiliate, umur, TikTok/Shopee & performa otomatis',
-            href: '/affiliates',
-            keywords: 'affiliate live performa umur tiktok shopee',
+            id: "nav-affiliates",
+            group: "Navigasi Cepat",
+            title: "Data dan Performa Affiliate (Live)",
+            subtitle:
+                "Database akun affiliate, umur, TikTok/Shopee dan performa otomatis",
+            href: "/affiliates",
+            keywords: "affiliate live performa umur tiktok shopee",
             icon: UserPlus,
         },
         {
-            id: 'nav-affiliate-forms',
-            group: 'Navigasi Cepat',
-            title: 'Form Affiliate & Editor Pertanyaan',
-            subtitle: 'Link pendaftaran publik tanpa navbar & edit pertanyaan',
-            href: '/affiliates/forms',
-            keywords: 'form affiliate link pertanyaan editor',
+            id: "nav-affiliate-forms",
+            group: "Navigasi Cepat",
+            title: "Form Affiliate dan Editor Pertanyaan",
+            subtitle:
+                "Link pendaftaran publik tanpa navbar dan edit pertanyaan",
+            href: "/affiliates/forms",
+            keywords: "form affiliate link pertanyaan editor",
             icon: FileSpreadsheet,
         },
         {
-            id: 'nav-repeat',
-            group: 'Aksi Cepat',
-            title: 'Antrean Follow-Up Repeat Order Skincare (WA)',
-            subtitle: 'Pelanggan 30–90 hari sejak belanja terakhir',
-            href: '/customers?segment=repeat_due',
-            keywords: 'repeat order wa follow up skincare',
+            id: "nav-repeat",
+            group: "Aksi Cepat",
+            title: "Antrean Follow-Up Repeat Order Skincare (WA)",
+            subtitle: "Pelanggan 30–90 hari sejak belanja terakhir",
+            href: "/customers?segment=repeat_due",
+            keywords: "repeat order wa follow up skincare",
             icon: Sparkles,
         },
         {
-            id: 'nav-live',
-            group: 'Navigasi Cepat',
-            title: 'LIVE & Konten Video',
-            subtitle: 'Story LIVE per menit & tonton video TikTok asli',
-            href: '/live',
-            keywords: 'live video tiktok konten',
+            id: "nav-live",
+            group: "Navigasi Cepat",
+            title: "LIVE dan Konten Video",
+            subtitle: "Story LIVE per menit dan tonton video TikTok asli",
+            href: "/live",
+            keywords: "live video tiktok konten",
             icon: Video,
         },
         {
-            id: 'nav-analytics',
-            group: 'Navigasi Cepat',
-            title: 'Analisis Penjualan',
-            subtitle: 'Grafik tren penjualan, LIVE, dan konten',
-            href: '/sales-analytics',
-            keywords: 'analisis grafik',
+            id: "nav-analytics",
+            group: "Navigasi Cepat",
+            title: "Analisis Penjualan",
+            subtitle: "Grafik tren penjualan, LIVE, dan konten",
+            href: "/sales-analytics",
+            keywords: "analisis grafik",
             icon: BarChart3,
         },
         {
-            id: 'nav-tasks',
-            group: 'Navigasi Cepat',
-            title: 'Catatan & Tugas Harian (NOT)',
-            subtitle: 'Delegasi kerja tim & ruang diskusi',
-            href: '/tasks',
-            keywords: 'not tugas task chat',
+            id: "nav-tasks",
+            group: "Navigasi Cepat",
+            title: "Catatan dan Tugas Harian (NOT)",
+            subtitle: "Delegasi kerja tim dan ruang diskusi",
+            href: "/tasks",
+            keywords: "not tugas task chat",
             icon: ClipboardCheck,
         },
     ];
 
-    if (role === 'owner') {
+    if (role === "owner") {
         shared.splice(
             3,
             0,
             {
-                id: 'nav-finance',
-                group: 'Keuangan Owner',
-                title: 'Laporan Keuangan, HPP & Rekonsiliasi TikTok',
-                subtitle: 'Laba bersih riil, HPP, biaya iklan, & statement TikTok',
-                href: '/finance',
-                keywords: 'keuangan profit laba hpp tiktok finance',
+                id: "nav-finance",
+                group: "Keuangan Owner",
+                title: "Laporan Keuangan, HPP dan Rekonsiliasi TikTok",
+                subtitle:
+                    "Laba bersih riil, HPP, biaya iklan, dan statement TikTok",
+                href: "/finance",
+                keywords: "keuangan profit laba hpp tiktok finance",
                 icon: Calculator,
             },
             {
-                id: 'nav-pdf',
-                group: 'Keuangan Owner',
-                title: 'Cetak Laporan Eksekutif (PDF)',
-                subtitle: 'Laporan siap cetak A4 untuk rapat & evaluasi',
-                href: '/reports/executive-print?period=30d',
-                keywords: 'pdf cetak laporan eksekutif print',
+                id: "nav-pdf",
+                group: "Keuangan Owner",
+                title: "Cetak Laporan Eksekutif (PDF)",
+                subtitle: "Laporan siap cetak A4 untuk rapat dan evaluasi",
+                href: "/reports/executive-print?period=30d",
+                keywords: "pdf cetak laporan eksekutif print",
                 icon: Printer,
             },
             {
-                id: 'nav-audit',
-                group: 'Keuangan Owner',
-                title: 'Audit Login & Keamanan Tim',
-                subtitle: 'Riwayat masuk & aktivitas keamanan akun',
-                href: '/owner/audit',
-                keywords: 'audit login keamanan',
+                id: "nav-audit",
+                group: "Keuangan Owner",
+                title: "Audit Login dan Keamanan Tim",
+                subtitle: "Riwayat masuk dan aktivitas keamanan akun",
+                href: "/owner/audit",
+                keywords: "audit login keamanan",
                 icon: ShieldCheck,
             },
         );
@@ -299,14 +312,14 @@ export function CommandPalette({
     role: string;
     onClose: () => void;
 }) {
-    const [query, setQuery] = useState('');
+    const [query, setQuery] = useState("");
     const [activeIdx, setActiveIdx] = useState(0);
     const inputRef = useRef<HTMLInputElement | null>(null);
-    const liveSearch = useGlobalSearch(open ? query : '');
+    const liveSearch = useGlobalSearch(open ? query : "");
 
     useEffect(() => {
         if (open) {
-            setQuery('');
+            setQuery("");
             setActiveIdx(0);
             window.setTimeout(() => inputRef.current?.focus(), 20);
         }
@@ -317,7 +330,7 @@ export function CommandPalette({
         const routes = quickRoutesForRole(role).filter((r) => {
             if (!q) return true;
             const hay =
-                `${r.title} ${r.subtitle} ${r.keywords ?? ''} ${r.href}`.toLowerCase();
+                `${r.title} ${r.subtitle} ${r.keywords ?? ""} ${r.href}`.toLowerCase();
             return hay.includes(q);
         });
 
@@ -349,31 +362,34 @@ export function CommandPalette({
     };
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
-        if (e.key === 'Escape') {
+        if (e.key === "Escape") {
             e.preventDefault();
             onClose();
             return;
         }
-        if (e.key === 'ArrowDown') {
+        if (e.key === "ArrowDown") {
             e.preventDefault();
             setActiveIdx((i) =>
                 entries.length === 0 ? 0 : (i + 1) % entries.length,
             );
-        } else if (e.key === 'ArrowUp') {
+        } else if (e.key === "ArrowUp") {
             e.preventDefault();
             setActiveIdx((i) =>
                 entries.length === 0
                     ? 0
                     : (i - 1 + entries.length) % entries.length,
             );
-        } else if (e.key === 'Enter' && entries[activeIdx]) {
+        } else if (e.key === "Enter" && entries[activeIdx]) {
             e.preventDefault();
             go(entries[activeIdx].href);
         }
     };
 
     // Kelompokkan agar rapi per kategori.
-    const grouped: Array<{ group: string; items: Array<PaletteEntry & { flatIdx: number }> }> = [];
+    const grouped: Array<{
+        group: string;
+        items: Array<PaletteEntry & { flatIdx: number }>;
+    }> = [];
     entries.forEach((entry, idx) => {
         let bucket = grouped.find((g) => g.group === entry.group);
         if (!bucket) {
@@ -392,7 +408,7 @@ export function CommandPalette({
             <div
                 role="dialog"
                 aria-modal="true"
-                aria-label="Navigasi & Pencarian Cepat"
+                aria-label="Navigasi dan Pencarian Cepat"
                 onClick={(e) => e.stopPropagation()}
                 className="flex max-h-[78dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-2xl"
             >
@@ -444,27 +460,27 @@ export function CommandPalette({
                                                 onClick={() => go(item.href)}
                                                 className={`flex min-h-[42px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
                                                     active
-                                                        ? 'bg-navy text-white'
-                                                        : 'text-text-primary hover:bg-surface-muted'
+                                                        ? "bg-navy text-white"
+                                                        : "text-text-primary hover:bg-surface-muted"
                                                 }`}
                                             >
                                                 <div className="flex min-w-0 items-center gap-2.5">
                                                     <Icon
-                                                        className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-navy'}`}
+                                                        className={`h-4 w-4 shrink-0 ${active ? "text-white" : "text-navy"}`}
                                                     />
                                                     <div className="min-w-0">
                                                         <p className="truncate text-[13px] font-semibold">
                                                             {item.title}
                                                         </p>
                                                         <p
-                                                            className={`truncate text-[11px] ${active ? 'text-white/80' : 'text-text-muted'}`}
+                                                            className={`truncate text-[11px] ${active ? "text-white/80" : "text-text-muted"}`}
                                                         >
                                                             {item.subtitle}
                                                         </p>
                                                     </div>
                                                 </div>
                                                 <ArrowRight
-                                                    className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-white' : 'text-text-muted/60'}`}
+                                                    className={`h-3.5 w-3.5 shrink-0 ${active ? "text-white" : "text-text-muted/60"}`}
                                                 />
                                             </button>
                                         );
@@ -477,10 +493,10 @@ export function CommandPalette({
 
                 <div className="hidden items-center justify-between border-t border-border-subtle bg-surface-muted/40 px-4 py-2 text-[11px] text-text-muted sm:flex">
                     <span>
-                        Gunakan <kbd className="font-mono font-semibold">↑</kbd>{' '}
+                        Gunakan <kbd className="font-mono font-semibold">↑</kbd>{" "}
                         <kbd className="font-mono font-semibold">↓</kbd> untuk
-                        pilih ·{' '}
-                        <kbd className="font-mono font-semibold">Enter</kbd>{' '}
+                        pilih ·{" "}
+                        <kbd className="font-mono font-semibold">Enter</kbd>{" "}
                         buka
                     </span>
                     <span>

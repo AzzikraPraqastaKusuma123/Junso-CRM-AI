@@ -1,30 +1,30 @@
-﻿import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+﻿import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import {
     KeyRound,
     ShieldAlert,
     ShieldCheck,
     Trash2,
     UserPlus,
-} from 'lucide-react';
-import { useState } from 'react';
-import { RolePersonAvatar } from '@/components/owner-note-widgets';
-import { SectionCard } from '@/components/ui';
+} from "lucide-react";
+import { useState } from "react";
+import { RolePersonAvatar } from "@/components/owner-note-widgets";
+import { SectionCard } from "@/components/ui";
 import {
     AccessRequestsCard,
     PasswordHelpCard,
     PermissionMatrixCard,
-} from '@/components/user-permissions';
+} from "@/components/user-permissions";
 import type {
     AccessRequestRow,
     PasswordHelpRow,
-} from '@/components/user-permissions';
-import { formatDateTime } from '@/lib/format';
+} from "@/components/user-permissions";
+import { formatDateTime } from "@/lib/format";
 import type {
     PermissionCode,
     PermissionOption,
     SharedProps,
     UserRoleCode,
-} from '@/types';
+} from "@/types";
 
 type UserRow = {
     id: number;
@@ -80,24 +80,24 @@ export default function UsersIndex() {
     const [resetTarget, setResetTarget] = useState<UserRow | null>(null);
 
     const createForm = useForm({
-        name: '',
-        email: '',
-        role: 'karyawan' as UserRoleCode,
-        password: '',
-        password_confirmation: '',
+        name: "",
+        email: "",
+        role: "karyawan" as UserRoleCode,
+        password: "",
+        password_confirmation: "",
     });
 
     const resetForm = useForm({
-        password: '',
-        password_confirmation: '',
+        password: "",
+        password_confirmation: "",
     });
 
     const submitCreate = (e: React.FormEvent) => {
         e.preventDefault();
-        createForm.post('/users', {
+        createForm.post("/users", {
             onSuccess: () => {
                 createForm.reset();
-                createForm.setData('role', 'karyawan');
+                createForm.setData("role", "karyawan");
             },
         });
     };
@@ -115,27 +115,27 @@ export default function UsersIndex() {
 
     const roleBadge = (role: UserRoleCode) => {
         switch (role) {
-            case 'administrator':
-                return 'border-navy/30 bg-navy text-white';
-            case 'owner':
-                return 'border-pink-200 bg-pink-50 text-pink-800';
+            case "administrator":
+                return "border-navy/30 bg-navy text-white";
+            case "owner":
+                return "border-pink-200 bg-pink-50 text-pink-800";
             default:
-                return 'border-slate-200 bg-slate-100 text-slate-700';
+                return "border-slate-200 bg-slate-100 text-slate-700";
         }
     };
 
     const eventBadge = (event: string) => {
         switch (event) {
-            case 'login_success':
-            case 'password_changed':
-                return 'border-emerald-200 bg-emerald-50 text-emerald-700';
-            case 'logout':
-                return 'border-slate-200 bg-slate-100 text-slate-700';
-            case 'captcha_failed':
-            case 'login_failed':
-                return 'border-amber-200 bg-amber-50 text-amber-800';
+            case "login_success":
+            case "password_changed":
+                return "border-emerald-200 bg-emerald-50 text-emerald-700";
+            case "logout":
+                return "border-slate-200 bg-slate-100 text-slate-700";
+            case "captcha_failed":
+            case "login_failed":
+                return "border-amber-200 bg-amber-50 text-amber-800";
             default:
-                return 'border-rose-200 bg-rose-50 text-rose-700';
+                return "border-rose-200 bg-rose-50 text-rose-700";
         }
     };
 
@@ -207,7 +207,7 @@ export default function UsersIndex() {
                                     value={createForm.data.name}
                                     onChange={(e) =>
                                         createForm.setData(
-                                            'name',
+                                            "name",
                                             e.target.value,
                                         )
                                     }
@@ -231,7 +231,7 @@ export default function UsersIndex() {
                                     value={createForm.data.email}
                                     onChange={(e) =>
                                         createForm.setData(
-                                            'email',
+                                            "email",
                                             e.target.value,
                                         )
                                     }
@@ -253,7 +253,7 @@ export default function UsersIndex() {
                                     value={createForm.data.role}
                                     onChange={(e) =>
                                         createForm.setData(
-                                            'role',
+                                            "role",
                                             e.target.value as UserRoleCode,
                                         )
                                     }
@@ -280,7 +280,7 @@ export default function UsersIndex() {
                                     value={createForm.data.password}
                                     onChange={(e) =>
                                         createForm.setData(
-                                            'password',
+                                            "password",
                                             e.target.value,
                                         )
                                     }
@@ -308,7 +308,7 @@ export default function UsersIndex() {
                                         }
                                         onChange={(e) =>
                                             createForm.setData(
-                                                'password_confirmation',
+                                                "password_confirmation",
                                                 e.target.value,
                                             )
                                         }
@@ -334,8 +334,8 @@ export default function UsersIndex() {
                     title="Daftar Akun Terdaftar"
                     subtitle={
                         canManageUsers
-                            ? 'Administrator dapat mengganti role, nonaktifkan akses, atau reset kata sandi'
-                            : 'Mode baca Owner (pengaturan & tambah user hanya oleh Administrator)'
+                            ? "Administrator dapat mengganti role, nonaktifkan akses, atau reset kata sandi"
+                            : "Mode baca Owner (pengaturan dan tambah user hanya oleh Administrator)"
                     }
                 >
                     <div className="space-y-2.5 md:hidden">
@@ -348,9 +348,9 @@ export default function UsersIndex() {
                                     <div className="flex min-w-0 items-center gap-2.5">
                                         <RolePersonAvatar
                                             variant={
-                                                u.role === 'owner'
-                                                    ? 'owner'
-                                                    : 'karyawan'
+                                                u.role === "owner"
+                                                    ? "owner"
+                                                    : "karyawan"
                                             }
                                             avatarUrl={u.avatar_url}
                                             preset={u.avatar_preset}
@@ -373,11 +373,11 @@ export default function UsersIndex() {
                                     <span
                                         className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                                             u.is_active
-                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                                : 'border-rose-200 bg-rose-50 text-rose-700'
+                                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                : "border-rose-200 bg-rose-50 text-rose-700"
                                         }`}
                                     >
-                                        {u.is_active ? 'Aktif' : 'Nonaktif'}
+                                        {u.is_active ? "Aktif" : "Nonaktif"}
                                     </span>
                                 </div>
 
@@ -443,8 +443,8 @@ export default function UsersIndex() {
                                                     className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-muted"
                                                 >
                                                     {u.is_active
-                                                        ? 'Nonaktifkan'
-                                                        : 'Aktifkan'}
+                                                        ? "Nonaktifkan"
+                                                        : "Aktifkan"}
                                                 </button>
                                                 <button
                                                     type="button"
@@ -497,9 +497,9 @@ export default function UsersIndex() {
                                             <div className="flex items-center gap-2.5">
                                                 <RolePersonAvatar
                                                     variant={
-                                                        u.role === 'owner'
-                                                            ? 'owner'
-                                                            : 'karyawan'
+                                                        u.role === "owner"
+                                                            ? "owner"
+                                                            : "karyawan"
                                                     }
                                                     avatarUrl={u.avatar_url}
                                                     preset={u.avatar_preset}
@@ -561,13 +561,13 @@ export default function UsersIndex() {
                                             <span
                                                 className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                                                     u.is_active
-                                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                                        : 'border-rose-200 bg-rose-50 text-rose-700'
+                                                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                        : "border-rose-200 bg-rose-50 text-rose-700"
                                                 }`}
                                             >
                                                 {u.is_active
-                                                    ? 'Aktif'
-                                                    : 'Nonaktif'}
+                                                    ? "Aktif"
+                                                    : "Nonaktif"}
                                             </span>
                                         </td>
                                         <td className="px-2 py-3 text-[11px] text-text-muted">
@@ -612,8 +612,8 @@ export default function UsersIndex() {
                                                                 className="rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-muted hover:text-text-primary"
                                                             >
                                                                 {u.is_active
-                                                                    ? 'Nonaktifkan'
-                                                                    : 'Aktifkan'}
+                                                                    ? "Nonaktifkan"
+                                                                    : "Aktifkan"}
                                                             </button>
                                                             <button
                                                                 type="button"
@@ -657,7 +657,7 @@ export default function UsersIndex() {
                     />
                 )}
 
-                {/* Permintaan akses & izin ubah data */}
+                {/* Permintaan akses dan izin ubah data */}
                 <AccessRequestsCard
                     requests={accessRequests}
                     canDecide={canManageUsers}
@@ -670,7 +670,7 @@ export default function UsersIndex() {
                     />
                 )}
 
-                {/* Audit Log Login & Percobaan Gagal */}
+                {/* Audit Log Login dan Percobaan Gagal */}
                 <SectionCard
                     title="Audit Log Keamanan Login"
                     subtitle="Mencatat setiap keberhasilan login, salah CAPTCHA, salah password, pemblokiran brute-force, dan perubahan sandi"
@@ -712,8 +712,8 @@ export default function UsersIndex() {
                                             )}
                                         </p>
                                         <p className="mt-0.5 text-[11px] text-text-muted">
-                                            IP {log.ip_address || '—'} ·{' '}
-                                            {log.note || '—'}
+                                            IP {log.ip_address || "—"} ·{" "}
+                                            {log.note || "—"}
                                         </p>
                                     </div>
                                 ))}
@@ -764,10 +764,10 @@ export default function UsersIndex() {
                                                     </span>
                                                 </td>
                                                 <td className="px-2 py-2.5 font-mono text-[11px] text-text-muted">
-                                                    {log.ip_address || '—'}
+                                                    {log.ip_address || "—"}
                                                 </td>
                                                 <td className="py-2.5 pl-2 text-text-muted">
-                                                    {log.note || '—'}
+                                                    {log.note || "—"}
                                                 </td>
                                             </tr>
                                         ))}
@@ -807,7 +807,7 @@ export default function UsersIndex() {
                                     value={resetForm.data.password}
                                     onChange={(e) =>
                                         resetForm.setData(
-                                            'password',
+                                            "password",
                                             e.target.value,
                                         )
                                     }
@@ -829,7 +829,7 @@ export default function UsersIndex() {
                                     value={resetForm.data.password_confirmation}
                                     onChange={(e) =>
                                         resetForm.setData(
-                                            'password_confirmation',
+                                            "password_confirmation",
                                             e.target.value,
                                         )
                                     }

@@ -1,18 +1,12 @@
-import { Head, useForm, usePage } from '@inertiajs/react';
-import {
-    CheckCircle2,
-    Lock,
-    Send,
-    ShieldCheck,
-    Sparkles,
-} from 'lucide-react';
-import type { ReactNode } from 'react';
-import { useMemo } from 'react';
+import { Head, useForm, usePage } from "@inertiajs/react";
+import { CheckCircle2, Lock, Send, ShieldCheck, Sparkles } from "lucide-react";
+import type { ReactNode } from "react";
+import { useMemo } from "react";
 
 type FormField = {
     key: string;
     label: string;
-    type: 'text' | 'textarea' | 'number' | 'phone' | 'select' | 'checkbox';
+    type: "text" | "textarea" | "number" | "phone" | "select" | "checkbox";
     placeholder?: string;
     helper?: string;
     required?: boolean;
@@ -46,7 +40,7 @@ export default function PublicAffiliateForm() {
     const initialAnswers = useMemo(() => {
         const obj: Record<string, string | boolean> = {};
         cfg.fields.forEach((f) => {
-            obj[f.key] = f.type === 'checkbox' ? false : '';
+            obj[f.key] = f.type === "checkbox" ? false : "";
         });
         return obj;
     }, [cfg.fields]);
@@ -56,16 +50,16 @@ export default function PublicAffiliateForm() {
         website_url: string;
         answers: Record<string, string | boolean>;
     }>({
-        access_code: '',
-        website_url: '',
+        access_code: "",
+        website_url: "",
         answers: initialAnswers,
     });
 
     const requiredFields = cfg.fields.filter((f) => f.required);
     const completedRequired = requiredFields.filter((f) => {
         const val = form.data.answers[f.key];
-        if (f.type === 'checkbox') return val === true;
-        return String(val ?? '').trim() !== '';
+        if (f.type === "checkbox") return val === true;
+        return String(val ?? "").trim() !== "";
     }).length;
     const progressPct =
         requiredFields.length > 0
@@ -73,7 +67,7 @@ export default function PublicAffiliateForm() {
             : 100;
 
     const setAnswer = (key: string, value: string | boolean) => {
-        form.setData('answers', {
+        form.setData("answers", {
             ...form.data.answers,
             [key]: value,
         });
@@ -96,10 +90,7 @@ export default function PublicAffiliateForm() {
     return (
         <div className="min-h-screen bg-gradient-to-b from-[#09103A]/[0.06] via-[#F5F6FA] to-white px-3 py-6 text-[#101828] sm:px-6 sm:py-10">
             <Head title={`${cfg.title} · JUNSO Official`}>
-                <meta
-                    name="robots"
-                    content="noindex, nofollow, noarchive"
-                />
+                <meta name="robots" content="noindex, nofollow, noarchive" />
             </Head>
 
             <div className="mx-auto w-full max-w-2xl space-y-4">
@@ -212,7 +203,7 @@ export default function PublicAffiliateForm() {
                                 autoComplete="off"
                                 value={form.data.website_url}
                                 onChange={(e) =>
-                                    form.setData('website_url', e.target.value)
+                                    form.setData("website_url", e.target.value)
                                 }
                             />
                         </div>
@@ -223,7 +214,7 @@ export default function PublicAffiliateForm() {
                                 <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
                                     <span>Kelengkapan Data Wajib</span>
                                     <span className="tabular-nums text-[#09103A]">
-                                        {completedRequired} /{' '}
+                                        {completedRequired} /{" "}
                                         {requiredFields.length} ({progressPct}%)
                                     </span>
                                 </div>
@@ -254,7 +245,7 @@ export default function PublicAffiliateForm() {
                                     value={form.data.access_code}
                                     onChange={(e) =>
                                         form.setData(
-                                            'access_code',
+                                            "access_code",
                                             e.target.value,
                                         )
                                     }
@@ -279,8 +270,8 @@ export default function PublicAffiliateForm() {
                                     key={field.key}
                                     className={`rounded-2xl border bg-white p-5 shadow-xs transition-colors sm:p-6 ${
                                         err
-                                            ? 'border-rose-300 ring-1 ring-rose-100'
-                                            : 'border-slate-200/80 focus-within:border-[#09103A]/40'
+                                            ? "border-rose-300 ring-1 ring-rose-100"
+                                            : "border-slate-200/80 focus-within:border-[#09103A]/40"
                                     }`}
                                 >
                                     <label className="block text-sm font-semibold text-slate-900">
@@ -298,11 +289,11 @@ export default function PublicAffiliateForm() {
                                     )}
 
                                     <div className="mt-3">
-                                        {field.type === 'textarea' ? (
+                                        {field.type === "textarea" ? (
                                             <textarea
                                                 rows={3}
                                                 required={field.required}
-                                                value={String(val ?? '')}
+                                                value={String(val ?? "")}
                                                 onChange={(e) =>
                                                     setAnswer(
                                                         field.key,
@@ -311,14 +302,14 @@ export default function PublicAffiliateForm() {
                                                 }
                                                 placeholder={
                                                     field.placeholder ||
-                                                    'Tulis jawaban Kakak di sini...'
+                                                    "Tulis jawaban Kakak di sini..."
                                                 }
                                                 className="w-full rounded-xl border border-slate-300 bg-slate-50/40 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#09103A] focus:bg-white focus:ring-2 focus:ring-[#09103A]/15"
                                             />
-                                        ) : field.type === 'select' ? (
+                                        ) : field.type === "select" ? (
                                             <select
                                                 required={field.required}
-                                                value={String(val ?? '')}
+                                                value={String(val ?? "")}
                                                 onChange={(e) =>
                                                     setAnswer(
                                                         field.key,
@@ -341,7 +332,7 @@ export default function PublicAffiliateForm() {
                                                     ),
                                                 )}
                                             </select>
-                                        ) : field.type === 'checkbox' ? (
+                                        ) : field.type === "checkbox" ? (
                                             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 transition-colors hover:border-[#09103A]/30">
                                                 <input
                                                     type="checkbox"
@@ -358,37 +349,37 @@ export default function PublicAffiliateForm() {
                                                 <span className="text-xs leading-relaxed font-medium text-slate-800 sm:text-sm">
                                                     {field.options?.[0] ||
                                                         field.helper ||
-                                                        'Saya setuju data ini digunakan oleh JUNSO untuk keperluan program affiliate'}
+                                                        "Saya setuju data ini digunakan oleh JUNSO untuk keperluan program affiliate"}
                                                 </span>
                                             </label>
                                         ) : (
                                             <input
                                                 type={
-                                                    field.type === 'number'
-                                                        ? 'number'
-                                                        : field.type === 'phone'
-                                                          ? 'tel'
-                                                          : 'text'
+                                                    field.type === "number"
+                                                        ? "number"
+                                                        : field.type === "phone"
+                                                          ? "tel"
+                                                          : "text"
                                                 }
                                                 inputMode={
-                                                    field.type === 'number'
-                                                        ? 'numeric'
-                                                        : field.type === 'phone'
-                                                          ? 'tel'
-                                                          : 'text'
+                                                    field.type === "number"
+                                                        ? "numeric"
+                                                        : field.type === "phone"
+                                                          ? "tel"
+                                                          : "text"
                                                 }
                                                 min={
-                                                    field.type === 'number'
+                                                    field.type === "number"
                                                         ? 12
                                                         : undefined
                                                 }
                                                 max={
-                                                    field.type === 'number'
+                                                    field.type === "number"
                                                         ? 100
                                                         : undefined
                                                 }
                                                 required={field.required}
-                                                value={String(val ?? '')}
+                                                value={String(val ?? "")}
                                                 onChange={(e) =>
                                                     setAnswer(
                                                         field.key,
@@ -397,7 +388,7 @@ export default function PublicAffiliateForm() {
                                                 }
                                                 placeholder={
                                                     field.placeholder ||
-                                                    'Jawaban singkat'
+                                                    "Jawaban singkat"
                                                 }
                                                 className="h-11 w-full rounded-xl border border-slate-300 bg-slate-50/40 px-3.5 text-sm text-slate-900 outline-none focus:border-[#09103A] focus:bg-white focus:ring-2 focus:ring-[#09103A]/15"
                                             />
@@ -422,8 +413,8 @@ export default function PublicAffiliateForm() {
                             >
                                 <Send className="h-4 w-4" />
                                 {form.processing
-                                    ? 'Mengirim Data...'
-                                    : 'Kirim Data Affiliate JUNSO'}
+                                    ? "Mengirim Data..."
+                                    : "Kirim Data Affiliate JUNSO"}
                             </button>
                         </div>
                     </form>

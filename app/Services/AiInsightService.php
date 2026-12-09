@@ -219,7 +219,7 @@ class AiInsightService
             RfmSegment::Champions, RfmSegment::LoyalVip => 'Berikan akses prioritas restock / bundling VIP dan tawarkan penukaran '.$customer->points_balance.' poin.',
             RfmSegment::PotentialLoyalist => 'Tawarkan paket rutin lengkap (Cleanser + Sunscreen + Serum) agar naik menjadi Loyal VIP atau ajak gabung Junso Skin Club.',
             RfmSegment::AtRisk, RfmSegment::Hibernating => 'Kirim pengingat habis pakai + voucher win-back untuk pembelian ulang '.$primaryRec.'.',
-            RfmSegment::NewCustomer => 'Lakukan follow-up pemakaian hari ke-7 & edukasi cara pakai agar melakukan repeat order.',
+            RfmSegment::NewCustomer => 'Lakukan follow-up pemakaian hari ke-7 dan edukasi cara pakai agar melakukan repeat order.',
         };
 
         $greetingTime = $daysSince !== null && $daysSince > 35

@@ -12,6 +12,7 @@ use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\SkuBundleItem;
 use App\Models\User;
+use App\Services\CrmSettingsService;
 use App\Services\ErpReportService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -278,7 +279,7 @@ class SalesAnalyticsTest extends TestCase
         $seed = $this->seedSales();
         $owner = $this->user(UserRole::Owner, 'owner@junso.id');
 
-        app(\App\Services\CrmSettingsService::class)->update([
+        app(CrmSettingsService::class)->update([
             'junso_web_base_url' => 'https://junso.id',
             'junso_bridge_secret' => 'prod-bridge-secret',
         ]);

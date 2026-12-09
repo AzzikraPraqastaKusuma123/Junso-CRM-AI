@@ -237,7 +237,7 @@ class ActionService
                     ['label' => 'Tanggal', 'value' => Carbon::parse($p['task_date'])->locale('id')->translatedFormat('j M Y').($p['due_time'] ? ', jam '.$p['due_time'] : '')],
                     ['label' => 'Prioritas', 'value' => TaskPriority::from($p['priority'])->label()],
                 ])),
-                'ACC & kirim',
+                'ACC dan kirim',
             ],
             'review_task' => [
                 ($p['decision'] === 'completed' ? 'ACC tugas selesai: ' : 'Minta revisi: ').$p['task_title'],
@@ -255,12 +255,12 @@ class ActionService
                     ['label' => 'Izin', 'value' => $p['permission_label']],
                     $p['reason'] !== '' ? ['label' => 'Alasan', 'value' => $p['reason']] : null,
                 ])),
-                'ACC & kirim permintaan',
+                'ACC dan kirim permintaan',
             ],
             'report_admin' => [
                 'Laporkan masalah ke Administrator',
                 [['label' => 'Pesan', 'value' => $p['message']]],
-                'ACC & kirim ke Admin',
+                'ACC dan kirim ke Admin',
             ],
             default => ['Aksi', [], 'ACC'],
         };

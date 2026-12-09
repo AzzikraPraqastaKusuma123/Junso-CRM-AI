@@ -29,10 +29,10 @@ class DailyTaskController extends Controller
 
     private const CATEGORIES = [
         ['value' => 'operasional', 'label' => 'Operasional Harian'],
-        ['value' => 'packing_order', 'label' => 'Packing & Kirim Order'],
+        ['value' => 'packing_order', 'label' => 'Packing dan Kirim Order'],
         ['value' => 'cek_stok', 'label' => 'Cek Stok Gudang'],
         ['value' => 'crm_followup', 'label' => 'Follow-up Pelanggan CRM'],
-        ['value' => 'konten_live', 'label' => 'Konten & Live'],
+        ['value' => 'konten_live', 'label' => 'Konten dan Live'],
         ['value' => 'lainnya', 'label' => 'Lainnya'],
     ];
 
@@ -630,7 +630,7 @@ class DailyTaskController extends Controller
     private function authorizeTaskAccess(User $user, DailyTask $task): void
     {
         if (! $this->canActOnTask($user, $task)) {
-            abort(403, 'Anda tetap bisa berdiskusi lewat chat, namun perubahan status & keputusan hanya untuk Owner, pembuat, atau penerima NOT.');
+            abort(403, 'Anda tetap bisa berdiskusi lewat chat, namun perubahan status dan keputusan hanya untuk Owner, pembuat, atau penerima NOT.');
         }
     }
 

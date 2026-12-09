@@ -195,7 +195,7 @@ class ShopeeAdapter implements MarketplaceChannelInterface
                 'ok' => false,
                 'unconfigured' => true,
                 'mode' => 'live',
-                'message' => 'Akun Shopee belum terhubung. Lengkapi Partner ID & Partner Key di Setelan API lalu klik Sambungkan Akun Shopee.',
+                'message' => 'Akun Shopee belum terhubung. Lengkapi Partner ID dan Partner Key di Setelan API lalu klik Sambungkan Akun Shopee.',
             ];
         }
 

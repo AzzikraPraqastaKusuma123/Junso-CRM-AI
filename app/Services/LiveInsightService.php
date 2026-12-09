@@ -202,10 +202,10 @@ class LiveInsightService
             $pct = (int) round(($l['last7']['views'] - $l['prev7']['views']) / $l['prev7']['views'] * 100);
             $out[] = $pct >= 0
                 ? ['tone' => 'positive', 'title' => "View LIVE naik {$pct}%", 'text' => '7 hari terakhir dibanding 7 hari sebelumnya.']
-                : ['tone' => 'warning', 'title' => 'View LIVE turun '.abs($pct).'%', 'text' => 'Coba jam tayang terbaik & promo yang lebih kuat minggu ini.'];
+                : ['tone' => 'warning', 'title' => 'View LIVE turun '.abs($pct).'%', 'text' => 'Coba jam tayang terbaik dan promo yang lebih kuat minggu ini.'];
         }
         if ($l['orders_per_1000_views'] !== null && $l['total_views'] >= 1000 && $l['orders_per_1000_views'] < 2) {
-            $out[] = ['tone' => 'warning', 'title' => 'Konversi LIVE rendah', 'text' => "Hanya {$l['orders_per_1000_views']} pesanan per 1.000 view. Perkuat ajakan beli & pin produk."];
+            $out[] = ['tone' => 'warning', 'title' => 'Konversi LIVE rendah', 'text' => "Hanya {$l['orders_per_1000_views']} pesanan per 1.000 view. Perkuat ajakan beli dan pin produk."];
         }
         if (($c['pillars'][0] ?? null) !== null && $c['posts'] >= 3) {
             $p = $c['pillars'][0];
@@ -218,7 +218,7 @@ class LiveInsightService
     /** @param  array<string, mixed>  $facts */
     private function prompt(array $facts, bool $financial): string
     {
-        return 'Kamu analis marketing brand skincare Junso. Berdasarkan data JSON LIVE TikTok & konten video 30 hari berikut, '
+        return 'Kamu analis marketing brand skincare Junso. Berdasarkan data JSON LIVE TikTok dan konten video 30 hari berikut, '
             .'tulis analisis singkat (4–6 kalimat, bahasa Indonesia natural): kondisi performa, tren 7 hari terakhir vs sebelumnya, '
             .'jam/hari/host terbaik, konten yang berhasil, lalu 2–3 saran konkret untuk minggu ini. Gunakan **tebal** untuk angka penting. '
             .($financial ? '' : 'JANGAN menyebut rupiah atau angka keuangan. ')
@@ -232,7 +232,7 @@ class LiveInsightService
         $l = $facts['live'];
         $c = $facts['content'];
         if ($l['sessions'] === 0 && $c['posts'] === 0) {
-            return 'Belum ada data LIVE maupun konten dalam 30 hari terakhir. Catat LIVE di halaman LIVE & Konten (atau sambungkan TikTok Shop) agar analisis bisa dibuat.';
+            return 'Belum ada data LIVE maupun konten dalam 30 hari terakhir. Catat LIVE di halaman LIVE dan Konten (atau sambungkan TikTok Shop) agar analisis bisa dibuat.';
         }
 
         $parts = [];

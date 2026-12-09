@@ -166,7 +166,9 @@ export default function KaryawanDashboard() {
                                 <RefreshCw
                                     className={`h-3.5 w-3.5 ${syncingAll ? "animate-spin" : ""}`}
                                 />
-                                {syncingAll ? "Menyinkronkan…" : "Sinkron pesanan"}
+                                {syncingAll
+                                    ? "Menyinkronkan…"
+                                    : "Sinkron pesanan"}
                             </button>
                         </>
                     }
@@ -216,12 +218,16 @@ export default function KaryawanDashboard() {
                                     <p className="flex items-center gap-2 text-[13px] font-medium text-text-primary">
                                         <span
                                             className="h-2 w-2 shrink-0 rounded-full"
-                                            style={{ backgroundColor: channelColorHex(ch.code) }}
+                                            style={{
+                                                backgroundColor:
+                                                    channelColorHex(ch.code),
+                                            }}
                                         />
                                         {ch.label}
                                     </p>
                                     <p className="mt-0.5 text-xs text-text-muted tabular-nums">
-                                        {ch.orders_count} pesanan · {ch.units_count} pcs
+                                        {ch.orders_count} pesanan ·{" "}
+                                        {ch.units_count} pcs
                                     </p>
                                 </div>
                                 <div className="shrink-0 text-right">

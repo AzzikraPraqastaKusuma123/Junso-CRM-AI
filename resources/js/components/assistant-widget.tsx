@@ -88,19 +88,19 @@ const CAPABILITIES = [
     {
         icon: TrendingUp,
         title: "Penjualan",
-        desc: "Tren pesanan & kanal terkuat",
+        desc: "Tren pesanan dan kanal terkuat",
         prompt: "Ringkas performa penjualan 7 hari terakhir per kanal",
     },
     {
         icon: Package,
-        title: "Stok & Produk",
-        desc: "SKU menipis & produk terlaris",
+        title: "Stok dan Produk",
+        desc: "SKU menipis dan produk terlaris",
         prompt: "Produk mana yang stoknya menipis dan perlu restock?",
     },
     {
         icon: Radio,
-        title: "LIVE & Konten",
-        desc: "Jam LIVE terbaik & video unggulan",
+        title: "LIVE dan Konten",
+        desc: "Jam LIVE terbaik dan video unggulan",
         prompt: "Evaluasi performa LIVE dan konten TikTok minggu ini",
     },
     {
@@ -113,8 +113,8 @@ const CAPABILITIES = [
 
 const LOADING_PHASES = [
     "Membaca data terbaru dari database…",
-    "Menganalisis metrik & tren penjualan…",
-    "Menyusun ringkasan & strategi prioritas…",
+    "Menganalisis metrik dan tren penjualan…",
+    "Menyusun ringkasan dan strategi prioritas…",
 ];
 
 /* ------------------------------------------------------------------ */
@@ -186,7 +186,7 @@ export function AssistantWidget({
         };
     }, [open, expanded]);
 
-    // Update harian (otomatis cek ulang tiap 5 menit & saat tab aktif, agar laporan 07:00 WIB besok otomatis masuk tanpa refresh).
+    // Update harian (otomatis cek ulang tiap 5 menit dan saat tab aktif, agar laporan 07:00 WIB besok otomatis masuk tanpa refresh).
     useEffect(() => {
         let active = true;
         const fetchBriefing = (signal?: AbortSignal) => {
@@ -311,7 +311,7 @@ export function AssistantWidget({
                     pushError(
                         data?.errors?.file?.[0] ??
                             (res.status === 413
-                                ? "Ukuran file terlalu besar (maks. 10 MB)."
+                                ? "Ukuran file terlalu besar. Maksimal 10 MB."
                                 : `Gagal mengunggah ${file.name}.`),
                     );
                     continue;
@@ -529,7 +529,7 @@ export function AssistantWidget({
     }, [open, currentUrl]);
 
     useEffect(() => {
-        // Layar pembuka (belum ada pesan) tetap dari atas agar sapaan & pintasan terlihat.
+        // Layar pembuka (belum ada pesan) tetap dari atas agar sapaan dan pintasan terlihat.
         const el = scrollRef.current;
         if (!el) return;
         el.scrollTo({
@@ -674,7 +674,7 @@ export function AssistantWidget({
                     type="button"
                     onClick={() => setOpen(true)}
                     aria-label="Buka asisten"
-                    title="Asisten Junso (Ctrl + J)"
+                    title="Asisten Junso · Ctrl + J"
                     className="group fixed right-3 bottom-[5.25rem] z-40 inline-flex items-center gap-2.5 rounded-full bg-gradient-to-r from-[#09103a] via-[#13205e] to-[#1b2b73] p-1 text-white shadow-[0_10px_28px_-6px_rgb(9_16_58/0.45)] ring-1 ring-white/15 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_-6px_rgb(9_16_58/0.55)] active:scale-95 md:right-6 md:bottom-6 md:py-1.5 md:pr-4.5 md:pl-1.5"
                 >
                     <span className="relative">
@@ -702,8 +702,8 @@ export function AssistantWidget({
                             {unreadAdmin
                                 ? "Ada tanggapan baru"
                                 : !briefingSeen
-                                  ? "Analisis & strategi siap"
-                                  : "Tanya data & strategi · Ctrl+J"}
+                                  ? "Analisis dan strategi siap"
+                                  : "Tanya data dan strategi · Ctrl+J"}
                         </span>
                     </span>
                 </button>
@@ -754,7 +754,7 @@ export function AssistantWidget({
                                 </div>
                                 <p className="mt-0.5 truncate text-[11.5px] text-white/75">
                                     {aiEnabled
-                                        ? "Analisis & strategi bisnis"
+                                        ? "Analisis dan strategi bisnis"
                                         : "Laporan data real-time"}
                                 </p>
                             </div>
@@ -825,7 +825,7 @@ export function AssistantWidget({
                         </div>
                     </div>
 
-                    {/* Sub-bar Akses Cepat Laporan 07:00 WIB & Arsip 7 Hari */}
+                    {/* Sub-bar Akses Cepat Laporan 07:00 WIB dan Arsip 7 Hari */}
                     {briefing && messages.length > 0 && (
                         <div className="shrink-0 border-b border-border-subtle/80 bg-surface-muted/55 px-3.5 py-2 sm:px-6">
                             <div
@@ -962,7 +962,7 @@ export function AssistantWidget({
                                     </div>
                                 )}
 
-                                {/* Hero Card Laporan & Strategi Harian */}
+                                {/* Hero Card Laporan dan Strategi Harian */}
                                 {briefing && (
                                     <div className="overflow-hidden rounded-2xl border border-navy/20 bg-gradient-to-br from-[#09103a] via-[#111d58] to-[#1a296f] p-4 text-white shadow-md sm:p-5">
                                         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -972,7 +972,7 @@ export function AssistantWidget({
                                                 </span>
                                                 <div>
                                                     <p className="text-[14px] font-semibold tracking-tight text-white">
-                                                        Laporan &amp; Strategi
+                                                        Laporan dan Strategi
                                                         Hari Ini
                                                     </p>
                                                     <p className="text-[11.5px] text-white/75">
@@ -1013,7 +1013,7 @@ export function AssistantWidget({
                                                 onClick={() =>
                                                     void refreshBriefingNow()
                                                 }
-                                                title="Perbarui laporan & strategi hari ini dengan data terbaru"
+                                                title="Perbarui laporan dan strategi hari ini dengan data terbaru"
                                                 aria-label="Perbarui laporan hari ini"
                                                 className="inline-flex h-9.5 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 text-[12.5px] font-medium text-white transition-colors hover:bg-white/18 disabled:opacity-50"
                                             >
@@ -1165,7 +1165,7 @@ export function AssistantWidget({
                             )}
                     </div>
 
-                    {/* Input Composer (fixed anti-clipping & nyaman di mobile) */}
+                    {/* Input Composer (fixed anti-clipping dan nyaman di mobile) */}
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();
@@ -1282,7 +1282,7 @@ export function AssistantWidget({
                                     disabled={
                                         attachments.length >= MAX_ATTACHMENTS
                                     }
-                                    title="Lampirkan foto atau dokumen (maks. 10 MB)"
+                                    title="Lampirkan foto atau dokumen, maksimal 10 MB"
                                     aria-label="Lampirkan file"
                                     className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-surface hover:text-navy disabled:opacity-35"
                                 >
@@ -1494,7 +1494,7 @@ function MessageView({
                             b.type !== "line",
                     );
 
-                    // Di mode Layar Penuh: KPI di atas -> Grafik 2 kolom berdampingan -> Tabel Platform & Strategi rapi!
+                    // Di mode Layar Penuh: KPI di atas -> Grafik 2 kolom berdampingan -> Tabel Platform dan Strategi rapi!
                     if (wide && chartBlocks.length >= 2) {
                         return (
                             <div className="space-y-3">
@@ -1505,7 +1505,7 @@ function MessageView({
                                         wide
                                     />
                                 ))}
-                                {/* Maks 2 grafik per baris agar sumbu & label tetap terbaca; grafik terakhir yang ganjil dibuat selebar penuh. */}
+                                {/* Maks 2 grafik per baris agar sumbu dan label tetap terbaca; grafik terakhir yang ganjil dibuat selebar penuh. */}
                                 <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                                     {chartBlocks.map((b, i) => (
                                         <div
@@ -1615,7 +1615,7 @@ function MessageView({
 }
 
 /* ------------------------------------------------------------------ */
-/* File & kartu ACC                                                    */
+/* File dan kartu ACC                                                    */
 /* ------------------------------------------------------------------ */
 
 function FileIcon({

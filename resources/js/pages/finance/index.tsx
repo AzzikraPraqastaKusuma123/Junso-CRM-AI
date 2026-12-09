@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import {
     AlertTriangle,
     Info,
@@ -9,8 +9,8 @@ import {
     Save,
     Trash2,
     TrendingUp,
-} from 'lucide-react';
-import { useState } from 'react';
+} from "lucide-react";
+import { useState } from "react";
 import {
     btn,
     InfoTip,
@@ -19,9 +19,9 @@ import {
     Segmented,
     Tabs,
     WorkflowStepsBar,
-} from '@/components/ui';
-import { channelBadgeClass, formatRupiah } from '@/lib/format';
-import type { SharedProps } from '@/types';
+} from "@/components/ui";
+import { channelBadgeClass, formatRupiah } from "@/lib/format";
+import type { SharedProps } from "@/types";
 
 type ChannelProfitRow = {
     channel_id: number;
@@ -111,20 +111,20 @@ type FinanceProps = SharedProps & {
 };
 
 const formatDay = (iso: string) =>
-    new Date(iso).toLocaleDateString('id-ID', {
-        timeZone: 'Asia/Jakarta',
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
+    new Date(iso).toLocaleDateString("id-ID", {
+        timeZone: "Asia/Jakarta",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
     });
 
 const PERIODS = [
-    { key: 'today', label: 'Hari ini' },
-    { key: '7d', label: '7 hari' },
-    { key: '30d', label: '30 hari' },
-    { key: 'this_month', label: 'Bulan ini' },
-    { key: '90d', label: '90 hari' },
-    { key: 'all', label: 'Semua' },
+    { key: "today", label: "Hari ini" },
+    { key: "7d", label: "7 hari" },
+    { key: "30d", label: "30 hari" },
+    { key: "this_month", label: "Bulan ini" },
+    { key: "90d", label: "90 hari" },
+    { key: "all", label: "Semua" },
 ];
 
 export default function FinanceErpIndex() {
@@ -143,8 +143,8 @@ export default function FinanceErpIndex() {
     } = usePage<FinanceProps>().props;
 
     const [activeTab, setActiveTab] = useState<
-        'overview' | 'cogs' | 'expenses'
-    >('overview');
+        "overview" | "cogs" | "expenses"
+    >("overview");
     const [showExpenseModal, setShowExpenseModal] = useState(false);
 
     const [costDrafts, setCostDrafts] = useState<
@@ -166,7 +166,7 @@ export default function FinanceErpIndex() {
 
     const reconcileTikTokFinance = () => {
         router.post(
-            '/finance/reconcile-tiktok',
+            "/finance/reconcile-tiktok",
             {},
             {
                 preserveScroll: true,
@@ -178,7 +178,7 @@ export default function FinanceErpIndex() {
 
     const reconcileShopeeFinance = () => {
         router.post(
-            '/finance/reconcile-shopee',
+            "/finance/reconcile-shopee",
             {},
             {
                 preserveScroll: true,
@@ -190,7 +190,7 @@ export default function FinanceErpIndex() {
 
     const switchPeriod = (nextPeriod: string) => {
         router.get(
-            '/finance',
+            "/finance",
             { period: nextPeriod },
             { preserveState: true, replace: true },
         );
@@ -204,7 +204,7 @@ export default function FinanceErpIndex() {
         }));
 
         router.put(
-            '/finance/sku-costs',
+            "/finance/sku-costs",
             { items },
             {
                 preserveScroll: true,
@@ -232,11 +232,11 @@ export default function FinanceErpIndex() {
                                     className={btn.secondary}
                                 >
                                     <RefreshCw
-                                        className={`h-3.5 w-3.5 ${reconcilingTikTok ? 'animate-spin' : ''}`}
+                                        className={`h-3.5 w-3.5 ${reconcilingTikTok ? "animate-spin" : ""}`}
                                     />
                                     {reconcilingTikTok
-                                        ? 'Rekonsiliasi...'
-                                        : 'Rekonsiliasi TikTok'}
+                                        ? "Rekonsiliasi..."
+                                        : "Rekonsiliasi TikTok"}
                                 </button>
                             )}
                             {shopeeReconciliation?.connected && (
@@ -247,15 +247,15 @@ export default function FinanceErpIndex() {
                                     className={btn.secondary}
                                 >
                                     <RefreshCw
-                                        className={`h-3.5 w-3.5 ${reconcilingShopee ? 'animate-spin' : ''}`}
+                                        className={`h-3.5 w-3.5 ${reconcilingShopee ? "animate-spin" : ""}`}
                                     />
                                     {reconcilingShopee
-                                        ? 'Rekonsiliasi...'
-                                        : 'Rekonsiliasi Shopee'}
+                                        ? "Rekonsiliasi..."
+                                        : "Rekonsiliasi Shopee"}
                                 </button>
                             )}
                             <Link
-                                href={`/reports/executive-print?period=${period === '7d' || period === '90d' ? '30d' : period}`}
+                                href={`/reports/executive-print?period=${period === "7d" || period === "90d" ? "30d" : period}`}
                                 className={btn.secondary}
                             >
                                 <Printer className="h-3.5 w-3.5" />
@@ -286,13 +286,13 @@ export default function FinanceErpIndex() {
                     value={activeTab}
                     onChange={setActiveTab}
                     tabs={[
-                        { key: 'overview', label: 'Laba per kanal' },
-                        { key: 'cogs', label: 'HPP produk' },
-                        { key: 'expenses', label: 'Biaya operasional' },
+                        { key: "overview", label: "Laba per kanal" },
+                        { key: "cogs", label: "HPP produk" },
+                        { key: "expenses", label: "Biaya operasional" },
                     ]}
                 />
 
-                {kpis.orders_count === 0 && period !== 'all' && (
+                {kpis.orders_count === 0 && period !== "all" && (
                     <div className="flex flex-col gap-3 rounded-xl border border-border-subtle bg-surface px-4 py-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-start gap-2.5 text-[13px]">
                             <Info className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" />
@@ -301,8 +301,8 @@ export default function FinanceErpIndex() {
                                 angkanya Rp 0.
                                 {lastPaidOrderAt && (
                                     <span className="text-text-muted">
-                                        {' '}
-                                        Pesanan lunas terakhir:{' '}
+                                        {" "}
+                                        Pesanan lunas terakhir:{" "}
                                         {formatDay(lastPaidOrderAt)}.
                                     </span>
                                 )}
@@ -311,7 +311,7 @@ export default function FinanceErpIndex() {
                         {lastPaidOrderAt && (
                             <button
                                 type="button"
-                                onClick={() => switchPeriod('all')}
+                                onClick={() => switchPeriod("all")}
                                 className={`${btn.secondary} shrink-0`}
                             >
                                 Lihat semua periode
@@ -325,17 +325,17 @@ export default function FinanceErpIndex() {
                         <div className="flex items-center gap-2">
                             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
                             <span>
-                                Ada{' '}
+                                Ada{" "}
                                 <strong>
                                     {kpis.missing_cogs_skus} SKU satuan
-                                </strong>{' '}
-                                yang belum diisi HPP modalnya (Rp 0), sehingga
-                                laba terlihat lebih tinggi dari riil.
+                                </strong>{" "}
+                                yang belum diisi HPP modalnya, sehingga laba
+                                terlihat lebih tinggi dari riil.
                             </span>
                         </div>
                         <button
                             type="button"
-                            onClick={() => setActiveTab('cogs')}
+                            onClick={() => setActiveTab("cogs")}
                             className="rounded-lg bg-amber-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-700"
                         >
                             Isi HPP Sekarang
@@ -360,7 +360,7 @@ export default function FinanceErpIndex() {
                     <div className="rounded-2xl border border-border-subtle bg-surface p-4">
                         <p className="text-[11px] font-medium text-text-muted">
                             Net Payout Kanal
-                            <InfoTip text="Dana bersih yang cair ke rekening toko setelah dipotong komisi & biaya admin marketplace. Klik Rekonsiliasi TikTok untuk angka asli dari statement TikTok." />
+                            <InfoTip text="Dana bersih yang cair ke rekening toko setelah dipotong komisi dan biaya admin marketplace. Klik Rekonsiliasi TikTok untuk angka asli dari statement TikTok." />
                         </p>
                         <p className="tabular-nums mt-1 text-lg font-semibold text-navy sm:text-xl">
                             {formatRupiah(kpis.net_payout)}
@@ -373,7 +373,7 @@ export default function FinanceErpIndex() {
                     <div className="rounded-2xl border border-border-subtle bg-surface p-4">
                         <p className="text-[11px] font-medium text-text-muted">
                             HPP Modal + Kemasan
-                            <InfoTip text="Harga Pokok Penjualan (modal maklon/produk) ditambah biaya box, bubble wrap, dan kartu packing per unit terjual." />
+                            <InfoTip text="Harga Pokok Penjualan, yaitu modal maklon atau produk, ditambah biaya box, bubble wrap, dan kartu packing per unit terjual." />
                         </p>
                         <p className="tabular-nums mt-1 text-lg font-semibold text-rose-700 sm:text-xl">
                             {formatRupiah(
@@ -411,7 +411,7 @@ export default function FinanceErpIndex() {
                     </div>
                 </div>
 
-                {/* Strip Penjualan Lunas/Belum Lunas & Pembelian PO (selaras Dashboard Accurate) */}
+                {/* Strip Penjualan Lunas/Belum Lunas dan Pembelian PO (selaras Dashboard Accurate) */}
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
                         <div className="flex items-center justify-between text-xs font-semibold text-text-primary">
@@ -431,7 +431,7 @@ export default function FinanceErpIndex() {
                             </div>
                             <div className="text-right">
                                 <p className="text-[11px] text-text-muted">
-                                    Belum Lunas ({kpis.unpaid_sales_count ?? 0}{' '}
+                                    Belum Lunas ({kpis.unpaid_sales_count ?? 0}{" "}
                                     order)
                                 </p>
                                 <p className="tabular-nums mt-0.5 text-sm font-semibold text-rose-700">
@@ -515,7 +515,7 @@ export default function FinanceErpIndex() {
                     </div>
                 </div>
 
-                {activeTab === 'overview' && (
+                {activeTab === "overview" && (
                     <div className="space-y-3.5">
                         <SectionCard title="Profitabilitas per Kanal Penjualan">
                             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -531,60 +531,60 @@ export default function FinanceErpIndex() {
                                                 {ch.channel_name}
                                             </span>
                                             <span className="tabular-nums text-[11px] font-semibold text-text-muted">
-                                                {ch.orders_count} order ·{' '}
+                                                {ch.orders_count} order ·{" "}
                                                 {ch.units_sold} pcs
                                             </span>
                                         </div>
                                         <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-text-muted">
                                             <span
-                                                className={`h-1.5 w-1.5 shrink-0 rounded-full ${ch.connected ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                                                className={`h-1.5 w-1.5 shrink-0 rounded-full ${ch.connected ? "bg-emerald-500" : "bg-slate-300"}`}
                                             />
                                             {!ch.connected
-                                                ? 'Belum terhubung, belum ada data'
+                                                ? "Belum terhubung, belum ada data"
                                                 : ch.last_paid_at
                                                   ? `Terhubung · pesanan lunas terakhir ${formatDay(ch.last_paid_at)}`
-                                                  : 'Terhubung · belum ada pesanan lunas'}
+                                                  : "Terhubung · belum ada pesanan lunas"}
                                         </p>
-                                        {ch.channel_code === 'tiktok' &&
+                                        {ch.channel_code === "tiktok" &&
                                             tiktokReconciliation &&
                                             tiktokReconciliation.total_paid_orders >
                                                 0 && (
                                                 <p className="mt-1 text-[11px] font-medium text-navy">
-                                                    Fee TikTok:{' '}
+                                                    Fee TikTok:{" "}
                                                     {
                                                         tiktokReconciliation.reconciled_orders
                                                     }
                                                     /
                                                     {
                                                         tiktokReconciliation.total_paid_orders
-                                                    }{' '}
+                                                    }{" "}
                                                     pesanan memakai angka resmi
                                                     TikTok
                                                     {tiktokReconciliation.pending_orders >
                                                     0
-                                                        ? ` · ${tiktokReconciliation.pending_orders} menunggu data TikTok (potongan belum dihitung)`
-                                                        : ''}
+                                                        ? ` · ${tiktokReconciliation.pending_orders} menunggu data potongan TikTok`
+                                                        : ""}
                                                 </p>
                                             )}
-                                        {ch.channel_code === 'shopee' &&
+                                        {ch.channel_code === "shopee" &&
                                             shopeeReconciliation &&
                                             shopeeReconciliation.total_paid_orders >
                                                 0 && (
                                                 <p className="mt-1 text-[11px] font-medium text-navy">
-                                                    Escrow Shopee:{' '}
+                                                    Escrow Shopee:{" "}
                                                     {
                                                         shopeeReconciliation.reconciled_orders
                                                     }
                                                     /
                                                     {
                                                         shopeeReconciliation.total_paid_orders
-                                                    }{' '}
+                                                    }{" "}
                                                     pesanan memakai angka escrow
                                                     resmi
                                                     {shopeeReconciliation.pending_orders >
                                                     0
                                                         ? ` · ${shopeeReconciliation.pending_orders} menunggu escrow`
-                                                        : ''}
+                                                        : ""}
                                                 </p>
                                             )}
 
@@ -622,7 +622,7 @@ export default function FinanceErpIndex() {
                                                     Profit Kanal
                                                 </span>
                                                 <span
-                                                    className={`text-sm font-semibold ${ch.net_profit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}
+                                                    className={`text-sm font-semibold ${ch.net_profit >= 0 ? "text-emerald-700" : "text-rose-700"}`}
                                                 >
                                                     {formatRupiah(
                                                         ch.net_profit,
@@ -637,7 +637,7 @@ export default function FinanceErpIndex() {
                     </div>
                 )}
 
-                {activeTab === 'cogs' && (
+                {activeTab === "cogs" && (
                     <SectionCard
                         title="Modal Produk dan Margin"
                         subtitle="Paket Bundle otomatis menjumlahkan modal HPP komponen penyusunnya."
@@ -650,8 +650,8 @@ export default function FinanceErpIndex() {
                             >
                                 <Save className="h-3.5 w-3.5" />
                                 {savingCosts
-                                    ? 'Menyimpan...'
-                                    : 'Simpan Semua HPP'}
+                                    ? "Menyimpan..."
+                                    : "Simpan Semua HPP"}
                             </button>
                         }
                     >
@@ -670,7 +670,7 @@ export default function FinanceErpIndex() {
                                                 {s.name}
                                             </p>
                                             <p className="text-[11px] text-text-muted">
-                                                Jual {formatRupiah(s.price)} ·{' '}
+                                                Jual {formatRupiah(s.price)} ·{" "}
                                                 {s.units_sold} pcs terjual
                                             </p>
                                         </div>
@@ -861,7 +861,7 @@ export default function FinanceErpIndex() {
                                                 {s.units_sold} pcs
                                             </td>
                                             <td
-                                                className={`py-2.5 pl-2 text-right font-semibold ${s.estimated_profit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}
+                                                className={`py-2.5 pl-2 text-right font-semibold ${s.estimated_profit >= 0 ? "text-emerald-700" : "text-rose-700"}`}
                                             >
                                                 {formatRupiah(
                                                     s.estimated_profit,
@@ -875,7 +875,7 @@ export default function FinanceErpIndex() {
                     </SectionCard>
                 )}
 
-                {activeTab === 'expenses' && (
+                {activeTab === "expenses" && (
                     <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
                         <SectionCard
                             title="Ringkasan per Kategori"
@@ -986,26 +986,26 @@ function LineRow({
     label,
     value,
     bold = false,
-    tone = 'normal',
+    tone = "normal",
 }: {
     label: string;
     value: string;
     bold?: boolean;
-    tone?: 'normal' | 'muted';
+    tone?: "normal" | "muted";
 }) {
     return (
         <div className="flex items-center justify-between gap-2">
             <span
                 className={
-                    tone === 'muted'
-                        ? 'text-text-muted'
-                        : 'font-medium text-text-primary'
+                    tone === "muted"
+                        ? "text-text-muted"
+                        : "font-medium text-text-primary"
                 }
             >
                 {label}
             </span>
             <span
-                className={`${bold ? 'font-semibold text-navy' : tone === 'muted' ? 'text-text-muted' : 'font-semibold text-text-primary'}`}
+                className={`${bold ? "font-semibold text-navy" : tone === "muted" ? "text-text-muted" : "font-semibold text-text-primary"}`}
             >
                 {value}
             </span>
@@ -1024,20 +1024,20 @@ function AddExpenseModal({
 }) {
     const form = useForm({
         expense_date: new Date().toISOString().slice(0, 10),
-        category: categories[0]?.value ?? 'ads_meta',
-        channel_id: '' as string | number,
-        title: '',
+        category: categories[0]?.value ?? "ads_meta",
+        channel_id: "" as string | number,
+        title: "",
         amount: 0,
-        note: '',
+        note: "",
     });
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         form.transform((data) => ({
             ...data,
-            channel_id: data.channel_id === '' ? null : Number(data.channel_id),
+            channel_id: data.channel_id === "" ? null : Number(data.channel_id),
         }));
-        form.post('/finance/expenses', {
+        form.post("/finance/expenses", {
             preserveScroll: true,
             onSuccess: () => onClose(),
         });
@@ -1066,7 +1066,7 @@ function AddExpenseModal({
                             required
                             value={form.data.expense_date}
                             onChange={(e) =>
-                                form.setData('expense_date', e.target.value)
+                                form.setData("expense_date", e.target.value)
                             }
                             className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                         />
@@ -1081,7 +1081,7 @@ function AddExpenseModal({
                             min={1}
                             value={form.data.amount}
                             onChange={(e) =>
-                                form.setData('amount', Number(e.target.value))
+                                form.setData("amount", Number(e.target.value))
                             }
                             className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                         />
@@ -1096,7 +1096,7 @@ function AddExpenseModal({
                         <select
                             value={form.data.category}
                             onChange={(e) =>
-                                form.setData('category', e.target.value)
+                                form.setData("category", e.target.value)
                             }
                             className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
                         >
@@ -1114,11 +1114,11 @@ function AddExpenseModal({
                         <select
                             value={form.data.channel_id}
                             onChange={(e) =>
-                                form.setData('channel_id', e.target.value)
+                                form.setData("channel_id", e.target.value)
                             }
                             className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
                         >
-                            <option value="">Umum (Semua Toko)</option>
+                            <option value="">Semua Toko</option>
                             {channels.map((ch) => (
                                 <option key={ch.id} value={ch.id}>
                                     {ch.name}
@@ -1135,7 +1135,7 @@ function AddExpenseModal({
                     <input
                         required
                         value={form.data.title}
-                        onChange={(e) => form.setData('title', e.target.value)}
+                        onChange={(e) => form.setData("title", e.target.value)}
                         placeholder="Contoh: TikTok Ads Paket Acne Care"
                         className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                     />
@@ -1147,7 +1147,7 @@ function AddExpenseModal({
                     </label>
                     <input
                         value={form.data.note}
-                        onChange={(e) => form.setData('note', e.target.value)}
+                        onChange={(e) => form.setData("note", e.target.value)}
                         placeholder="No. invoice / keterangan singkat"
                         className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                     />
@@ -1166,7 +1166,7 @@ function AddExpenseModal({
                         disabled={form.processing}
                         className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
-                        {form.processing ? 'Menyimpan...' : 'Simpan Biaya'}
+                        {form.processing ? "Menyimpan..." : "Simpan Biaya"}
                     </button>
                 </div>
             </form>

@@ -1,9 +1,9 @@
-import { router } from '@inertiajs/react';
-import { Check, KeyRound, ShieldQuestion, X } from 'lucide-react';
-import { useState } from 'react';
-import { SectionCard } from '@/components/ui';
-import { formatDateTime } from '@/lib/format';
-import type { PermissionCode, PermissionOption } from '@/types';
+import { router } from "@inertiajs/react";
+import { Check, KeyRound, ShieldQuestion, X } from "lucide-react";
+import { useState } from "react";
+import { SectionCard } from "@/components/ui";
+import { formatDateTime } from "@/lib/format";
+import type { PermissionCode, PermissionOption } from "@/types";
 
 export type PermissionUser = {
     id: number;
@@ -21,23 +21,23 @@ export type AccessRequestRow = {
     permission: PermissionCode;
     permission_label: string;
     reason: string | null;
-    status: 'pending' | 'approved' | 'rejected';
+    status: "pending" | "approved" | "rejected";
     admin_note: string | null;
     decider: string | null;
     created_at: string | null;
     decided_at: string | null;
 };
 
-const statusStyle: Record<AccessRequestRow['status'], string> = {
-    pending: 'border-amber-200 bg-amber-50 text-amber-800',
-    approved: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-    rejected: 'border-rose-200 bg-rose-50 text-rose-700',
+const statusStyle: Record<AccessRequestRow["status"], string> = {
+    pending: "border-amber-200 bg-amber-50 text-amber-800",
+    approved: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    rejected: "border-rose-200 bg-rose-50 text-rose-700",
 };
 
-const statusLabel: Record<AccessRequestRow['status'], string> = {
-    pending: 'Menunggu',
-    approved: 'Disetujui',
-    rejected: 'Ditolak',
+const statusLabel: Record<AccessRequestRow["status"], string> = {
+    pending: "Menunggu",
+    approved: "Disetujui",
+    rejected: "Ditolak",
 };
 
 /** Daftar permintaan akses dari Owner/Karyawan untuk diputuskan Administrator. */
@@ -50,13 +50,13 @@ export function AccessRequestsCard({
 }) {
     const [notes, setNotes] = useState<Record<number, string>>({});
     const [busy, setBusy] = useState<number | null>(null);
-    const pending = requests.filter((r) => r.status === 'pending').length;
+    const pending = requests.filter((r) => r.status === "pending").length;
 
-    const decide = (r: AccessRequestRow, decision: 'approve' | 'reject') => {
+    const decide = (r: AccessRequestRow, decision: "approve" | "reject") => {
         setBusy(r.id);
         router.post(
             `/access-requests/${r.id}/decide`,
-            { decision, note: notes[r.id] ?? '' },
+            { decision, note: notes[r.id] ?? "" },
             { preserveScroll: true, onFinish: () => setBusy(null) },
         );
     };
@@ -88,9 +88,9 @@ export function AccessRequestsCard({
                             >
                                 <div className="min-w-0 space-y-1">
                                     <p className="font-semibold text-text-primary">
-                                        {r.user ?? 'Pengguna'}{' '}
+                                        {r.user ?? "Pengguna"}{" "}
                                         <span className="font-normal text-text-muted">
-                                            ({r.role ?? '-'}) meminta{' '}
+                                            ({r.role ?? "-"}) meminta{" "}
                                         </span>
                                         {r.permission_label}
                                     </p>
@@ -101,16 +101,16 @@ export function AccessRequestsCard({
                                     )}
                                     <p className="text-[11px] text-text-muted">
                                         {formatDateTime(r.created_at)}
-                                        {r.status !== 'pending' &&
-                                            ` · ${statusLabel[r.status]} oleh ${r.decider ?? '-'} ${formatDateTime(r.decided_at)}`}
+                                        {r.status !== "pending" &&
+                                            ` · ${statusLabel[r.status]} oleh ${r.decider ?? "-"} ${formatDateTime(r.decided_at)}`}
                                         {r.admin_note &&
                                             ` · Catatan: ${r.admin_note}`}
                                     </p>
                                 </div>
-                                {r.status === 'pending' && canDecide ? (
+                                {r.status === "pending" && canDecide ? (
                                     <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                                         <input
-                                            value={notes[r.id] ?? ''}
+                                            value={notes[r.id] ?? ""}
                                             onChange={(e) =>
                                                 setNotes({
                                                     ...notes,
@@ -123,7 +123,7 @@ export function AccessRequestsCard({
                                         <button
                                             type="button"
                                             disabled={busy === r.id}
-                                            onClick={() => decide(r, 'approve')}
+                                            onClick={() => decide(r, "approve")}
                                             className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                                         >
                                             <Check className="h-3.5 w-3.5" />
@@ -132,7 +132,7 @@ export function AccessRequestsCard({
                                         <button
                                             type="button"
                                             disabled={busy === r.id}
-                                            onClick={() => decide(r, 'reject')}
+                                            onClick={() => decide(r, "reject")}
                                             className="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-200 px-2.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                                         >
                                             <X className="h-3.5 w-3.5" />
@@ -259,7 +259,7 @@ export function PermissionMatrixCard({
                     <li key={o.value}>
                         <span className="font-semibold text-text-primary">
                             {o.label}:
-                        </span>{' '}
+                        </span>{" "}
                         {o.description}
                     </li>
                 ))}
@@ -277,7 +277,7 @@ export type PasswordHelpRow = {
     contact: string | null;
     message: string | null;
     ip_address: string | null;
-    status: 'pending' | 'resolved';
+    status: "pending" | "resolved";
     resolver: string | null;
     created_at: string | null;
     resolved_at: string | null;
@@ -293,9 +293,9 @@ export function PasswordHelpCard({
     canManage: boolean;
     onReset: (userId: number) => void;
 }) {
-    const pending = requests.filter((r) => r.status === 'pending').length;
+    const pending = requests.filter((r) => r.status === "pending").length;
     const waLink = (contact: string) => {
-        const digits = contact.replace(/\D/g, '').replace(/^0/, '62');
+        const digits = contact.replace(/\D/g, "").replace(/^0/, "62");
         return digits.length >= 9 ? `https://wa.me/${digits}` : null;
     };
 
@@ -333,10 +333,10 @@ export function PasswordHelpCard({
                                                 <span className="text-rose-600">
                                                     Email tidak terdaftar
                                                 </span>
-                                            )}{' '}
+                                            )}{" "}
                                             <span className="font-normal text-text-muted">
                                                 {r.email}
-                                                {r.role ? ` · ${r.role}` : ''}
+                                                {r.role ? ` · ${r.role}` : ""}
                                             </span>
                                         </p>
                                         {r.message && (
@@ -348,7 +348,7 @@ export function PasswordHelpCard({
                                             {formatDateTime(r.created_at)}
                                             {r.contact && (
                                                 <>
-                                                    {' · WA: '}
+                                                    {" · WA: "}
                                                     {wa ? (
                                                         <a
                                                             href={wa}
@@ -365,11 +365,11 @@ export function PasswordHelpCard({
                                             )}
                                             {r.ip_address &&
                                                 ` · IP ${r.ip_address}`}
-                                            {r.status === 'resolved' &&
-                                                ` · Selesai oleh ${r.resolver ?? '-'} ${formatDateTime(r.resolved_at)}`}
+                                            {r.status === "resolved" &&
+                                                ` · Selesai oleh ${r.resolver ?? "-"} ${formatDateTime(r.resolved_at)}`}
                                         </p>
                                     </div>
-                                    {r.status === 'pending' && canManage ? (
+                                    {r.status === "pending" && canManage ? (
                                         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                                             {r.user_id !== null && (
                                                 <button
@@ -403,14 +403,14 @@ export function PasswordHelpCard({
                                     ) : (
                                         <span
                                             className={`shrink-0 self-start rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-                                                r.status === 'pending'
-                                                    ? 'border-amber-200 bg-amber-50 text-amber-800'
-                                                    : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                                r.status === "pending"
+                                                    ? "border-amber-200 bg-amber-50 text-amber-800"
+                                                    : "border-emerald-200 bg-emerald-50 text-emerald-700"
                                             }`}
                                         >
-                                            {r.status === 'pending'
-                                                ? 'Menunggu'
-                                                : 'Selesai'}
+                                            {r.status === "pending"
+                                                ? "Menunggu"
+                                                : "Selesai"}
                                         </span>
                                     )}
                                 </li>

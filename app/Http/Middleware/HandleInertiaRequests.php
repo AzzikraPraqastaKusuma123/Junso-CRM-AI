@@ -18,6 +18,7 @@ use App\Models\SyncLog;
 use App\Models\SystemAlert;
 use App\Models\User;
 use App\Services\ActivityService;
+use App\Services\Assistant\BriefingService;
 use App\Services\Assistant\GeminiAssistant;
 use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
@@ -292,8 +293,8 @@ class HandleInertiaRequests extends Middleware
                                 .': '.Str::limit($latestMessage->message, 80))
                             : null;
 
-                        $sourceLabel = $task->source_label === 'Tugas Harian & Feedback'
-                            ? 'Chat & Tugas'
+                        $sourceLabel = $task->source_label === 'Tugas Harian dan Feedback'
+                            ? 'Chat dan Tugas'
                             : $task->source_label;
 
                         return [
@@ -349,7 +350,7 @@ class HandleInertiaRequests extends Middleware
             'name' => (string) $settings->get('assistant_name') ?: 'Asisten Junso',
             'avatar_url' => $avatar !== '' ? route('assistant.avatar', ['v' => crc32($avatar)]) : null,
             'ai' => app(GeminiAssistant::class)->isConfigured(),
-            'briefing_time' => app(\App\Services\Assistant\BriefingService::class)->briefingTime(),
+            'briefing_time' => app(BriefingService::class)->briefingTime(),
         ];
     }
 

@@ -134,7 +134,7 @@ class TikTokContentService
             $this->alerts()->report(
                 code: 'tiktok_content.not_connected',
                 title: 'TikTok Display API (Video Organik) belum di-authorize',
-                message: 'Client Key & Secret sudah diisi, tetapi akun TikTok resmi (@junsoofficial) belum disambungkan.',
+                message: 'Client Key dan Secret sudah diisi, tetapi akun TikTok resmi (@junsoofficial) belum disambungkan.',
                 severity: SystemAlert::SEVERITY_WARNING,
                 actionHint: 'Buka Setelan API (/settings) → kartu Konten TikTok lalu klik tombol Sambungkan Akun TikTok.',
                 actionUrl: '/settings',

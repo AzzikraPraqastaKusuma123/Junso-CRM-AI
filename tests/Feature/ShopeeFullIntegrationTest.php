@@ -14,6 +14,7 @@ use App\Models\OmnichannelOrder;
 use App\Models\SyncLog;
 use App\Models\SystemAlert;
 use App\Models\User;
+use App\Services\Channels\ShopeeAdapter;
 use App\Services\CrmSettingsService;
 use App\Services\ShopeeContentLiveService;
 use App\Services\ShopeeFinanceSyncService;
@@ -388,7 +389,7 @@ class ShopeeFullIntegrationTest extends TestCase
             ]),
         ]);
 
-        $orders = app(\App\Services\Channels\ShopeeAdapter::class)->fetchOrders($channel, now()->subDays(30));
+        $orders = app(ShopeeAdapter::class)->fetchOrders($channel, now()->subDays(30));
 
         $this->assertCount(2, $orders);
         $this->assertSame(['W1_ORD', 'W2_ORD'], array_column($orders, 'external_order_id'));

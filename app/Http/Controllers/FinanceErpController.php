@@ -165,7 +165,7 @@ class FinanceErpController extends Controller
             ]);
         }
 
-        return back()->with('success', 'HPP modal & biaya kemasan produk berhasil diperbarui.');
+        return back()->with('success', 'HPP modal dan biaya kemasan produk berhasil diperbarui.');
     }
 
     /**
