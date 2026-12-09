@@ -19,6 +19,7 @@
             $fields = is_array($form->fields) ? $form->fields : [];
             $requireCode = (bool) ($form->require_access_code && trim((string) $form->access_code) !== '');
             $successMsg = session('success');
+            $referenceCode = session('reference_code');
             $errorMsg = session('error');
         @endphp
 
@@ -110,6 +111,13 @@
                         <p class="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-600">
                             {{ $successMsg }}
                         </p>
+                        @if ($referenceCode)
+                            <div class="mx-auto mt-5 max-w-xs rounded-2xl border border-slate-200 bg-slate-50 px-5 py-4">
+                                <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Nomor Pendaftaran</p>
+                                <p class="mt-1 select-all font-mono text-2xl font-bold tracking-widest text-[#09103A]">{{ $referenceCode }}</p>
+                                <p class="mt-1.5 text-[11px] leading-relaxed text-slate-500">Simpan / screenshot nomor ini. Sebutkan nomor ini saat menghubungi tim JUNSO agar data Kakak cepat dicek.</p>
+                            </div>
+                        @endif
                         <div class="mt-6">
                             <a
                                 href="{{ url('/f/'.$form->slug) }}"
@@ -276,7 +284,7 @@
             </div>
         </main>
 
-        <script>
+        <script nonce="{{ $cspNonce ?? '' }}">
             (function () {
                 var form = document.getElementById('junso-affiliate-form');
                 if (!form) return;

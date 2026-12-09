@@ -8,6 +8,7 @@ use App\Services\AffiliateFormService;
 use App\Services\TikTokAffiliateSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -25,12 +26,39 @@ class PublicAffiliateFormController extends Controller
 
         $form = AffiliateForm::query()->where('slug', $slug)->firstOrFail();
 
+        // Nonce sekali pakai: hanya script resmi di halaman ini yang boleh berjalan.
+        $nonce = Str::random(32);
+
         return response()
             ->view('public-affiliate-form', [
                 'form' => $form,
+                'cspNonce' => $nonce,
             ])
             ->header('X-Robots-Tag', 'noindex, nofollow, noarchive')
-            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->header('Content-Security-Policy', self::contentSecurityPolicy($nonce));
+    }
+
+    /**
+     * CSP ketat khusus form publik: tidak bisa dibingkai situs lain, tidak memuat script luar,
+     * dan data hanya boleh dikirim ke server JUNSO sendiri.
+     */
+    public static function contentSecurityPolicy(string $nonce): string
+    {
+        $dev = app()->environment('local') && is_file(public_path('hot')) ? ' http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*' : '';
+
+        return implode('; ', [
+            "default-src 'self'",
+            "script-src 'self' 'nonce-{$nonce}'{$dev}",
+            "style-src 'self' 'unsafe-inline' https://fonts.bunny.net{$dev}",
+            "font-src 'self' https://fonts.bunny.net data:",
+            "img-src 'self' data:",
+            "connect-src 'self'{$dev}",
+            "form-action 'self'",
+            "frame-ancestors 'none'",
+            "base-uri 'none'",
+            "object-src 'none'",
+        ]);
     }
 
     public function submit(
@@ -128,6 +156,23 @@ class PublicAffiliateFormController extends Controller
 
         $structured = $service->extractStructuredColumns($form, $cleanAnswers);
 
+        // Kirim ganda (dobel klik / tekan kirim ulang) untuk akun yang sama dalam 24 jam: jangan buat data kembar.
+        $duplicate = AffiliateSubmission::query()
+            ->where('affiliate_form_id', $form->id)
+            ->where('submitted_at', '>=', now()->subDay())
+            ->when(
+                filled($structured['whatsapp_normalized'] ?? null),
+                fn ($q) => $q->where('whatsapp_normalized', $structured['whatsapp_normalized']),
+                fn ($q) => $q->where('submitted_ip', $request->ip())->where('full_name', $structured['full_name'] ?? ''),
+            )
+            ->where('tiktok_username', $structured['tiktok_username'] ?? null)
+            ->first();
+        if ($duplicate !== null) {
+            return back()
+                ->with('success', 'Data akun ini sudah kami terima sebelumnya, tidak perlu dikirim ulang.')
+                ->with('reference_code', $duplicate->reference_code);
+        }
+
         $submission = AffiliateSubmission::query()->create([
             'affiliate_form_id' => $form->id,
             ...$structured,
@@ -149,9 +194,8 @@ class PublicAffiliateFormController extends Controller
             }
         }
 
-        return back()->with(
-            'success',
-            $form->thank_you_message ?: 'Terima kasih! Data akun affiliate Kakak berhasil disimpan.'
-        );
+        return back()
+            ->with('success', $form->thank_you_message ?: 'Terima kasih! Data akun affiliate Kakak berhasil disimpan.')
+            ->with('reference_code', $submission->reference_code);
     }
 }

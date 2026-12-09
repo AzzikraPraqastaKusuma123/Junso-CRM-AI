@@ -43,10 +43,11 @@ Route::get('/auth/captcha', [AuthController::class, 'captcha'])->name('auth.capt
 // Halaman Publik Terisolasi khusus Pengisian Formulir Anggota Affiliate JUNSO (tanpa akses login/CRM).
 Route::get('/f/{slug}', [PublicAffiliateFormController::class, 'show'])
     ->where('slug', '[a-z0-9-]+')
+    ->middleware('throttle:60,1')
     ->name('public.forms.show');
 Route::post('/f/{slug}', [PublicAffiliateFormController::class, 'submit'])
     ->where('slug', '[a-z0-9-]+')
-    ->middleware('throttle:10,1')
+    ->middleware('throttle:public-form')
     ->name('public.forms.submit');
 
 // Redirect publik Tracking Link Affiliate (`/t/{code}`) — nol login, langsung catat klik real-time & redirect.

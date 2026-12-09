@@ -270,6 +270,7 @@ class AffiliateFormService
     {
         return [
             'id' => $sub->id,
+            'reference_code' => $sub->reference_code,
             'affiliate_form_id' => $sub->affiliate_form_id,
             'form_title' => $sub->form?->title ?? 'Formulir Affiliate',
             'form_slug' => $sub->form?->slug ?? '',

@@ -551,6 +551,7 @@ class AffiliateHubController extends Controller
             fwrite($out, "\xEF\xBB\xBF");
 
             $headers = [
+                'No. Pendaftaran',
                 'Waktu Daftar (WIB)',
                 'Formulir',
                 'Nama Lengkap',
@@ -586,6 +587,7 @@ class AffiliateHubController extends Controller
 
                 $p = $perf[$row->id] ?? null;
                 $line = [
+                    $row->reference_code ?? '',
                     $row->submitted_at?->timezone('Asia/Jakarta')->format('Y-m-d H:i') ?? '',
                     $row->form?->title ?? '-',
                     $row->full_name,
@@ -654,6 +656,7 @@ class AffiliateHubController extends Controller
             ->when($search !== '', function ($q) use ($search): void {
                 $q->where(function ($sub) use ($search): void {
                     $sub->where('full_name', 'like', "%{$search}%")
+                        ->orWhere('reference_code', 'like', '%'.strtoupper($search).'%')
                         ->orWhere('whatsapp', 'like', "%{$search}%")
                         ->orWhere('whatsapp_normalized', 'like', "%{$search}%")
                         ->orWhere('tiktok_username', 'like', "%{$search}%")

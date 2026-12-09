@@ -21,13 +21,17 @@ class SecurityHeaders
         $response = $next($request);
 
         $headers = $response->headers;
-        $headers->set('X-Frame-Options', 'SAMEORIGIN');
+        // Form publik affiliate tidak boleh dibingkai situs mana pun (anti phishing/clickjacking).
+        $headers->set('X-Frame-Options', $request->is('f/*') ? 'DENY' : 'SAMEORIGIN');
         $headers->set('X-Content-Type-Options', 'nosniff');
         $headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
         $headers->set('Cross-Origin-Opener-Policy', 'same-origin');
         // CSP minimal yang tidak mengganggu Vite/Inertia: blok plugin, <base> palsu, dan pembingkaian situs lain.
-        $headers->set('Content-Security-Policy', "object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
+        // Halaman yang sudah punya CSP lebih ketat (form publik) tidak ditimpa.
+        if (! $headers->has('Content-Security-Policy')) {
+            $headers->set('Content-Security-Policy', "object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
+        }
         // Jangan umumkan versi PHP ke penyerang.
         $headers->remove('X-Powered-By');
         header_remove('X-Powered-By');

@@ -25,6 +25,7 @@ class AffiliateSubmission extends Model
     ];
 
     protected $fillable = [
+        'reference_code',
         'affiliate_form_id',
         'full_name',
         'age',
@@ -51,6 +52,29 @@ class AffiliateSubmission extends Model
         'submitted_at',
         'updated_by',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $submission): void {
+            if (blank($submission->reference_code)) {
+                $submission->reference_code = self::newReferenceCode();
+            }
+        });
+    }
+
+    /** Nomor Pendaftaran acak, tanpa huruf/angka yang mirip (0/O, 1/I). */
+    public static function newReferenceCode(): string
+    {
+        $alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+        do {
+            $code = 'AFF-';
+            for ($i = 0; $i < 6; $i++) {
+                $code .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+            }
+        } while (static::query()->where('reference_code', $code)->exists());
+
+        return $code;
+    }
 
     protected function casts(): array
     {

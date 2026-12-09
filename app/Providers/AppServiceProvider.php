@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
@@ -21,6 +24,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Form publik affiliate: cegah spam & tebak kode undangan (per IP, per menit & per hari).
+        RateLimiter::for('public-form', fn (Request $request): array => [
+            Limit::perMinute(5)->by('pf-m:'.$request->ip()),
+            Limit::perDay(40)->by('pf-d:'.$request->ip()),
+        ]);
+
         // Saat CRM diakses via domain publik / tunnel HTTPS (mis. ngrok atau crm.junso.id),
         // abaikan public/hot (Vite dev server lokal http://[::1]:5183) agar CSS/JS dimuat
         // dari bundle produksi /build/assets secara aman via HTTPS tanpa terblokir Mixed Content.

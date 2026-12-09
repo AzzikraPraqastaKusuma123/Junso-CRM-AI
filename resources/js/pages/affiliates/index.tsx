@@ -74,6 +74,7 @@ type TikTokMemberPerf = {
 
 type AffiliateSubmissionRow = {
     id: number;
+    reference_code: string | null;
     affiliate_form_id: number;
     form_title: string | null;
     form_slug: string | null;
@@ -1528,7 +1529,7 @@ export default function AffiliatesIndex() {
                                 <input
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
-                                    placeholder="Cari nama, WA, TikTok, Shopee..."
+                                    placeholder="Cari nama, No. Pendaftaran (AFF-…), WA, TikTok..."
                                     className="w-full rounded-xl border border-border-subtle py-1.5 pr-3 pl-8 text-xs outline-none focus:border-navy"
                                 />
                             </div>
@@ -1609,6 +1610,14 @@ export default function AffiliatesIndex() {
                                                 <p className="font-semibold text-text-primary">
                                                     {sub.full_name}
                                                 </p>
+                                                {sub.reference_code && (
+                                                    <p
+                                                        className="mt-0.5 font-mono text-[10.5px] font-semibold tracking-wider text-navy"
+                                                        title="Nomor Pendaftaran (bisa dicari)"
+                                                    >
+                                                        {sub.reference_code}
+                                                    </p>
+                                                )}
                                                 <p className="mt-0.5 text-[11px] text-text-muted">
                                                     {sub.age !== null
                                                         ? `Umur ${sub.age} thn`
@@ -1961,6 +1970,11 @@ export default function AffiliatesIndex() {
                                         <p className="text-sm font-semibold text-text-primary">
                                             {sub.full_name}
                                         </p>
+                                        {sub.reference_code && (
+                                            <p className="font-mono text-[10.5px] font-semibold tracking-wider text-navy">
+                                                {sub.reference_code}
+                                            </p>
+                                        )}
                                         <p className="text-[11px] text-text-muted">
                                             {sub.age !== null
                                                 ? `Umur ${sub.age} thn`
