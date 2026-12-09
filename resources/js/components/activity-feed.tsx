@@ -1,6 +1,7 @@
 import { Link, router, usePage } from "@inertiajs/react";
-import { KeyRound, Loader2, ShieldCheck, X } from "lucide-react";
+import { KeyRound, Loader2, ShieldCheck, Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { openAssistantPanel } from "@/components/assistant-blocks";
 import type { ActivityFeedData, PermissionCode, SharedProps } from "@/types";
 
 /* ------------------------------------------------------------------ */
@@ -279,14 +280,27 @@ export function ActivityFeedList({
             ) : (
                 <ul className="max-h-80 space-y-0.5 overflow-y-auto">
                     {feed.items.map((item) => {
+                        const isBriefingNotif =
+                            item.link === "#open-assistant-briefing" ||
+                            item.module === "Asisten AI";
                         const body = (
                             <>
-                                <span
-                                    className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${item.unread ? "bg-accent" : "bg-transparent"}`}
-                                />
+                                {isBriefingNotif ? (
+                                    <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-navy text-amber-300 shadow-2xs">
+                                        <Sparkles className="h-3.5 w-3.5" />
+                                    </span>
+                                ) : (
+                                    <span
+                                        className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${item.unread ? "bg-accent" : "bg-transparent"}`}
+                                    />
+                                )}
                                 <span className="min-w-0 flex-1">
                                     <span className="block text-[12px] leading-snug text-text-primary">
-                                        <strong className="font-semibold">{item.actor}</strong>{" "}
+                                        <strong className="font-semibold">
+                                            {isBriefingNotif
+                                                ? "Asisten Junso"
+                                                : item.actor}
+                                        </strong>{" "}
                                         <span className="text-text-muted">· {item.module}</span>
                                     </span>
                                     <span className="mt-0.5 block text-[12px] leading-snug text-text-primary">
@@ -298,10 +312,24 @@ export function ActivityFeedList({
                                 </span>
                             </>
                         );
-                        const cls = `flex gap-2 rounded-lg px-2 py-2 ${item.unread ? "bg-navy/[0.04]" : ""}`;
+                        const cls = `flex w-full gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors ${item.unread ? "bg-navy/[0.045]" : ""}`;
                         return (
                             <li key={item.id}>
-                                {item.link ? (
+                                {item.link === "#open-assistant-briefing" ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            onNavigate();
+                                            openAssistantPanel({
+                                                expand: true,
+                                                openLatestBriefing: true,
+                                            });
+                                        }}
+                                        className={`${cls} hover:bg-indigo-50/70`}
+                                    >
+                                        {body}
+                                    </button>
+                                ) : item.link ? (
                                     <Link
                                         href={item.link}
                                         onClick={onNavigate}
@@ -330,31 +358,66 @@ export function ActivityToast({
     onClose: () => void;
 }) {
     if (!item) return null;
+    const isBriefing =
+        item.link === "#open-assistant-briefing" ||
+        item.module === "Asisten AI";
     return (
         <div
             role="status"
-            className="fixed top-16 right-3 z-[65] w-[min(360px,calc(100vw-1.5rem))] rounded-xl border border-border-subtle bg-surface p-3 shadow-xl"
+            className={`animate-fade-up fixed top-16 right-3 z-[65] w-[min(380px,calc(100vw-1.5rem))] rounded-2xl border p-3.5 shadow-xl ${
+                isBriefing
+                    ? "border-navy/25 bg-gradient-to-r from-[#09103a] to-[#172669] text-white"
+                    : "border-border-subtle bg-surface text-text-primary"
+            }`}
         >
-            <div className="flex gap-2.5">
-                <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-accent" />
+            <div className="flex items-start gap-2.5">
+                {isBriefing ? (
+                    <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-white/15 text-amber-300 ring-1 ring-white/20">
+                        <Sparkles className="h-3.5 w-3.5" />
+                    </span>
+                ) : (
+                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" />
+                )}
                 <button
                     type="button"
                     onClick={() => {
                         onClose();
-                        if (item.link) router.visit(item.link);
+                        if (item.link === "#open-assistant-briefing") {
+                            openAssistantPanel({
+                                expand: true,
+                                openLatestBriefing: true,
+                            });
+                        } else if (item.link) {
+                            router.visit(item.link);
+                        }
                     }}
                     className="min-w-0 flex-1 text-left"
                 >
-                    <p className="text-[12px] font-semibold text-text-primary">
-                        {item.actor} · {item.module}
+                    <p
+                        className={`text-[12px] font-semibold ${isBriefing ? "text-white" : "text-text-primary"}`}
+                    >
+                        {isBriefing ? "Asisten Junso" : item.actor} · {item.module}
                     </p>
-                    <p className="mt-0.5 text-[12px] text-text-primary">{item.message}</p>
+                    <p
+                        className={`mt-0.5 text-[12px] leading-snug ${isBriefing ? "text-white/90" : "text-text-primary"}`}
+                    >
+                        {item.message}
+                    </p>
+                    {isBriefing && (
+                        <span className="mt-1.5 inline-block text-[11px] font-semibold text-amber-300">
+                            Klik untuk buka laporan lengkap →
+                        </span>
+                    )}
                 </button>
                 <button
                     type="button"
                     onClick={onClose}
                     aria-label="Tutup notifikasi"
-                    className="h-6 w-6 shrink-0 rounded text-text-muted hover:bg-surface-muted"
+                    className={`h-6 w-6 shrink-0 rounded-lg transition-colors ${
+                        isBriefing
+                            ? "text-white/75 hover:bg-white/15 hover:text-white"
+                            : "text-text-muted hover:bg-surface-muted"
+                    }`}
                 >
                     <X className="mx-auto h-3.5 w-3.5" />
                 </button>

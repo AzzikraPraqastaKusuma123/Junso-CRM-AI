@@ -585,14 +585,20 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 onClick={() => setMobileOpen(false)}
                 aria-current={active ? "page" : undefined}
                 title={item.label}
-                className={`group relative flex h-9 items-center gap-3 rounded-md px-2.5 text-[13px] transition-colors rail:mx-auto rail:h-10 rail:w-10 rail:justify-center rail:px-0 ${
+                className={`group relative flex h-9.5 items-center gap-3 rounded-xl px-3 text-[13px] transition-all duration-150 rail:mx-auto rail:h-10 rail:w-10 rail:justify-center rail:px-0 ${
                     active
-                        ? "bg-white/[0.11] font-medium text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]"
-                        : "text-white/65 hover:bg-white/[0.06] hover:text-white"
+                        ? "bg-white/[0.13] font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_2px_8px_rgb(0_0_0/0.16)]"
+                        : "text-white/68 hover:bg-white/[0.07] hover:text-white"
                 }`}
             >
+                {active && (
+                    <span
+                        aria-hidden
+                        className="absolute top-1/2 left-0 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-accent shadow-[0_0_8px_rgb(200_16_46/0.7)] rail:hidden"
+                    />
+                )}
                 <Icon
-                    className={`h-[18px] w-[18px] shrink-0 ${
+                    className={`h-[17px] w-[17px] shrink-0 transition-colors ${
                         active
                             ? "text-white"
                             : "text-white/55 group-hover:text-white/90"
@@ -603,10 +609,10 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 </span>
                 {hasBadge && (
                     <span
-                        className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] font-medium tabular-nums rail:absolute rail:top-1 rail:right-1 rail:h-4 rail:min-w-4 rail:px-1 rail:text-[10px] ${
+                        className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[10.5px] font-semibold tabular-nums rail:absolute rail:top-1 rail:right-1 rail:h-4 rail:min-w-4 rail:px-1 rail:text-[10px] ${
                             item.alert
-                                ? "bg-accent text-white"
-                                : "bg-white/[0.12] text-white/85"
+                                ? "bg-accent text-white shadow-xs"
+                                : "bg-white/[0.15] text-white/90"
                         }`}
                     >
                         {item.badge}
@@ -623,9 +629,9 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
     ) => (
         <div
             data-sidebar={mode}
-            className="flex h-full flex-col bg-navy text-white"
+            className="flex h-full flex-col bg-gradient-to-b from-[#09103a] via-[#0c164b] to-[#070d2e] text-white shadow-[inset_-1px_0_0_rgb(255_255_255/0.06)]"
         >
-            <div className="relative flex h-14 shrink-0 items-center gap-2.5 px-4 rail:justify-center rail:px-0">
+            <div className="relative flex h-15 shrink-0 items-center gap-2.5 border-b border-white/[0.07] px-4 rail:justify-center rail:px-0">
                 <Link
                     href={homePath}
                     onClick={() => setMobileOpen(false)}
@@ -635,14 +641,17 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     <img
                         src="/icons/junso-app-icon.svg"
                         alt=""
-                        className="h-8 w-8 shrink-0 rounded-lg ring-1 ring-white/15"
+                        className="h-8.5 w-8.5 shrink-0 rounded-xl ring-1 ring-white/20 shadow-sm"
                     />
                     <span className="min-w-0 leading-tight rail:hidden">
-                        <span className="block text-[14px] font-semibold tracking-tight">
+                        <span className="flex items-center gap-1.5 text-[14px] font-semibold tracking-tight text-white">
                             Junso
+                            <span className="rounded bg-white/12 px-1.5 py-px text-[9.5px] font-semibold tracking-wider text-white/85 uppercase">
+                                CRM
+                            </span>
                         </span>
                         <span className="block truncate text-[11px] text-white/50">
-                            Omnichannel CRM
+                            Omnichannel AI Suite
                         </span>
                     </span>
                 </Link>
@@ -679,7 +688,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         }
                     >
                         {group.title && (
-                            <p className="mb-1 px-2.5 text-[11px] font-medium text-white/40 rail:sr-only">
+                            <p className="mb-1.5 px-3 text-[10px] font-semibold tracking-[0.1em] text-white/40 uppercase rail:sr-only">
                                 {group.title}
                             </p>
                         )}
@@ -819,8 +828,8 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             )}
 
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface/90 backdrop-blur-md">
-                    <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5 md:pl-7 lg:px-6 lg:pl-7">
+                <header className="sticky top-0 z-30 border-b border-border-subtle/80 bg-surface/85 shadow-[0_1px_2px_rgb(9_16_58/0.03)] backdrop-blur-xl">
+                    <div className="flex h-15 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5 md:pl-7 lg:px-6 lg:pl-7">
                         <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
                             <button
                                 type="button"

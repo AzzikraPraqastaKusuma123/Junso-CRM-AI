@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import {
     ArrowDown,
     ArrowLeft,
@@ -12,15 +12,15 @@ import {
     Save,
     Trash2,
     X,
-} from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
-import { btn, PageHeader, SectionCard } from '@/components/ui';
-import type { SharedProps } from '@/types';
+} from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { btn, PageHeader, SectionCard } from "@/components/ui";
+import type { SharedProps } from "@/types";
 
 type FormField = {
     key: string;
     label: string;
-    type: 'text' | 'textarea' | 'number' | 'phone' | 'select' | 'checkbox';
+    type: "text" | "textarea" | "number" | "phone" | "select" | "checkbox";
     placeholder?: string;
     helper?: string;
     required?: boolean;
@@ -45,24 +45,26 @@ type AffiliateFormItem = {
 
 type Props = SharedProps & {
     canManage: boolean;
+    /** Hapus formulir khusus Owner & Administrator. */
+    canDelete: boolean;
     forms: AffiliateFormItem[];
     totalSubmissions: number;
     publicFormHostConfigured: boolean;
     serverTime: string;
 };
 
-const FIELD_TYPE_LABELS: Record<FormField['type'], string> = {
-    text: 'Teks Singkat',
-    textarea: 'Paragraf Panjang',
-    number: 'Angka (mis. Umur)',
-    phone: 'Nomor WhatsApp / HP',
-    select: 'Dropdown Pilihan',
-    checkbox: 'Kotak Centang (Persetujuan)',
+const FIELD_TYPE_LABELS: Record<FormField["type"], string> = {
+    text: "Teks Singkat",
+    textarea: "Paragraf Panjang",
+    number: "Angka (mis. Umur)",
+    phone: "Nomor WhatsApp / HP",
+    select: "Dropdown Pilihan",
+    checkbox: "Kotak Centang (Persetujuan)",
 };
 
 export default function AffiliateFormsPage() {
     const initial = usePage<Props>().props;
-    const { canManage } = initial;
+    const { canManage, canDelete } = initial;
 
     const [forms, setForms] = useState<AffiliateFormItem[]>(initial.forms);
     const [totalSubmissions, setTotalSubmissions] = useState(
@@ -84,15 +86,15 @@ export default function AffiliateFormsPage() {
     // Auto-update jumlah pendaftar per form secara live tiap 15 detik tanpa refresh manual.
     const pollCounts = useCallback(async () => {
         if (
-            typeof document !== 'undefined' &&
-            document.visibilityState !== 'visible'
+            typeof document !== "undefined" &&
+            document.visibilityState !== "visible"
         ) {
             return;
         }
         try {
-            const res = await fetch('/affiliates/live', {
-                headers: { Accept: 'application/json' },
-                credentials: 'same-origin',
+            const res = await fetch("/affiliates/live", {
+                headers: { Accept: "application/json" },
+                credentials: "same-origin",
             });
             if (!res.ok) return;
             const data = (await res.json()) as {
@@ -128,17 +130,17 @@ export default function AffiliateFormsPage() {
             setCopiedSlug(form.slug);
             window.setTimeout(() => setCopiedSlug(null), 2200);
         } catch {
-            window.prompt('Salin link formulir affiliate:', form.public_url);
+            window.prompt("Salin link formulir affiliate:", form.public_url);
         }
     };
 
     const lastLiveClock = serverTime
-        ? new Date(serverTime).toLocaleTimeString('id-ID', {
-              hour: '2-digit',
-              minute: '2-digit',
-              second: '2-digit',
+        ? new Date(serverTime).toLocaleTimeString("id-ID", {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
           })
-        : '—';
+        : "—";
 
     return (
         <>
@@ -149,8 +151,8 @@ export default function AffiliateFormsPage() {
                     title="Link & Editor Pertanyaan Affiliate"
                     description={
                         canManage
-                            ? 'Kelola link formulir publik, ubah judul, deskripsi, pertanyaan, kode undangan, atau buat link pendaftaran baru.'
-                            : 'Salin link formulir pendaftaran resmi JUNSO Affiliate dan tinjau daftar pertanyaan yang tampil.'
+                            ? "Kelola link formulir publik, ubah judul, deskripsi, pertanyaan, kode undangan, atau buat link pendaftaran baru."
+                            : "Salin link formulir pendaftaran resmi JUNSO Affiliate dan tinjau daftar pertanyaan yang tampil."
                     }
                     actions={
                         <>
@@ -183,8 +185,8 @@ export default function AffiliateFormsPage() {
                             key={f.id}
                             className={`rounded-2xl border bg-surface p-4 shadow-xs transition-colors ${
                                 activeEditorForm?.id === f.id
-                                    ? 'border-navy ring-1 ring-navy/20'
-                                    : 'border-border-subtle'
+                                    ? "border-navy ring-1 ring-navy/20"
+                                    : "border-border-subtle"
                             }`}
                         >
                             <div className="flex items-start justify-between gap-2">
@@ -193,7 +195,7 @@ export default function AffiliateFormsPage() {
                                         {f.title}
                                     </h3>
                                     <p className="mt-0.5 text-[11px] text-text-muted">
-                                        {f.submissions_count} pendaftar ·{' '}
+                                        {f.submissions_count} pendaftar ·{" "}
                                         {f.fields.length} pertanyaan
                                     </p>
                                 </div>
@@ -207,11 +209,11 @@ export default function AffiliateFormsPage() {
                                     <span
                                         className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
                                             f.is_active
-                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                                : 'border-rose-200 bg-rose-50 text-rose-700'
+                                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                : "border-rose-200 bg-rose-50 text-rose-700"
                                         }`}
                                     >
-                                        {f.is_active ? 'Dibuka' : 'Ditutup'}
+                                        {f.is_active ? "Dibuka" : "Ditutup"}
                                     </span>
                                 </div>
                             </div>
@@ -231,8 +233,8 @@ export default function AffiliateFormsPage() {
                                         <Copy className="h-3 w-3" />
                                     )}
                                     {copiedSlug === f.slug
-                                        ? 'Tersalin'
-                                        : 'Salin'}
+                                        ? "Tersalin"
+                                        : "Salin"}
                                 </button>
                             </div>
 
@@ -255,11 +257,11 @@ export default function AffiliateFormsPage() {
                                                 window.setTimeout(() => {
                                                     document
                                                         .getElementById(
-                                                            'form-editor-section',
+                                                            "form-editor-section",
                                                         )
                                                         ?.scrollIntoView({
-                                                            behavior: 'smooth',
-                                                            block: 'start',
+                                                            behavior: "smooth",
+                                                            block: "start",
                                                         });
                                                 }, 50);
                                             }}
@@ -280,10 +282,10 @@ export default function AffiliateFormsPage() {
                                             className="rounded-lg border border-border-subtle px-2.5 py-1.5 text-[11px] font-semibold text-text-muted hover:text-text-primary"
                                         >
                                             {f.is_active
-                                                ? 'Tutup Form'
-                                                : 'Buka Form'}
+                                                ? "Tutup Form"
+                                                : "Buka Form"}
                                         </button>
-                                        {forms.length > 1 && (
+                                        {canDelete && forms.length > 1 && (
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -313,19 +315,19 @@ export default function AffiliateFormsPage() {
                     ))}
                 </div>
 
-                {/* Editor Pertanyaan Dinamis (Owner & Admin) atau Pratinjau Pertanyaan (Karyawan) */}
+                {/* Editor Pertanyaan Dinamis (Owner, Admin & Karyawan berizin) atau Pratinjau Pertanyaan */}
                 {activeEditorForm && (
                     <div id="form-editor-section">
                         {canManage ? (
                             <FormBuilderEditor
-                                key={`${activeEditorForm.id}-${activeEditorForm.updated_at ?? ''}`}
+                                key={`${activeEditorForm.id}-${activeEditorForm.updated_at ?? ""}`}
                                 formItem={activeEditorForm}
                                 onSaved={() => void pollCounts()}
                             />
                         ) : (
                             <SectionCard
                                 title={`Daftar Pertanyaan: ${activeEditorForm.title}`}
-                                subtitle="Pertanyaan berikut tampil pada halaman publik link affiliate."
+                                subtitle="Pertanyaan berikut tampil pada halaman publik link affiliate. Untuk mengubahnya, minta izin “Ubah formulir affiliate” ke Administrator."
                             >
                                 <ol className="space-y-2 text-xs">
                                     {activeEditorForm.fields.map((field, i) => (
@@ -334,7 +336,7 @@ export default function AffiliateFormsPage() {
                                             className="rounded-xl border border-border-subtle bg-surface-muted/40 px-3.5 py-2.5"
                                         >
                                             <p className="font-semibold text-text-primary">
-                                                {i + 1}. {field.label}{' '}
+                                                {i + 1}. {field.label}{" "}
                                                 {field.required && (
                                                     <span className="text-rose-600">
                                                         *
@@ -342,11 +344,11 @@ export default function AffiliateFormsPage() {
                                                 )}
                                             </p>
                                             <p className="mt-0.5 text-[11px] text-text-muted">
-                                                Tipe:{' '}
+                                                Tipe:{" "}
                                                 {FIELD_TYPE_LABELS[field.type]}
                                                 {field.helper
                                                     ? ` · ${field.helper}`
-                                                    : ''}
+                                                    : ""}
                                             </p>
                                         </li>
                                     ))}
@@ -357,9 +359,7 @@ export default function AffiliateFormsPage() {
                 )}
 
                 {showCreateForm && canManage && (
-                    <CreateFormModal
-                        onClose={() => setShowCreateForm(false)}
-                    />
+                    <CreateFormModal onClose={() => setShowCreateForm(false)} />
                 )}
             </div>
         </>
@@ -376,29 +376,29 @@ function FormBuilderEditor({
     const form = useForm({
         title: formItem.title,
         slug: formItem.slug,
-        description: formItem.description ?? '',
-        thank_you_message: formItem.thank_you_message ?? '',
+        description: formItem.description ?? "",
+        thank_you_message: formItem.thank_you_message ?? "",
         is_active: formItem.is_active,
         require_access_code: formItem.require_access_code,
-        access_code: formItem.access_code ?? '',
+        access_code: formItem.access_code ?? "",
         fields: formItem.fields.map((f) => ({
             ...f,
-            placeholder: f.placeholder ?? '',
-            helper: f.helper ?? '',
+            placeholder: f.placeholder ?? "",
+            helper: f.helper ?? "",
             options: Array.isArray(f.options) ? f.options : [],
             system_map: f.system_map ?? null,
         })),
     });
 
     const addField = () => {
-        form.setData('fields', [
+        form.setData("fields", [
             ...form.data.fields,
             {
                 key: `pertanyaan_${Date.now().toString().slice(-4)}`,
-                label: 'Pertanyaan Baru',
-                type: 'text' as FormField['type'],
-                placeholder: 'Tulis jawaban di sini...',
-                helper: '',
+                label: "Pertanyaan Baru",
+                type: "text" as FormField["type"],
+                placeholder: "Tulis jawaban di sini...",
+                helper: "",
                 required: false,
                 options: [],
                 system_map: null,
@@ -410,13 +410,13 @@ function FormBuilderEditor({
         const next = form.data.fields.map((f, i) =>
             i === idx ? { ...f, ...patch } : f,
         );
-        form.setData('fields', next);
+        form.setData("fields", next);
     };
 
     const removeField = (idx: number) => {
         if (form.data.fields.length <= 1) return;
         form.setData(
-            'fields',
+            "fields",
             form.data.fields.filter((_, i) => i !== idx),
         );
     };
@@ -427,7 +427,7 @@ function FormBuilderEditor({
         const next = [...form.data.fields];
         const [moved] = next.splice(idx, 1);
         next.splice(target, 0, moved);
-        form.setData('fields', next);
+        form.setData("fields", next);
     };
 
     const save = (e: React.FormEvent) => {
@@ -466,7 +466,7 @@ function FormBuilderEditor({
                         <input
                             value={form.data.title}
                             onChange={(e) =>
-                                form.setData('title', e.target.value)
+                                form.setData("title", e.target.value)
                             }
                             required
                             className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
@@ -480,10 +480,10 @@ function FormBuilderEditor({
                             value={form.data.slug}
                             onChange={(e) =>
                                 form.setData(
-                                    'slug',
+                                    "slug",
                                     e.target.value
                                         .toLowerCase()
-                                        .replace(/[^a-z0-9-]/g, ''),
+                                        .replace(/[^a-z0-9-]/g, ""),
                                 )
                             }
                             required
@@ -500,7 +500,7 @@ function FormBuilderEditor({
                         rows={2}
                         value={form.data.description}
                         onChange={(e) =>
-                            form.setData('description', e.target.value)
+                            form.setData("description", e.target.value)
                         }
                         className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                     />
@@ -513,7 +513,7 @@ function FormBuilderEditor({
                     <input
                         value={form.data.thank_you_message}
                         onChange={(e) =>
-                            form.setData('thank_you_message', e.target.value)
+                            form.setData("thank_you_message", e.target.value)
                         }
                         className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                     />
@@ -528,7 +528,7 @@ function FormBuilderEditor({
                                 checked={form.data.require_access_code}
                                 onChange={(e) =>
                                     form.setData(
-                                        'require_access_code',
+                                        "require_access_code",
                                         e.target.checked,
                                     )
                                 }
@@ -541,7 +541,7 @@ function FormBuilderEditor({
                                 type="checkbox"
                                 checked={form.data.is_active}
                                 onChange={(e) =>
-                                    form.setData('is_active', e.target.checked)
+                                    form.setData("is_active", e.target.checked)
                                 }
                                 className="h-4 w-4 rounded border-slate-300 text-navy"
                             />
@@ -556,7 +556,7 @@ function FormBuilderEditor({
                             <input
                                 value={form.data.access_code}
                                 onChange={(e) =>
-                                    form.setData('access_code', e.target.value)
+                                    form.setData("access_code", e.target.value)
                                 }
                                 placeholder="Contoh: JUNSO-AFF-2026"
                                 className="mt-1 w-full max-w-xs rounded-xl border border-indigo-200 bg-white px-3 py-2 font-mono text-xs outline-none focus:border-navy"
@@ -653,7 +653,7 @@ function FormBuilderEditor({
                                         onChange={(e) =>
                                             updateField(idx, {
                                                 type: e.target
-                                                    .value as FormField['type'],
+                                                    .value as FormField["type"],
                                             })
                                         }
                                         className="mt-1 w-full rounded-lg border border-border-subtle bg-white px-2.5 py-1.5 text-xs outline-none focus:border-navy"
@@ -690,7 +690,7 @@ function FormBuilderEditor({
                                         Placeholder (contoh isi)
                                     </label>
                                     <input
-                                        value={field.placeholder ?? ''}
+                                        value={field.placeholder ?? ""}
                                         onChange={(e) =>
                                             updateField(idx, {
                                                 placeholder: e.target.value,
@@ -704,7 +704,7 @@ function FormBuilderEditor({
                                         Keterangan / Teks Centang
                                     </label>
                                     <input
-                                        value={field.helper ?? ''}
+                                        value={field.helper ?? ""}
                                         onChange={(e) =>
                                             updateField(idx, {
                                                 helper: e.target.value,
@@ -715,14 +715,14 @@ function FormBuilderEditor({
                                 </div>
                             </div>
 
-                            {field.type === 'checkbox' && (
+                            {field.type === "checkbox" && (
                                 <div className="mt-2">
                                     <label className="text-[11px] font-medium text-text-muted">
                                         Teks Pernyataan Kotak Centang (tampil di
                                         samping kotak centang)
                                     </label>
                                     <input
-                                        value={field.options?.[0] ?? ''}
+                                        value={field.options?.[0] ?? ""}
                                         onChange={(e) =>
                                             updateField(idx, {
                                                 options: e.target.value
@@ -736,17 +736,17 @@ function FormBuilderEditor({
                                 </div>
                             )}
 
-                            {field.type === 'select' && (
+                            {field.type === "select" && (
                                 <div className="mt-2">
                                     <label className="text-[11px] font-medium text-text-muted">
                                         Daftar Pilihan (pisahkan dengan koma)
                                     </label>
                                     <input
-                                        value={(field.options ?? []).join(', ')}
+                                        value={(field.options ?? []).join(", ")}
                                         onChange={(e) =>
                                             updateField(idx, {
                                                 options: e.target.value
-                                                    .split(',')
+                                                    .split(",")
                                                     .map((s) => s.trim())
                                                     .filter(Boolean),
                                             })
@@ -768,8 +768,8 @@ function FormBuilderEditor({
                     >
                         <Save />
                         {form.processing
-                            ? 'Menyimpan...'
-                            : 'Simpan Perubahan Formulir'}
+                            ? "Menyimpan..."
+                            : "Simpan Perubahan Formulir"}
                     </button>
                 </div>
             </form>
@@ -779,18 +779,18 @@ function FormBuilderEditor({
 
 function CreateFormModal({ onClose }: { onClose: () => void }) {
     const form = useForm({
-        title: '',
-        slug: '',
-        description: '',
+        title: "",
+        slug: "",
+        description: "",
         thank_you_message:
-            'Terima kasih! Data Kakak berhasil diterima tim JUNSO.',
+            "Terima kasih! Data Kakak berhasil diterima tim JUNSO.",
         require_access_code: false,
-        access_code: '',
+        access_code: "",
     });
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        form.post('/affiliates/forms', {
+        form.post("/affiliates/forms", {
             preserveScroll: true,
             onSuccess: () => onClose(),
         });
@@ -805,8 +805,8 @@ function CreateFormModal({ onClose }: { onClose: () => void }) {
                             Buat Link Formulir Baru
                         </h2>
                         <p className="text-xs text-text-muted">
-                            Halaman publik otomatis terisolasi tanpa navbar &amp;
-                            tanpa login CRM.
+                            Halaman publik otomatis terisolasi tanpa navbar
+                            &amp; tanpa login CRM.
                         </p>
                     </div>
                     <button
@@ -826,7 +826,7 @@ function CreateFormModal({ onClose }: { onClose: () => void }) {
                         <input
                             value={form.data.title}
                             onChange={(e) =>
-                                form.setData('title', e.target.value)
+                                form.setData("title", e.target.value)
                             }
                             placeholder="Contoh: Pendataan Affiliate Batch 2 Event Jakarta"
                             required
@@ -841,10 +841,10 @@ function CreateFormModal({ onClose }: { onClose: () => void }) {
                             value={form.data.slug}
                             onChange={(e) =>
                                 form.setData(
-                                    'slug',
+                                    "slug",
                                     e.target.value
                                         .toLowerCase()
-                                        .replace(/[^a-z0-9-]/g, ''),
+                                        .replace(/[^a-z0-9-]/g, ""),
                                 )
                             }
                             placeholder="Otomatis dari judul bila kosong"
@@ -864,7 +864,7 @@ function CreateFormModal({ onClose }: { onClose: () => void }) {
                             rows={2}
                             value={form.data.description}
                             onChange={(e) =>
-                                form.setData('description', e.target.value)
+                                form.setData("description", e.target.value)
                             }
                             placeholder="Tujuan pengisian data formulir ini..."
                             className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
@@ -878,7 +878,7 @@ function CreateFormModal({ onClose }: { onClose: () => void }) {
                                 checked={form.data.require_access_code}
                                 onChange={(e) =>
                                     form.setData(
-                                        'require_access_code',
+                                        "require_access_code",
                                         e.target.checked,
                                     )
                                 }
@@ -890,7 +890,7 @@ function CreateFormModal({ onClose }: { onClose: () => void }) {
                             <input
                                 value={form.data.access_code}
                                 onChange={(e) =>
-                                    form.setData('access_code', e.target.value)
+                                    form.setData("access_code", e.target.value)
                                 }
                                 placeholder="Contoh: JUNSO-VIP-2026"
                                 required
@@ -914,8 +914,8 @@ function CreateFormModal({ onClose }: { onClose: () => void }) {
                         >
                             <Plus />
                             {form.processing
-                                ? 'Membuat...'
-                                : 'Buat Link Formulir'}
+                                ? "Membuat..."
+                                : "Buat Link Formulir"}
                         </button>
                     </div>
                 </form>

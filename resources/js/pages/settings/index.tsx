@@ -489,46 +489,162 @@ export default function SettingsIndex() {
                                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                                     <div>
                                         <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                            Model AI
+                                            Penyedia AI
                                         </label>
                                         <select
                                             value={form.data.ai_provider}
-                                            onChange={(e) =>
+                                            onChange={(e) => {
+                                                const next = e.target.value as
+                                                    | "local"
+                                                    | "gemini"
+                                                    | "openai";
                                                 form.setData(
                                                     "ai_provider",
-                                                    e.target.value as
-                                                        | "local"
-                                                        | "gemini"
-                                                        | "openai",
-                                                )
-                                            }
+                                                    next,
+                                                );
+                                                if (
+                                                    next === "gemini" &&
+                                                    (!form.data.ai_model ||
+                                                        form.data.ai_model.startsWith(
+                                                            "gpt-",
+                                                        ))
+                                                ) {
+                                                    form.setData(
+                                                        "ai_model",
+                                                        "gemini-3.5-flash-lite",
+                                                    );
+                                                } else if (
+                                                    next === "openai" &&
+                                                    (!form.data.ai_model ||
+                                                        form.data.ai_model.startsWith(
+                                                            "gemini-",
+                                                        ))
+                                                ) {
+                                                    form.setData(
+                                                        "ai_model",
+                                                        "gpt-4o-mini",
+                                                    );
+                                                }
+                                            }}
                                             className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
                                         >
-                                            <option value="local">
-                                                Tanpa AI (mesin data bawaan)
-                                            </option>
                                             <option value="gemini">
-                                                Google Gemini API
+                                                Google Gemini API (Rekomendasi)
                                             </option>
                                             <option value="openai">
-                                                OpenAI API (insight pelanggan
-                                                saja)
+                                                OpenAI API (Chat &amp; Laporan)
+                                            </option>
+                                            <option value="local">
+                                                Tanpa AI (mesin data bawaan)
                                             </option>
                                         </select>
                                     </div>
                                     <Field
-                                        label="Nama Model (Opsional)"
+                                        label="Nama Model AI"
                                         value={form.data.ai_model}
                                         onChange={(v) =>
                                             form.setData("ai_model", v)
                                         }
-                                        placeholder="gemini-2.5-flash"
+                                        placeholder={
+                                            form.data.ai_provider === "openai"
+                                                ? "gpt-4o-mini"
+                                                : "gemini-3.5-flash-lite"
+                                        }
                                     />
                                     <SecretInput
-                                        label="Kunci API Gemini"
+                                        label={
+                                            form.data.ai_provider === "openai"
+                                                ? "Kunci API OpenAI"
+                                                : "Kunci API Gemini (AI Studio)"
+                                        }
                                         {...secretProps("ai_api_key")}
                                     />
                                 </div>
+
+                                {form.data.ai_provider === "gemini" && (
+                                    <div className="space-y-2.5 rounded-xl border border-indigo-200/80 bg-indigo-50/45 p-3.5">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <p className="text-xs font-semibold text-navy">
+                                                Pilih Cepat Model Google Gemini
+                                            </p>
+                                            <a
+                                                href="https://aistudio.google.com/apikey"
+                                                target="_blank"
+                                                rel="noreferrer noopener"
+                                                className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-navy-hover"
+                                            >
+                                                Buat API Key di Google AI Studio →
+                                            </a>
+                                        </div>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {[
+                                                {
+                                                    id: "gemini-3.5-flash-lite",
+                                                    note: "Rekomendasi · Cepat & Super Hemat",
+                                                },
+                                                {
+                                                    id: "gemini-3.5-flash",
+                                                    note: "Lebih Cerdas & Seimbang",
+                                                },
+                                                {
+                                                    id: "gemini-3.8-flash",
+                                                    note: "Analisis Paling Dalam",
+                                                },
+                                            ].map((m) => {
+                                                const active =
+                                                    (form.data.ai_model ||
+                                                        "gemini-3.5-flash-lite") ===
+                                                    m.id;
+                                                return (
+                                                    <button
+                                                        key={m.id}
+                                                        type="button"
+                                                        onClick={() =>
+                                                            form.setData(
+                                                                "ai_model",
+                                                                m.id,
+                                                            )
+                                                        }
+                                                        className={`rounded-lg border px-2.5 py-1.5 text-left text-[11px] transition-all ${
+                                                            active
+                                                                ? "border-navy bg-navy text-white shadow-2xs"
+                                                                : "border-border-subtle bg-surface text-text-primary hover:border-navy/40"
+                                                        }`}
+                                                    >
+                                                        <span className="block font-mono font-semibold">
+                                                            {m.id}
+                                                        </span>
+                                                        <span
+                                                            className={`block text-[10px] ${active ? "text-white/80" : "text-text-muted"}`}
+                                                        >
+                                                            {m.note}
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        <p className="text-[11px] leading-relaxed text-text-muted">
+                                            Status Kunci API:{" "}
+                                            {secretsSet.ai_api_key ? (
+                                                <span className="font-semibold text-emerald-700">
+                                                    Sudah tersimpan · Gemini AI siap dipakai
+                                                </span>
+                                            ) : (
+                                                <span className="font-semibold text-amber-800">
+                                                    Belum diisi — buat kunci gratis di Google AI Studio, tempel di kolom Kunci API Gemini, lalu klik Simpan.
+                                                </span>
+                                            )}{" "}
+                                            Setelah simpan, uji koneksi live di{" "}
+                                            <a
+                                                href="/admin/tokens"
+                                                className="font-semibold text-navy hover:underline"
+                                            >
+                                                Monitor Token &amp; AI
+                                            </a>
+                                            .
+                                        </p>
+                                    </div>
+                                )}
 
                                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                     <div>

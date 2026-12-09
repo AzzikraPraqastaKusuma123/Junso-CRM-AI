@@ -349,6 +349,7 @@ class HandleInertiaRequests extends Middleware
             'name' => (string) $settings->get('assistant_name') ?: 'Asisten Junso',
             'avatar_url' => $avatar !== '' ? route('assistant.avatar', ['v' => crc32($avatar)]) : null,
             'ai' => app(GeminiAssistant::class)->isConfigured(),
+            'briefing_time' => app(\App\Services\Assistant\BriefingService::class)->briefingTime(),
         ];
     }
 

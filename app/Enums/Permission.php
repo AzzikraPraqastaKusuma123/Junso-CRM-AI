@@ -14,6 +14,7 @@ enum Permission: string
     case WarehouseManage = 'warehouse.manage';
     case SalesManage = 'sales.manage';
     case FinanceManage = 'finance.manage';
+    case AffiliateFormsEdit = 'affiliate_forms.edit';
 
     public function label(): string
     {
@@ -24,6 +25,7 @@ enum Permission: string
             self::WarehouseManage => 'Gudang: PO & stok opname',
             self::SalesManage => 'Live & konten',
             self::FinanceManage => 'Keuangan: biaya & HPP',
+            self::AffiliateFormsEdit => 'Ubah formulir affiliate',
         };
     }
 
@@ -36,6 +38,7 @@ enum Permission: string
             self::WarehouseManage => 'Buat/terima/batalkan PO dan jalankan stok opname.',
             self::SalesManage => 'Catat, ubah, impor, dan hapus data Live & konten.',
             self::FinanceManage => 'Catat/hapus biaya operasional dan ubah HPP produk.',
+            self::AffiliateFormsEdit => 'Buat, ubah pertanyaan/isi, dan aktif/nonaktifkan formulir pendaftaran affiliate. Hapus formulir tetap khusus Owner/Admin.',
         };
     }
 
@@ -45,6 +48,8 @@ enum Permission: string
         return match ($this) {
             self::ProductsEdit => [UserRole::Owner, UserRole::Karyawan, UserRole::Administrator],
             self::FinanceManage => [UserRole::Owner],
+            // Owner & Administrator sudah bisa lewat perannya; izin ini untuk Karyawan.
+            self::AffiliateFormsEdit => [UserRole::Karyawan],
             default => [UserRole::Owner, UserRole::Karyawan],
         };
     }
@@ -81,6 +86,7 @@ enum Permission: string
         $t = mb_strtolower($text);
 
         return match (true) {
+            (bool) preg_match('/\b(formulir|form)\b.*\baffiliat|\baffiliat\w*\b.*\b(formulir|form)\b/u', $t) => self::AffiliateFormsEdit,
             (bool) preg_match('/\b(harga|produk|sku|katalog)\b/u', $t) => self::ProductsEdit,
             (bool) preg_match('/\b(keuangan|biaya|hpp|modal)\b/u', $t) => self::FinanceManage,
             (bool) preg_match('/\b(po|opname|gudang|purchase)\b/u', $t) => self::WarehouseManage,

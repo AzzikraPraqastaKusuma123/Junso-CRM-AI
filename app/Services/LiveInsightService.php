@@ -34,12 +34,12 @@ class LiveInsightService
      */
     public function analyze(bool $financial, bool $refresh = false): array
     {
-        // Sidik data: setiap LIVE/konten baru atau berubah otomatis membuat analisis baru.
+        // Sidik data: LIVE/konten BARU membuat analisis baru; angka views yang terus diperbarui
+        // sinkron 2 menitan cukup disegarkan oleh masa cache (1 jam). Jangan pakai updated_at di sini:
+        // nilainya berubah tiap sinkron sehingga AI terpanggil ulang (17 dtk + token) hampir setiap buka halaman.
         $fingerprint = md5(implode('|', [
             LiveSession::query()->official()->where('is_live', false)->count(),
-            (string) LiveSession::query()->official()->where('is_live', false)->max('updated_at'),
             ContentPost::query()->official()->count(),
-            (string) ContentPost::query()->official()->max('updated_at'),
         ]));
         $key = 'live-insight:'.($financial ? 'fin' : 'ops').':'.now(self::TZ)->toDateString().':'.$fingerprint;
         if ($refresh) {

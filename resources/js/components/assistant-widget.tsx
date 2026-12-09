@@ -4,98 +4,48 @@ import {
     ArrowUp,
     CalendarCheck,
     Check,
+    Copy,
     Download,
     FileImage,
     FileSpreadsheet,
     FileText,
+    History,
+    Package,
+    Radio,
     LifeBuoy,
     Loader2,
+    Maximize2,
+    Minimize2,
     Paperclip,
     RotateCcw,
     ShieldCheck,
+    Sparkles,
+    TrendingUp,
     X,
 } from "lucide-react";
-import {
-    Fragment,
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AssistantAvatar } from "@/components/assistant-avatar";
-import { formatRupiah, formatRupiahCompact } from "@/lib/format";
+import {
+    AssistantBlockView,
+    AssistantRichText,
+    engineLabel,
+    formatShortDate,
+    formatTimeWib,
+    OPEN_ASSISTANT_EVENT,
+    stripLeadingEmojis,
+} from "@/components/assistant-blocks";
+import type {
+    ActionBlock,
+    ActionStatus,
+    Block,
+    Briefing,
+    FileBlock,
+    OpenAssistantDetail,
+} from "@/components/assistant-blocks";
 
 /* ------------------------------------------------------------------ */
 /* Tipe jawaban (sama dengan App\Services\AssistantService)            */
 /* ------------------------------------------------------------------ */
-
-type Tone = "danger" | "warning" | "positive" | "info" | null | undefined;
-
-type Block =
-    | {
-          type: "stats";
-          items: Array<{
-              label: string;
-              value: string;
-              hint?: string | null;
-              tone?: Tone;
-          }>;
-      }
-    | {
-          type: "bar";
-          title?: string;
-          unit?: string;
-          items: Array<{
-              label: string;
-              value: number;
-              color?: string | null;
-              tone?: Tone;
-          }>;
-      }
-    | {
-          type: "line";
-          title?: string;
-          unit?: string;
-          points: Array<{ label: string; value: number }>;
-      }
-    | {
-          type: "table";
-          title?: string;
-          columns: string[];
-          rows: string[][];
-      }
-    | {
-          type: "list";
-          title?: string;
-          items: Array<{ text: string; tone?: Tone }>;
-      }
-    | FileBlock
-    | ActionBlock;
-
-type FileBlock = {
-    type: "file";
-    id: string;
-    name: string;
-    mime: string | null;
-    size: number;
-    url: string;
-    kind: "upload" | "generated";
-};
-
-type ActionStatus = "pending" | "approved" | "cancelled" | "failed" | "expired";
-
-type ActionBlock = {
-    type: "action";
-    id: string;
-    kind: "send_note" | "review_task" | "report_admin";
-    title: string;
-    fields: Array<{ label: string; value: string }>;
-    files: Array<{ id: string; name: string }>;
-    approve_label: string;
-    status: ActionStatus;
-    result: { message?: string; link?: string | null } | null;
-};
 
 type AssistantReply = {
     reply: string;
@@ -106,15 +56,6 @@ type AssistantReply = {
     /** Catatan kecil, mis. AI sedang tidak bisa dihubungi. */
     notice?: string;
     engine?: string;
-};
-
-type Briefing = {
-    id: string;
-    date_label: string;
-    reply: string;
-    blocks: Block[];
-    suggestions: string[];
-    engine: string;
 };
 
 type AdminReply = {
@@ -131,6 +72,7 @@ type Message =
           role: "assistant";
           kind?: "briefing" | "admin_reply";
           dateLabel?: string;
+          updatedAt?: string | null;
       } & AssistantReply)
     | { id: string; role: "error"; text: string };
 
@@ -140,6 +82,40 @@ const ACCEPT = ".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt";
 type Stored = { messages: Message[]; context: Record<string, unknown> };
 
 const MAX_STORED = 40;
+
+/** Pintasan kemampuan utama di layar pembuka (aman untuk semua peran: angka uang disaring di server). */
+const CAPABILITIES = [
+    {
+        icon: TrendingUp,
+        title: "Penjualan",
+        desc: "Tren pesanan & kanal terkuat",
+        prompt: "Ringkas performa penjualan 7 hari terakhir per kanal",
+    },
+    {
+        icon: Package,
+        title: "Stok & Produk",
+        desc: "SKU menipis & produk terlaris",
+        prompt: "Produk mana yang stoknya menipis dan perlu restock?",
+    },
+    {
+        icon: Radio,
+        title: "LIVE & Konten",
+        desc: "Jam LIVE terbaik & video unggulan",
+        prompt: "Evaluasi performa LIVE dan konten TikTok minggu ini",
+    },
+    {
+        icon: FileSpreadsheet,
+        title: "Laporan File",
+        desc: "Excel/Word siap unduh",
+        prompt: "Buatkan laporan penjualan 30 hari terakhir dalam file Excel",
+    },
+] as const;
+
+const LOADING_PHASES = [
+    "Membaca data terbaru dari database…",
+    "Menganalisis metrik & tren penjualan…",
+    "Menyusun ringkasan & strategi prioritas…",
+];
 
 /* ------------------------------------------------------------------ */
 /* Widget                                                              */
@@ -162,12 +138,17 @@ export function AssistantWidget({
 }) {
     const storageKey = `junso.assistant.v1.${userId}`;
     const seenKey = `junso.assistant.briefing.${userId}`;
+    const expandKey = `junso.assistant.fullscreen.${userId}`;
     const [open, setOpen] = useState(false);
+    const [expanded, setExpanded] = useState(true);
     const [messages, setMessages] = useState<Message[]>([]);
     const [context, setContext] = useState<Record<string, unknown>>({});
     const [input, setInput] = useState("");
     const [busy, setBusy] = useState(false);
+    const [loadingPhase, setLoadingPhase] = useState(0);
     const [pageSuggestions, setPageSuggestions] = useState<string[]>([]);
+    const [suggestionsLoaded, setSuggestionsLoaded] = useState(false);
+    const [briefingLoaded, setBriefingLoaded] = useState(false);
     const [briefing, setBriefing] = useState<Briefing | null>(null);
     const [briefingHistory, setBriefingHistory] = useState<Briefing[]>([]);
     const [refreshingBriefing, setRefreshingBriefing] = useState(false);
@@ -181,49 +162,101 @@ export function AssistantWidget({
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
 
-    // Update harian + balasan Admin: diambil sekali per muat halaman.
     useEffect(() => {
+        if (!busy) {
+            setLoadingPhase(0);
+            return;
+        }
+        const timer = window.setInterval(() => {
+            setLoadingPhase((p) => (p + 1) % LOADING_PHASES.length);
+        }, 2800);
+        return () => window.clearInterval(timer);
+    }, [busy]);
+
+    // Kunci scroll halaman belakang saat Fullscreen atau di mobile
+    useEffect(() => {
+        if (!open) return;
+        const shouldLock =
+            expanded || window.matchMedia("(max-width: 767px)").matches;
+        if (!shouldLock) return;
+        const prev = document.body.style.overflow;
+        document.body.style.overflow = "hidden";
+        return () => {
+            document.body.style.overflow = prev;
+        };
+    }, [open, expanded]);
+
+    // Update harian (otomatis cek ulang tiap 5 menit & saat tab aktif, agar laporan 07:00 WIB besok otomatis masuk tanpa refresh).
+    useEffect(() => {
+        let active = true;
+        const fetchBriefing = (signal?: AbortSignal) => {
+            fetch("/assistant/briefing", {
+                headers: { Accept: "application/json" },
+                signal,
+            })
+                .then((r) => (r.ok ? r.json() : null))
+                .then(
+                    (
+                        d: {
+                            briefing: Briefing | null;
+                            history?: Briefing[];
+                            admin_replies?: AdminReply[];
+                        } | null,
+                    ) => {
+                        if (active) setBriefingLoaded(true);
+                        if (!active || !d) return;
+                        if (d.history && Array.isArray(d.history)) {
+                            setBriefingHistory(d.history);
+                        }
+                        if (d.admin_replies?.length) {
+                            setMessages((m) => [
+                                ...m,
+                                ...d.admin_replies!.map((r): Message => ({
+                                    id: uid(),
+                                    role: "assistant",
+                                    kind: "admin_reply",
+                                    reply: `${r.reply}\n\n*Laporan Anda: "${r.message.length > 140 ? `${r.message.slice(0, 140)}…` : r.message}"*`,
+                                    blocks: [],
+                                    suggestions: [],
+                                    context: {},
+                                })),
+                            ]);
+                            setUnreadAdmin(true);
+                        }
+                        if (!d.briefing) return;
+                        setBriefing(d.briefing);
+                        setBriefingSeen(
+                            window.localStorage.getItem(seenKey) ===
+                                d.briefing.id,
+                        );
+                    },
+                )
+                .catch(() => {
+                    if (active) setBriefingLoaded(true);
+                });
+        };
+
         const ctrl = new AbortController();
-        fetch("/assistant/briefing", {
-            headers: { Accept: "application/json" },
-            signal: ctrl.signal,
-        })
-            .then((r) => (r.ok ? r.json() : null))
-            .then(
-                (
-                    d: {
-                        briefing: Briefing | null;
-                        history?: Briefing[];
-                        admin_replies?: AdminReply[];
-                    } | null,
-                ) => {
-                    if (d?.history && Array.isArray(d.history)) {
-                        setBriefingHistory(d.history);
-                    }
-                    if (d?.admin_replies?.length) {
-                        setMessages((m) => [
-                            ...m,
-                            ...d.admin_replies!.map((r): Message => ({
-                                id: uid(),
-                                role: "assistant",
-                                kind: "admin_reply",
-                                reply: `${r.reply}\n\n*Laporan Anda: "${r.message.length > 140 ? `${r.message.slice(0, 140)}…` : r.message}"*`,
-                                blocks: [],
-                                suggestions: [],
-                                context: {},
-                            })),
-                        ]);
-                        setUnreadAdmin(true);
-                    }
-                    if (!d?.briefing) return;
-                    setBriefing(d.briefing);
-                    setBriefingSeen(
-                        window.localStorage.getItem(seenKey) === d.briefing.id,
-                    );
-                },
-            )
-            .catch(() => undefined);
-        return () => ctrl.abort();
+        fetchBriefing(ctrl.signal);
+
+        const intervalId = window.setInterval(
+            () => {
+                if (!document.hidden) fetchBriefing();
+            },
+            5 * 60 * 1000,
+        );
+
+        const onVis = () => {
+            if (!document.hidden) fetchBriefing();
+        };
+        document.addEventListener("visibilitychange", onVis);
+
+        return () => {
+            active = false;
+            ctrl.abort();
+            window.clearInterval(intervalId);
+            document.removeEventListener("visibilitychange", onVis);
+        };
     }, [seenKey]);
 
     useEffect(() => {
@@ -252,7 +285,6 @@ export function AssistantWidget({
     const pushError = (text: string) =>
         setMessages((m) => [...m, { id: uid(), role: "error", text }]);
 
-    // Lampiran: tiap file diunggah langsung, lalu dikirim bersama pesan.
     const upload = async (list: FileList | null) => {
         if (!list?.length) return;
         const room = MAX_ATTACHMENTS - attachments.length;
@@ -294,7 +326,6 @@ export function AssistantWidget({
         if (fileRef.current) fileRef.current.value = "";
     };
 
-    // Kartu ACC diperbarui di tempat setelah disetujui/dibatalkan.
     const updateAction = useCallback((next: ActionBlock) => {
         setMessages((list) =>
             list.map((m) =>
@@ -370,6 +401,7 @@ export function AssistantWidget({
                     role: "assistant",
                     kind: "briefing",
                     dateLabel: item.date_label,
+                    updatedAt: item.updated_at,
                     reply: item.reply,
                     blocks: item.blocks,
                     suggestions: item.suggestions,
@@ -416,12 +448,19 @@ export function AssistantWidget({
         }
     }, [refreshingBriefing, showBriefingItem]);
 
-    // Update baru muncul otomatis saat chat dibuka.
     useEffect(() => {
         if (open && briefing && !briefingSeen) showBriefing();
     }, [open, briefing, briefingSeen, showBriefing]);
 
-    // Pulihkan percakapan (bertahan saat pindah halaman / muat ulang tab).
+    // Klik notifikasi laporan harian: tampilkan laporan terbaru begitu datanya siap.
+    const [pendingLatestBriefing, setPendingLatestBriefing] = useState(false);
+    useEffect(() => {
+        if (!pendingLatestBriefing || !briefing) return;
+        setPendingLatestBriefing(false);
+        // Laporan yang belum dibaca sudah ditampilkan otomatis oleh efek di atas.
+        if (briefingSeen) showBriefing();
+    }, [pendingLatestBriefing, briefing, briefingSeen, showBriefing]);
+
     useEffect(() => {
         try {
             const raw = window.sessionStorage.getItem(storageKey);
@@ -433,10 +472,12 @@ export function AssistantWidget({
             setOpen(
                 window.sessionStorage.getItem(`${storageKey}.open`) === "1",
             );
+            const savedExpand = window.localStorage.getItem(expandKey);
+            setExpanded(savedExpand === null ? true : savedExpand === "1");
         } catch {
             /* data rusak: abaikan */
         }
-    }, [storageKey]);
+    }, [storageKey, expandKey]);
 
     useEffect(() => {
         try {
@@ -454,12 +495,23 @@ export function AssistantWidget({
 
     useEffect(() => {
         window.sessionStorage.setItem(`${storageKey}.open`, open ? "1" : "0");
-        if (open) {
-            window.setTimeout(() => inputRef.current?.focus(), 50);
+        if (open && window.matchMedia("(min-width: 768px)").matches) {
+            window.setTimeout(() => inputRef.current?.focus(), 60);
         }
     }, [open, storageKey]);
 
-    // Saran pertanyaan mengikuti halaman yang sedang dibuka.
+    const toggleExpanded = () => {
+        setExpanded((prev) => {
+            const next = !prev;
+            try {
+                window.localStorage.setItem(expandKey, next ? "1" : "0");
+            } catch {
+                /* ignore */
+            }
+            return next;
+        });
+    };
+
     useEffect(() => {
         if (!open) return;
         const ctrl = new AbortController();
@@ -469,18 +521,23 @@ export function AssistantWidget({
         })
             .then((r) => (r.ok ? r.json() : null))
             .then((d) => d && setPageSuggestions(d.suggestions ?? []))
-            .catch(() => undefined);
+            .catch(() => undefined)
+            .finally(() => {
+                if (!ctrl.signal.aborted) setSuggestionsLoaded(true);
+            });
         return () => ctrl.abort();
     }, [open, currentUrl]);
 
     useEffect(() => {
-        scrollRef.current?.scrollTo({
-            top: scrollRef.current.scrollHeight,
+        // Layar pembuka (belum ada pesan) tetap dari atas agar sapaan & pintasan terlihat.
+        const el = scrollRef.current;
+        if (!el) return;
+        el.scrollTo({
+            top: messages.length === 0 && !busy ? 0 : el.scrollHeight,
             behavior: "smooth",
         });
     }, [messages, busy, open]);
 
-    // Pintasan: Ctrl/Cmd + J membuka; Esc menutup.
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") {
@@ -500,6 +557,9 @@ export function AssistantWidget({
             if (!text || busy || uploading > 0) return;
 
             setInput("");
+            if (inputRef.current) {
+                inputRef.current.style.height = "auto";
+            }
             setAttachments([]);
             setMessages((m) => [
                 ...m,
@@ -526,7 +586,6 @@ export function AssistantWidget({
                         page: currentUrl,
                         context,
                         attachments: files.map((f) => f.id),
-                        // Riwayat singkat agar model AI paham pertanyaan lanjutan.
                         history: transcript(),
                     }),
                 });
@@ -567,6 +626,30 @@ export function AssistantWidget({
         [attachments, busy, context, currentUrl, transcript, uploading],
     );
 
+    useEffect(() => {
+        const handler = (ev: Event) => {
+            const detail =
+                (ev as CustomEvent<OpenAssistantDetail>).detail ?? {};
+            setOpen(true);
+            if (detail.expand) {
+                setExpanded(true);
+            }
+            if (detail.showBriefing) {
+                showBriefingItem(detail.showBriefing);
+            } else if (detail.openLatestBriefing) {
+                setPendingLatestBriefing(true);
+            }
+            if (detail.prompt) {
+                const q = detail.prompt;
+                window.setTimeout(() => {
+                    void ask(q);
+                }, 120);
+            }
+        };
+        window.addEventListener(OPEN_ASSISTANT_EVENT, handler);
+        return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, handler);
+    }, [ask, showBriefingItem]);
+
     const reset = () => {
         setMessages([]);
         setContext({});
@@ -580,142 +663,349 @@ export function AssistantWidget({
         .find((m) => m.role === "assistant") as
         (Message & { role: "assistant" }) | undefined;
     const followUps = lastAssistant?.suggestions ?? [];
+    const briefingUpdatedTime = formatTimeWib(briefing?.updated_at);
+    const briefingEngine = engineLabel(briefing?.engine);
 
     return (
         <>
-            {/* Tombol pembuka */}
+            {/* Tombol pembuka floating */}
             {!open && (
                 <button
                     type="button"
                     onClick={() => setOpen(true)}
                     aria-label="Buka asisten"
-                    title="Asisten (Ctrl + J)"
-                    className="group fixed right-3 bottom-[5.25rem] z-40 inline-flex items-center gap-2 rounded-full bg-navy p-1 text-white shadow-lg ring-1 ring-white/10 transition-transform hover:bg-navy-hover active:scale-95 md:right-6 md:bottom-6 md:py-1 md:pr-4 md:pl-1"
+                    title="Asisten Junso (Ctrl + J)"
+                    className="group fixed right-3 bottom-[5.25rem] z-40 inline-flex items-center gap-2.5 rounded-full bg-gradient-to-r from-[#09103a] via-[#13205e] to-[#1b2b73] p-1 text-white shadow-[0_10px_28px_-6px_rgb(9_16_58/0.45)] ring-1 ring-white/15 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_-6px_rgb(9_16_58/0.55)] active:scale-95 md:right-6 md:bottom-6 md:py-1.5 md:pr-4.5 md:pl-1.5"
                 >
                     <span className="relative">
                         <AssistantAvatar
                             url={avatarUrl}
-                            size={40}
-                            className="md:h-9 md:w-9"
+                            size={42}
+                            className="ring-2 ring-white/20 md:h-9 md:w-9"
                         />
                         {(!briefingSeen || unreadAdmin) && (
-                            <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-navy bg-accent" />
+                            <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5">
+                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-75" />
+                                <span className="relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-[#09103a] bg-accent" />
+                            </span>
                         )}
                     </span>
-                    <span className="hidden text-[13px] font-medium md:inline">
-                        {unreadAdmin
-                            ? "Balasan Admin"
-                            : !briefingSeen
-                              ? "Update hari ini"
-                              : "Tanya asisten"}
+                    <span className="hidden text-left leading-tight md:block">
+                        <span className="block text-[13px] font-semibold tracking-tight text-white">
+                            {unreadAdmin
+                                ? "Balasan Admin"
+                                : !briefingSeen
+                                  ? "Laporan Hari Ini"
+                                  : assistantName}
+                        </span>
+                        <span className="block text-[10.5px] text-white/75">
+                            {unreadAdmin
+                                ? "Ada tanggapan baru"
+                                : !briefingSeen
+                                  ? "Analisis & strategi siap"
+                                  : "Tanya data & strategi · Ctrl+J"}
+                        </span>
                     </span>
                 </button>
+            )}
+
+            {/* Backdrop halus hanya saat mode Panel Samping di desktop */}
+            {open && !expanded && (
+                <div
+                    aria-hidden
+                    onClick={() => setOpen(false)}
+                    className="fixed inset-0 z-[55] hidden bg-slate-950/25 backdrop-blur-[2px] transition-opacity md:block"
+                />
             )}
 
             {open && (
                 <div
                     role="dialog"
                     aria-label={assistantName}
-                    className="fixed inset-0 z-[60] flex flex-col bg-surface md:inset-auto md:right-6 md:bottom-6 md:h-[min(680px,calc(100vh-3rem))] md:w-[420px] md:overflow-hidden md:rounded-xl md:border md:border-border-subtle md:shadow-xl"
+                    className={`animate-fade-up fixed z-[60] flex flex-col bg-surface transition-[width,height] duration-200 ${
+                        expanded
+                            ? "inset-0 h-[100dvh] w-screen rounded-none border-0 shadow-none"
+                            : "inset-0 h-[100dvh] w-full md:top-3 md:right-3 md:bottom-3 md:left-auto md:h-auto md:w-[560px] lg:w-[620px] md:overflow-hidden md:rounded-2xl md:border md:border-border-subtle/90 md:shadow-xl"
+                    }`}
                 >
-                    {/* Kepala */}
-                    <div className="flex h-14 shrink-0 items-center gap-3 border-b border-border-subtle px-4">
-                        <AssistantAvatar url={avatarUrl} size={34} />
-                        <div className="min-w-0 flex-1 leading-tight">
-                            <p className="truncate text-[14px] font-semibold text-text-primary">
-                                {assistantName}
-                            </p>
-                            <p className="flex items-center gap-1.5 truncate text-[11px] text-text-muted">
-                                <span
-                                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${aiEnabled ? "bg-emerald-500" : "bg-text-muted/50"}`}
+                    {/* Header Executive Navy */}
+                    <div className="flex shrink-0 items-center justify-between gap-2 bg-gradient-to-r from-[#09103a] via-[#121e5b] to-[#1a2970] px-3.5 py-3 text-white sm:px-5">
+                        <div className="flex min-w-0 items-center gap-3">
+                            <div className="relative shrink-0">
+                                <AssistantAvatar
+                                    url={avatarUrl}
+                                    size={38}
+                                    className="ring-2 ring-white/20"
                                 />
-                                {aiEnabled
-                                    ? "AI aktif · data CRM langsung"
-                                    : "Menjawab dari data CRM"}
-                            </p>
+                                <span
+                                    className={`absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full border-2 border-[#09103a] ${aiEnabled ? "bg-emerald-400" : "bg-sky-300"}`}
+                                />
+                            </div>
+                            <div className="min-w-0 leading-tight">
+                                <div className="flex items-center gap-2">
+                                    <p className="truncate text-[14.5px] font-semibold tracking-tight text-white">
+                                        {assistantName}
+                                    </p>
+                                    <span className="hidden shrink-0 items-center rounded-full bg-white/14 px-2 py-0.5 text-[10px] font-semibold text-white/95 ring-1 ring-white/15 min-[400px]:inline-flex">
+                                        {aiEnabled
+                                            ? "AI + DB Live"
+                                            : "Data CRM"}
+                                    </span>
+                                </div>
+                                <p className="mt-0.5 truncate text-[11.5px] text-white/75">
+                                    {aiEnabled
+                                        ? "Analisis & strategi bisnis"
+                                        : "Laporan data real-time"}
+                                </p>
+                            </div>
                         </div>
-                        {briefing && (
+
+                        <div className="flex shrink-0 items-center gap-1">
                             <button
                                 type="button"
-                                onClick={showBriefing}
-                                title="Tampilkan update hari ini"
-                                aria-label="Tampilkan update hari ini"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                                onClick={toggleExpanded}
+                                title={
+                                    expanded
+                                        ? "Kecilkan menjadi panel samping"
+                                        : "Buka layar penuh 100%"
+                                }
+                                aria-label={
+                                    expanded
+                                        ? "Mode panel samping"
+                                        : "Mode layar penuh"
+                                }
+                                className="hidden h-8 items-center gap-1.5 rounded-lg border border-white/18 bg-white/10 px-2.5 text-[11.5px] font-medium text-white transition-colors hover:bg-white/20 md:inline-flex"
                             >
-                                <CalendarCheck className="h-4 w-4" />
+                                {expanded ? (
+                                    <>
+                                        <Minimize2 className="h-3.5 w-3.5" />
+                                        <span>Panel Samping</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Maximize2 className="h-3.5 w-3.5" />
+                                        <span>Layar Penuh</span>
+                                    </>
+                                )}
                             </button>
-                        )}
-                        <button
-                            type="button"
-                            onClick={() =>
-                                setReportDraft((d) => (d === null ? "" : null))
-                            }
-                            title="Hubungi Admin bila asisten bermasalah"
-                            aria-label="Hubungi Admin"
-                            aria-pressed={reportDraft !== null}
-                            className={`inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-surface-muted hover:text-text-primary ${reportDraft !== null ? "bg-surface-muted text-navy" : "text-text-muted"}`}
-                        >
-                            <LifeBuoy className="h-4 w-4" />
-                        </button>
-                        {messages.length > 0 && (
                             <button
                                 type="button"
-                                onClick={reset}
-                                title="Mulai percakapan baru"
-                                aria-label="Mulai percakapan baru"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                                onClick={() =>
+                                    setReportDraft((d) =>
+                                        d === null ? "" : null,
+                                    )
+                                }
+                                title="Hubungi Admin bila asisten bermasalah"
+                                aria-label="Hubungi Admin"
+                                aria-pressed={reportDraft !== null}
+                                className={`inline-flex h-9 w-9 items-center justify-center rounded-lg transition-colors hover:bg-white/14 hover:text-white md:h-8 md:w-8 ${reportDraft !== null ? "bg-white/18 text-white" : "text-white/80"}`}
                             >
-                                <RotateCcw className="h-4 w-4" />
+                                <LifeBuoy className="h-4 w-4" />
                             </button>
-                        )}
-                        <button
-                            type="button"
-                            onClick={() => setOpen(false)}
-                            title="Tutup (Esc)"
-                            aria-label="Tutup asisten"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-muted hover:bg-surface-muted hover:text-text-primary"
-                        >
-                            <X className="h-[18px] w-[18px]" />
-                        </button>
+                            {messages.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={reset}
+                                    title="Mulai percakapan baru"
+                                    aria-label="Mulai percakapan baru"
+                                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-white/80 transition-colors hover:bg-white/14 hover:text-white md:h-8 md:w-8"
+                                >
+                                    <RotateCcw className="h-4 w-4" />
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => setOpen(false)}
+                                title="Tutup (Esc)"
+                                aria-label="Tutup asisten"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-white/85 transition-colors hover:bg-white/16 hover:text-white md:h-8 md:w-8"
+                            >
+                                <X className="h-[19px] w-[19px]" />
+                            </button>
+                        </div>
                     </div>
+
+                    {/* Sub-bar Akses Cepat Laporan 07:00 WIB & Arsip 7 Hari */}
+                    {briefing && messages.length > 0 && (
+                        <div className="shrink-0 border-b border-border-subtle/80 bg-surface-muted/55 px-3.5 py-2 sm:px-6">
+                            <div
+                                className={`mx-auto flex items-center justify-between gap-2 ${expanded ? "max-w-6xl" : "max-w-3xl"}`}
+                            >
+                                <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+                                    <button
+                                        type="button"
+                                        onClick={showBriefing}
+                                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-navy px-2.5 py-1 text-[11px] font-semibold text-white shadow-2xs transition-colors hover:bg-navy-hover"
+                                    >
+                                        <CalendarCheck className="h-3.5 w-3.5" />
+                                        <span>Hari Ini</span>
+                                    </button>
+                                    {briefingHistory.slice(1, 7).map((item) => (
+                                        <button
+                                            key={item.id}
+                                            type="button"
+                                            onClick={() =>
+                                                showBriefingItem(item)
+                                            }
+                                            className="shrink-0 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-medium text-text-muted transition-colors hover:border-navy/40 hover:text-navy"
+                                        >
+                                            {formatShortDate(item.date)}
+                                        </button>
+                                    ))}
+                                    <span className="ml-1 hidden shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70 sm:inline-flex">
+                                        Otomatis tiap{" "}
+                                        {briefing.schedule_time || "07:00"} WIB
+                                    </span>
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={refreshingBriefing}
+                                    onClick={() => void refreshBriefingNow()}
+                                    title="Perbarui laporan harian sekarang"
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-navy transition-colors hover:border-navy/40 hover:bg-indigo-50/50 disabled:opacity-50"
+                                >
+                                    <RotateCcw
+                                        className={`h-3 w-3 ${refreshingBriefing ? "animate-spin" : ""}`}
+                                    />
+                                    <span className="hidden sm:inline">
+                                        {refreshingBriefing
+                                            ? "Memuat…"
+                                            : "Perbarui"}
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+                    )}
 
                     {/* Isi percakapan */}
                     <div
                         ref={scrollRef}
-                        className="flex-1 space-y-4 overflow-y-auto px-4 py-4"
+                        className="flex-1 space-y-4 overflow-y-auto bg-gradient-to-b from-surface-muted/50 via-surface to-surface px-3.5 py-4 sm:px-6 sm:py-5"
                     >
                         {messages.length === 0 ? (
-                            <div className="pt-2">
-                                <p className="text-[15px] font-semibold text-text-primary">
-                                    Halo{firstName ? `, ${firstName}` : ""}.
-                                </p>
-                                <p className="mt-1 text-[13px] leading-relaxed text-text-muted">
-                                    Saya {assistantName}. Tanyakan apa saja
-                                    tentang penjualan, produk, stok, Live,
-                                    konten, pesanan, atau pelanggan. Saya jawab
-                                    dengan angka dan diagram dari data terbaru,
-                                    dan bisa membuatkan file Excel atau Word.
-                                    Data tidak pernah saya ubah tanpa tombol ACC
-                                    dari Anda.
-                                </p>
+                            <div
+                                className={`mx-auto space-y-4 pt-1 ${expanded ? "max-w-4xl" : "max-w-2xl"}`}
+                            >
+                                {/* Pembuka: sapaan + kemampuan utama */}
+                                <div className="rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs sm:p-5">
+                                    <div className="flex items-start gap-3">
+                                        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-navy ring-1 ring-indigo-100">
+                                            <Sparkles className="h-4.5 w-4.5" />
+                                        </span>
+                                        <div className="min-w-0">
+                                            <p className="text-[17px] font-semibold tracking-tight text-text-primary">
+                                                Halo
+                                                {firstName
+                                                    ? `, ${firstName}`
+                                                    : ""}
+                                                . Ada yang bisa saya bantu?
+                                            </p>
+                                            <p className="mt-1 text-[13px] leading-relaxed text-text-muted">
+                                                Jawaban disusun dari data CRM
+                                                terbaru. Setiap aksi yang
+                                                mengubah data tetap menunggu
+                                                tombol{" "}
+                                                <strong className="font-semibold text-text-primary">
+                                                    ACC
+                                                </strong>{" "}
+                                                Anda.
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div
+                                        className={`mt-4 grid grid-cols-2 gap-2 ${expanded ? "lg:grid-cols-4" : ""}`}
+                                    >
+                                        {CAPABILITIES.map((c) => (
+                                            <button
+                                                key={c.title}
+                                                type="button"
+                                                onClick={() =>
+                                                    void ask(c.prompt)
+                                                }
+                                                className="group flex min-w-0 items-start gap-2.5 rounded-xl border border-border-subtle/90 bg-surface-muted/45 p-3 text-left transition-all hover:border-navy/30 hover:bg-indigo-50/45 active:scale-[0.99]"
+                                            >
+                                                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface text-navy shadow-2xs ring-1 ring-border-subtle">
+                                                    <c.icon className="h-4 w-4" />
+                                                </span>
+                                                <span className="min-w-0">
+                                                    <span className="block truncate text-[12.5px] font-semibold text-text-primary group-hover:text-navy">
+                                                        {c.title}
+                                                    </span>
+                                                    <span className="mt-0.5 line-clamp-2 block text-[11.5px] leading-snug text-text-muted">
+                                                        {c.desc}
+                                                    </span>
+                                                </span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Kerangka saat laporan harian masih dimuat */}
+                                {!briefing && !briefingLoaded && (
+                                    <div
+                                        className="rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs sm:p-5"
+                                        aria-busy="true"
+                                        aria-label="Memuat laporan hari ini"
+                                    >
+                                        <div className="flex items-center gap-2.5">
+                                            <div className="junso-shimmer h-9 w-9 rounded-xl" />
+                                            <div className="flex-1 space-y-1.5">
+                                                <div className="junso-shimmer h-3 w-44 max-w-full rounded-full" />
+                                                <div className="junso-shimmer h-2.5 w-28 rounded-full" />
+                                            </div>
+                                        </div>
+                                        <div className="mt-4 space-y-1.5">
+                                            <div className="junso-shimmer h-2.5 w-full rounded-full" />
+                                            <div className="junso-shimmer h-2.5 w-4/5 rounded-full" />
+                                        </div>
+                                        <div className="junso-shimmer mt-4 h-9.5 w-full rounded-xl" />
+                                    </div>
+                                )}
+
+                                {/* Hero Card Laporan & Strategi Harian */}
                                 {briefing && (
-                                    <div className="mt-4 space-y-2">
-                                        <div className="flex items-stretch gap-1.5">
+                                    <div className="overflow-hidden rounded-2xl border border-navy/20 bg-gradient-to-br from-[#09103a] via-[#111d58] to-[#1a296f] p-4 text-white shadow-md sm:p-5">
+                                        <div className="flex flex-wrap items-start justify-between gap-2">
+                                            <div className="flex items-center gap-2.5">
+                                                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white/14 text-white ring-1 ring-white/15">
+                                                    <CalendarCheck className="h-4.5 w-4.5" />
+                                                </span>
+                                                <div>
+                                                    <p className="text-[14px] font-semibold tracking-tight text-white">
+                                                        Laporan &amp; Strategi
+                                                        Hari Ini
+                                                    </p>
+                                                    <p className="text-[11.5px] text-white/75">
+                                                        {briefing.date_label}
+                                                        {briefingUpdatedTime
+                                                            ? ` · ${briefingUpdatedTime} WIB`
+                                                            : ""}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <span className="inline-flex items-center gap-1 rounded-full bg-white/14 px-2.5 py-0.5 text-[10.5px] font-semibold text-white/95 ring-1 ring-white/15">
+                                                <Sparkles className="h-2.5 w-2.5 text-amber-300" />
+                                                {briefingEngine.label}
+                                            </span>
+                                        </div>
+
+                                        <p className="mt-3 line-clamp-2 text-[12.5px] leading-relaxed text-white/85">
+                                            {stripLeadingEmojis(
+                                                briefing.reply.replace(
+                                                    /[#*`]/g,
+                                                    "",
+                                                ),
+                                            )}
+                                        </p>
+
+                                        <div className="mt-4 flex flex-wrap items-center gap-2">
                                             <button
                                                 type="button"
                                                 onClick={showBriefing}
-                                                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-border-subtle px-3 py-2.5 text-left hover:bg-surface-muted"
+                                                className="inline-flex h-9.5 flex-1 items-center justify-center gap-1.5 rounded-xl bg-white px-4 text-[13px] font-semibold text-navy shadow-xs transition-all hover:bg-indigo-50 active:scale-[0.98]"
                                             >
-                                                <CalendarCheck className="h-4 w-4 shrink-0 text-navy" />
-                                                <span className="min-w-0 flex-1">
-                                                    <span className="block text-[13px] font-medium text-text-primary">
-                                                        Laporan &amp; Strategi Hari Ini
-                                                    </span>
-                                                    <span className="block truncate text-[11px] text-text-muted">
-                                                        {briefing.date_label}
-                                                    </span>
-                                                </span>
-                                                <ArrowRight className="h-4 w-4 text-text-muted" />
+                                                Buka Laporan Lengkap
+                                                <ArrowRight className="h-4 w-4" />
                                             </button>
                                             <button
                                                 type="button"
@@ -725,20 +1015,27 @@ export function AssistantWidget({
                                                 }
                                                 title="Perbarui laporan & strategi hari ini dengan data terbaru"
                                                 aria-label="Perbarui laporan hari ini"
-                                                className="inline-flex shrink-0 items-center justify-center rounded-lg border border-border-subtle px-2.5 text-navy hover:bg-surface-muted disabled:opacity-50"
+                                                className="inline-flex h-9.5 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 text-[12.5px] font-medium text-white transition-colors hover:bg-white/18 disabled:opacity-50"
                                             >
                                                 <RotateCcw
-                                                    className={`h-4 w-4 ${refreshingBriefing ? "animate-spin" : ""}`}
+                                                    className={`h-3.5 w-3.5 ${refreshingBriefing ? "animate-spin" : ""}`}
                                                 />
+                                                <span>
+                                                    {refreshingBriefing
+                                                        ? "Memperbarui…"
+                                                        : "Perbarui"}
+                                                </span>
                                             </button>
                                         </div>
+
                                         {briefingHistory.length > 1 && (
-                                            <div className="flex flex-wrap items-center gap-1">
-                                                <span className="text-[10px] font-medium text-text-muted">
+                                            <div className="no-scrollbar mt-3.5 flex items-center gap-1.5 overflow-x-auto border-t border-white/12 pt-3">
+                                                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-white/70">
+                                                    <History className="h-3 w-3" />
                                                     Arsip:
                                                 </span>
                                                 {briefingHistory
-                                                    .slice(1, 5)
+                                                    .slice(1, 7)
                                                     .map((item) => (
                                                         <button
                                                             key={item.id}
@@ -748,69 +1045,115 @@ export function AssistantWidget({
                                                                     item,
                                                                 )
                                                             }
-                                                            className="rounded-md border border-border-subtle px-2 py-0.5 text-[10px] text-text-muted hover:border-navy hover:text-navy"
+                                                            className="shrink-0 rounded-lg border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white/90 transition-colors hover:bg-white/20"
                                                         >
-                                                            {item.date}
+                                                            {formatShortDate(
+                                                                item.date,
+                                                            )}
                                                         </button>
                                                     ))}
                                             </div>
                                         )}
                                     </div>
                                 )}
-                                <p className="mt-5 mb-2 text-[11px] font-medium text-text-muted">
-                                    Coba tanyakan
-                                </p>
-                                <div className="flex flex-col items-start gap-1.5">
-                                    {pageSuggestions.map((s) => (
-                                        <SuggestionChip
-                                            key={s}
-                                            text={s}
-                                            onPick={ask}
-                                        />
-                                    ))}
-                                </div>
+
+                                {/* Saran Pertanyaan Cepat */}
+                                {!suggestionsLoaded && (
+                                    <div
+                                        className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+                                        aria-hidden
+                                    >
+                                        {[0, 1, 2, 3].map((i) => (
+                                            <div
+                                                key={i}
+                                                className="junso-shimmer h-[46px] rounded-xl"
+                                            />
+                                        ))}
+                                    </div>
+                                )}
+                                {pageSuggestions.length > 0 && (
+                                    <div>
+                                        <p className="mb-2 text-[11px] font-semibold tracking-wider text-text-muted uppercase">
+                                            Pertanyaan untuk halaman ini
+                                        </p>
+                                        <div
+                                            className={`grid grid-cols-1 gap-2 sm:grid-cols-2 ${expanded ? "xl:grid-cols-3" : ""}`}
+                                        >
+                                            {pageSuggestions.map((s) => (
+                                                <button
+                                                    key={s}
+                                                    type="button"
+                                                    onClick={() => void ask(s)}
+                                                    className="group flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface px-3.5 py-3 text-left text-[13px] font-medium text-text-primary shadow-2xs transition-all hover:border-navy/35 hover:bg-indigo-50/40 hover:text-navy"
+                                                >
+                                                    <span className="line-clamp-2">
+                                                        {s}
+                                                    </span>
+                                                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-navy" />
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         ) : (
-                            messages.map((m) => (
-                                <MessageView
-                                    key={m.id}
-                                    message={m}
-                                    avatarUrl={avatarUrl}
-                                    onActionUpdate={updateAction}
-                                    onReport={(text) => setReportDraft(text)}
-                                />
-                            ))
+                            <div
+                                className={`mx-auto space-y-5 ${expanded ? "max-w-6xl" : "max-w-3xl"}`}
+                            >
+                                {messages.map((m) => (
+                                    <MessageView
+                                        key={m.id}
+                                        message={m}
+                                        avatarUrl={avatarUrl}
+                                        assistantName={assistantName}
+                                        wide={expanded}
+                                        onActionUpdate={updateAction}
+                                        onReport={(text) =>
+                                            setReportDraft(text)
+                                        }
+                                        onRefreshBriefing={
+                                            m.role === "assistant" &&
+                                            m.kind === "briefing"
+                                                ? refreshBriefingNow
+                                                : undefined
+                                        }
+                                        refreshingBriefing={refreshingBriefing}
+                                    />
+                                ))}
+                            </div>
                         )}
 
                         {busy && (
                             <div
-                                className="flex items-center gap-1.5 py-1 text-text-muted"
+                                className={`mx-auto flex items-start gap-2.5 py-1 ${expanded ? "max-w-6xl" : "max-w-3xl"}`}
                                 aria-live="polite"
                             >
                                 <AssistantAvatar
                                     url={avatarUrl}
-                                    size={24}
-                                    className="mr-1.5"
+                                    size={28}
+                                    className="mt-0.5 hidden shrink-0 sm:block"
                                 />
-                                <span className="sr-only">
-                                    Sedang membaca data
-                                </span>
-                                {[0, 1, 2].map((i) => (
-                                    <span
-                                        key={i}
-                                        className="h-1.5 w-1.5 animate-bounce rounded-full bg-text-muted/60"
-                                        style={{
-                                            animationDelay: `${i * 120}ms`,
-                                        }}
-                                    />
-                                ))}
+                                <div className="flex-1 space-y-2 rounded-2xl border border-border-subtle bg-surface px-4 py-3.5 shadow-xs">
+                                    <div className="flex items-center gap-2 text-[12.5px] font-medium text-navy">
+                                        <Loader2 className="h-4 w-4 animate-spin text-accent" />
+                                        <span>
+                                            {LOADING_PHASES[loadingPhase]}
+                                        </span>
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <div className="junso-shimmer h-2 w-4/5 rounded-full" />
+                                        <div className="junso-shimmer h-2 w-3/5 rounded-full" />
+                                    </div>
+                                </div>
                             </div>
                         )}
 
                         {!busy &&
                             messages.length > 0 &&
                             followUps.length > 0 && (
-                                <div className="flex flex-wrap gap-1.5 pt-1 pl-8">
+                                <div
+                                    className={`mx-auto flex flex-wrap gap-1.5 pt-1 sm:pl-9 ${expanded ? "max-w-6xl" : "max-w-3xl"}`}
+                                >
                                     {followUps.map((s) => (
                                         <SuggestionChip
                                             key={s}
@@ -822,162 +1165,172 @@ export function AssistantWidget({
                             )}
                     </div>
 
-                    {/* Input */}
+                    {/* Input Composer (fixed anti-clipping & nyaman di mobile) */}
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();
                             void ask(input);
                         }}
-                        className="pb-safe shrink-0 border-t border-border-subtle bg-surface p-3"
+                        className="pb-safe shrink-0 border-t border-border-subtle bg-surface px-3.5 pt-2.5 pb-3 sm:px-6 sm:pt-3"
                     >
-                        {reportDraft !== null && (
-                            <div className="mb-2.5 rounded-xl border border-amber-200 bg-amber-50/70 p-2.5">
-                                <p className="flex items-center gap-1.5 text-[12px] font-semibold text-amber-900">
-                                    <LifeBuoy className="h-3.5 w-3.5" /> Hubungi
-                                    Admin
-                                </p>
-                                <p className="mt-0.5 text-[11px] text-amber-900/80">
-                                    Ceritakan masalahnya. Percakapan terakhir
-                                    ikut terkirim agar Admin bisa memeriksa.
-                                </p>
-                                <textarea
-                                    value={reportDraft}
-                                    onChange={(e) =>
-                                        setReportDraft(e.target.value)
-                                    }
-                                    rows={2}
-                                    maxLength={2000}
-                                    autoFocus
-                                    placeholder="Contoh: jawaban omzet tidak sesuai dengan laporan."
-                                    aria-label="Pesan untuk Admin"
-                                    className="mt-2 w-full resize-none rounded-lg border border-amber-200 bg-surface px-2.5 py-1.5 text-[13px] outline-none focus:border-amber-400"
-                                />
-                                <div className="mt-1.5 flex justify-end gap-1.5">
-                                    <button
-                                        type="button"
-                                        onClick={() => setReportDraft(null)}
-                                        className="h-8 rounded-lg px-3 text-[12px] font-medium text-text-muted hover:bg-surface"
-                                    >
-                                        Batal
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => void sendReport()}
-                                        disabled={
-                                            reportBusy ||
-                                            reportDraft.trim() === ""
+                        <div
+                            className={`mx-auto ${expanded ? "max-w-6xl" : "max-w-3xl"}`}
+                        >
+                            {reportDraft !== null && (
+                                <div className="mb-2.5 rounded-xl border border-amber-200 bg-amber-50/85 p-3">
+                                    <p className="flex items-center gap-1.5 text-[12px] font-semibold text-amber-900">
+                                        <LifeBuoy className="h-3.5 w-3.5" />{" "}
+                                        Hubungi Admin
+                                    </p>
+                                    <p className="mt-0.5 text-[11px] text-amber-900/80">
+                                        Ceritakan masalahnya. Percakapan
+                                        terakhir ikut terkirim agar Admin bisa
+                                        memeriksa.
+                                    </p>
+                                    <textarea
+                                        value={reportDraft}
+                                        onChange={(e) =>
+                                            setReportDraft(e.target.value)
                                         }
-                                        className="h-8 rounded-lg bg-navy px-3 text-[12px] font-medium text-white hover:bg-navy-hover disabled:opacity-40"
-                                    >
-                                        {reportBusy
-                                            ? "Mengirim…"
-                                            : "Kirim ke Admin"}
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-
-                        {(attachments.length > 0 || uploading > 0) && (
-                            <div className="mb-2 flex flex-wrap gap-1.5">
-                                {attachments.map((f) => (
-                                    <span
-                                        key={f.id}
-                                        className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-muted/60 py-1 pr-1 pl-2 text-[12px] text-text-primary"
-                                    >
-                                        <FileIcon
-                                            mime={f.mime}
-                                            name={f.name}
-                                            className="h-3.5 w-3.5 shrink-0 text-navy"
-                                        />
-                                        <span className="max-w-[160px] truncate">
-                                            {f.name}
-                                        </span>
+                                        rows={2}
+                                        maxLength={2000}
+                                        autoFocus
+                                        placeholder="Contoh: jawaban omzet tidak sesuai dengan laporan."
+                                        aria-label="Pesan untuk Admin"
+                                        className="mt-2 w-full resize-none rounded-lg border border-amber-200 bg-surface px-2.5 py-1.5 text-[13px] outline-none focus:border-amber-400"
+                                    />
+                                    <div className="mt-2 flex justify-end gap-1.5">
                                         <button
                                             type="button"
-                                            onClick={() =>
-                                                setAttachments((a) =>
-                                                    a.filter(
-                                                        (x) => x.id !== f.id,
-                                                    ),
-                                                )
-                                            }
-                                            aria-label={`Hapus lampiran ${f.name}`}
-                                            className="inline-flex h-5 w-5 items-center justify-center rounded text-text-muted hover:bg-surface hover:text-text-primary"
+                                            onClick={() => setReportDraft(null)}
+                                            className="h-8 rounded-lg px-3 text-[12px] font-medium text-text-muted hover:bg-surface"
                                         >
-                                            <X className="h-3 w-3" />
+                                            Batal
                                         </button>
-                                    </span>
-                                ))}
-                                {uploading > 0 && (
-                                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-border-subtle px-2 py-1 text-[12px] text-text-muted">
-                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />{" "}
-                                        Mengunggah…
-                                    </span>
-                                )}
-                            </div>
-                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => void sendReport()}
+                                            disabled={
+                                                reportBusy ||
+                                                reportDraft.trim() === ""
+                                            }
+                                            className="h-8 rounded-lg bg-navy px-3 text-[12px] font-medium text-white hover:bg-navy-hover disabled:opacity-40"
+                                        >
+                                            {reportBusy
+                                                ? "Mengirim…"
+                                                : "Kirim ke Admin"}
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
 
-                        <div className="flex items-end gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 p-1.5 pl-1.5 focus-within:border-navy/40 focus-within:bg-surface">
-                            <input
-                                ref={fileRef}
-                                type="file"
-                                multiple
-                                accept={ACCEPT}
-                                className="hidden"
-                                onChange={(e) => void upload(e.target.files)}
-                            />
-                            <button
-                                type="button"
-                                onClick={() => fileRef.current?.click()}
-                                disabled={attachments.length >= MAX_ATTACHMENTS}
-                                title="Lampirkan foto atau dokumen (maks. 10 MB)"
-                                aria-label="Lampirkan file"
-                                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted hover:bg-surface hover:text-text-primary disabled:opacity-35"
-                            >
-                                <Paperclip className="h-4 w-4" />
-                            </button>
-                            <textarea
-                                ref={inputRef}
-                                value={input}
-                                rows={1}
-                                maxLength={500}
-                                onChange={(e) => {
-                                    setInput(e.target.value);
-                                    e.target.style.height = "auto";
-                                    e.target.style.height = `${Math.min(e.target.scrollHeight, 112)}px`;
-                                }}
-                                onKeyDown={(e) => {
-                                    if (
-                                        e.key === "Enter" &&
-                                        !e.shiftKey &&
-                                        !e.nativeEvent.isComposing
-                                    ) {
-                                        e.preventDefault();
-                                        void ask(input);
+                            {(attachments.length > 0 || uploading > 0) && (
+                                <div className="mb-2 flex flex-wrap gap-1.5">
+                                    {attachments.map((f) => (
+                                        <span
+                                            key={f.id}
+                                            className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-muted/70 py-1 pr-1 pl-2 text-[12px] text-text-primary"
+                                        >
+                                            <FileIcon
+                                                mime={f.mime}
+                                                name={f.name}
+                                                className="h-3.5 w-3.5 shrink-0 text-navy"
+                                            />
+                                            <span className="max-w-[160px] truncate">
+                                                {f.name}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setAttachments((a) =>
+                                                        a.filter(
+                                                            (x) =>
+                                                                x.id !== f.id,
+                                                        ),
+                                                    )
+                                                }
+                                                aria-label={`Hapus lampiran ${f.name}`}
+                                                className="inline-flex h-5 w-5 items-center justify-center rounded text-text-muted hover:bg-surface hover:text-text-primary"
+                                            >
+                                                <X className="h-3 w-3" />
+                                            </button>
+                                        </span>
+                                    ))}
+                                    {uploading > 0 && (
+                                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-border-subtle px-2 py-1 text-[12px] text-text-muted">
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />{" "}
+                                            Mengunggah…
+                                        </span>
+                                    )}
+                                </div>
+                            )}
+
+                            <div className="flex items-end gap-2 rounded-2xl border border-border-subtle bg-surface-muted/65 p-1.5 shadow-2xs transition-all focus-within:border-navy/50 focus-within:bg-surface focus-within:ring-3 focus-within:ring-navy/[0.08]">
+                                <input
+                                    ref={fileRef}
+                                    type="file"
+                                    multiple
+                                    accept={ACCEPT}
+                                    className="hidden"
+                                    onChange={(e) =>
+                                        void upload(e.target.files)
                                     }
-                                }}
-                                placeholder="Tanya, minta file, atau kirim NOT…"
-                                aria-label="Pertanyaan untuk asisten"
-                                className="max-h-28 min-h-8 flex-1 resize-none bg-transparent py-1.5 text-[14px] text-text-primary outline-none placeholder:text-text-muted/80 focus-visible:shadow-none"
-                            />
-                            <button
-                                type="submit"
-                                disabled={
-                                    busy ||
-                                    uploading > 0 ||
-                                    (input.trim() === "" &&
-                                        attachments.length === 0)
-                                }
-                                aria-label="Kirim"
-                                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-navy text-white transition-opacity hover:bg-navy-hover disabled:opacity-35"
-                            >
-                                <ArrowUp className="h-4 w-4" />
-                            </button>
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => fileRef.current?.click()}
+                                    disabled={
+                                        attachments.length >= MAX_ATTACHMENTS
+                                    }
+                                    title="Lampirkan foto atau dokumen (maks. 10 MB)"
+                                    aria-label="Lampirkan file"
+                                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-surface hover:text-navy disabled:opacity-35"
+                                >
+                                    <Paperclip className="h-4 w-4" />
+                                </button>
+                                <textarea
+                                    ref={inputRef}
+                                    value={input}
+                                    rows={1}
+                                    maxLength={500}
+                                    onChange={(e) => {
+                                        setInput(e.target.value);
+                                        e.target.style.height = "auto";
+                                        e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
+                                    }}
+                                    onKeyDown={(e) => {
+                                        if (
+                                            e.key === "Enter" &&
+                                            !e.shiftKey &&
+                                            !e.nativeEvent.isComposing
+                                        ) {
+                                            e.preventDefault();
+                                            void ask(input);
+                                        }
+                                    }}
+                                    placeholder="Tanya data, strategi, stok, atau Excel…"
+                                    aria-label="Pertanyaan untuk asisten"
+                                    className="max-h-32 min-h-[38px] flex-1 resize-none bg-transparent py-2 text-[14px] leading-[22px] text-text-primary outline-none placeholder:truncate placeholder:text-text-muted/80 focus-visible:shadow-none"
+                                />
+                                <button
+                                    type="submit"
+                                    disabled={
+                                        busy ||
+                                        uploading > 0 ||
+                                        (input.trim() === "" &&
+                                            attachments.length === 0)
+                                    }
+                                    aria-label="Kirim"
+                                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-navy text-white shadow-xs transition-all hover:bg-navy-hover active:scale-95 disabled:opacity-35"
+                                >
+                                    <ArrowUp className="h-4.5 w-4.5" />
+                                </button>
+                            </div>
+                            <p className="mt-1.5 hidden text-center text-[11px] text-text-muted md:block">
+                                Enter kirim · Shift + Enter baris baru · Ctrl +
+                                J buka/tutup
+                            </p>
                         </div>
-                        <p className="mt-1.5 hidden text-center text-[11px] text-text-muted md:block">
-                            Enter untuk kirim · Shift + Enter baris baru · Ctrl
-                            + J buka/tutup
-                        </p>
                     </form>
                 </div>
             )}
@@ -992,23 +1345,33 @@ export function AssistantWidget({
 function MessageView({
     message,
     avatarUrl,
+    assistantName,
+    wide,
     onActionUpdate,
     onReport,
+    onRefreshBriefing,
+    refreshingBriefing,
 }: {
     message: Message;
     avatarUrl: string | null;
+    assistantName: string;
+    wide: boolean;
     onActionUpdate: (a: ActionBlock) => void;
     onReport: (text: string) => void;
+    onRefreshBriefing?: () => Promise<void>;
+    refreshingBriefing?: boolean;
 }) {
+    const [copied, setCopied] = useState(false);
+
     if (message.role === "user") {
         return (
             <div className="flex flex-col items-end gap-1.5">
                 {message.files?.map((f) => (
-                    <div key={f.id} className="w-[85%] max-w-[280px]">
+                    <div key={f.id} className="w-[88%] max-w-[320px]">
                         <FileCard file={f} compact />
                     </div>
                 ))}
-                <p className="max-w-[85%] rounded-2xl rounded-br-md bg-navy px-3.5 py-2 text-[13px] leading-relaxed whitespace-pre-wrap text-white">
+                <p className="max-w-[88%] rounded-2xl rounded-br-sm bg-navy px-4 py-2.5 text-[13.5px] leading-relaxed whitespace-pre-wrap text-white shadow-xs">
                     {message.text}
                 </p>
             </div>
@@ -1017,12 +1380,12 @@ function MessageView({
 
     if (message.role === "error") {
         return (
-            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800">
                 <p>{message.text}</p>
                 <button
                     type="button"
                     onClick={() => onReport(`Asisten error: ${message.text}`)}
-                    className="mt-1.5 inline-flex items-center gap-1 text-[12px] font-medium text-red-900 underline-offset-2 hover:underline"
+                    className="mt-1.5 inline-flex items-center gap-1 text-[12px] font-semibold text-rose-900 underline-offset-2 hover:underline"
                 >
                     <LifeBuoy className="h-3.5 w-3.5" /> Laporkan ke Admin
                 </button>
@@ -1030,54 +1393,217 @@ function MessageView({
         );
     }
 
+    const eng = engineLabel(message.engine);
+    const updatedWib = formatTimeWib(message.updatedAt);
+
+    const handleCopy = () => {
+        const plain = [
+            stripLeadingEmojis(message.reply),
+            ...message.blocks
+                .filter((b) => b.type === "list")
+                .flatMap((b) =>
+                    b.type === "list"
+                        ? [
+                              b.title ? `\n${b.title}:` : "",
+                              ...b.items.map((it) => `• ${it.text}`),
+                          ]
+                        : [],
+                ),
+        ]
+            .filter(Boolean)
+            .join("\n");
+        void navigator.clipboard?.writeText(plain).then(() => {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1800);
+        });
+    };
+
     return (
-        <div className="flex gap-2">
-            <AssistantAvatar url={avatarUrl} size={24} className="mt-0.5" />
-            <div className="min-w-0 flex-1 space-y-3">
-                {message.kind === "briefing" && (
-                    <p className="flex items-center gap-1.5 text-[11px] font-medium text-text-muted">
-                        <CalendarCheck className="h-3.5 w-3.5 text-navy" />
-                        Update harian · {message.dateLabel}
-                    </p>
+        <div className="animate-fade-up flex gap-2.5">
+            <AssistantAvatar
+                url={avatarUrl}
+                size={28}
+                className="mt-0.5 hidden shrink-0 sm:block"
+            />
+            <div className="min-w-0 flex-1 space-y-2.5">
+                {/* Header pengirim ringkas khusus mobile (< sm) agar isi dapat lebar 100% */}
+                {message.kind !== "briefing" && (
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-text-muted sm:hidden">
+                        <AssistantAvatar url={avatarUrl} size={18} />
+                        <span>{assistantName}</span>
+                    </div>
                 )}
+
+                {message.kind === "briefing" && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200/80 bg-indigo-50/75 px-3.5 py-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-navy">
+                            <CalendarCheck className="h-3.5 w-3.5 shrink-0 text-accent" />
+                            <span>
+                                Laporan Harian · {message.dateLabel}
+                                {updatedWib ? ` (${updatedWib} WIB)` : ""}
+                            </span>
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[10px] font-semibold text-navy ring-1 ring-indigo-200/80">
+                                {eng.ai && (
+                                    <Sparkles className="h-2.5 w-2.5 text-amber-500" />
+                                )}
+                                {eng.label}
+                            </span>
+                            {onRefreshBriefing && (
+                                <button
+                                    type="button"
+                                    disabled={refreshingBriefing}
+                                    onClick={() => void onRefreshBriefing()}
+                                    title="Perbarui laporan harian"
+                                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-navy hover:bg-white/80 disabled:opacity-50"
+                                >
+                                    <RotateCcw
+                                        className={`h-3 w-3 ${refreshingBriefing ? "animate-spin" : ""}`}
+                                    />
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                )}
+
                 {message.kind === "admin_reply" && (
-                    <p className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
                         <ShieldCheck className="h-3.5 w-3.5" />
                         Balasan Administrator
-                    </p>
+                    </span>
                 )}
-                <RichText text={message.reply} />
-                {message.blocks.map((b, i) =>
-                    b.type === "action" ? (
-                        <ActionCard
-                            key={b.id}
-                            action={b}
-                            onUpdate={onActionUpdate}
-                        />
-                    ) : b.type === "file" ? (
-                        <FileCard key={b.id} file={b} />
-                    ) : (
-                        <BlockView key={i} block={b} />
-                    ),
-                )}
-                {message.link && (
-                    <Link
-                        href={message.link.href}
-                        className="inline-flex items-center gap-1 text-[13px] font-medium text-navy hover:underline"
+
+                <div className="rounded-2xl border border-border-subtle/85 bg-surface px-3.5 py-3 shadow-2xs sm:rounded-tl-sm sm:px-4 sm:py-3.5">
+                    <AssistantRichText text={message.reply} />
+                </div>
+
+                {(() => {
+                    const chartBlocks = message.blocks.filter(
+                        (b): b is Extract<Block, { type: "bar" | "line" }> =>
+                            b.type === "bar" || b.type === "line",
+                    );
+                    const statsBlocks = message.blocks.filter(
+                        (b): b is Extract<Block, { type: "stats" }> =>
+                            b.type === "stats",
+                    );
+                    const otherBlocks = message.blocks.filter(
+                        (b) =>
+                            b.type !== "stats" &&
+                            b.type !== "bar" &&
+                            b.type !== "line",
+                    );
+
+                    // Di mode Layar Penuh: KPI di atas -> Grafik 2 kolom berdampingan -> Tabel Platform & Strategi rapi!
+                    if (wide && chartBlocks.length >= 2) {
+                        return (
+                            <div className="space-y-3">
+                                {statsBlocks.map((b, i) => (
+                                    <AssistantBlockView
+                                        key={`st-${i}`}
+                                        block={b}
+                                        wide
+                                    />
+                                ))}
+                                {/* Maks 2 grafik per baris agar sumbu & label tetap terbaca; grafik terakhir yang ganjil dibuat selebar penuh. */}
+                                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                                    {chartBlocks.map((b, i) => (
+                                        <div
+                                            key={`ch-${i}`}
+                                            className={
+                                                chartBlocks.length % 2 === 1 &&
+                                                i === chartBlocks.length - 1
+                                                    ? "lg:col-span-2"
+                                                    : ""
+                                            }
+                                        >
+                                            <AssistantBlockView
+                                                block={b}
+                                                wide
+                                            />
+                                        </div>
+                                    ))}
+                                </div>
+                                {otherBlocks.map((b, i) =>
+                                    b.type === "action" ? (
+                                        <ActionCard
+                                            key={b.id}
+                                            action={b}
+                                            onUpdate={onActionUpdate}
+                                        />
+                                    ) : b.type === "file" ? (
+                                        <FileCard key={b.id} file={b} />
+                                    ) : (
+                                        <AssistantBlockView
+                                            key={`ot-${i}`}
+                                            block={b}
+                                            wide
+                                        />
+                                    ),
+                                )}
+                            </div>
+                        );
+                    }
+
+                    return message.blocks.map((b, i) =>
+                        b.type === "action" ? (
+                            <ActionCard
+                                key={b.id}
+                                action={b}
+                                onUpdate={onActionUpdate}
+                            />
+                        ) : b.type === "file" ? (
+                            <FileCard key={b.id} file={b} />
+                        ) : (
+                            <AssistantBlockView key={i} block={b} wide={wide} />
+                        ),
+                    );
+                })()}
+
+                {/* Baris aksi bawah pesan: Link halaman + Salin jawaban */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                        {message.link && (
+                            <Link
+                                href={message.link.href}
+                                className="inline-flex items-center gap-1 rounded-lg border border-navy/20 bg-indigo-50/55 px-3 py-1 text-[12px] font-semibold text-navy transition-colors hover:bg-indigo-100/75"
+                            >
+                                {message.link.label}
+                                <ArrowRight className="h-3.5 w-3.5" />
+                            </Link>
+                        )}
+                    </div>
+                    <button
+                        type="button"
+                        onClick={handleCopy}
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-medium text-text-muted transition-colors hover:bg-surface-muted hover:text-navy"
+                        title="Salin ringkasan untuk dibagikan ke WhatsApp atau catatan"
                     >
-                        {message.link.label}
-                        <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                )}
+                        {copied ? (
+                            <>
+                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                <span className="text-emerald-700">
+                                    Tersalin
+                                </span>
+                            </>
+                        ) : (
+                            <>
+                                <Copy className="h-3.5 w-3.5" />
+                                Salin
+                            </>
+                        )}
+                    </button>
+                </div>
+
                 {message.notice && (
-                    <p className="text-[11px] text-text-muted">
+                    <p className="rounded-xl border border-border-subtle bg-surface-muted/65 px-3 py-2 text-[11.5px] text-text-muted">
                         {message.notice}{" "}
                         <button
                             type="button"
                             onClick={() =>
                                 onReport(`Catatan asisten: ${message.notice}`)
                             }
-                            className="font-medium text-navy hover:underline"
+                            className="font-semibold text-navy hover:underline"
                         >
                             Hubungi Admin
                         </button>
@@ -1126,7 +1652,7 @@ function FileCard({
     const download = `${file.url}${file.url.includes("?") ? "&" : "?"}download=1`;
 
     return (
-        <div className="overflow-hidden rounded-lg border border-border-subtle bg-surface">
+        <div className="overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xs">
             {isImage && (
                 <a
                     href={file.url}
@@ -1141,13 +1667,13 @@ function FileCard({
                     />
                 </a>
             )}
-            <div className="flex items-center gap-2.5 px-3 py-2">
+            <div className="flex items-center gap-2.5 px-3 py-2.5">
                 {!isImage && (
                     <span
-                        className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                        className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
                             ["XLSX", "XLS", "CSV"].includes(ext)
-                                ? "bg-emerald-50 text-emerald-700"
-                                : "bg-navy/[0.07] text-navy"
+                                ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70"
+                                : "bg-indigo-50 text-navy ring-1 ring-indigo-200/70"
                         }`}
                     >
                         <FileIcon
@@ -1158,7 +1684,7 @@ function FileCard({
                     </span>
                 )}
                 <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-medium text-text-primary">
+                    <p className="truncate text-[13px] font-semibold text-text-primary">
                         {file.name}
                     </p>
                     <p className="text-[11px] text-text-muted">
@@ -1170,7 +1696,7 @@ function FileCard({
                     href={download}
                     title="Unduh"
                     aria-label={`Unduh ${file.name}`}
-                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-border-subtle px-2.5 text-[12px] font-medium text-text-primary hover:bg-surface-muted"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-[12px] font-semibold text-navy transition-colors hover:border-navy/40 hover:bg-indigo-50/40"
                 >
                     <Download className="h-3.5 w-3.5" />
                     {!compact && "Unduh"}
@@ -1181,10 +1707,10 @@ function FileCard({
 }
 
 const statusBadge: Record<ActionStatus, { label: string; cls: string }> = {
-    pending: { label: "Menunggu ACC", cls: "bg-amber-50 text-amber-800" },
-    approved: { label: "Sudah di-ACC", cls: "bg-emerald-50 text-emerald-700" },
+    pending: { label: "Menunggu ACC", cls: "bg-amber-100 text-amber-900" },
+    approved: { label: "Sudah di-ACC", cls: "bg-emerald-100 text-emerald-800" },
     cancelled: { label: "Dibatalkan", cls: "bg-surface-muted text-text-muted" },
-    failed: { label: "Gagal", cls: "bg-red-50 text-red-700" },
+    failed: { label: "Gagal", cls: "bg-rose-100 text-rose-800" },
     expired: { label: "Kedaluwarsa", cls: "bg-surface-muted text-text-muted" },
 };
 
@@ -1234,46 +1760,40 @@ function ActionCard({
 
     return (
         <div
-            className={`overflow-hidden rounded-lg border bg-surface ${pending ? "border-navy/30 shadow-xs" : "border-border-subtle"}`}
+            className={`overflow-hidden rounded-xl border bg-surface shadow-xs ${pending ? "border-navy/35 ring-1 ring-navy/10" : "border-border-subtle"}`}
         >
-            <div className="flex items-start justify-between gap-2 border-b border-border-subtle bg-surface-muted/50 px-3 py-2">
+            <div className="flex items-start justify-between gap-2 border-b border-border-subtle bg-surface-muted/60 px-3.5 py-2.5">
                 <p className="min-w-0 text-[13px] font-semibold text-text-primary">
                     {action.title}
                 </p>
-                {pending ? (
-                    <span className="shrink-0 rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                        Menunggu ACC
-                    </span>
-                ) : (
-                    <span
-                        className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${statusBadge[action.status].cls}`}
-                    >
-                        {statusBadge[action.status].label}
-                    </span>
-                )}
+                <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusBadge[action.status].cls}`}
+                >
+                    {statusBadge[action.status].label}
+                </span>
             </div>
 
-            <dl className="space-y-1.5 px-3 py-2.5 text-[12px]">
+            <dl className="space-y-1.5 px-3.5 py-3 text-[12px]">
                 {action.fields.map((f) => (
                     <div
                         key={f.label}
-                        className="grid grid-cols-[84px_1fr] gap-2"
+                        className="grid grid-cols-[88px_1fr] gap-2"
                     >
                         <dt className="text-text-muted">{f.label}</dt>
-                        <dd className="whitespace-pre-line text-text-primary">
+                        <dd className="whitespace-pre-line font-medium text-text-primary">
                             {f.value}
                         </dd>
                     </div>
                 ))}
                 {action.files.length > 0 && (
-                    <div className="grid grid-cols-[84px_1fr] gap-2">
+                    <div className="grid grid-cols-[88px_1fr] gap-2">
                         <dt className="text-text-muted">Lampiran</dt>
                         <dd className="space-y-1">
                             {action.files.map((f) => (
                                 <a
                                     key={f.id}
                                     href={`/assistant/files/${f.id}?download=1`}
-                                    className="flex items-center gap-1.5 text-navy hover:underline"
+                                    className="flex items-center gap-1.5 font-medium text-navy hover:underline"
                                 >
                                     <FileIcon
                                         mime={null}
@@ -1289,12 +1809,12 @@ function ActionCard({
             </dl>
 
             {pending ? (
-                <div className="flex items-center justify-end gap-1.5 border-t border-border-subtle px-3 py-2">
+                <div className="flex items-center justify-end gap-1.5 border-t border-border-subtle px-3.5 py-2.5">
                     <button
                         type="button"
                         onClick={() => void run("cancel")}
                         disabled={busy !== null}
-                        className="h-8 rounded-lg px-3 text-[12px] font-medium text-text-muted hover:bg-surface-muted hover:text-text-primary disabled:opacity-40"
+                        className="h-8.5 rounded-lg px-3 text-[12px] font-medium text-text-muted hover:bg-surface-muted hover:text-text-primary disabled:opacity-40"
                     >
                         {busy === "cancel" ? "Membatalkan…" : "Batal"}
                     </button>
@@ -1302,7 +1822,7 @@ function ActionCard({
                         type="button"
                         onClick={() => void run("approve")}
                         disabled={busy !== null}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-[12px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                        className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-[12px] font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
                     >
                         {busy === "approve" ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1314,11 +1834,11 @@ function ActionCard({
                 </div>
             ) : (
                 action.result?.message && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle px-3 py-2 text-[12px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle px-3.5 py-2.5 text-[12px]">
                         <span
                             className={
                                 action.status === "failed"
-                                    ? "text-red-700"
+                                    ? "text-rose-700"
                                     : "text-text-muted"
                             }
                         >
@@ -1327,7 +1847,7 @@ function ActionCard({
                         {action.status === "approved" && action.result.link && (
                             <Link
                                 href={action.result.link}
-                                className="inline-flex items-center gap-1 font-medium text-navy hover:underline"
+                                className="inline-flex items-center gap-1 font-semibold text-navy hover:underline"
                             >
                                 Buka <ArrowRight className="h-3.5 w-3.5" />
                             </Link>
@@ -1336,54 +1856,18 @@ function ActionCard({
                 )
             )}
             {pending && (
-                <p className="border-t border-border-subtle bg-surface-muted/40 px-3 py-1.5 text-[10.5px] text-text-muted">
+                <p className="border-t border-border-subtle bg-surface-muted/45 px-3.5 py-1.5 text-[10.5px] text-text-muted">
                     Belum ada data yang berubah. Tindakan dijalankan hanya
                     setelah Anda menekan ACC.
                 </p>
             )}
             {error && (
-                <p className="border-t border-red-100 bg-red-50 px-3 py-1.5 text-[12px] text-red-700">
+                <p className="border-t border-rose-100 bg-rose-50 px-3.5 py-1.5 text-[12px] text-rose-700">
                     {error}
                 </p>
             )}
         </div>
     );
-}
-
-/** Markdown minimal: **tebal**, *miring*, baris baru, butir "• ". */
-function RichText({ text }: { text: string }) {
-    const paragraphs = text.split(/\n{2,}/);
-    return (
-        <div className="space-y-2 text-[13px] leading-relaxed text-text-primary">
-            {paragraphs.map((p, i) => (
-                <p key={i}>
-                    {p.split("\n").map((line, j, arr) => (
-                        <Fragment key={j}>
-                            {inline(line)}
-                            {j < arr.length - 1 && <br />}
-                        </Fragment>
-                    ))}
-                </p>
-            ))}
-        </div>
-    );
-}
-
-function inline(line: string) {
-    const parts = line.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
-    return parts.map((part, i) => {
-        if (part.startsWith("**") && part.endsWith("**")) {
-            return (
-                <strong key={i} className="font-semibold">
-                    {part.slice(2, -2)}
-                </strong>
-            );
-        }
-        if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
-            return <em key={i}>{part.slice(1, -1)}</em>;
-        }
-        return <Fragment key={i}>{part}</Fragment>;
-    });
 }
 
 function SuggestionChip({
@@ -1397,306 +1881,10 @@ function SuggestionChip({
         <button
             type="button"
             onClick={() => onPick(text)}
-            className="rounded-full border border-border-subtle bg-surface px-3 py-1.5 text-left text-[12px] text-text-primary transition-colors hover:border-navy/30 hover:bg-surface-muted"
+            className="rounded-full border border-border-subtle bg-surface px-3.5 py-1.5 text-left text-[12.5px] font-medium text-text-primary shadow-2xs transition-all hover:border-navy/40 hover:bg-indigo-50/50 hover:text-navy active:scale-[0.98]"
         >
             {text}
         </button>
-    );
-}
-
-/* ------------------------------------------------------------------ */
-/* Blok data & diagram                                                 */
-/* ------------------------------------------------------------------ */
-
-const toneText: Record<string, string> = {
-    danger: "text-danger",
-    warning: "text-amber-700",
-    positive: "text-emerald-700",
-    info: "text-navy",
-};
-
-function formatValue(v: number, unit?: string) {
-    if (unit === "rp") return formatRupiahCompact(v);
-    const n = Number.isInteger(v)
-        ? v.toLocaleString("id-ID")
-        : v.toLocaleString("id-ID", { maximumFractionDigits: 2 });
-    return unit ? `${n} ${unit}` : n;
-}
-
-function BlockShell({
-    title,
-    children,
-}: {
-    title?: string;
-    children: React.ReactNode;
-}) {
-    return (
-        <div className="rounded-lg border border-border-subtle bg-surface p-3">
-            {title && (
-                <p className="mb-2.5 text-[12px] font-medium text-text-muted">
-                    {title}
-                </p>
-            )}
-            {children}
-        </div>
-    );
-}
-
-function BlockView({ block }: { block: Block }) {
-    switch (block.type) {
-        case "stats":
-            return (
-                <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border-subtle bg-border-subtle">
-                    {block.items.map((s, i) => (
-                        <div
-                            key={s.label}
-                            className={`bg-surface px-3 py-2.5 ${i === block.items.length - 1 && block.items.length % 2 === 1 ? "col-span-2" : ""}`}
-                        >
-                            <p className="text-[11px] text-text-muted">
-                                {s.label}
-                            </p>
-                            <p
-                                className={`mt-0.5 text-[15px] font-semibold tabular-nums ${s.tone ? (toneText[s.tone] ?? "text-text-primary") : "text-text-primary"}`}
-                            >
-                                {s.value}
-                            </p>
-                            {s.hint && (
-                                <p className="mt-0.5 text-[11px] text-text-muted">
-                                    {s.hint}
-                                </p>
-                            )}
-                        </div>
-                    ))}
-                </div>
-            );
-
-        case "file":
-            return <FileCard file={block} />;
-
-        case "action":
-            return null;
-
-        case "bar":
-            return <BarChart block={block} />;
-
-        case "line":
-            return <LineChart block={block} />;
-
-        case "table":
-            return (
-                <BlockShell title={block.title}>
-                    <div className="-mx-3 overflow-x-auto px-3">
-                        <table className="w-full text-[12px] tabular-nums">
-                            <thead>
-                                <tr className="text-left text-text-muted">
-                                    {block.columns.map((c, i) => (
-                                        <th
-                                            key={c}
-                                            className={`pb-1.5 font-medium whitespace-nowrap ${i > 0 ? "pl-3 text-right" : ""}`}
-                                        >
-                                            {c}
-                                        </th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-border-subtle">
-                                {block.rows.map((r, i) => (
-                                    <tr key={i}>
-                                        {r.map((cell, j) => (
-                                            <td
-                                                key={j}
-                                                className={`py-1.5 align-top ${j === 0 ? "max-w-[160px] text-text-primary" : "pl-3 text-right whitespace-nowrap text-text-primary"}`}
-                                            >
-                                                {cell}
-                                            </td>
-                                        ))}
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                </BlockShell>
-            );
-
-        case "list":
-            return (
-                <BlockShell title={block.title}>
-                    <ul className="space-y-2">
-                        {block.items.map((it, i) => (
-                            <li
-                                key={i}
-                                className="flex gap-2 text-[12px] leading-relaxed text-text-primary"
-                            >
-                                <span
-                                    className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
-                                        it.tone === "warning" ||
-                                        it.tone === "danger"
-                                            ? "bg-amber-500"
-                                            : it.tone === "positive"
-                                              ? "bg-emerald-500"
-                                              : "bg-navy/40"
-                                    }`}
-                                />
-                                {it.text}
-                            </li>
-                        ))}
-                    </ul>
-                </BlockShell>
-            );
-    }
-}
-
-function BarChart({ block }: { block: Extract<Block, { type: "bar" }> }) {
-    const max = Math.max(1, ...block.items.map((i) => Math.abs(i.value)));
-    return (
-        <BlockShell title={block.title}>
-            <ul className="space-y-2">
-                {block.items.map((it) => {
-                    const color =
-                        it.color ??
-                        (it.tone === "danger"
-                            ? "#b42318"
-                            : it.tone === "warning"
-                              ? "#d97706"
-                              : it.value < 0
-                                ? "#b42318"
-                                : "#2c3b7e");
-                    return (
-                        <li key={it.label}>
-                            <div className="flex items-baseline justify-between gap-3 text-[12px]">
-                                <span className="truncate text-text-primary">
-                                    {it.label}
-                                </span>
-                                <span className="shrink-0 font-medium text-text-primary tabular-nums">
-                                    {block.unit === "rp"
-                                        ? formatRupiah(it.value)
-                                        : formatValue(it.value)}
-                                </span>
-                            </div>
-                            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-muted">
-                                <div
-                                    className="h-full rounded-full"
-                                    style={{
-                                        width: `${Math.max(it.value === 0 ? 0 : 2, (Math.abs(it.value) / max) * 100)}%`,
-                                        backgroundColor: color,
-                                    }}
-                                />
-                            </div>
-                        </li>
-                    );
-                })}
-            </ul>
-        </BlockShell>
-    );
-}
-
-function LineChart({ block }: { block: Extract<Block, { type: "line" }> }) {
-    const W = 360;
-    const H = 120;
-    const PAD_Y = 10;
-    const pts = block.points;
-    const max = Math.max(1, ...pts.map((p) => p.value));
-    const total = pts.reduce((a, p) => a + p.value, 0);
-    const peak = pts.reduce((a, p) => (p.value > a.value ? p : a), pts[0]);
-
-    const coords = useMemo(
-        () =>
-            pts.map((p, i) => ({
-                x: pts.length === 1 ? W / 2 : (i / (pts.length - 1)) * W,
-                y: H - PAD_Y - (p.value / max) * (H - PAD_Y * 2),
-            })),
-        [pts, max],
-    );
-
-    const path = coords
-        .map(
-            (c, i) =>
-                `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`,
-        )
-        .join(" ");
-    const area = `${path} L${W},${H} L0,${H} Z`;
-
-    return (
-        <BlockShell title={block.title}>
-            <div className="mb-2 flex items-baseline justify-between text-[11px] text-text-muted">
-                <span>
-                    Total{" "}
-                    <strong className="font-semibold text-text-primary tabular-nums">
-                        {formatValue(total, block.unit)}
-                    </strong>
-                </span>
-                {peak && peak.value > 0 && (
-                    <span>
-                        Tertinggi {peak.label} ({formatValue(peak.value)})
-                    </span>
-                )}
-            </div>
-            <svg
-                viewBox={`0 0 ${W} ${H}`}
-                className="h-28 w-full overflow-visible"
-                preserveAspectRatio="none"
-                role="img"
-                aria-label={block.title}
-            >
-                <defs>
-                    <linearGradient id="asst-area" x1="0" x2="0" y1="0" y2="1">
-                        <stop
-                            offset="0%"
-                            stopColor="#2c3b7e"
-                            stopOpacity="0.16"
-                        />
-                        <stop
-                            offset="100%"
-                            stopColor="#2c3b7e"
-                            stopOpacity="0"
-                        />
-                    </linearGradient>
-                </defs>
-                {[0.25, 0.5, 0.75].map((g) => (
-                    <line
-                        key={g}
-                        x1="0"
-                        x2={W}
-                        y1={H * g}
-                        y2={H * g}
-                        stroke="#e2e5eb"
-                        strokeDasharray="3 4"
-                        vectorEffect="non-scaling-stroke"
-                    />
-                ))}
-                <path d={area} fill="url(#asst-area)" />
-                <path
-                    d={path}
-                    fill="none"
-                    stroke="#2c3b7e"
-                    strokeWidth="2"
-                    strokeLinejoin="round"
-                    vectorEffect="non-scaling-stroke"
-                />
-                {pts.length <= 24 &&
-                    coords.map((c, i) =>
-                        pts[i].value > 0 ? (
-                            <circle
-                                key={i}
-                                cx={c.x}
-                                cy={c.y}
-                                r="2.5"
-                                fill="#fff"
-                                stroke="#2c3b7e"
-                                strokeWidth="1.5"
-                                vectorEffect="non-scaling-stroke"
-                            />
-                        ) : null,
-                    )}
-            </svg>
-            <div className="mt-1 flex justify-between text-[11px] text-text-muted tabular-nums">
-                <span>{pts[0]?.label}</span>
-                {pts.length > 2 && (
-                    <span>{pts[Math.floor(pts.length / 2)]?.label}</span>
-                )}
-                <span>{pts[pts.length - 1]?.label}</span>
-            </div>
-        </BlockShell>
     );
 }
 

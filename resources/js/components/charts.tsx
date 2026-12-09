@@ -8,10 +8,43 @@ import {
 import type { PeriodReportRow } from '@/types';
 
 const CHANNEL_SERIES = [
-    { key: 'web_junso' as const, label: 'Website junso.id', color: '#2C3B7E' },
+    { key: 'web_junso' as const, label: 'Website junso.id', color: '#1E2D70' },
     { key: 'shopee' as const, label: 'Shopee', color: '#EE4D2D' },
     { key: 'tiktok' as const, label: 'TikTok Shop', color: '#0E9F9A' },
+    { key: 'offline_event' as const, label: 'Event Offline', color: '#64748B' },
 ];
+
+function niceMax(raw: number, minFloor = 100_000): number {
+    const val = Math.max(minFloor, raw);
+    const pow = Math.pow(10, Math.floor(Math.log10(val)));
+    const norm = val / pow;
+    const nice =
+        norm <= 1 ? 1 : norm <= 1.25 ? 1.25 : norm <= 1.5 ? 1.5 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
+    return Math.ceil(nice * pow);
+}
+
+function buildSmoothPath(pts: Array<{ x: number; y: number }>): string {
+    if (pts.length === 0) return '';
+    if (pts.length === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[Math.max(0, i - 1)];
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+        const p3 = pts[Math.min(pts.length - 1, i + 2)];
+        const cp1x = p1.x + (p2.x - p0.x) / 6;
+        const cp1y = p1.y + (p2.y - p0.y) / 6;
+        const cp2x = p2.x - (p3.x - p1.x) / 6;
+        const cp2y = p2.y - (p3.y - p1.y) / 6;
+        // Clamp control Y to avoid overshoot below baseline
+        const minY = Math.min(p1.y, p2.y);
+        const maxY = Math.max(p1.y, p2.y);
+        const c1y = Math.max(minY, Math.min(maxY, cp1y));
+        const c2y = Math.max(minY, Math.min(maxY, cp2y));
+        d += ` C ${cp1x.toFixed(1)} ${c1y.toFixed(1)}, ${cp2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+    }
+    return d;
+}
 
 export function MiniSparkline({
     values,
@@ -119,20 +152,21 @@ export function DualTrendAreaChart({
     const safeIdx = Math.min(selectedIdx, visibleRows.length - 1);
     const activeRow = visibleRows[Math.max(0, safeIdx)];
 
-    const maxVal = Math.max(
+    const rawMax = Math.max(
         100_000,
         ...visibleRows.map((r) => Math.max(r.gross_amount, r.net_payout)),
     );
+    const maxVal = niceMax(rawMax, 100_000);
 
     const width = 680;
-    const height = 240;
-    const padLeft = 68;
+    const height = 256;
+    const padLeft = 72;
     const padRight = 24;
-    const padTop = 28;
+    const padTop = 38;
     const padBottom = 34;
     const plotW = width - padLeft - padRight;
     const plotH = height - padTop - padBottom;
-    const ticks = [0, 0.33, 0.66, 1].map((ratio) => Math.round(maxVal * ratio));
+    const ticks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => Math.round(maxVal * ratio));
 
     const getX = (idx: number): number => {
         if (visibleRows.length === 1) {
@@ -150,12 +184,8 @@ export function DualTrendAreaChart({
     const grossPoints = visibleRows.map((r, i) => ({ x: getX(i), y: getY(r.gross_amount) }));
     const netPoints = visibleRows.map((r, i) => ({ x: getX(i), y: getY(r.net_payout) }));
 
-    const grossPath = grossPoints
-        .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-        .join(' ');
-    const netPath = netPoints
-        .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-        .join(' ');
+    const grossPath = buildSmoothPath(grossPoints);
+    const netPath = buildSmoothPath(netPoints);
 
     const grossAreaPath =
         visibleRows.length === 1
@@ -316,18 +346,41 @@ export function DualTrendAreaChart({
                                         <circle
                                             cx={cx}
                                             cy={cyGross}
-                                            r={isSelected ? 5.5 : 4}
-                                            fill="#FFFFFF"
-                                            stroke="#2C3B7E"
-                                            strokeWidth="2.5"
+                                            r={isSelected ? 5.5 : 3.8}
+                                            fill={isSelected ? '#1E2D70' : '#FFFFFF'}
+                                            stroke={isSelected ? '#FFFFFF' : '#1E2D70'}
+                                            strokeWidth="2.4"
                                         />
+                                        {isSelected && (
+                                            <g>
+                                                <rect
+                                                    x={Math.min(width - padRight - 96, Math.max(padLeft, cx - 48))}
+                                                    y={Math.max(4, cyGross - 30)}
+                                                    width="96"
+                                                    height="22"
+                                                    rx="6"
+                                                    fill="#09103A"
+                                                />
+                                                <text
+                                                    x={Math.min(width - padRight - 48, Math.max(padLeft + 48, cx))}
+                                                    y={Math.max(18, cyGross - 15.5)}
+                                                    textAnchor="middle"
+                                                    fontSize="10.5"
+                                                    fontWeight="700"
+                                                    fill="#FFFFFF"
+                                                    className="tabular-nums"
+                                                >
+                                                    {formatRupiahCompact(row.gross_amount)}
+                                                </text>
+                                            </g>
+                                        )}
                                         <text
                                             x={cx}
                                             y={height - 10}
                                             textAnchor="middle"
                                             fontSize="10.5"
                                             fontWeight={isSelected ? '700' : '500'}
-                                            fill={isSelected ? '#2C3B7E' : '#7B8199'}
+                                            fill={isSelected ? '#09103A' : '#64748B'}
                                         >
                                             {row.short_label}
                                         </text>
@@ -343,7 +396,7 @@ export function DualTrendAreaChart({
                             let currentTopY = padTop + plotH;
 
                             const segments = CHANNEL_SERIES.map((ch) => {
-                                const val = row.channels[ch.key].gross;
+                                const val = row.channels[ch.key]?.gross ?? 0;
                                 const segH = val > 0 ? (val / maxVal) * plotH : 0;
                                 const y = currentTopY - segH;
                                 currentTopY = y;
@@ -388,13 +441,26 @@ export function DualTrendAreaChart({
                                             />
                                         ))
                                     )}
+                                    {isSelected && row.gross_amount > 0 && (
+                                        <text
+                                            x={cx}
+                                            y={Math.max(16, currentTopY - 8)}
+                                            textAnchor="middle"
+                                            fontSize="10.5"
+                                            fontWeight="700"
+                                            fill="#09103A"
+                                            className="tabular-nums"
+                                        >
+                                            {formatRupiahCompact(row.gross_amount)}
+                                        </text>
+                                    )}
                                     <text
                                         x={cx}
                                         y={height - 10}
                                         textAnchor="middle"
                                         fontSize="10.5"
                                         fontWeight={isSelected ? '700' : '500'}
-                                        fill={isSelected ? '#2C3B7E' : '#7B8199'}
+                                        fill={isSelected ? '#09103A' : '#64748B'}
                                     >
                                         {row.short_label}
                                     </text>
@@ -461,8 +527,10 @@ export function DualTrendAreaChart({
                                         ? 'Web'
                                         : ch.key === 'shopee'
                                           ? 'Shopee'
-                                          : 'TikTok'}
-                                    : {formatRupiahCompact(activeRow.channels[ch.key].gross)}
+                                          : ch.key === 'tiktok'
+                                            ? 'TikTok'
+                                            : 'Offline'}
+                                    : {formatRupiahCompact(activeRow.channels[ch.key]?.gross ?? 0)}
                                 </span>
                             ))}
                         </div>
@@ -485,6 +553,7 @@ export function ChannelShareDonut({
         units_sold: number;
     }>;
 }) {
+    const [hoveredId, setHoveredId] = useState<number | null>(null);
     const total = channels.reduce((acc, c) => acc + c.gross_amount, 0);
     const sorted = [...channels].sort((a, b) => b.gross_amount - a.gross_amount);
     const topPct =
@@ -508,22 +577,34 @@ export function ChannelShareDonut({
         };
     });
 
+    const activeSlice = hoveredId !== null ? slices.find((s) => s.id === hoveredId) : null;
+
     return (
         <div className="flex items-center justify-between gap-4">
             <div className="min-w-0 flex-1 space-y-2">
                 {slices.map((s) => (
-                    <div key={s.id} className="flex items-center gap-2 text-xs">
-                        <span
-                            className="font-semibold"
-                            style={{ color: s.color }}
-                        >
-                            →
+                    <div
+                        key={s.id}
+                        onMouseEnter={() => setHoveredId(s.id)}
+                        onMouseLeave={() => setHoveredId(null)}
+                        className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1 text-xs transition-colors ${
+                            hoveredId === s.id ? 'bg-surface-muted' : ''
+                        }`}
+                    >
+                        <span className="flex min-w-0 items-center gap-2">
+                            <span
+                                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: s.color }}
+                            />
+                            <span className="truncate font-medium text-text-muted">
+                                {s.name === 'Website junso.id' ? 'Website' : s.name}
+                            </span>
                         </span>
-                        <span className="truncate font-medium text-text-muted">
-                            {s.name === 'Website junso.id' ? 'Website' : s.name}:
-                        </span>
-                        <span className="tabular-nums font-semibold text-text-primary">
+                        <span className="shrink-0 tabular-nums font-semibold text-text-primary">
                             {formatRupiahCompact(s.gross_amount)}
+                            <span className="ml-1 text-[10.5px] font-medium text-text-muted">
+                                ({s.pct}%)
+                            </span>
                         </span>
                     </div>
                 ))}
@@ -537,7 +618,7 @@ export function ChannelShareDonut({
                         r={radius}
                         fill="none"
                         stroke="#EBEDF5"
-                        strokeWidth="16"
+                        strokeWidth="15"
                     />
                     {total > 0 &&
                         slices.map(
@@ -550,19 +631,26 @@ export function ChannelShareDonut({
                                         r={radius}
                                         fill="none"
                                         stroke={slice.color}
-                                        strokeWidth="16"
+                                        strokeWidth={hoveredId === slice.id ? '18' : '15'}
                                         strokeDasharray={`${slice.dash} ${circumference}`}
                                         strokeDashoffset={slice.offset}
+                                        className="cursor-pointer transition-all duration-200"
+                                        onMouseEnter={() => setHoveredId(slice.id)}
+                                        onMouseLeave={() => setHoveredId(null)}
                                     />
                                 ),
                         )}
                 </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                    <span className="tabular-nums text-sm font-semibold text-text-primary">
-                        {topPct}%
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                    <span className="tabular-nums text-sm font-bold text-text-primary">
+                        {activeSlice ? `${activeSlice.pct}%` : `${topPct}%`}
                     </span>
-                    <span className="text-[11px] font-medium text-text-muted">
-                        Dominan
+                    <span className="max-w-[66px] truncate text-[10px] font-medium text-text-muted">
+                        {activeSlice
+                            ? activeSlice.name === 'Website junso.id'
+                                ? 'Website'
+                                : activeSlice.name
+                            : 'Dominan'}
                     </span>
                 </div>
             </div>

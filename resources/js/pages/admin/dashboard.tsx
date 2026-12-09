@@ -18,6 +18,7 @@ import {
 } from '@/components/ui';
 import { formatDateTime, statusBadgeClass } from '@/lib/format';
 import type { AdminAlertsSummary, SharedProps } from '@/types';
+import { DailyBriefingCard } from '@/components/daily-briefing-card';
 import { LiveMonitorCard } from '@/components/live-monitor';
 import type { LiveMonitorData } from '@/components/live-monitor';
 
@@ -158,18 +159,19 @@ export default function AdminDashboard() {
                 <RoleOnboardingChecklist role="administrator" />
                 <PageHeader
                     title="Kontrol Sistem"
+                    description="Pantau kesehatan API, durasi token marketplace, kuota AI, dan keamanan akses tim."
                     actions={
                         <>
                             <Link
                                 href="/users"
-                                className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-slate-800 px-3.5 h-9 text-[13px] font-medium text-white hover:bg-slate-900"
+                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-navy px-3.5 text-[13px] font-medium text-white shadow-xs transition-all hover:bg-navy-hover"
                             >
                                 <Users className="h-3.5 w-3.5" />
                                 Akun Tim
                             </Link>
                             <Link
                                 href="/settings"
-                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 h-9 text-[13px] font-medium text-text-primary hover:border-slate-400"
+                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary shadow-xs transition-all hover:border-navy/35 hover:bg-surface-muted/60"
                             >
                                 <Settings className="h-3.5 w-3.5" />
                                 Setelan API
@@ -213,6 +215,8 @@ export default function AdminDashboard() {
                         },
                     ]}
                 />
+
+                <DailyBriefingCard role="administrator" />
 
                 {systemAlerts && (
                     <SectionCard

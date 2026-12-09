@@ -113,47 +113,70 @@ export function WorkflowStepsBar({
     heading?: string;
     steps: WorkflowStepItem[];
 }) {
-    // Satu bahasa visual untuk semua langkah: nomor navy di atas latar netral.
-    // `tone` tetap diterima agar halaman lama tidak perlu diubah.
     const gridCols =
         steps.length >= 4
             ? 'grid-cols-2 lg:grid-cols-4'
             : 'grid-cols-1 sm:grid-cols-3';
 
+    const toneBadge: Record<string, string> = {
+        indigo: 'bg-indigo-50 text-navy ring-1 ring-indigo-200/70',
+        teal: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70',
+        amber: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/70',
+        slate: 'bg-surface-muted text-text-primary ring-1 ring-border-subtle',
+    };
+
     return (
-        <section className="rounded-2xl border border-border-subtle bg-surface p-1.5 shadow-xs">
+        <section className="rounded-2xl border border-border-subtle/90 bg-surface p-2 shadow-xs">
             {heading && (
-                <p className="px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-[0.08em] text-text-muted uppercase">
+                <p className="px-2.5 pt-1 pb-2 text-[11px] font-semibold tracking-[0.08em] text-text-muted uppercase">
                     {heading}
                 </p>
             )}
-            <div className={`grid gap-1.5 ${gridCols}`}>
+            <div className={`grid gap-2 ${gridCols}`}>
                 {steps.map((item) => {
                     const interactive = !!(item.onClick || item.href);
+                    const hasCount = typeof item.count === 'number';
+                    const isAlert =
+                        item.tone === 'amber' && hasCount && (item.count ?? 0) > 0;
                     const inner = (
                         <div
-                            className={`group flex h-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 transition-colors ${
-                                interactive ? 'hover:bg-surface-muted' : ''
-                            }`}
+                            className={`group flex h-full items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 transition-all duration-150 ${
+                                isAlert
+                                    ? 'border-amber-200/80 bg-amber-50/40 hover:border-amber-300 hover:bg-amber-50/80'
+                                    : 'border-transparent bg-surface-muted/45 hover:border-navy/15 hover:bg-surface hover:shadow-xs'
+                            } ${interactive ? 'cursor-pointer' : ''}`}
                         >
-                            <div className="flex min-w-0 items-center gap-2.5">
-                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-navy/[0.07] text-[11px] font-semibold text-navy tabular-nums">
+                            <div className="flex min-w-0 items-center gap-3">
+                                <span
+                                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold tabular-nums transition-transform duration-150 group-hover:scale-105 ${
+                                        toneBadge[item.tone ?? 'indigo'] ??
+                                        toneBadge.indigo
+                                    }`}
+                                >
                                     {item.step}
                                 </span>
                                 <div className="min-w-0">
-                                    <p className="truncate text-[13px] font-semibold text-text-primary">
+                                    <p className="truncate text-[13px] font-semibold text-text-primary group-hover:text-navy">
                                         {item.title}
                                     </p>
-                                    {typeof item.count === 'number' &&
-                                        item.countLabel && (
-                                            <p className="text-xs text-text-muted tabular-nums">
-                                                {item.count} {item.countLabel}
-                                            </p>
-                                        )}
+                                    {hasCount && item.countLabel && (
+                                        <p
+                                            className={`text-xs tabular-nums ${
+                                                isAlert
+                                                    ? 'font-semibold text-amber-800'
+                                                    : 'text-text-muted'
+                                            }`}
+                                        >
+                                            <span className="font-semibold text-text-primary">
+                                                {item.count}
+                                            </span>{' '}
+                                            {item.countLabel}
+                                        </p>
+                                    )}
                                 </div>
                             </div>
                             {interactive && (
-                                <ChevronRight className="h-4 w-4 shrink-0 text-text-muted transition-transform group-hover:translate-x-0.5" />
+                                <ChevronRight className="h-4 w-4 shrink-0 text-text-muted/80 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-navy" />
                             )}
                         </div>
                     );
@@ -209,15 +232,15 @@ export function SectionCard({
 }) {
     return (
         <section
-            className={`min-w-0 rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs sm:p-5 ${className}`}
+            className={`min-w-0 rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs transition-shadow duration-200 hover:shadow-sm sm:p-5 ${className}`}
         >
-            <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-2.5">
                 <div className="min-w-0">
-                    <h2 className="text-[15px] font-semibold text-text-primary">
+                    <h2 className="text-[15px] font-semibold tracking-tight text-text-primary">
                         {title}
                     </h2>
                     {subtitle && (
-                        <p className="mt-0.5 text-[13px] text-text-muted">
+                        <p className="mt-0.5 text-[12.5px] leading-relaxed text-text-muted">
                             {subtitle}
                         </p>
                     )}
@@ -234,11 +257,11 @@ export function SectionCard({
  * supaya tombol di semua halaman terasa dari sistem yang sama.
  */
 const btnBase =
-    'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-55 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0';
+    'inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3.5 text-[13px] font-medium whitespace-nowrap transition-all duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-55 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0';
 
 export const btn = {
-    primary: `${btnBase} bg-navy text-white shadow-xs hover:bg-navy-hover`,
-    secondary: `${btnBase} border border-border-subtle bg-surface text-text-primary shadow-xs hover:bg-surface-muted`,
+    primary: `${btnBase} bg-navy text-white shadow-xs hover:bg-navy-hover hover:shadow-sm`,
+    secondary: `${btnBase} border border-border-subtle bg-surface text-text-primary shadow-xs hover:border-navy/30 hover:bg-surface-muted/60`,
     ghost: `${btnBase} text-text-muted hover:bg-surface-muted hover:text-text-primary`,
     danger: `${btnBase} border border-red-200 bg-surface text-red-700 shadow-xs hover:bg-red-50`,
 } as const;

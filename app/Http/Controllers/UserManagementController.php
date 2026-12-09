@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\UserPermission;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -226,6 +227,8 @@ class UserManagementController extends Controller
             'password' => $validated['password'],
             'password_changed_at' => now(),
         ])->save();
+        // Sandi direset Admin: semua perangkat akun ini wajib login ulang.
+        $this->signOutSessions($user, null);
 
         // Permintaan "lupa sandi" akun ini otomatis selesai.
         if (Schema::hasTable('password_help_requests')) {
@@ -379,6 +382,8 @@ class UserManagementController extends Controller
             'password' => $validated['password'],
             'password_changed_at' => now(),
         ])->save();
+        // Perangkat lain (mis. yang mungkin dipakai penyusup) langsung keluar; perangkat ini tetap login.
+        $this->signOutSessions($user, $request->session()->getId());
 
         LoginAuditLog::query()->create([
             'user_id' => $user->id,
@@ -392,5 +397,20 @@ class UserManagementController extends Controller
         ]);
 
         return back()->with('success', 'Kata sandi Anda berhasil diperbarui.');
+    }
+
+    /**
+     * Putus semua sesi login akun (kecuali sesi yang dipertahankan) dan ganti remember-token.
+     */
+    private function signOutSessions(User $user, ?string $keepSessionId): void
+    {
+        $user->forceFill(['remember_token' => Str::random(60)])->save();
+
+        if (config('session.driver') === 'database' && Schema::hasTable(config('session.table', 'sessions'))) {
+            DB::table(config('session.table', 'sessions'))
+                ->where('user_id', $user->id)
+                ->when($keepSessionId !== null, fn ($q) => $q->where('id', '!=', $keepSessionId))
+                ->delete();
+        }
     }
 }

@@ -1243,17 +1243,31 @@ class AssistantService
         $path = '/'.ltrim((string) parse_url((string) $page, PHP_URL_PATH), '/');
 
         return match (true) {
-            str_starts_with($path, '/inventory'), str_starts_with($path, '/warehouse') => ['Stok yang hampir habis', 'Produk terlaris', 'Strategi restok hari ini'],
-            str_starts_with($path, '/orders') => ['Pesanan siap kirim', 'Perbandingan per kanal', 'Ringkasan penjualan hari ini'],
-            str_starts_with($path, '/customers') => ['Kelompok pelanggan & win-back', 'Pelanggan Skin Club aktif', 'Strategi retensi hari ini'],
-            str_starts_with($path, '/finance') => ['Laba bulan ini', 'Laba per kanal', 'Strategi tingkatkan margin'],
-            str_starts_with($path, '/sales-analytics') => ['Evaluasi penjualan & strategi 30 hari', 'Jam Live terbaik', 'Performa konten organik'],
-            str_starts_with($path, '/live') => ['Analisis LIVE & 152 video organik', 'Jam Live terbaik', 'Status koneksi konten & live'],
-            str_starts_with($path, '/affiliates') => ['Ringkasan kreator affiliate', 'Performa tracking link', 'Strategi dorong order affiliate'],
-            str_starts_with($path, '/tasks') => ['Tugas saya', 'Strategi fokus hari ini', 'Pesanan siap kirim'],
-            default => array_values(array_filter([
-                'Strategi & fokus hari ini', 'Ringkasan penjualan 30 hari', 'Stok yang hampir habis', $owner ? 'Laba per kanal' : 'Pesanan siap kirim',
-            ])),
+            str_starts_with($path, '/inventory'), str_starts_with($path, '/warehouse') => $owner
+                ? ['Analisis stok kritis, proyeksi habis & strategi restok', 'Produk terlaris & slow mover 30 hari', 'Evaluasi modal stok & saran PO ke depan']
+                : ['Stok produk promo yang menipis', 'Produk lambat yang butuh dorongan konten', 'Strategi marketing produk terlaris hari ini'],
+            str_starts_with($path, '/orders') => $owner
+                ? ['Analisis pesanan, tren kanal & proyeksi 7 hari', 'Pesanan siap kirim & hambatan operasional', 'Strategi naikkan rata-rata order & repeat']
+                : ['Pesanan siap kirim hari ini', 'Produk paling sering dipesan untuk materi konten', 'Strategi marketing dari tren pesanan terbaru'],
+            str_starts_with($path, '/customers') => $owner
+                ? ['Analisis segmen RFM, proyeksi retensi & strategi win-back', 'Performa member Skin Club aktif', 'Strategi naikkan repeat order 30 hari ke depan']
+                : ['Strategi campaign retensi & repeat-order pelanggan', 'Ide pesan follow-up member Skin Club', 'Pola minat pelanggan untuk ide konten'],
+            str_starts_with($path, '/finance') => ['Analisis laba rugi, margin & proyeksi bulan ini', 'Perbandingan profitabilitas per kanal', 'Strategi tingkatkan margin & efisiensi biaya'],
+            str_starts_with($path, '/sales-analytics') => $owner
+                ? ['Evaluasi penjualan 30 hari, proyeksi & strategi bisnis', 'Analisis jam LIVE terbaik & konversi', 'Strategi skala konten organik & TikTok Shop']
+                : ['Evaluasi performa marketing, LIVE & konten 30 hari', 'Jam LIVE terbaik & strategi naikkan konversi', 'Ide konten untuk produk yang perlu didorong'],
+            str_starts_with($path, '/live') => $owner
+                ? ['Analisis LIVE & video organik beserta strategi skala', 'Jam LIVE terbaik & proyeksi konversi ke depan', 'Status koneksi konten & LIVE']
+                : ['Analisis performa LIVE & video organik', 'Strategi hook, CTA & jam tayang LIVE terbaik', 'Rencana konten & LIVE 7 hari ke depan'],
+            str_starts_with($path, '/affiliates') => $owner
+                ? ['Evaluasi kreator affiliate, GMV & strategi ekspansi', 'Performa tracking link & konversi', 'Rencana aktivasi affiliate 30 hari ke depan']
+                : ['Evaluasi kreator affiliate & klik tracking link', 'Strategi dorong kreator bikin konten & LIVE', 'Rencana campaign affiliate minggu ini'],
+            str_starts_with($path, '/tasks') => $owner
+                ? ['Ringkasan tugas tim & delegasi prioritas', 'Evaluasi bisnis & strategi fokus hari ini', 'Pesanan siap kirim']
+                : ['Tugas saya & prioritas marketing hari ini', 'Strategi konten & LIVE hari ini', 'Pesanan siap kirim'],
+            default => $owner
+                ? ['Evaluasi bisnis, proyeksi & strategi ke depan', 'Perbandingan performa & profit per kanal', 'Stok kritis & proyeksi restok', 'Strategi skala LIVE, konten & affiliate']
+                : ['Strategi marketing, konten & LIVE hari ini', 'Analisis jam LIVE terbaik & konversi konten', 'Produk laris vs slow mover untuk ide campaign', 'Ringkasan affiliate & prioritas paket siap kirim'],
         };
     }
 

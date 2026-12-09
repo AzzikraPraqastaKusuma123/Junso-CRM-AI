@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use App\Models\CrmSetting;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class CrmSettingsService
 {
@@ -48,6 +51,9 @@ class CrmSettingsService
 
         [$configPath, $cast] = self::SCHEMA[$key];
         $val = CrmSetting::get($key, config($configPath));
+        if (is_string($val) && str_starts_with($val, self::ENC_PREFIX)) {
+            $val = self::decryptSecret($key, $val);
+        }
 
         if ($cast === 'bool') {
             if ($val === null) {
@@ -62,6 +68,43 @@ class CrmSettingsService
         }
 
         return $val === null ? '' : (string) $val;
+    }
+
+    /** Penanda nilai rahasia yang disimpan terenkripsi (AES-256 dengan APP_KEY). */
+    public const ENC_PREFIX = 'enc:';
+
+    public static function encryptSecret(string $plain): string
+    {
+        return self::ENC_PREFIX.Crypt::encryptString($plain);
+    }
+
+    private static function decryptSecret(string $key, string $stored): string
+    {
+        try {
+            return Crypt::decryptString(substr($stored, strlen(self::ENC_PREFIX)));
+        } catch (Throwable) {
+            // APP_KEY berubah / data rusak: jangan bocorkan isi, cukup anggap kosong.
+            Log::warning("Kunci rahasia '{$key}' tidak bisa didekripsi (APP_KEY berubah?). Isi ulang di Setelan API.");
+
+            return '';
+        }
+    }
+
+    /**
+     * Enkripsi semua kunci rahasia lama yang masih tersimpan polos. Aman dijalankan berulang.
+     */
+    public function encryptStoredSecrets(): int
+    {
+        $count = 0;
+        foreach (self::SECRET_KEYS as $key) {
+            $raw = CrmSetting::query()->where('key', $key)->value('value');
+            if (is_string($raw) && $raw !== '' && ! str_starts_with($raw, self::ENC_PREFIX)) {
+                CrmSetting::set($key, self::encryptSecret($raw));
+                $count++;
+            }
+        }
+
+        return $count;
     }
 
     /** Kunci rahasia yang tidak boleh dikirim balik ke browser. */
@@ -122,8 +165,12 @@ class CrmSettingsService
                 CrmSetting::set($key, $val ? '1' : '0');
             } elseif ($cast === 'int') {
                 CrmSetting::set($key, (string) max(0, (int) ($val ?? 0)));
+            } elseif ($val === null || $val === '') {
+                CrmSetting::set($key, null);
+            } elseif (in_array($key, self::SECRET_KEYS, true)) {
+                CrmSetting::set($key, self::encryptSecret((string) $val));
             } else {
-                CrmSetting::set($key, $val === null || $val === '' ? null : (string) $val);
+                CrmSetting::set($key, (string) $val);
             }
         }
     }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ChannelCode;
+use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Models\AffiliateForm;
 use App\Models\AffiliateSubmission;
@@ -17,9 +18,11 @@ use App\Services\Channels\TikTokShopAdapter;
 use App\Services\CrmSettingsService;
 use App\Services\OmnichannelSyncService;
 use App\Services\TikTokAffiliateSyncService;
+use App\Support\CsvSafe;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -59,7 +62,8 @@ class AffiliateHubController extends Controller
         $service->ensureDefaultForm();
 
         $user = $request->user();
-        $canManage = in_array($user?->userRole(), [UserRole::Owner, UserRole::Administrator], true);
+        $isOwnerOrAdmin = in_array($user?->userRole(), [UserRole::Owner, UserRole::Administrator], true);
+        $canManage = $isOwnerOrAdmin || ($user?->hasPermission(Permission::AffiliateFormsEdit) ?? false);
 
         $forms = AffiliateForm::query()
             ->withCount('submissions')
@@ -68,6 +72,7 @@ class AffiliateHubController extends Controller
 
         return Inertia::render('affiliates/forms', [
             'canManage' => $canManage,
+            'canDelete' => $isOwnerOrAdmin,
             'forms' => $this->mapForms($forms, $canManage),
             'totalSubmissions' => AffiliateSubmission::query()->count(),
             'publicFormHostConfigured' => trim((string) config('services.public_forms.host', '')) !== '',
@@ -606,7 +611,7 @@ class AffiliateHubController extends Controller
                     $row->internal_notes ?? '',
                     $extra,
                 ]);
-                fputcsv($out, $line);
+                fputcsv($out, CsvSafe::row($line));
             }
             fclose($out);
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
@@ -867,7 +872,7 @@ class AffiliateHubController extends Controller
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, AffiliateForm>  $forms
+     * @param  Collection<int, AffiliateForm>  $forms
      * @return list<array<string, mixed>>
      */
     private function mapForms($forms, bool $canManage): array

@@ -78,7 +78,7 @@ return [
     'ai' => [
         'provider' => env('AI_PROVIDER', 'local'),
         'api_key' => env('AI_API_KEY'),
-        'model' => env('AI_MODEL', 'gemini-2.5-flash'),
+        'model' => env('AI_MODEL', 'gemini-3.5-flash-lite'),
         'daily_token_limit' => (int) env('AI_DAILY_TOKEN_LIMIT', 0),
         'monthly_token_limit' => (int) env('AI_MONTHLY_TOKEN_LIMIT', 0),
     ],

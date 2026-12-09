@@ -148,7 +148,7 @@ class AssistantController extends Controller
 
         return response()->json([
             'suggestions' => $role === UserRole::Administrator
-                ? ['Status koneksi toko', 'Login gagal 24 jam', 'Jumlah akun tim']
+                ? ['Status koneksi & antisipasi gangguan API', 'Analisis pemakaian token AI & proyeksi kuota', 'Audit keamanan & login gagal 24 jam', 'Cek jadwal notifikasi harian']
                 : $assistant->pageSuggestions((string) $request->query('page', '/'), $role === UserRole::Owner),
         ]);
     }
@@ -297,9 +297,10 @@ class AssistantController extends Controller
     {
         $date = $briefings->currentDate();
         foreach (UserRole::cases() as $role) {
-            $briefings->generate($role, $date, true);
+            $b = $briefings->generate($role, $date, true);
+            $briefings->notifyRole($b, 'manual-'.now('Asia/Jakarta')->format('Hi'));
         }
 
-        return response()->json(['ok' => true, 'message' => 'Update harian dibuat ulang untuk semua peran.']);
+        return response()->json(['ok' => true, 'message' => 'Update harian dibuat ulang & notifikasi dikirim ke semua peran.']);
     }
 }

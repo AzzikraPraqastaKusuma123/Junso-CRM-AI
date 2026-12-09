@@ -17,15 +17,15 @@ use App\Http\Controllers\KaryawanDashboardController;
 use App\Http\Controllers\LiveMonitorController;
 use App\Http\Controllers\LivePageController;
 use App\Http\Controllers\OrderController;
-use App\Http\Controllers\SalesAnalyticsController;
-use App\Http\Controllers\SettingsController;
-use App\Http\Controllers\ShopeeMediaController;
-use App\Http\Controllers\TikTokContentController;
-use App\Http\Controllers\SyncLogController;
-use App\Http\Controllers\SystemAlertController;
 use App\Http\Controllers\PasswordHelpController;
 use App\Http\Controllers\PublicAffiliateFormController;
+use App\Http\Controllers\SalesAnalyticsController;
 use App\Http\Controllers\SearchController;
+use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\ShopeeMediaController;
+use App\Http\Controllers\SyncLogController;
+use App\Http\Controllers\SystemAlertController;
+use App\Http\Controllers\TikTokContentController;
 use App\Http\Controllers\UserManagementController;
 use App\Http\Controllers\WarehouseErpController;
 use App\Http\Controllers\WebhookController;
@@ -224,6 +224,13 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/affiliates/live', [AffiliateHubController::class, 'live'])->middleware('throttle:120,1')->name('affiliates.live');
         Route::get('/affiliates/export', [AffiliateHubController::class, 'exportCsv'])->name('affiliates.export');
 
+        // Formulir affiliate: Owner & Admin selalu boleh; Karyawan butuh izin "Ubah formulir affiliate".
+        Route::middleware('permission:affiliate_forms.edit,owner,administrator')->group(function (): void {
+            Route::post('/affiliates/forms', [AffiliateHubController::class, 'storeForm'])->name('affiliates.forms.store');
+            Route::put('/affiliates/forms/{affiliateForm}', [AffiliateHubController::class, 'updateForm'])->name('affiliates.forms.update');
+            Route::patch('/affiliates/forms/{affiliateForm}/toggle', [AffiliateHubController::class, 'toggleForm'])->name('affiliates.forms.toggle');
+        });
+
         Route::middleware('permission:products.edit')->group(function (): void {
             Route::post('/inventory/skus', [InventoryController::class, 'storeSku'])->name('inventory.skus.store');
             Route::put('/inventory/skus/{masterSku}', [InventoryController::class, 'updateSku'])->name('inventory.skus.update');
@@ -246,9 +253,6 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/affiliates/import-creator', [AffiliateHubController::class, 'importCreator'])->name('affiliates.import-creator');
         Route::post('/affiliates/import-all-detected', [AffiliateHubController::class, 'importAllDetected'])->name('affiliates.import-all-detected');
         Route::post('/affiliates/submissions/{submission}/verify-tiktok', [AffiliateHubController::class, 'verifySubmission'])->middleware('throttle:20,1')->name('affiliates.submissions.verify-tiktok');
-        Route::post('/affiliates/forms', [AffiliateHubController::class, 'storeForm'])->name('affiliates.forms.store');
-        Route::put('/affiliates/forms/{affiliateForm}', [AffiliateHubController::class, 'updateForm'])->name('affiliates.forms.update');
-        Route::patch('/affiliates/forms/{affiliateForm}/toggle', [AffiliateHubController::class, 'toggleForm'])->name('affiliates.forms.toggle');
         Route::delete('/affiliates/forms/{affiliateForm}', [AffiliateHubController::class, 'destroyForm'])->name('affiliates.forms.destroy');
         Route::put('/affiliates/submissions/{submission}', [AffiliateHubController::class, 'updateSubmission'])->name('affiliates.submissions.update');
         Route::delete('/affiliates/submissions/{submission}', [AffiliateHubController::class, 'destroySubmission'])->name('affiliates.submissions.destroy');

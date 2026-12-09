@@ -1,13 +1,9 @@
-export type UserRoleCode = 'administrator' | 'owner' | 'karyawan';
+export type UserRoleCode = "administrator" | "owner" | "karyawan";
 
 export type TaskStatusCode =
-    | 'pending'
-    | 'in_progress'
-    | 'submitted'
-    | 'completed'
-    | 'revision';
+    "pending" | "in_progress" | "submitted" | "completed" | "revision";
 
-export type TaskPriorityCode = 'normal' | 'high' | 'urgent';
+export type TaskPriorityCode = "normal" | "high" | "urgent";
 
 export type DailyTaskPreview = {
     id: number;
@@ -71,32 +67,28 @@ export type PinnedNoteItem = {
     latest_attachment_name?: string | null;
 };
 
-export type ChannelCode = 'web_junso' | 'shopee' | 'tiktok' | 'offline_event';
+export type ChannelCode = "web_junso" | "shopee" | "tiktok" | "offline_event";
 
 export type UnifiedOrderStatus =
-    | 'unpaid'
-    | 'ready_to_ship'
-    | 'processing'
-    | 'shipped'
-    | 'completed'
-    | 'cancelled';
+    | "unpaid"
+    | "ready_to_ship"
+    | "processing"
+    | "shipped"
+    | "completed"
+    | "cancelled";
 
 export type RfmSegment =
-    | 'champions'
-    | 'loyal_vip'
-    | 'potential_loyalist'
-    | 'at_risk'
-    | 'hibernating'
-    | 'new';
+    | "champions"
+    | "loyal_vip"
+    | "potential_loyalist"
+    | "at_risk"
+    | "hibernating"
+    | "new";
 
 export type DashboardPeriod =
-    | 'all'
-    | 'this_year'
-    | 'this_month'
-    | '30d'
-    | 'today';
+    "all" | "this_year" | "this_month" | "30d" | "today";
 
-export type ReportGranularity = 'daily' | 'monthly' | 'yearly';
+export type ReportGranularity = "daily" | "monthly" | "yearly";
 
 export type PeriodChannelStats = {
     orders: number;
@@ -136,12 +128,12 @@ export type PeriodComparison = {
 export type SystemAlertItem = {
     id: number;
     code: string;
-    severity: 'critical' | 'warning' | 'info';
+    severity: "critical" | "warning" | "info";
     title: string;
     message: string;
     action_hint: string | null;
     action_url: string | null;
-    status: 'open' | 'resolved';
+    status: "open" | "resolved";
     occurrences: number;
     channel_id: number | null;
     channel_code: string | null;
@@ -168,7 +160,8 @@ export type PermissionCode =
     | "orders.manage"
     | "warehouse.manage"
     | "sales.manage"
-    | "finance.manage";
+    | "finance.manage"
+    | "affiliate_forms.edit";
 
 export type PermissionOption = {
     value: PermissionCode;
@@ -223,6 +216,7 @@ export type SharedProps = {
         name: string;
         avatar_url: string | null;
         ai: boolean;
+        briefing_time?: string;
     };
     navStats: {
         readyToShip: number;

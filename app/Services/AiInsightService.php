@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\RfmSegment;
 use App\Models\CrmCustomer;
 use App\Models\MasterSku;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
@@ -36,7 +37,7 @@ class AiInsightService
 
         $provider = (string) $this->settings->get('ai_provider');
         $apiKey = (string) $this->settings->get('ai_api_key');
-        $model = (string) $this->settings->get('ai_model') ?: 'gemini-2.5-flash';
+        $model = (string) $this->settings->get('ai_model') ?: 'gemini-3.5-flash-lite';
 
         $context = $this->buildCustomerContext($customer, $includeFinancials);
         $result = null;
@@ -74,11 +75,31 @@ class AiInsightService
      * @param  array<string, mixed>  $metrics
      * @return array{provider: string, headline: string, highlights: list<string>, action_items: list<string>}
      */
-    public function generateExecutiveSummary(array $metrics): array
+    public function generateExecutiveSummary(array $metrics, bool $fresh = false): array
+    {
+        // Ringkasan disimpan per isi metrik: membuka Beranda tidak lagi menunggu Gemini
+        // (±10-17 detik) dan tidak membakar token selama angka bisnisnya belum berubah.
+        $key = 'ai:exec_summary:'.md5((string) json_encode([$metrics, $this->settings->get('ai_provider'), $this->settings->get('ai_model')]));
+        if (! $fresh && is_array($cached = Cache::get($key))) {
+            return $cached;
+        }
+
+        $result = $this->buildExecutiveSummary($metrics);
+        // Hasil fallback lokal (Gemini gagal) disimpan singkat agar dicoba ulang lebih cepat.
+        Cache::put($key, $result, now()->addMinutes($result['provider'] === 'local' ? 10 : 60));
+
+        return $result;
+    }
+
+    /**
+     * @param  array<string, mixed>  $metrics
+     * @return array{provider: string, headline: string, highlights: list<string>, action_items: list<string>}
+     */
+    private function buildExecutiveSummary(array $metrics): array
     {
         $provider = (string) $this->settings->get('ai_provider');
         $apiKey = (string) $this->settings->get('ai_api_key');
-        $model = (string) $this->settings->get('ai_model') ?: 'gemini-2.5-flash';
+        $model = (string) $this->settings->get('ai_model') ?: 'gemini-3.5-flash-lite';
 
         if ($provider === 'gemini' && $apiKey !== '') {
             $prompt = "Berikan ringkasan eksekutif bisnis skincare pria Junso dalam bahasa Indonesia berdasarkan metrik JSON ini. Balas JSON murni dengan kunci headline (string), highlights (array 3 string), action_items (array 3 string).\n\n".json_encode($metrics, JSON_UNESCAPED_UNICODE);
@@ -241,13 +262,24 @@ class AiInsightService
      */
     private function callGeminiRaw(string $apiKey, string $model, string $prompt, string $feature = 'customer.insight'): ?array
     {
+        $genConfig = ['responseMimeType' => 'application/json'];
+        $modelLower = strtolower($model);
+        if (str_contains($modelLower, '2.5')) {
+            $genConfig['thinkingConfig'] = ['thinkingBudget' => 0];
+        } elseif (preg_match('/gemini-(3(\.\d+)?|4|flash-latest|flash-lite-latest|pro-latest)/', $modelLower) === 1) {
+            $genConfig['thinkingConfig'] = ['thinkingLevel' => 'minimal'];
+        }
+
         $t0 = hrtime(true);
         try {
-            $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.urlencode($model).':generateContent?key='.urlencode($apiKey);
-            $res = Http::timeout(20)->post($url, [
-                'contents' => [['parts' => [['text' => $prompt]]]],
-                'generationConfig' => ['responseMimeType' => 'application/json'],
-            ]);
+            $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent';
+            $res = Http::timeout(20)
+                ->withHeaders(['x-goog-api-key' => $apiKey])
+                ->acceptJson()
+                ->post($url, [
+                    'contents' => [['parts' => [['text' => $prompt]]]],
+                    'generationConfig' => $genConfig,
+                ]);
             $ms = (int) round((hrtime(true) - $t0) / 1_000_000);
 
             if ($res->failed()) {
@@ -272,8 +304,11 @@ class AiInsightService
                 $res->status(),
             );
 
-            $text = (string) ($res->json('candidates.0.content.parts.0.text') ?? '');
-            $decoded = json_decode($text, true);
+            $text = collect($res->json('candidates.0.content.parts') ?? [])
+                ->filter(fn ($p): bool => isset($p['text']) && empty($p['thought']))
+                ->pluck('text')
+                ->implode('');
+            $decoded = json_decode(trim($text), true);
 
             return is_array($decoded) ? $decoded : null;
         } catch (Throwable $e) {

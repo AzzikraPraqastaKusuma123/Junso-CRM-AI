@@ -22,6 +22,7 @@ use App\Services\LiveMonitorService;
 use App\Services\OmnichannelSyncService;
 use App\Services\RestockForecastService;
 use App\Services\SalesAnalyticsService;
+use App\Support\CsvSafe;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -247,7 +248,7 @@ class DashboardController extends Controller
         $period = $this->normalizePeriod((string) $request->input('period', 'all'));
         $metrics = $this->collectMetrics($period, $this->resolvePeriodStart($period), $shopee, $tiktok);
 
-        return response()->json($ai->generateExecutiveSummary($metrics['summary_input']));
+        return response()->json($ai->generateExecutiveSummary($metrics['summary_input'], fresh: true));
     }
 
     /**
@@ -382,7 +383,7 @@ class DashboardController extends Controller
                             $order->order_number,
                             $order->channel?->name ?? '-',
                             $order->ordered_at->timezone(self::REPORT_TZ)->format('Y-m-d H:i'),
-                            $order->buyer_name,
+                            CsvSafe::cell($order->buyer_name),
                             $order->status_unified->label(),
                             $order->subtotal,
                             $order->discount_amount,

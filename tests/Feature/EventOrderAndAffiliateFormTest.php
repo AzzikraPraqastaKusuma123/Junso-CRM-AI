@@ -233,7 +233,9 @@ class EventOrderAndAffiliateFormTest extends TestCase
 
         $this->actingAs($staff)->get('/affiliates/export')->assertOk();
         $this->actingAs($staff)->put("/affiliates/submissions/{$sub->id}", ['full_name' => 'Hack', 'status' => 'vip'])->assertForbidden();
-        $this->actingAs($staff)->post('/affiliates/forms', ['title' => 'Ilegal'])->assertForbidden();
+        // Karyawan tanpa izin "Ubah formulir affiliate" ditawari Minta Akses (bukan diproses).
+        $this->actingAs($staff)->post('/affiliates/forms', ['title' => 'Ilegal'])->assertSessionHas('access_required', 'affiliate_forms.edit');
+        $this->assertDatabaseMissing('affiliate_forms', ['title' => 'Ilegal']);
 
         // Owner bisa edit pertanyaan form (menambah pertanyaan domisili) & edit data affiliate.
         $updatedFields = [...$form->fields, [

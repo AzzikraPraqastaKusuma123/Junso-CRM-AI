@@ -1,12 +1,16 @@
 import { Head, Link, router, usePage } from "@inertiajs/react";
 import {
+    AlertTriangle,
     ClipboardCheck,
     ExternalLink,
     MessageSquare,
+    Package,
     RefreshCw,
     Truck,
+    Users,
 } from "lucide-react";
 import { useState } from "react";
+import { DailyBriefingCard } from "@/components/daily-briefing-card";
 import { SalesSnapshotBody } from "@/components/sales-snapshot";
 import type { SalesSnapshot } from "@/components/sales-snapshot";
 import { LiveMonitorCard } from "@/components/live-monitor";
@@ -197,6 +201,8 @@ export default function KaryawanDashboard() {
                     ]}
                 />
 
+                <DailyBriefingCard role="karyawan" />
+
                 {/* Ringkasan Jumlah Order dan Kemas Per Toko */}
                 {channelOpsSummary.length > 0 && (
                     <div className="grid grid-cols-1 divide-y divide-border-subtle overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xs sm:grid-cols-3 sm:divide-x sm:divide-y-0">
@@ -237,15 +243,20 @@ export default function KaryawanDashboard() {
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                     <Link
                         href="/tasks"
-                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-navy/30 sm:p-4"
+                        className="group min-w-0 rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs transition-all duration-150 hover:border-navy/30 hover:shadow-sm sm:p-4.5"
                     >
-                        <p className="text-xs font-medium text-text-muted">
-                            Tugas Aktif Saya
-                        </p>
-                        <p className="tabular-nums mt-1 text-xl font-semibold text-text-primary sm:text-2xl">
+                        <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-medium text-text-muted">
+                                Tugas Aktif Saya
+                            </p>
+                            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-navy ring-1 ring-indigo-200/70 transition-transform group-hover:scale-105">
+                                <ClipboardCheck className="h-3.5 w-3.5" />
+                            </span>
+                        </div>
+                        <p className="tabular-nums mt-2 text-2xl font-bold tracking-tight text-text-primary">
                             {opsKpis.tasks_active}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-text-muted">
+                        <p className="mt-1 text-[11px] text-text-muted">
                             {opsKpis.tasks_submitted} menunggu dicek ·{" "}
                             {opsKpis.tasks_completed} selesai
                         </p>
@@ -253,45 +264,64 @@ export default function KaryawanDashboard() {
 
                     <Link
                         href="/orders?status=ready_to_ship"
-                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-navy/30 sm:p-4"
+                        className="group min-w-0 rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs transition-all duration-150 hover:border-navy/30 hover:shadow-sm sm:p-4.5"
                     >
-                        <p className="text-xs font-medium text-text-muted">
-                            Paket Siap Dikemas
-                        </p>
-                        <p className="tabular-nums mt-1 text-xl font-semibold text-text-primary sm:text-2xl">
+                        <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-medium text-text-muted">
+                                Paket Siap Dikemas
+                            </p>
+                            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 ring-1 ring-amber-200/70 transition-transform group-hover:scale-105">
+                                <Package className="h-3.5 w-3.5" />
+                            </span>
+                        </div>
+                        <p className="tabular-nums mt-2 text-2xl font-bold tracking-tight text-text-primary">
                             {opsKpis.ready_to_ship}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-text-muted">
+                        <p className="mt-1 text-[11px] text-text-muted">
                             {opsKpis.new_orders_today} pesanan baru hari ini
                         </p>
                     </Link>
 
                     <Link
                         href="/inventory?filter=low_stock"
-                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-navy/30 sm:p-4"
+                        className={`group min-w-0 rounded-2xl border p-4 shadow-xs transition-all duration-150 hover:shadow-sm sm:p-4.5 ${
+                            opsKpis.low_stock_count > 0
+                                ? "border-rose-200/90 bg-rose-50/35 hover:border-rose-300"
+                                : "border-border-subtle/90 bg-surface hover:border-navy/30"
+                        }`}
                     >
-                        <p className="text-xs font-medium text-text-muted">
-                            Barang Hampir Habis
-                        </p>
-                        <p className="tabular-nums mt-1 text-xl font-semibold text-rose-700 sm:text-2xl">
+                        <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-medium text-text-muted">
+                                Barang Hampir Habis
+                            </p>
+                            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600 ring-1 ring-rose-200/70 transition-transform group-hover:scale-105">
+                                <AlertTriangle className="h-3.5 w-3.5" />
+                            </span>
+                        </div>
+                        <p className="tabular-nums mt-2 text-2xl font-bold tracking-tight text-rose-700">
                             {opsKpis.low_stock_count}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-text-muted">
+                        <p className="mt-1 text-[11px] text-text-muted">
                             Segera cek fisik di rak gudang
                         </p>
                     </Link>
 
                     <Link
                         href="/customers"
-                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-navy/30 sm:p-4"
+                        className="group min-w-0 rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs transition-all duration-150 hover:border-navy/30 hover:shadow-sm sm:p-4.5"
                     >
-                        <p className="text-xs font-medium text-text-muted">
-                            Data Pelanggan
-                        </p>
-                        <p className="tabular-nums mt-1 text-xl font-semibold text-text-primary sm:text-2xl">
+                        <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-medium text-text-muted">
+                                Data Pelanggan
+                            </p>
+                            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70 transition-transform group-hover:scale-105">
+                                <Users className="h-3.5 w-3.5" />
+                            </span>
+                        </div>
+                        <p className="tabular-nums mt-2 text-2xl font-bold tracking-tight text-text-primary">
                             {opsKpis.total_customers}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-text-muted">
+                        <p className="mt-1 text-[11px] text-text-muted">
                             Untuk layanan tanya jawab WA
                         </p>
                     </Link>

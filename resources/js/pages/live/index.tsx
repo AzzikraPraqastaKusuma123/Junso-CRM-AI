@@ -487,13 +487,13 @@ export default function LivePage() {
                 )}
 
                 {connections.length > 0 && (
-                    <section className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-2xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
+                    <section className="overflow-hidden rounded-2xl border border-border-subtle/90 bg-surface shadow-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border-subtle/80 bg-surface-muted/45 px-4 py-3">
                             <div>
-                                <p className="text-xs font-semibold text-text-primary">
+                                <p className="text-[13px] font-semibold tracking-tight text-text-primary">
                                     Status Koneksi API Konten &amp; LIVE (TikTok &amp; Shopee)
                                 </p>
-                                <p className="text-[11px] text-text-muted">
+                                <p className="text-[11.5px] text-text-muted">
                                     Pantau sambungan langsung tiap jalur konten &amp; live; gangguan otomatis memicu alert sistem.
                                 </p>
                             </div>
@@ -502,7 +502,7 @@ export default function LivePage() {
                                     type="button"
                                     disabled={checkingConn}
                                     onClick={() => void runConnectionCheck()}
-                                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-navy hover:border-navy disabled:opacity-60"
+                                    className="inline-flex h-8.5 items-center gap-1.5 rounded-xl border border-navy/25 bg-surface px-3 text-xs font-semibold text-navy shadow-2xs transition-all hover:border-navy hover:bg-indigo-50/50 disabled:opacity-60"
                                 >
                                     <RefreshCw
                                         className={`h-3.5 w-3.5 ${checkingConn ? 'animate-spin' : ''}`}
@@ -513,79 +513,102 @@ export default function LivePage() {
                                 </button>
                             )}
                         </div>
-                        {checkSummary && (
-                            <p
-                                className={`mt-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${
-                                    checkSummary.ok
-                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                        : 'border-amber-200 bg-amber-50 text-amber-900'
-                                }`}
-                            >
-                                {checkSummary.message}
-                            </p>
-                        )}
-                        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
-                            {connections.map((conn) => {
-                                const dotCls =
-                                    conn.status === 'connected'
-                                        ? 'bg-emerald-500'
-                                        : conn.status === 'error'
-                                          ? 'bg-rose-500'
-                                          : conn.status === 'pending'
-                                            ? 'bg-amber-500'
-                                            : 'bg-slate-300';
-                                const badgeCls =
-                                    conn.status === 'connected'
-                                        ? 'bg-emerald-50 text-emerald-700'
-                                        : conn.status === 'error'
-                                          ? 'bg-rose-50 text-rose-700'
-                                          : conn.status === 'pending'
-                                            ? 'bg-amber-50 text-amber-800'
-                                            : 'bg-surface-muted text-text-muted';
-                                const badgeLabel =
-                                    conn.status === 'connected'
+                        <div className="p-3.5 sm:p-4">
+                            {checkSummary && (
+                                <p
+                                    className={`mb-3 rounded-xl border px-3.5 py-2 text-xs font-medium ${
+                                        checkSummary.ok
+                                            ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800'
+                                            : 'border-amber-200 bg-amber-50/80 text-amber-900'
+                                    }`}
+                                >
+                                    {checkSummary.message}
+                                </p>
+                            )}
+                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+                                {connections.map((conn) => {
+                                    const isOk = conn.status === 'connected';
+                                    const isErr = conn.status === 'error';
+                                    const isPending = conn.status === 'pending';
+                                    const cardBorder = isOk
+                                        ? 'border-emerald-200/80 bg-emerald-50/25 hover:border-emerald-300'
+                                        : isErr
+                                          ? 'border-rose-200/90 bg-rose-50/35 hover:border-rose-300'
+                                          : isPending
+                                            ? 'border-amber-200/80 bg-amber-50/30 hover:border-amber-300'
+                                            : 'border-border-subtle bg-surface-muted/35 hover:border-navy/25';
+                                    const badgeCls = isOk
+                                        ? 'bg-emerald-100/80 text-emerald-800'
+                                        : isErr
+                                          ? 'bg-rose-100/90 text-rose-800'
+                                          : isPending
+                                            ? 'bg-amber-100/80 text-amber-900'
+                                            : 'bg-surface-muted text-text-muted ring-1 ring-border-subtle';
+                                    const badgeLabel = isOk
                                         ? 'Terhubung'
-                                        : conn.status === 'error'
+                                        : isErr
                                           ? 'Gangguan'
-                                          : conn.status === 'pending'
+                                          : isPending
                                             ? 'Perlu OAuth'
                                             : 'Belum Diatur';
 
-                                return (
-                                    <div
-                                        key={conn.key}
-                                        className="flex flex-col justify-between gap-1.5 rounded-xl border border-border-subtle bg-surface-muted/30 p-2.5"
-                                    >
-                                        <div className="flex items-start justify-between gap-1.5">
-                                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-text-primary">
-                                                <span
-                                                    className={`h-2 w-2 shrink-0 rounded-full ${dotCls}`}
-                                                />
-                                                <span className="line-clamp-1">
-                                                    {conn.label}
+                                    return (
+                                        <div
+                                            key={conn.key}
+                                            className={`flex flex-col justify-between gap-2 rounded-xl border p-3 transition-all duration-150 ${cardBorder}`}
+                                        >
+                                            <div className="space-y-1.5">
+                                                <div className="flex items-start justify-between gap-1.5">
+                                                    <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-text-primary">
+                                                        <span className="relative flex h-2 w-2 shrink-0">
+                                                            {isOk && (
+                                                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+                                                            )}
+                                                            <span
+                                                                className={`relative inline-flex h-2 w-2 rounded-full ${
+                                                                    isOk
+                                                                        ? 'bg-emerald-500'
+                                                                        : isErr
+                                                                          ? 'bg-rose-500'
+                                                                          : isPending
+                                                                            ? 'bg-amber-500'
+                                                                            : 'bg-slate-400'
+                                                                }`}
+                                                            />
+                                                        </span>
+                                                        <span className="line-clamp-1">
+                                                            {conn.label}
+                                                        </span>
+                                                    </span>
+                                                    <span
+                                                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${badgeCls}`}
+                                                    >
+                                                        {badgeLabel}
+                                                    </span>
+                                                </div>
+                                                <p className="line-clamp-2 text-[11px] leading-relaxed text-text-muted">
+                                                    {conn.detail}
+                                                </p>
+                                            </div>
+                                            <div className="flex items-center justify-between gap-2 border-t border-border-subtle/60 pt-1.5 text-[10.5px]">
+                                                <span className="truncate text-text-muted tabular-nums">
+                                                    {conn.last_synced_at
+                                                        ? `Sync ${dateTimeExact(conn.last_synced_at)}`
+                                                        : conn.platform}
                                                 </span>
-                                            </span>
-                                            <span
-                                                className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${badgeCls}`}
-                                            >
-                                                {badgeLabel}
-                                            </span>
+                                                {conn.action_url && !isOk && (
+                                                    <Link
+                                                        href={conn.action_url}
+                                                        className="shrink-0 font-semibold text-navy hover:underline"
+                                                    >
+                                                        Atur →
+                                                    </Link>
+                                                )}
+                                            </div>
                                         </div>
-                                        <p className="line-clamp-2 text-[11px] text-text-muted">
-                                            {conn.detail}
-                                        </p>
-                                        {conn.action_url &&
-                                            conn.status !== 'connected' && (
-                                                <Link
-                                                    href={conn.action_url}
-                                                    className="text-[11px] font-semibold text-navy hover:underline"
-                                                >
-                                                    Atur koneksi →
-                                                </Link>
-                                            )}
-                                    </div>
-                                );
-                            })}
+                                    );
+                                })}
+                            </div>
                         </div>
                     </section>
                 )}

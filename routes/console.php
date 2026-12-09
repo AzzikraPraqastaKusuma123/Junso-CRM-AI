@@ -378,22 +378,25 @@ Schedule::command('crm:sync-shopee-health')->everyThirtyMinutes()->withoutOverla
 Schedule::command('crm:sync-shopee-media')->everyThirtyMinutes()->withoutOverlapping();
 Schedule::command('crm:recalculate-rfm')->dailyAt('02:00');
 
-Artisan::command('crm:assistant-briefing {--force : Buat ulang walau sudah ada}', function (BriefingService $briefings): void {
+Artisan::command('crm:assistant-briefing {--force : Buat ulang walau sudah ada} {--notify : Kirim notifikasi ke seluruh user sesuai perannya} {--slot=morning : Penanda jadwal notifikasi (morning/evening)}', function (BriefingService $briefings): void {
     $date = $briefings->currentDate();
+    $shouldNotify = (bool) $this->option('notify');
+    $slot = (string) ($this->option('slot') ?: 'morning');
     foreach (UserRole::cases() as $role) {
         $b = $briefings->generate($role, $date, (bool) $this->option('force'));
-        $this->info("[{$role->value}] update {$date->toDateString()} siap ({$b->engine}).");
+        $sent = $shouldNotify ? $briefings->notifyRole($b, $slot) : false;
+        $this->info("[{$role->value}] update {$date->toDateString()} siap ({$b->engine})".($sent ? ' + notif terkirim' : '').'.');
     }
-})->purpose('Buat update harian asisten untuk setiap peran');
+})->purpose('Buat update harian asisten & kirim notifikasi untuk setiap peran');
 
-// Jam update harian diatur Administrator di Setelan API (default 07:00 WIB).
+// Jam update harian diatur Administrator di Setelan API (default 07:00 WIB) + notifikasi otomatis ke seluruh user.
 try {
     $briefingTime = app(BriefingService::class)->briefingTime();
 } catch (Throwable) {
     $briefingTime = '07:00';
 }
-Schedule::command('crm:assistant-briefing --force')->timezone('Asia/Jakarta')->dailyAt($briefingTime)->withoutOverlapping();
-Schedule::command('crm:assistant-briefing --force')->timezone('Asia/Jakarta')->dailyAt('17:00')->withoutOverlapping();
+Schedule::command('crm:assistant-briefing --force --notify --slot=morning')->timezone('Asia/Jakarta')->dailyAt($briefingTime)->withoutOverlapping();
+Schedule::command('crm:assistant-briefing --force --notify --slot=evening')->timezone('Asia/Jakarta')->dailyAt('17:00')->withoutOverlapping();
 
 // Pembersihan log & catatan sementara (pesanan, stok, keuangan, NOT tidak disentuh).
 Artisan::command('crm:prune-logs {--dry-run : Hanya hitung, tidak menghapus}', function (DataRetentionService $retention): void {

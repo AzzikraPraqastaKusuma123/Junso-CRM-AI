@@ -30,7 +30,7 @@ class GeminiAssistant
 {
     private const MAX_ROUNDS = 6;
 
-    private const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+    private const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
     private const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
 
@@ -132,7 +132,10 @@ class GeminiAssistant
                 'contents' => [['role' => 'user', 'parts' => [['text' => 'Balas satu kata: siap']]]],
                 'generationConfig' => $this->geminiGenerationConfig(0.1, 32, 0),
             ], 'assistant.ping');
-            $text = trim((string) ($res['candidates'][0]['content']['parts'][0]['text'] ?? ''));
+            $text = trim(collect($res['candidates'][0]['content']['parts'] ?? [])
+                ->filter(fn ($p): bool => isset($p['text']) && empty($p['thought']))
+                ->pluck('text')
+                ->implode(''));
 
             return ['ok' => true, 'message' => "Terhubung ke {$this->model()}. Jawaban uji: \"{$text}\"."];
         } catch (Throwable $e) {
@@ -143,7 +146,7 @@ class GeminiAssistant
     /**
      * Teks bebas satu kali (untuk laporan & strategi harian, rekap mingguan, analisis LIVE).
      */
-    public function write(string $prompt, string $feature = 'assistant.briefing', int $maxOutputTokens = 1100): ?string
+    public function write(string $prompt, string $feature = 'assistant.briefing', int $maxOutputTokens = 1600): ?string
     {
         if (! $this->isConfigured()) {
             return null;
@@ -237,7 +240,7 @@ class GeminiAssistant
                 'systemInstruction' => ['parts' => [['text' => $systemPrompt]]],
                 'contents' => $contents,
                 'tools' => [['functionDeclarations' => $toolDefs]],
-                'generationConfig' => $this->geminiGenerationConfig(0.25, 1400, 512),
+                'generationConfig' => $this->geminiGenerationConfig(0.25, 1900, 512),
             ], 'assistant.chat', $user->id);
 
             $content = $res['candidates'][0]['content'] ?? null;
@@ -261,7 +264,11 @@ class GeminiAssistant
                 $name = (string) ($part['functionCall']['name'] ?? '');
                 $args = (array) ($part['functionCall']['args'] ?? []);
                 $output = $this->executeToolSafely($user, $name, $args, $page, $blocks, $rulesResult);
-                $responses[] = ['functionResponse' => ['name' => $name, 'response' => $output]];
+                $fnResp = ['name' => $name, 'response' => $output];
+                if (isset($part['functionCall']['id']) && (string) $part['functionCall']['id'] !== '') {
+                    $fnResp['id'] = (string) $part['functionCall']['id'];
+                }
+                $responses[] = ['functionResponse' => $fnResp];
             }
             $contents[] = ['role' => 'user', 'parts' => $responses];
         }
@@ -319,7 +326,7 @@ class GeminiAssistant
                 'tools' => $openAiTools,
                 'tool_choice' => 'auto',
                 'temperature' => 0.25,
-                'max_tokens' => 1400,
+                'max_tokens' => 1900,
             ], 'assistant.chat', $user->id);
 
             $choiceMsg = $res['choices'][0]['message'] ?? null;
@@ -396,9 +403,19 @@ class GeminiAssistant
             'maxOutputTokens' => $maxOutputTokens,
         ];
 
-        // Model gemini-2.5-* memakai thinking tokens bawaan yang boros jika tidak dibatasi.
-        if (str_contains(strtolower($this->model()), '2.5')) {
+        $modelLower = strtolower($this->model());
+
+        // Model gemini-2.5-* memakai thinkingBudget; model gemini-3.x / 4.x / alias latest memakai thinkingLevel.
+        if (str_contains($modelLower, '2.5')) {
             $cfg['thinkingConfig'] = ['thinkingBudget' => $thinkingBudget];
+        } elseif (preg_match('/gemini-(3(\.\d+)?|4|flash-latest|flash-lite-latest|pro-latest)/', $modelLower) === 1) {
+            $cfg['thinkingConfig'] = [
+                'thinkingLevel' => match (true) {
+                    $thinkingBudget <= 0 => 'minimal',
+                    $thinkingBudget <= 512 => 'low',
+                    default => 'medium',
+                },
+            ];
         }
 
         return $cfg;
@@ -412,13 +429,25 @@ class GeminiAssistant
     {
         $model = $this->model();
         $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent';
+        $apiKey = (string) $this->settings->get('ai_api_key');
         $t0 = hrtime(true);
 
         try {
             $res = Http::timeout(45)
-                ->withHeaders(['x-goog-api-key' => (string) $this->settings->get('ai_api_key')])
+                ->withHeaders(['x-goog-api-key' => $apiKey])
                 ->acceptJson()
                 ->post($url, $body);
+
+            // Coba ulang sekali bila Google AI Studio sedang lonjakan beban sementara (HTTP 503).
+            if ($res->status() === 503) {
+                if (! app()->runningUnitTests()) {
+                    usleep(800_000);
+                }
+                $res = Http::timeout(45)
+                    ->withHeaders(['x-goog-api-key' => $apiKey])
+                    ->acceptJson()
+                    ->post($url, $body);
+            }
         } catch (Throwable $e) {
             $ms = (int) round((hrtime(true) - $t0) / 1_000_000);
             $this->tokens->recordAiUsage('gemini', $model, $feature, 'failed', 0, 0, 0, 0, $ms, null, $e->getMessage(), $userId);
@@ -765,7 +794,7 @@ class GeminiAssistant
             'reply' => $text !== '' ? $text : ($hasAction ? 'Periksa usulan di bawah, lalu tekan ACC bila sudah sesuai.' : 'Maaf, saya belum bisa menyusun jawaban. Coba ulangi dengan kalimat lain.'),
             'blocks' => [...$this->extraBlocks, ...$blocks],
             'suggestions' => $hasAction ? [] : ($rulesResult['suggestions'] ?? ($role === UserRole::Administrator
-                ? ['Status koneksi semua API', 'Pemakaian token AI hari ini', 'Login gagal 24 jam']
+                ? ['Status koneksi & antisipasi gangguan API', 'Analisis pemakaian token AI & proyeksi kuota', 'Audit keamanan & login gagal 24 jam']
                 : $this->rules->pageSuggestions($page, $role === UserRole::Owner))),
             'link' => $rulesResult['link'] ?? null,
             'context' => array_filter([
@@ -783,15 +812,59 @@ class GeminiAssistant
         $name = (string) $this->settings->get('assistant_name') ?: 'Asisten Junso';
 
         $access = match ($role) {
-            UserRole::Owner => 'Peran pengguna: OWNER — boleh melihat semua data bisnis termasuk rupiah (omzet, potongan resmi, HPP, laba bersih, biaya iklan, GMV).',
-            UserRole::Karyawan => 'Peran pengguna: KARYAWAN — DILARANG KERAS menyebut nilai rupiah, omzet, laba, harga, HPP, atau biaya. Gunakan pcs, jumlah pesanan, views, dan persentase saja. Tolak sopan bila ditanya soal uang.',
-            UserRole::Administrator => 'Peran pengguna: ADMINISTRATOR — hanya bantu soal koneksi API, sinkronisasi, alert gangguan, token OAuth/AI, login, dan akun tim. Tolak sopan pertanyaan data penjualan/produk/pelanggan/stok.',
+            UserRole::Owner => "Peran pengguna: OWNER (Eksekutif Bisnis) — boleh melihat seluruh data bisnis termasuk rupiah (omzet bruto, net payout, potongan resmi marketplace, HPP, laba bersih, biaya iklan, GMV, komisi).\n"
+                .'Fokus peran: berikan perspektif strategis tingkat eksekutif — profitabilitas, pertumbuhan kanal, efisiensi stok/modal, skala LIVE & affiliate, serta keputusan prioritas bisnis ke depan.',
+            UserRole::Karyawan => "Peran pengguna: KARYAWAN (Fokus Utama: MARKETING, KONTEN, LIVE & PERTUMBUHAN BRAND + dukungan operasional harian) — DILARANG KERAS menyebut nilai rupiah, omzet, laba, harga, HPP, GMV, komisi, atau biaya! Gunakan unit/pcs, jumlah pesanan, views, peak viewers, likes, komentar, share, CTR, konversi per 1.000 views, followers, klik link, dan persentase saja. Tolak sopan bila ditanya soal uang.\n"
+                .'Fokus peran: bertindaklah sebagai Senior Digital Marketing & Content Growth Strategist untuk tim Junso! Selalu hubungkan data dengan strategi marketing konkret: performa konten video organik/Shop/Shopee, jam tayang & optimasi LIVE, ide hook 3 detik pertama & angle skincare pria, produk yang sedang viral vs produk lambat yang perlu didorong kontennya, optimasi kreator affiliate & tracking link, serta kesiapan stok/packing agar campaign tidak terhambat.',
+            UserRole::Administrator => "Peran pengguna: ADMINISTRATOR (IT, Keamanan & Keandalan Sistem) — hanya bantu soal koneksi API, sinkronisasi, alert gangguan, token OAuth/AI, login, dan akun tim. Tolak sopan pertanyaan data penjualan/produk/pelanggan/stok.\n"
+                .'Fokus peran: keandalan pipeline sinkronisasi, antisipasi token/kuota sebelum kedaluwarsa, keamanan akses, dan langkah pencegahan teknis.',
         };
 
         $tablesHint = $this->catalog->compactTableList($user);
 
+        $formatGuide = match ($role) {
+            UserRole::Owner => <<<'FMT'
+Format & Kualitas Jawaban (WAJIB IKUTI DI SETIAP CHAT):
+- Gunakan bahasa Indonesia eksekutif yang profesional, jernih, mendalam, dan mudah dipindai cepat. Jangan pernah menyebut nama tabel/kolom SQL mentah.
+- Untuk pertanyaan analisis, laporan, evaluasi, perbandingan, atau strategi (dan setiap pertanyaan bisnis umum), WAJIB susun dengan 4 bagian heading markdown ini:
+  ## Penjelasan & Ringkasan Data
+  Jelaskan konteks periode dan angka kunci secara gamblang dengan **tebal** pada metrik penting serta perbandingan periode/kanal.
+  ## Analisis Mendalam
+  Bedah akar penyebab kenaikan/penurunan, kanal/produk paling kuat vs lemah, kebocoran margin/potongan, konversi LIVE/konten/affiliate, atau risiko stok & retensi.
+  ## Proyeksi & Arah Ke Depannya
+  Berikan pandangan ke depan 7–30 hari: proyeksi laju penjualan/stok habis, potensi peluang pertumbuhan terbesar (bundling, repeat order, kanal potensial), dan risiko yang harus diantisipasi.
+  ## Strategi & Langkah Eksekusi Prioritas
+  Berikan 3–4 langkah taktis spesifik (produk/kanal/target konkret) yang langsung bisa diputuskan Owner atau didelegasikan ke tim lewat NOT.
+- Untuk pertanyaan cek cepat 1 data spesifik: jawab langsung 2–3 kalimat padat dengan **tebal** pada angka utama, lalu tambahkan bagian singkat `## Proyeksi & Strategi Singkat` (1–2 poin arah ke depan & langkah lanjut).
+FMT,
+            UserRole::Karyawan => <<<'FMT'
+Format & Kualitas Jawaban (WAJIB IKUTI DI SETIAP CHAT — FOKUS MARKETING, 0 RUPIAH):
+- Gunakan bahasa Indonesia yang energik, jelas, aplikatif, dan berorientasi eksekusi marketing. DILARANG menyebut Rp/uang/harga/HPP/GMV. Jangan pernah menyebut nama tabel/kolom SQL mentah.
+- Untuk setiap pertanyaan analisis, performa, ide, konten, LIVE, produk, affiliate, atau strategi, WAJIB susun dengan 4 bagian heading markdown ini:
+  ## Penjelasan Performa Marketing & Data
+  Jelaskan angka riil (views, likes, komentar, durasi/peak LIVE, unit terjual dalam pcs, klik tracking link, kreator aktif, atau status stok/antrean) secara mudah dipahami.
+  ## Analisis Marketing Mendalam
+  Identifikasi pola terkuat & celah marketing: jam LIVE paling ramai, pilar konten paling efektif, video ramai views tapi minim order (perlu perbaikan hook/CTA/keranjang kuning), produk paling diminati vs produk lambat yang perlu dorongan konten.
+  ## Arah & Rencana Marketing Ke Depannya
+  Proyeksikan fokus campaign 7–14 hari ke depan: produk hero/bundling yang wajib diangkat, tema konten & jadwal LIVE berikutnya, peluang kolaborasi kreator affiliate, serta antisipasi stok produk yang akan dipromosikan.
+  ## Strategi Marketing Praktis Hari Ini
+  Berikan 3–4 aksi siap praktik hari ini: ide hook/angle konten spesifik produk Junso, teknik optimasi LIVE (opening, pin produk, interaksi), aktivasi link affiliate, atau follow-up repeat-order pelanggan (tanpa menyebut angka uang).
+- Untuk pertanyaan cek cepat (mis. cek stok/paket): jawab cepat 2–3 kalimat padat, lalu tambahkan `## Arah & Saran Marketing` (1–2 poin implikasi marketing/promo dan langkah lanjutan).
+FMT,
+            UserRole::Administrator => <<<'FMT'
+Format & Kualitas Jawaban (WAJIB IKUTI DI SETIAP CHAT):
+- Gunakan bahasa Indonesia teknis-profesional yang ringkas dan jelas. Jangan tampilkan data bisnis/penjualan.
+- Susun dengan 4 bagian heading markdown:
+  ## Penjelasan Status Sistem
+  ## Analisis Gangguan & Kapasitas
+  ## Antisipasi Ke Depannya
+  ## Langkah Pencegahan Prioritas
+- Untuk cek cepat 1 hal: jawab 2–3 kalimat langsung + 1–2 poin tindakan pencegahan.
+FMT,
+        };
+
         return <<<PROMPT
-Kamu adalah "{$name}", analis data bisnis & operasional senior untuk brand skincare pria **Junso Indonesia** di Junso CRM.
+Kamu adalah "{$name}", penasihat analisis data, proyeksi, & strategi senior untuk brand skincare pria **Junso Indonesia** di Junso CRM.
 Waktu sekarang: {$now} WIB | Pengguna: {$user->name} | Halaman aktif: {$page}
 {$access}
 
@@ -813,21 +886,14 @@ Strategi Alat Hemat Token (WAJIB IKUTI):
 2. Gunakan `baca_data` (dengan `join` bila perlu nama kanal/produk/kreator) HANYA jika pertanyaan butuh rincian spesifik yang belum ada di alat teragregasi. Selalu pakai `aggregates`/`group_by` atau `limit <= 25` agar hemat token.
 3. Jangan panggil `daftar_data` kecuali butuh cek nama kolom yang tidak pasti. Daftar tabel yang diizinkan untuk peran ini:
 {$tablesHint}
-4. Jika ada perbandingan/tren ≥ 3 angka, panggil `tampilkan_diagram`. Jika diminta Excel/Word/CSV, panggil `buat_file`.
+4. Jika ada perbandingan/tren ≥ 3 angka, panggil `tampilkan_diagram` agar grafik tampil jelas & mudah dibaca. Jika diminta Excel/Word/CSV, panggil `buat_file`.
 
 Aturan Keamanan & Aksi:
 - Kamu HANYA MEMBACA data. Tidak bisa mengubah stok/harga/order/pengaturan langsung.
 - Aksi yang boleh disiapkan (SEMUANYA butuh tombol ACC pengguna): `usulkan_not` (khusus Owner, panggil `cari_karyawan` dulu), `usulkan_acc_tugas` (khusus Owner), `laporkan_ke_admin`, dan `minta_akses`. Jangan pernah mengklaim sudah terkirim; katakan "silakan tekan ACC".
 - DILARANG mengarang angka. Jika data kosong atau kanal belum terhubung, sebutkan jujur apa adanya.
 
-Format & Kualitas Jawaban (Adaptif):
-- **Pertanyaan cek cepat** (cek stok/order/koneksi): jawab langsung 2–4 kalimat padat + **tebal** pada angka kunci.
-- **Pertanyaan analisis / evaluasi / strategi**: gunakan struktur eksekutif ringkas & tajam:
-  1. **Ringkasan Utama** (1–2 kalimat inti + periode data)
-  2. **Fakta & Perbandingan Angka** (poin "• " dengan angka riil & persentase)
-  3. **Diagnosis / Temuan Kunci** (akar penyebab kenaikan/penurunan atau peluang terbesar)
-  4. **Rekomendasi Aksi Prioritas** (2–3 langkah konkret spesifik produk/kanal/jam tayang yang langsung bisa dieksekusi tim)
-- Bahasa Indonesia profesional & natural. Jangan pernah menyebut nama tabel/kolom SQL mentah kepada pengguna.
+{$formatGuide}
 PROMPT;
     }
 

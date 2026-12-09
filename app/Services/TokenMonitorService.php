@@ -223,7 +223,7 @@ class TokenMonitorService
     {
         $provider = (string) $this->settings->get('ai_provider');
         $apiKey = trim((string) $this->settings->get('ai_api_key'));
-        $model = trim((string) $this->settings->get('ai_model')) ?: 'gemini-2.5-flash';
+        $model = trim((string) $this->settings->get('ai_model')) ?: 'gemini-3.5-flash-lite';
 
         if ($provider === 'local' || $provider === '') {
             $result = [
@@ -281,7 +281,7 @@ class TokenMonitorService
 
         $provider = (string) $this->settings->get('ai_provider') ?: 'local';
         $apiKeySet = trim((string) $this->settings->get('ai_api_key')) !== '';
-        $model = trim((string) $this->settings->get('ai_model')) ?: ($provider === 'openai' ? 'gpt-4o-mini' : 'gemini-2.5-flash');
+        $model = trim((string) $this->settings->get('ai_model')) ?: ($provider === 'openai' ? 'gpt-4o-mini' : 'gemini-3.5-flash-lite');
 
         $lastCheck = Cache::get(self::AI_CHECK_CACHE_KEY);
         if (! is_array($lastCheck)) {
@@ -328,7 +328,7 @@ class TokenMonitorService
         $monthStart = now(self::TZ)->subDays(29)->startOfDay()->utc();
         $provider = (string) $this->settings->get('ai_provider') ?: 'local';
         $apiKeySet = trim((string) $this->settings->get('ai_api_key')) !== '';
-        $model = trim((string) $this->settings->get('ai_model')) ?: 'gemini-2.5-flash';
+        $model = trim((string) $this->settings->get('ai_model')) ?: 'gemini-3.5-flash-lite';
 
         return [
             'channel_tokens' => $this->channelTokens(),
@@ -632,6 +632,14 @@ class TokenMonitorService
             // Lanjutkan ke uji generateContent agar error jaringan/kuota tetap tertangkap jelas.
         }
 
+        $genConfig = ['maxOutputTokens' => 32, 'temperature' => 0];
+        $modelLower = strtolower($model);
+        if (str_contains($modelLower, '2.5')) {
+            $genConfig['thinkingConfig'] = ['thinkingBudget' => 0];
+        } elseif (preg_match('/gemini-(3(\.\d+)?|4|flash-latest|flash-lite-latest|pro-latest)/', $modelLower) === 1) {
+            $genConfig['thinkingConfig'] = ['thinkingLevel' => 'minimal'];
+        }
+
         $t0 = hrtime(true);
         try {
             $res = Http::timeout(25)
@@ -639,7 +647,7 @@ class TokenMonitorService
                 ->acceptJson()
                 ->post('https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent', [
                     'contents' => [['parts' => [['text' => 'Balas satu kata: ok']]]],
-                    'generationConfig' => ['maxOutputTokens' => 16, 'temperature' => 0],
+                    'generationConfig' => $genConfig,
                 ]);
             $ms = (int) round((hrtime(true) - $t0) / 1_000_000);
 

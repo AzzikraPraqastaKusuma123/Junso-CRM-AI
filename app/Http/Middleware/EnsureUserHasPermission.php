@@ -13,12 +13,15 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EnsureUserHasPermission
 {
-    public function handle(Request $request, Closure $next, string $permission): Response
+    /**
+     * @param  string  ...$bypassRoles  Peran yang selalu boleh tanpa izin (mis. owner, administrator).
+     */
+    public function handle(Request $request, Closure $next, string $permission, string ...$bypassRoles): Response
     {
         $perm = Permission::from($permission);
         $user = $request->user();
 
-        if ($user !== null && $user->hasPermission($perm)) {
+        if ($user !== null && ($user->hasPermission($perm) || in_array($user->userRole()->value, $bypassRoles, true))) {
             return $next($request);
         }
 

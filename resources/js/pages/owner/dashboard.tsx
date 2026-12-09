@@ -3,14 +3,20 @@ import {
     AlertTriangle,
     ArrowDownRight,
     ArrowUpRight,
+    Banknote,
+    CheckCircle2,
     ChevronRight,
     Download,
     MessageSquare,
     Printer,
+    Receipt,
     RefreshCw,
+    ShoppingBag,
+    Wallet,
 } from "lucide-react";
 import { useState } from "react";
 import { DualTrendAreaChart } from "@/components/charts";
+import { DailyBriefingCard } from "@/components/daily-briefing-card";
 import type { SalesSnapshot } from "@/components/sales-snapshot";
 import { LiveMonitorCard } from "@/components/live-monitor";
 import type { LiveMonitorData } from "@/components/live-monitor";
@@ -375,12 +381,14 @@ export default function OwnerDashboard() {
                 {/* KPI utama */}
                 <section
                     aria-label="Indikator utama"
-                    className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border-subtle bg-border-subtle shadow-xs lg:grid-cols-4"
+                    className="grid grid-cols-2 gap-3 lg:grid-cols-4"
                 >
                     <Kpi
                         label="Penjualan kotor"
                         value={formatRupiah(kpis.gross_revenue)}
                         growth={comparison?.growth_pct ?? null}
+                        icon={Wallet}
+                        accent="navy"
                         hint={
                             comparison
                                 ? `vs ${formatRupiahCompact(comparison.prev_gross)} periode lalu`
@@ -390,24 +398,33 @@ export default function OwnerDashboard() {
                     <Kpi
                         label="Uang bersih"
                         value={formatRupiah(kpis.net_payout)}
+                        icon={Banknote}
+                        accent="emerald"
                         hint={`Biaya platform ${formatRupiahCompact(kpis.platform_fees)}`}
                     />
                     <Kpi
                         label="Pesanan"
                         value={kpis.total_orders.toLocaleString("id-ID")}
+                        icon={ShoppingBag}
+                        accent="indigo"
                         hint={`${kpis.total_units.toLocaleString("id-ID")} unit · ${kpis.cancelled_count} batal`}
                     />
                     <Kpi
                         label="Rata-rata per pesanan"
                         value={formatRupiah(kpis.avg_order_value)}
+                        icon={Receipt}
+                        accent="slate"
                         hint={`${kpis.total_customers.toLocaleString("id-ID")} pelanggan · ${kpis.active_vips} VIP`}
                     />
                 </section>
 
+                {/* Laporan & Strategi AI Harian */}
+                <DailyBriefingCard role="owner" />
+
                 {/* Perlu tindakan */}
                 <section
                     aria-label="Perlu tindakan"
-                    className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border-subtle bg-border-subtle shadow-xs lg:grid-cols-4"
+                    className="grid grid-cols-2 gap-2.5 lg:grid-cols-4"
                 >
                     <ActionCell
                         href="/orders?status=ready_to_ship"
@@ -1182,9 +1199,9 @@ export default function OwnerDashboard() {
 /* ------------------------------------------------------------------ */
 
 const btnPrimary =
-    "inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white shadow-xs transition-colors hover:bg-navy-hover disabled:opacity-60";
+    "inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-3.5 text-[13px] font-medium text-white shadow-xs transition-all duration-150 hover:bg-navy-hover hover:shadow-sm active:scale-[0.98] disabled:opacity-60";
 const btnSecondary =
-    "inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary shadow-xs transition-colors hover:bg-surface-muted";
+    "inline-flex h-9 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary shadow-xs transition-all duration-150 hover:border-navy/30 hover:bg-surface-muted/60 active:scale-[0.98]";
 
 function Segmented<T extends string>({
     options,
@@ -1240,23 +1257,47 @@ function Kpi({
     value,
     hint,
     growth = null,
+    icon: Icon,
+    accent = "navy",
 }: {
     label: string;
     value: string;
     hint?: string;
     growth?: number | null;
+    icon?: React.ComponentType<{ className?: string }>;
+    accent?: "navy" | "emerald" | "indigo" | "slate";
 }) {
+    const accentCls: Record<string, string> = {
+        navy: "bg-navy/[0.08] text-navy ring-navy/10",
+        emerald: "bg-emerald-50 text-emerald-700 ring-emerald-200/70",
+        indigo: "bg-indigo-50 text-indigo-700 ring-indigo-200/70",
+        slate: "bg-surface-muted text-text-muted ring-border-subtle",
+    };
+
     return (
-        <div className="bg-surface p-4 sm:p-5">
-            <p className="text-[13px] text-text-muted">{label}</p>
-            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <p className="text-xl font-semibold tracking-tight text-text-primary tabular-nums sm:text-2xl">
+        <div className="group min-w-0 rounded-2xl border border-border-subtle/90 bg-surface p-3.5 shadow-xs transition-all duration-150 hover:border-navy/25 hover:shadow-sm sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+                <p className="truncate text-[12px] font-medium text-text-muted sm:text-[12.5px]">
+                    {label}
+                </p>
+                {Icon && (
+                    <span
+                        className={`inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-lg ring-1 transition-transform duration-150 group-hover:scale-105 sm:h-7 sm:w-7 ${accentCls[accent]}`}
+                    >
+                        <Icon className="h-3.5 w-3.5" />
+                    </span>
+                )}
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 sm:mt-2">
+                <p className="break-words text-[17px] leading-snug font-bold tracking-tight text-text-primary tabular-nums sm:text-[23px]">
                     {value}
                 </p>
                 {growth !== null && <Growth value={growth} />}
             </div>
             {hint && (
-                <p className="mt-1 truncate text-xs text-text-muted">{hint}</p>
+                <p className="mt-1 truncate text-[11px] text-text-muted sm:mt-1.5 sm:text-[11.5px]">
+                    {hint}
+                </p>
             )}
         </div>
     );
@@ -1270,11 +1311,13 @@ function Growth({ value }: { value: number | null }) {
     const Icon = up ? ArrowUpRight : ArrowDownRight;
     return (
         <span
-            className={`inline-flex items-center gap-0.5 text-xs font-medium tabular-nums ${
-                up ? "text-emerald-700" : "text-danger"
+            className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ring-1 ${
+                up
+                    ? "bg-emerald-50 text-emerald-700 ring-emerald-200/70"
+                    : "bg-rose-50 text-rose-700 ring-rose-200/70"
             }`}
         >
-            <Icon className="h-3.5 w-3.5" />
+            <Icon className="h-3 w-3" />
             {formatGrowth(value).replace("+", "")}
         </span>
     );
@@ -1294,28 +1337,43 @@ function ActionCell({
     tone?: "default" | "danger";
 }) {
     const attention = value > 0;
+    const isDanger = attention && tone === "danger";
+    const isWarn = attention && tone !== "danger";
+
     return (
         <Link
             href={href}
-            className="group flex items-center justify-between gap-3 bg-surface px-4 py-3.5 transition-colors hover:bg-surface-muted/60 sm:px-5"
+            className={`group flex items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 shadow-2xs transition-all duration-150 hover:shadow-xs sm:px-5 ${
+                isDanger
+                    ? "border-rose-200/90 bg-rose-50/45 hover:border-rose-300 hover:bg-rose-50/80"
+                    : isWarn
+                      ? "border-amber-200/90 bg-amber-50/35 hover:border-amber-300 hover:bg-amber-50/70"
+                      : "border-border-subtle/90 bg-surface hover:border-navy/25 hover:bg-surface-muted/40"
+            }`}
         >
             <div className="min-w-0">
-                <p className="truncate text-xs text-text-muted">{label}</p>
-                <p className="mt-0.5 flex items-center gap-2 text-[15px] font-semibold text-text-primary tabular-nums">
-                    {attention && (
+                <p className="truncate text-[11.5px] font-medium text-text-muted">
+                    {label}
+                </p>
+                <p className="mt-1 flex items-center gap-2 text-[16px] font-bold text-text-primary tabular-nums">
+                    {attention ? (
                         <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                                tone === "danger" ? "bg-danger" : "bg-amber-500"
+                            className={`h-2 w-2 shrink-0 rounded-full ${
+                                isDanger ? "bg-rose-500" : "bg-amber-500"
                             }`}
                         />
+                    ) : (
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
                     )}
-                    {value}{" "}
+                    <span className={isDanger ? "text-rose-700" : ""}>
+                        {value}
+                    </span>{" "}
                     <span className="text-xs font-normal text-text-muted">
                         {unit}
                     </span>
                 </p>
             </div>
-            <ChevronRight className="h-4 w-4 shrink-0 text-text-muted transition-transform group-hover:translate-x-0.5" />
+            <ChevronRight className="h-4 w-4 shrink-0 text-text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-navy" />
         </Link>
     );
 }
@@ -1337,11 +1395,11 @@ function Panel({
 }) {
     return (
         <section
-            className={`min-w-0 rounded-2xl border border-border-subtle bg-surface shadow-xs ${className}`}
+            className={`min-w-0 rounded-2xl border border-border-subtle/90 bg-surface shadow-xs transition-shadow duration-200 hover:shadow-sm ${className}`}
         >
-            <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-4 pb-3">
+            <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-4.5 pb-3.5">
                 <div className="min-w-0">
-                    <h2 className="text-[15px] font-semibold text-text-primary">
+                    <h2 className="text-[15px] font-semibold tracking-tight text-text-primary">
                         {title}
                     </h2>
                     {description && (
