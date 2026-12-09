@@ -6,6 +6,7 @@ use App\Models\ContentPost;
 use App\Models\LiveSession;
 use App\Models\MasterSku;
 use App\Models\User;
+use App\Support\SpreadsheetReader;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -269,6 +270,10 @@ class MarketingImportService
      */
     private function readCsv(UploadedFile $file): array
     {
+        if (strtolower($file->getClientOriginalExtension()) === 'xlsx') {
+            return array_slice(SpreadsheetReader::xlsxRows((string) $file->getRealPath()), 0, 2002);
+        }
+
         $content = (string) file_get_contents($file->getRealPath());
         $content = preg_replace('/^\xEF\xBB\xBF/', '', $content) ?? $content;
 

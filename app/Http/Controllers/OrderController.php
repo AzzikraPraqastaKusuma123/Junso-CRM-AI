@@ -17,7 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
 
 class OrderController extends Controller
@@ -378,10 +378,10 @@ class OrderController extends Controller
     ): RedirectResponse {
         $validated = $request->validate([
             'channel_id' => ['required', 'integer', 'exists:channels,id'],
-            'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
+            'csv_file' => ['required', 'file', 'mimes:xlsx,csv,txt', 'max:5120'],
         ], [
-            'csv_file.required' => 'Pilih file CSV ekspor pesanan terlebih dahulu.',
-            'csv_file.mimes' => 'File harus berformat .csv atau .txt.',
+            'csv_file.required' => 'Pilih file Excel atau CSV ekspor pesanan terlebih dahulu.',
+            'csv_file.mimes' => 'File harus berformat Excel .xlsx atau .csv.',
         ]);
 
         /** @var Channel $channel */
@@ -391,7 +391,7 @@ class OrderController extends Controller
         return back()->with('success', "Impor CSV {$channel->code->label()} selesai: {$res['imported']} pesanan ({$res['items']} item produk) masuk.");
     }
 
-    public function exportOrderTemplate(MarketplaceOrderImportService $importer): StreamedResponse
+    public function exportOrderTemplate(MarketplaceOrderImportService $importer): BinaryFileResponse
     {
         return $importer->exportOrderTemplate();
     }

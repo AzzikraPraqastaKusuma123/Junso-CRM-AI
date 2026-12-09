@@ -1629,7 +1629,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                                     >
                                         <FileSpreadsheet className="h-4 w-4 shrink-0 text-emerald-600" />
-                                        CSV Harian
+                                        Excel Harian
                                     </a>
                                     <a
                                         href="/reports/export?mode=monthly"
@@ -1637,7 +1637,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                                     >
                                         <FileSpreadsheet className="h-4 w-4 shrink-0 text-accent" />
-                                        CSV Bulanan
+                                        Excel Bulanan
                                     </a>
                                     <a
                                         href="/reports/export?mode=yearly"
@@ -1645,7 +1645,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                                     >
                                         <Download className="h-4 w-4 shrink-0 text-navy" />
-                                        CSV Tahunan
+                                        Excel Tahunan
                                     </a>
                                     <Link
                                         href="/owner/audit"

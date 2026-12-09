@@ -660,7 +660,7 @@ export default function AffiliatesIndex() {
                                 className={btn.secondary}
                             >
                                 <Download />
-                                Ekspor CSV
+                                Ekspor Excel
                             </a>
                             <Link
                                 href="/affiliates/forms"

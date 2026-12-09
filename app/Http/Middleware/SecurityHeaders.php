@@ -25,7 +25,7 @@ class SecurityHeaders
         $headers->set('X-Frame-Options', $request->is('f/*') ? 'DENY' : 'SAMEORIGIN');
         $headers->set('X-Content-Type-Options', 'nosniff');
         $headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
-        $headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+        $headers->set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()');
         $headers->set('Cross-Origin-Opener-Policy', 'same-origin');
         // CSP minimal yang tidak mengganggu Vite/Inertia: blok plugin, <base> palsu, dan pembingkaian situs lain.
         // Halaman yang sudah punya CSP lebih ketat (form publik) tidak ditimpa.

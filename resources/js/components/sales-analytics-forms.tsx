@@ -819,7 +819,7 @@ export function ImportModal({
 
     return (
         <Modal
-            title="Impor CSV Live / Konten"
+            title="Impor Excel Live atau Konten"
             icon={<FileSpreadsheet className="h-4 w-4 text-navy" />}
             onClose={onClose}
             onSubmit={submit}
@@ -877,11 +877,11 @@ export function ImportModal({
             </div>
 
             <div>
-                <label className={labelCls}>File CSV</label>
+                <label className={labelCls}>File Excel atau CSV</label>
                 <input
                     type="file"
                     required
-                    accept=".csv,text/csv"
+                    accept=".xlsx,.csv,text/csv"
                     onChange={(e) =>
                         form.setData("file", e.target.files?.[0] ?? null)
                     }

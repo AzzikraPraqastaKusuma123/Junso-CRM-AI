@@ -9,8 +9,10 @@ use App\Models\ChannelListing;
 use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\SyncLog;
+use App\Support\SpreadsheetReader;
+use App\Support\XlsxWriter;
 use Illuminate\Http\UploadedFile;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * Impor CSV pesanan Shopee Seller Centre / TikTok Shop Seller Center, pencatatan order manual,
@@ -26,17 +28,14 @@ class MarketplaceOrderImportService
         UploadedFile $file,
         OmnichannelSyncService $sync,
     ): array {
-        $raw = (string) file_get_contents($file->getRealPath());
-        $raw = preg_replace('/^\xEF\xBB\xBF/', '', $raw) ?? $raw;
-        $lines = preg_split("/\r\n|\n|\r/", $raw) ?: [];
-        $lines = array_values(array_filter($lines, fn (string $line): bool => trim($line) !== ''));
+        // Excel .xlsx maupun CSV lama dibaca menjadi baris yang sama.
+        $lines = SpreadsheetReader::rows($file);
 
         if (count($lines) < 2) {
             return ['imported' => 0, 'items' => 0, 'skipped' => 0];
         }
 
-        $delimiter = substr_count($lines[0], ';') > substr_count($lines[0], ',') ? ';' : ',';
-        $headers = str_getcsv($lines[0], $delimiter, '"', '');
+        $headers = $lines[0];
         $colIndex = [];
         foreach ($headers as $idx => $h) {
             $norm = $this->normalizeHeader((string) $h);
@@ -53,7 +52,7 @@ class MarketplaceOrderImportService
         $skipped = 0;
 
         for ($i = 1, $n = count($lines); $i < $n; $i++) {
-            $row = str_getcsv($lines[$i], $delimiter, '"', '');
+            $row = $lines[$i];
             $orderNo = trim($this->pick($row, $colIndex, ['no_pesanan', 'order_id', 'order_number', 'nomor_pesanan']));
             if ($orderNo === '') {
                 $skipped++;
@@ -292,60 +291,22 @@ class MarketplaceOrderImportService
         return $linked;
     }
 
-    public function exportOrderTemplate(): StreamedResponse
+    public function exportOrderTemplate(): BinaryFileResponse
     {
-        return response()->streamDownload(function (): void {
-            $out = fopen('php://output', 'wb');
-            if ($out === false) {
-                return;
-            }
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, [
-                'order_number',
-                'sku',
-                'nama_produk',
-                'qty',
-                'harga_satuan',
-                'total_pembayaran',
-                'biaya_admin',
-                'status_pesanan',
-                'buyer_name',
-                'buyer_phone',
-                'kota',
-                'no_resi',
-            ], ',', '"', '');
-            fputcsv($out, [
-                'SHP-20261204-001',
-                'JUNSOFW',
-                'Junso Daily Face Cleanser',
-                2,
-                279000,
-                558000,
-                36270,
-                'READY_TO_SHIP',
-                'Sinta Dewi',
-                '081234567890',
-                'Jakarta Selatan',
-                'SPXID0123456',
-            ], ',', '"', '');
-            fputcsv($out, [
-                'TTS-20261204-001',
-                'JUNSOSS',
-                'Junso Sun Shield Spray',
-                1,
-                389000,
-                389000,
-                31120,
-                'COMPLETED',
-                'Budi Hartono',
-                '081298765432',
-                'Bandung',
-                'JX99887766',
-            ], ',', '"', '');
-            fclose($out);
-        }, 'template-impor-order-shopee-tiktok.csv', [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-        ]);
+        return (new XlsxWriter('Impor Pesanan'))
+            ->header([
+                'order_number', 'sku', 'nama_produk', 'qty', 'harga_satuan', 'total_pembayaran',
+                'biaya_admin', 'status_pesanan', 'buyer_name', 'buyer_phone', 'kota', 'no_resi',
+            ])
+            ->row([
+                'SHP-20261204-001', 'JUNSOFW', 'Junso Daily Face Cleanser', 2, 279000, 558000,
+                36270, 'READY_TO_SHIP', 'Sinta Dewi', '081234567890', 'Jakarta Selatan', 'SPXID0123456',
+            ])
+            ->row([
+                'TTS-20261204-001', 'JUNSOSS', 'Junso Sun Shield Spray', 1, 389000, 389000,
+                31120, 'COMPLETED', 'Budi Hartono', '081298765432', 'Bandung', 'JX99887766',
+            ])
+            ->download('template-impor-order-shopee-tiktok.xlsx');
     }
 
     private function mapStatus(string $raw): UnifiedOrderStatus

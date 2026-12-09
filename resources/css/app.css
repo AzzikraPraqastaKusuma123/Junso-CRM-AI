@@ -189,3 +189,15 @@
         }
     }
 }
+
+/*
+ * Panel input kanan. Saat panel terbuka, isi halaman di layar lebar
+ * bergeser ke kiri supaya tetap terlihat di samping panel.
+ */
+@media (width >= 64rem) {
+    body[data-side-panel='open'] main {
+        padding-right: calc(var(--side-panel-width, 30rem) + 1.5rem);
+        max-width: none;
+        transition: padding-right 0.2s ease;
+    }
+}

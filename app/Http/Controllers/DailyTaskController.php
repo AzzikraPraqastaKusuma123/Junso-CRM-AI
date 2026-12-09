@@ -11,10 +11,12 @@ use App\Models\DailyTaskRead;
 use App\Models\User;
 use App\Models\WeeklyRecap;
 use App\Services\ActivityService;
+use App\Services\VideoLinkService;
 use App\Services\WeeklyRecapService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -26,6 +28,11 @@ class DailyTaskController extends Controller
 {
     /** NOT yang selesai lebih dari sekian hari masuk tab Arsip. */
     public const ARCHIVE_DAYS = 7;
+
+    private const TZ = 'Asia/Jakarta';
+
+    /** Lebar tampilan Timeline yang boleh dipilih, dalam hari. */
+    private const SPANS = [7, 14, 31];
 
     private const CATEGORIES = [
         ['value' => 'operasional', 'label' => 'Operasional Harian'],
@@ -46,7 +53,14 @@ class DailyTaskController extends Controller
         $status = (string) $request->query('status', 'all');
         $assignee = (string) $request->query('assignee', 'all');
         // Arsip: NOT selesai > ARCHIVE_DAYS hari otomatis pindah dari daftar aktif (tidak dihapus).
-        $view = $request->query('view') === 'archive' ? 'archive' : 'active';
+        // Tab "Note" menampilkan kumpulan catatan penting; daftar kiri tetap NOT aktif.
+        $view = match ($request->query('view')) {
+            'archive' => 'archive',
+            'notes' => 'notes',
+            default => 'active',
+        };
+        $listView = $view === 'archive' ? 'archive' : 'active';
+        $mode = in_array($request->query('mode'), ['week', 'timeline'], true) ? (string) $request->query('mode') : 'chat';
         $category = (string) $request->query('category', 'all');
         if ($category !== 'all' && ! in_array($category, array_column(self::CATEGORIES, 'value'), true)) {
             $category = 'all';
@@ -88,17 +102,22 @@ class DailyTaskController extends Controller
         }
 
         // Angka ringkasan karyawan tetap menghitung NOT miliknya sendiri.
-        $statsTasks = (clone $baseQuery)->when(! $canAssign, $mine)->get(['id', 'status', 'task_date']);
-        $todayStats = $statsTasks->filter(fn (DailyTask $t): bool => $t->task_date->toDateString() === $todayWib);
+        $statsTasks = DailyTask::query()->when(! $canAssign, $mine)->get(['id', 'status', 'task_date', 'start_date', 'end_date']);
+        $todayStats = $statsTasks->filter(fn (DailyTask $t): bool => $this->coversDate($t, $todayWib));
+
+        // "Hari Ini" = NOT yang jadwalnya mencakup hari ini, termasuk tugas beberapa hari.
+        $onDate = function ($q, string $day): void {
+            $q->whereDate('start_date', '<=', $day)->whereDate('end_date', '>=', $day);
+        };
 
         $tasks = (clone $baseQuery)
-            ->when($date === 'today', fn ($q) => $q->whereDate('task_date', $todayWib))
-            ->when($date !== 'all' && $date !== 'today' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1, function ($q) use ($date): void {
-                $q->whereDate('task_date', $date);
+            ->when($date === 'today', fn ($q) => $onDate($q, $todayWib))
+            ->when($date !== 'all' && $date !== 'today' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1, function ($q) use ($date, $onDate): void {
+                $onDate($q, $date);
             })
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
-            ->when($view === 'archive', $archived)
-            ->when($view === 'active', fn ($q) => $q->whereNot($archived))
+            ->when($listView === 'archive', $archived)
+            ->when($listView === 'active', fn ($q) => $q->whereNot($archived))
             ->when($category !== 'all', fn ($q) => $q->where('category', $category))
             ->when($assignee === 'mine', $mine)
             ->when(! in_array($assignee, ['all', 'mine'], true), function ($q) use ($assignee): void {
@@ -110,7 +129,7 @@ class DailyTaskController extends Controller
             })
             ->orderByLatestActivity()
             ->get()
-            ->map(function (DailyTask $task) use ($user): array {
+            ->map($present = function (DailyTask $task) use ($user, $todayWib): array {
                 $canAct = $this->canActOnTask($user, $task);
                 $lastReadId = (int) ($task->reads->first()?->last_read_message_id ?? 0);
                 $lastMineId = (int) ($task->messages->where('user_id', $user->id)->max('id') ?? 0);
@@ -133,6 +152,10 @@ class DailyTaskController extends Controller
                     'status' => $task->status->value,
                     'status_label' => $task->status->label(),
                     'task_date' => $task->task_date->toDateString(),
+                    'start_date' => ($task->start_date ?? $task->task_date)->toDateString(),
+                    'end_date' => ($task->end_date ?? $task->task_date)->toDateString(),
+                    'is_overdue' => $this->isOverdue($task, $todayWib),
+                    'can_schedule' => $this->canSchedule($user, $task),
                     'due_time' => $task->due_time,
                     'is_pinned_note' => (bool) $task->is_pinned_note,
                     'source_path' => $task->source_path,
@@ -184,6 +207,14 @@ class DailyTaskController extends Controller
             ->values()
             ->all();
 
+        // NOT yang dibuka dari Note atau Timeline tetap tampil walau di luar filter, misalnya sudah diarsip.
+        if ($selectedTaskId !== null && ! in_array($selectedTaskId, array_column($tasks, 'id'), true)) {
+            $extra = (clone $baseQuery)->whereKey($selectedTaskId)->first();
+            if ($extra !== null) {
+                array_unshift($tasks, $present($extra));
+            }
+        }
+
         // Daftar staf (dan Owner untuk Karyawan) untuk filter & pengiriman NOT/chat.
         $employees = $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan)
             ? User::query()
@@ -221,7 +252,11 @@ class DailyTaskController extends Controller
                 'assignee' => $assignee,
                 'view' => $view,
                 'category' => $category,
+                'mode' => $mode,
             ],
+            'schedule' => $mode === 'chat' ? null : $this->schedulePayload($request, $user, $mode, $todayWib),
+            'notes' => $view === 'notes' ? $this->notesFeed() : [],
+            'notesCount' => DailyTaskMessage::query()->where('is_daily_note', true)->count(),
             'weeklyRecaps' => WeeklyRecap::query()->orderByDesc('week_start')->limit(12)->get()
                 ->map(fn (WeeklyRecap $r): array => $recaps->present($r))->all(),
             'selectedRecapId' => $request->filled('recap') ? (int) $request->query('recap') : null,
@@ -257,6 +292,8 @@ class DailyTaskController extends Controller
             'category' => ['nullable', Rule::in(array_column(self::CATEGORIES, 'value'))],
             'priority' => ['nullable', Rule::enum(TaskPriority::class)],
             'task_date' => ['nullable', 'date'],
+            'start_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'due_time' => ['nullable', 'string', 'max:16'],
             'is_pinned_note' => ['nullable', 'boolean'],
             'source_path' => ['nullable', 'string', 'max:255'],
@@ -266,11 +303,17 @@ class DailyTaskController extends Controller
             'title.required_without_all' => 'Tulis isi catatan, judul tugas, atau pilih file terlebih dahulu.',
             'attachment.mimes' => 'Format file harus JPG, PNG, WEBP, PDF, Word, Excel, CSV, atau TXT.',
             'attachment.max' => 'Ukuran file maksimal 10 MB.',
+            'end_date.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
         ]);
 
         /** @var User $user */
         $user = $request->user();
         $isOwner = $user->canViewFinancialReports();
+        if (isset($validated['description'])) {
+            $validated['description'] = app(VideoLinkService::class)->expandShortLinks((string) $validated['description']);
+        }
+        $startDate = $validated['start_date'] ?? $validated['task_date'] ?? now(self::TZ)->toDateString();
+        $endDate = $validated['end_date'] ?? $startDate;
         // Hanya Owner yang boleh menempelkan Note sebagai banner atas di layar staf.
         $isPinned = $isOwner && (bool) ($validated['is_pinned_note'] ?? false);
         $sourcePath = $this->sanitizeSourcePath($validated['source_path'] ?? null);
@@ -300,7 +343,9 @@ class DailyTaskController extends Controller
             'category' => $validated['category'] ?? 'operasional',
             'priority' => $validated['priority'] ?? ($isPinned ? TaskPriority::High->value : TaskPriority::Normal->value),
             'status' => TaskStatus::Pending,
-            'task_date' => $validated['task_date'] ?? now('Asia/Jakarta')->toDateString(),
+            'task_date' => $startDate,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
             'due_time' => isset($validated['due_time']) && trim($validated['due_time']) !== '' ? trim($validated['due_time']) : null,
             'is_pinned_note' => $isPinned,
             'source_path' => $sourcePath,
@@ -367,7 +412,9 @@ class DailyTaskController extends Controller
             'category' => $dailyTask->category,
             'priority' => $dailyTask->priority,
             'status' => TaskStatus::Pending,
-            'task_date' => now('Asia/Jakarta')->toDateString(),
+            'task_date' => now(self::TZ)->toDateString(),
+            'start_date' => now(self::TZ)->toDateString(),
+            'end_date' => now(self::TZ)->toDateString(),
             'due_time' => $dailyTask->due_time,
             'is_pinned_note' => $dailyTask->is_pinned_note,
             'source_path' => $dailyTask->source_path,
@@ -449,9 +496,10 @@ class DailyTaskController extends Controller
         ]);
 
         $attachment = $this->storeAttachment($request->file('attachment'), $dailyTask->id);
-        $rawText = trim((string) ($validated['message'] ?? ''));
+        $rawText = app(VideoLinkService::class)->expandShortLinks(trim((string) ($validated['message'] ?? '')));
         $isProof = (bool) ($validated['is_proof'] ?? false) && $attachment['attachment_path'] !== null;
-        $isDailyNote = $user->canViewFinancialReports() && (bool) ($validated['is_daily_note'] ?? false);
+        // Owner dan Karyawan sama-sama boleh menandai pesan sebagai Note.
+        $isDailyNote = (bool) ($validated['is_daily_note'] ?? false);
 
         $messageBody = $rawText !== ''
             ? $rawText
@@ -469,7 +517,195 @@ class DailyTaskController extends Controller
 
         $this->markTaskReadForUser($dailyTask, $user->id, $msg->id);
 
-        return back()->with('success', $isProof ? 'Bukti kerja berhasil dikirim.' : 'Pesan berhasil dikirim.');
+        return back()->with('success', $isProof
+            ? 'Bukti kerja berhasil dikirim.'
+            : ($isDailyNote ? 'Pesan dikirim dan disimpan di Note.' : 'Pesan berhasil dikirim.'));
+    }
+
+    /** Mengatur tanggal mulai, selesai, dan jam batas NOT dari Timeline. */
+    public function updateSchedule(Request $request, DailyTask $dailyTask): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($this->canSchedule($user, $dailyTask), 403, 'Jadwal hanya bisa diatur oleh Owner atau pembuat NOT.');
+
+        $validated = $request->validate([
+            'start_date' => ['required', 'date'],
+            'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+            'due_time' => ['nullable', 'date_format:H:i'],
+        ], [
+            'end_date.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
+        ]);
+
+        $dailyTask->update([
+            'task_date' => $validated['start_date'],
+            'start_date' => $validated['start_date'],
+            'end_date' => $validated['end_date'],
+            'due_time' => $validated['due_time'] ?? $dailyTask->due_time,
+        ]);
+
+        return back()->with('success', "Jadwal \"{$dailyTask->title}\" diperbarui.");
+    }
+
+    /** Tanda Note pada pesan bisa dilepas oleh pengirimnya atau Owner. */
+    public function toggleNote(Request $request, DailyTask $dailyTask, DailyTaskMessage $message): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        abort_if($message->daily_task_id !== $dailyTask->id, 404);
+        abort_unless($user->canViewFinancialReports() || $message->user_id === $user->id, 403);
+
+        $message->timestamps = false;
+        $message->forceFill(['is_daily_note' => ! $message->is_daily_note])->saveQuietly();
+
+        return back()->with('success', $message->is_daily_note ? 'Pesan disimpan di Note.' : 'Pesan dilepas dari Note.');
+    }
+
+    /**
+     * Data Minggu Ini dan Timeline: NOT yang jadwalnya beririsan dengan rentang tampilan.
+     *
+     * @return array<string, mixed>
+     */
+    private function schedulePayload(Request $request, User $user, string $mode, string $todayWib): array
+    {
+        $span = (int) $request->query('span', $mode === 'week' ? 7 : 14);
+        $span = $mode === 'week' ? 7 : (in_array($span, self::SPANS, true) ? $span : 14);
+
+        $fromRaw = (string) $request->query('from', '');
+        $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromRaw) === 1
+            ? Carbon::parse($fromRaw, self::TZ)
+            : Carbon::parse($todayWib, self::TZ);
+        $from = $from->startOfWeek(Carbon::MONDAY);
+        $to = $from->copy()->addDays($span - 1);
+
+        $assignee = (string) $request->query('assignee', 'all');
+
+        $items = DailyTask::query()
+            ->with(['assignee:id,name', 'creator:id,name'])
+            ->whereDate('start_date', '<=', $to->toDateString())
+            ->whereDate('end_date', '>=', $from->toDateString())
+            ->when($assignee === 'team', fn ($q) => $q->whereNull('assigned_to'))
+            ->when($assignee === 'mine', fn ($q) => $q->where(fn ($s) => $s->where('assigned_to', $user->id)->orWhereNull('assigned_to')))
+            ->when(ctype_digit($assignee), fn ($q) => $q->where('assigned_to', (int) $assignee))
+            ->orderBy('start_date')
+            ->orderByRaw('CASE WHEN due_time IS NULL THEN 1 ELSE 0 END')
+            ->orderBy('due_time')
+            ->limit(400)
+            ->get()
+            ->map(fn (DailyTask $t): array => [
+                'id' => $t->id,
+                'title' => $t->title,
+                'status' => $t->status->value,
+                'status_label' => $t->status->label(),
+                'priority' => $t->priority->value,
+                'category_label' => $this->categoryLabel($t->category),
+                'start_date' => ($t->start_date ?? $t->task_date)->toDateString(),
+                'end_date' => ($t->end_date ?? $t->task_date)->toDateString(),
+                'due_time' => $t->due_time,
+                'assigned_to' => $t->assigned_to,
+                'assignee_name' => $t->assignee?->name ?? 'Semua Karyawan',
+                'creator_name' => $t->creator?->name ?? 'Owner',
+                'is_overdue' => $this->isOverdue($t, $todayWib),
+                'can_act' => $this->canActOnTask($user, $t),
+                'can_schedule' => $this->canSchedule($user, $t),
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'mode' => $mode,
+            'from' => $from->toDateString(),
+            'to' => $to->toDateString(),
+            'span' => $span,
+            'today' => $todayWib,
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * Kumpulan Note: pesan yang ditandai Note dan NOT yang ditempel, terbaru di atas.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function notesFeed(): array
+    {
+        $messages = DailyTaskMessage::query()
+            ->with(['sender:id,name,role,avatar_path,avatar_preset,updated_at', 'task:id,title,status'])
+            ->where('is_daily_note', true)
+            ->latest('id')
+            ->limit(200)
+            ->get()
+            ->filter(fn (DailyTaskMessage $m): bool => $m->task !== null)
+            ->map(fn (DailyTaskMessage $m): array => [
+                'key' => 'm'.$m->id,
+                'kind' => 'message',
+                'message_id' => $m->id,
+                'task_id' => $m->daily_task_id,
+                'task_title' => $m->task->title,
+                'text' => (string) $m->message,
+                'attachment_name' => $m->attachment_name,
+                'sender_id' => $m->user_id,
+                'sender_name' => $m->sender?->name ?? 'Pengguna',
+                'sender_role' => $m->sender?->userRole()->value ?? 'karyawan',
+                'sender_role_label' => $m->sender?->userRole()->label() ?? 'Karyawan',
+                'sender_avatar_url' => $m->sender?->avatarUrl(),
+                'sender_avatar_preset' => $m->sender?->resolvedAvatarPreset(),
+                'created_at' => $m->created_at?->toIso8601String(),
+            ]);
+
+        $pinned = DailyTask::query()
+            ->with('creator:id,name,role,avatar_path,avatar_preset,updated_at')
+            ->where('is_pinned_note', true)
+            ->latest('id')
+            ->limit(50)
+            ->get()
+            ->map(fn (DailyTask $t): array => [
+                'key' => 't'.$t->id,
+                'kind' => 'pinned',
+                'message_id' => null,
+                'task_id' => $t->id,
+                'task_title' => $t->title,
+                // Judul tidak diulang bila isi catatan sudah diawali judul yang sama.
+                'text' => str_starts_with(trim((string) $t->description), $t->title)
+                    ? trim((string) $t->description)
+                    : trim($t->title."\n".($t->description ?? '')),
+                'attachment_name' => null,
+                'sender_id' => $t->created_by,
+                'sender_name' => $t->creator?->name ?? 'Owner',
+                'sender_role' => $t->creator?->userRole()->value ?? 'owner',
+                'sender_role_label' => $t->creator?->userRole()->label() ?? 'Owner',
+                'sender_avatar_url' => $t->creator?->avatarUrl(),
+                'sender_avatar_preset' => $t->creator?->resolvedAvatarPreset(),
+                'created_at' => $t->created_at?->toIso8601String(),
+            ]);
+
+        return $messages->concat($pinned)
+            ->sortByDesc('created_at')
+            ->values()
+            ->all();
+    }
+
+    private function coversDate(DailyTask $task, string $day): bool
+    {
+        $start = ($task->start_date ?? $task->task_date)?->toDateString();
+        $end = ($task->end_date ?? $task->task_date)?->toDateString();
+
+        return $start !== null && $end !== null && $start <= $day && $end >= $day;
+    }
+
+    private function isOverdue(DailyTask $task, string $todayWib): bool
+    {
+        $end = ($task->end_date ?? $task->task_date)?->toDateString();
+
+        return $end !== null
+            && $end < $todayWib
+            && ! in_array($task->status, [TaskStatus::Completed, TaskStatus::Submitted], true);
+    }
+
+    /** Jadwal boleh diatur Owner atau pembuat NOT. */
+    private function canSchedule(User $user, DailyTask $task): bool
+    {
+        return $user->canViewFinancialReports() || $task->created_by === $user->id;
     }
 
     /**

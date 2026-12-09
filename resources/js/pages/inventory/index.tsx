@@ -244,7 +244,7 @@ export default function InventoryIndex() {
                                         className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 h-9 text-[13px] font-medium text-text-primary hover:border-navy hover:text-navy"
                                     >
                                         <Download className="h-3.5 w-3.5" />
-                                        Ekspor CSV Accurate
+                                        Ekspor Excel Accurate
                                     </a>
                                 )}
                                 <button
@@ -258,7 +258,7 @@ export default function InventoryIndex() {
                                     className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle px-3.5 h-9 text-[13px] font-medium bg-surface text-text-primary shadow-xs hover:bg-surface-muted"
                                 >
                                     <Upload className="h-3.5 w-3.5" />
-                                    Impor CSV Accurate
+                                    Impor Excel Accurate
                                 </button>
                                 <button
                                     type="button"
@@ -1154,22 +1154,22 @@ function ImportAccurateCsvModal({ onClose }: { onClose: () => void }) {
             >
                 <div className="border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">
-                        Impor CSV Barang Accurate Online
+                        Impor Barang Accurate Online
                     </h2>
                     <p className="mt-1 text-xs text-text-muted">
-                        Unggah file CSV hasil ekspor menu Barang Jasa atau
-                        daftar-barang.xlsx. Baris ganda dari ekspor Accurate
+                        Unggah file Excel hasil ekspor menu Barang Jasa, atau file
+                        yang sudah Anda ubah di Excel. CSV lama juga diterima. Baris ganda dari ekspor Accurate
                         otomatis disaring berdasarkan Kode Barang.
                     </p>
                 </div>
 
                 <div>
                     <label className="mb-1.5 block text-xs font-semibold text-text-primary">
-                        Pilih File CSV (.csv)
+                        Pilih File Excel atau CSV
                     </label>
                     <input
                         type="file"
-                        accept=".csv,.txt"
+                        accept=".xlsx,.csv,.txt"
                         required
                         onChange={(e) =>
                             form.setData(
@@ -1199,7 +1199,7 @@ function ImportAccurateCsvModal({ onClose }: { onClose: () => void }) {
                         disabled={form.processing}
                         className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
-                        {form.processing ? "Mengimpor..." : "Mulai Impor CSV"}
+                        {form.processing ? "Mengimpor..." : "Mulai Impor"}
                     </button>
                 </div>
             </form>

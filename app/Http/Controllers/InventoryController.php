@@ -20,7 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class InventoryController extends Controller
 {
@@ -524,7 +524,7 @@ class InventoryController extends Controller
         return back()->with('success', $msg);
     }
 
-    public function exportAccurateCsv(AccurateInventoryService $accurate): StreamedResponse
+    public function exportAccurateCsv(AccurateInventoryService $accurate): BinaryFileResponse
     {
         return $accurate->exportCsvResponse();
     }
@@ -536,11 +536,11 @@ class InventoryController extends Controller
         CrmSettingsService $settings,
     ): RedirectResponse {
         $request->validate([
-            'csv_file' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
+            'csv_file' => ['required', 'file', 'mimes:xlsx,csv,txt', 'max:5120'],
         ], [
-            'csv_file.required' => 'Pilih file CSV format Accurate terlebih dahulu.',
-            'csv_file.mimes' => 'File harus berformat .csv atau .txt.',
-            'csv_file.max' => 'Ukuran file CSV maksimal 5 MB.',
+            'csv_file.required' => 'Pilih file Excel format Accurate terlebih dahulu.',
+            'csv_file.mimes' => 'File harus berformat Excel .xlsx atau .csv.',
+            'csv_file.max' => 'Ukuran file maksimal 5 MB.',
         ]);
 
         $res = $accurate->importCsv($request->file('csv_file'), $inventory, $settings);

@@ -21,6 +21,8 @@ class DailyTask extends Model
         'priority',
         'status',
         'task_date',
+        'start_date',
+        'end_date',
         'due_time',
         'is_pinned_note',
         'source_path',
@@ -35,10 +37,28 @@ class DailyTask extends Model
             'priority' => TaskPriority::class,
             'status' => TaskStatus::class,
             'task_date' => 'date:Y-m-d',
+            'start_date' => 'date:Y-m-d',
+            'end_date' => 'date:Y-m-d',
             'is_pinned_note' => 'boolean',
             'submitted_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Model selalu punya rentang jadwal: bila kosong, mulai dan selesai
+     * mengikuti task_date sehingga semua cara membuat NOT tetap tampil di Timeline.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (DailyTask $task): void {
+            if ($task->start_date === null && $task->task_date !== null) {
+                $task->start_date = $task->task_date;
+            }
+            if ($task->end_date === null || ($task->start_date !== null && $task->end_date->lt($task->start_date))) {
+                $task->end_date = $task->start_date;
+            }
+        });
     }
 
     /** @return BelongsTo<User, $this> */

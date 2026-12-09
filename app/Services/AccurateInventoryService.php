@@ -4,9 +4,11 @@ namespace App\Services;
 
 use App\Models\InventoryMovement;
 use App\Models\MasterSku;
+use App\Support\SpreadsheetReader;
+use App\Support\XlsxWriter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * Konverter & sinkronisasi katalog Barang & Jasa format Accurate Online (daftar-barang.xlsx).
@@ -47,69 +49,59 @@ class AccurateInventoryService
         'SKU_CRM_Junso',
     ];
 
-    public function exportCsvResponse(): StreamedResponse
+    public function exportCsvResponse(): BinaryFileResponse
     {
-        $filename = 'accurate-barang-jasa-junso-'.now('Asia/Jakarta')->format('Ymd-His').'.csv';
+        $filename = 'accurate-barang-jasa-junso-'.now('Asia/Jakarta')->format('Ymd-His').'.xlsx';
 
-        return response()->streamDownload(function (): void {
-            $out = fopen('php://output', 'wb');
-            if ($out === false) {
-                return;
-            }
+        $sheet = (new XlsxWriter('Barang dan Jasa'))->header(self::ACCURATE_HEADERS);
 
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, self::ACCURATE_HEADERS, ',', '"', '');
+        $skus = MasterSku::query()
+            ->with('bundleItems.component')
+            ->orderByRaw('CASE WHEN is_sellable = 1 THEN 0 ELSE 1 END')
+            ->orderBy('name')
+            ->get();
 
-            $skus = MasterSku::query()
-                ->with('bundleItems.component')
-                ->orderByRaw('CASE WHEN is_sellable = 1 THEN 0 ELSE 1 END')
-                ->orderBy('name')
-                ->get();
+        $no = 1;
+        foreach ($skus as $sku) {
+            $effective = $sku->effectiveStock();
+            $available = max(0, $effective - $sku->safety_buffer);
+            $accounts = $sku->resolvedAccountingCodes();
 
-            $no = 1;
-            foreach ($skus as $sku) {
-                $effective = $sku->effectiveStock();
-                $available = max(0, $effective - $sku->safety_buffer);
-                $accounts = $sku->resolvedAccountingCodes();
+            $sheet->row([
+                $no++,
+                $sku->category_name ?: ($sku->is_bundle ? 'Bundling Package' : ($sku->is_sellable ? 'Skincare' : 'Umum')),
+                $sku->resolvedAccurateCode(),
+                $sku->name,
+                $sku->item_type ?: 'INV',
+                $sku->unit ?: ($sku->is_bundle ? 'Paket' : 'PCS'),
+                '',
+                '',
+                '',
+                '',
+                $sku->price,
+                $effective,
+                $sku->is_sellable ? $available : $effective,
+                $accounts['barang_terkirim'],
+                $accounts['pembelian_belum_tertagih'],
+                $accounts['penjualan'],
+                $accounts['diskon_penjualan'],
+                $accounts['retur_penjualan'],
+                $accounts['retur_pembelian'],
+                'TIDAK',
+                '',
+                '',
+                '',
+                '',
+                $sku->is_active ? 'TIDAK' : 'YA',
+                'TIDAK',
+                'TIDAK',
+                $sku->is_bundle ? 'YA' : 'TIDAK',
+                $sku->unit ?: ($sku->is_bundle ? 'Paket' : 'PCS'),
+                $sku->sku,
+            ]);
+        }
 
-                fputcsv($out, [
-                    $no++,
-                    $sku->category_name ?: ($sku->is_bundle ? 'Bundling Package' : ($sku->is_sellable ? 'Skincare' : 'Umum')),
-                    $sku->resolvedAccurateCode(),
-                    $sku->name,
-                    $sku->item_type ?: 'INV',
-                    $sku->unit ?: ($sku->is_bundle ? 'Paket' : 'PCS'),
-                    '',
-                    '',
-                    '',
-                    '',
-                    $sku->price,
-                    $effective,
-                    $sku->is_sellable ? $available : $effective,
-                    $accounts['barang_terkirim'],
-                    $accounts['pembelian_belum_tertagih'],
-                    $accounts['penjualan'],
-                    $accounts['diskon_penjualan'],
-                    $accounts['retur_penjualan'],
-                    $accounts['retur_pembelian'],
-                    'TIDAK',
-                    '',
-                    '',
-                    '',
-                    '',
-                    $sku->is_active ? 'TIDAK' : 'YA',
-                    'TIDAK',
-                    'TIDAK',
-                    $sku->is_bundle ? 'YA' : 'TIDAK',
-                    $sku->unit ?: ($sku->is_bundle ? 'Paket' : 'PCS'),
-                    $sku->sku,
-                ], ',', '"', '');
-            }
-
-            fclose($out);
-        }, $filename, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-        ]);
+        return $sheet->download($filename);
     }
 
     /**
@@ -122,17 +114,14 @@ class AccurateInventoryService
         InventoryService $inventory,
         CrmSettingsService $settings,
     ): array {
-        $raw = (string) file_get_contents($file->getRealPath());
-        $raw = preg_replace('/^\xEF\xBB\xBF/', '', $raw) ?? $raw;
-        $lines = preg_split("/\r\n|\n|\r/", $raw) ?: [];
-        $lines = array_values(array_filter($lines, fn (string $line): bool => trim($line) !== ''));
+        // Excel .xlsx maupun CSV lama dibaca menjadi baris yang sama.
+        $lines = SpreadsheetReader::rows($file);
 
         if (count($lines) < 2) {
             return ['imported' => 0, 'created' => 0, 'updated' => 0, 'skipped_duplicates' => 0];
         }
 
-        $delimiter = substr_count($lines[0], ';') > substr_count($lines[0], ',') ? ';' : ',';
-        $headerRow = str_getcsv($lines[0], $delimiter, '"', '');
+        $headerRow = $lines[0];
         $colIndex = [];
         foreach ($headerRow as $idx => $colName) {
             $norm = $this->normalizeHeader((string) $colName);
@@ -149,7 +138,6 @@ class AccurateInventoryService
 
         DB::transaction(function () use (
             $lines,
-            $delimiter,
             $colIndex,
             &$seenCodes,
             &$created,
@@ -158,7 +146,7 @@ class AccurateInventoryService
             &$touchedSellable,
         ): void {
             for ($i = 1, $total = count($lines); $i < $total; $i++) {
-                $row = str_getcsv($lines[$i], $delimiter, '"', '');
+                $row = $lines[$i];
                 $kode = trim($this->pick($row, $colIndex, ['kode_barang', 'kode', 'sku']));
                 $nama = trim($this->pick($row, $colIndex, ['nama_barang', 'nama', 'name']));
 

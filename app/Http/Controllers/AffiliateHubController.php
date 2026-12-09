@@ -18,7 +18,7 @@ use App\Services\Channels\TikTokShopAdapter;
 use App\Services\CrmSettingsService;
 use App\Services\OmnichannelSyncService;
 use App\Services\TikTokAffiliateSyncService;
-use App\Support\CsvSafe;
+use App\Support\XlsxWriter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,7 +28,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * Hub Data Akun Affiliate, Performa TikTok Affiliate (Live Auto-Update), & Halaman Kelola Form terpisah.
@@ -528,12 +528,12 @@ class AffiliateHubController extends Controller
         return back()->with('success', "Data affiliate \"{$name}\" telah dihapus.");
     }
 
-    public function exportCsv(Request $request, TikTokAffiliateSyncService $tiktokSync): StreamedResponse
+    public function exportCsv(Request $request, TikTokAffiliateSyncService $tiktokSync): BinaryFileResponse
     {
         $canViewFinancials = $request->user()?->userRole()?->canViewFinancialReports() ?? false;
         $formId = $request->integer('form_id');
         $stamp = now('Asia/Jakarta')->format('Ymd-His');
-        $filename = "data-affiliate-junso-{$stamp}.csv";
+        $filename = "data-affiliate-junso-{$stamp}.xlsx";
 
         $perf = $tiktokSync->performanceSnapshot($canViewFinancials)['per_submission'];
 
@@ -543,80 +543,73 @@ class AffiliateHubController extends Controller
             ->latest('submitted_at')
             ->get();
 
-        return response()->streamDownload(function () use ($rows, $perf, $canViewFinancials): void {
-            $out = fopen('php://output', 'wb');
-            if ($out === false) {
-                return;
-            }
-            fwrite($out, "\xEF\xBB\xBF");
+        $headers = [
+            'No. Pendaftaran',
+            'Waktu Daftar (WIB)',
+            'Formulir',
+            'Nama Lengkap',
+            'Umur',
+            'No. WhatsApp',
+            'Username TikTok',
+            'Verifikasi TikTok',
+            'Followers TikTok',
+            'Avg Views Video',
+            'Avg Views LIVE',
+            'Username Shopee',
+            'Order TikTok Affiliate',
+            'Pcs Terjual (TikTok)',
+        ];
+        if ($canViewFinancials) {
+            $headers[] = 'GMV Affiliate (Rp)';
+            $headers[] = 'Komisi Affiliate (Rp)';
+            $headers[] = 'Est. GMV Kreator 30h (Rp)';
+        }
+        $headers = array_merge($headers, [
+            'Persetujuan Data',
+            'Status',
+            'Catatan Tim',
+            'Jawaban Tambahan',
+        ]);
+        $sheet = (new XlsxWriter('Data Affiliate'))->header($headers);
 
-            $headers = [
-                'No. Pendaftaran',
-                'Waktu Daftar (WIB)',
-                'Formulir',
-                'Nama Lengkap',
-                'Umur',
-                'No. WhatsApp',
-                'Username TikTok',
-                'Verifikasi TikTok',
-                'Followers TikTok',
-                'Avg Views Video',
-                'Avg Views LIVE',
-                'Username Shopee',
-                'Order TikTok Affiliate',
-                'Pcs Terjual (TikTok)',
+        foreach ($rows as $row) {
+            $extra = collect(is_array($row->answers) ? $row->answers : [])
+                ->except(['full_name', 'age', 'whatsapp', 'tiktok_username', 'shopee_username', 'consent'])
+                ->map(fn ($v, $k): string => "{$k}: ".(is_bool($v) ? ($v ? 'Ya' : 'Tidak') : (string) $v))
+                ->implode(' | ');
+
+            $p = $perf[$row->id] ?? null;
+            $line = [
+                $row->reference_code ?? '',
+                $row->submitted_at?->timezone('Asia/Jakarta')->format('Y-m-d H:i') ?? '',
+                $row->form?->title ?? '-',
+                $row->full_name,
+                $row->age !== null ? (int) $row->age : null,
+                (string) ($row->whatsapp ?? ''),
+                (string) ($row->tiktok_username ?? ''),
+                $row->verifyStatusLabel(),
+                $row->tiktok_followers !== null ? (int) $row->tiktok_followers : null,
+                $row->tiktok_avg_video_views !== null ? (int) $row->tiktok_avg_video_views : null,
+                $row->tiktok_avg_live_views !== null ? (int) $row->tiktok_avg_live_views : null,
+                (string) ($row->shopee_username ?? ''),
+                (int) ($p['orders_count'] ?? 0),
+                (int) ($p['units_sold'] ?? 0),
             ];
             if ($canViewFinancials) {
-                $headers[] = 'GMV Affiliate (Rp)';
-                $headers[] = 'Komisi Affiliate (Rp)';
-                $headers[] = 'Est. GMV Kreator 30h (Rp)';
+                $line[] = (int) ($p['gmv'] ?? 0);
+                $line[] = (int) ($p['commission'] ?? 0);
+                $line[] = $row->tiktok_creator_gmv !== null ? (int) $row->tiktok_creator_gmv : null;
             }
-            $headers = array_merge($headers, [
-                'Persetujuan Data',
-                'Status',
-                'Catatan Tim',
-                'Jawaban Tambahan',
+            $line = array_merge($line, [
+                $row->consent_agreed ? 'Setuju' : 'Belum',
+                AffiliateSubmission::STATUSES[$row->status] ?? $row->status,
+                $row->internal_notes ?? '',
+                $extra,
             ]);
-            fputcsv($out, $headers);
+            $sheet->row($line);
+        }
 
-            foreach ($rows as $row) {
-                $extra = collect(is_array($row->answers) ? $row->answers : [])
-                    ->except(['full_name', 'age', 'whatsapp', 'tiktok_username', 'shopee_username', 'consent'])
-                    ->map(fn ($v, $k): string => "{$k}: ".(is_bool($v) ? ($v ? 'Ya' : 'Tidak') : (string) $v))
-                    ->implode(' | ');
-
-                $p = $perf[$row->id] ?? null;
-                $line = [
-                    $row->reference_code ?? '',
-                    $row->submitted_at?->timezone('Asia/Jakarta')->format('Y-m-d H:i') ?? '',
-                    $row->form?->title ?? '-',
-                    $row->full_name,
-                    $row->age ?? '',
-                    $row->whatsapp ?? '',
-                    $row->tiktok_username ?? '',
-                    $row->verifyStatusLabel(),
-                    $row->tiktok_followers ?? '',
-                    $row->tiktok_avg_video_views ?? '',
-                    $row->tiktok_avg_live_views ?? '',
-                    $row->shopee_username ?? '',
-                    $p['orders_count'] ?? 0,
-                    $p['units_sold'] ?? 0,
-                ];
-                if ($canViewFinancials) {
-                    $line[] = $p['gmv'] ?? 0;
-                    $line[] = $p['commission'] ?? 0;
-                    $line[] = $row->tiktok_creator_gmv ?? '';
-                }
-                $line = array_merge($line, [
-                    $row->consent_agreed ? 'Setuju' : 'Belum',
-                    AffiliateSubmission::STATUSES[$row->status] ?? $row->status,
-                    $row->internal_notes ?? '',
-                    $extra,
-                ]);
-                fputcsv($out, CsvSafe::row($line));
-            }
-            fclose($out);
-        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return $sheet->download($filename);
     }
 
     /**

@@ -413,7 +413,7 @@ export default function SalesAnalyticsIndex(props: Props) {
                                 className={btn.secondary}
                             >
                                 <FileSpreadsheet />
-                                Impor CSV
+                                Impor Excel
                             </button>
                         </>
                     }
@@ -1411,7 +1411,7 @@ function LiveTab({
             <SectionCard title="Belum ada sesi Live di periode ini">
                 <Empty>
                     Klik <b>Catat Live</b> setelah sesi selesai (cukup ±30
-                    detik), atau <b>Impor CSV</b> dari ekspor TikTok Seller
+                    detik), atau <b>Impor Excel</b> dari ekspor TikTok Seller
                     Center. Data ini akan dihubungkan ke penjualan produk dan
                     stok.
                 </Empty>
@@ -1563,7 +1563,7 @@ function LiveTab({
                                                 Sinkron API
                                             </span>
                                         )}
-                                        {r.source === "csv" && " · impor CSV"}
+                                        {r.source === "csv" && " · impor file"}
                                         {r.creator_name &&
                                             ` · dicatat ${r.creator_name}`}
                                     </p>
@@ -1781,7 +1781,7 @@ function ContentTab({
                 <Empty>
                     Klik <b>Catat Konten</b> untuk mencatat video beserta views,
                     klik keranjang, dan produk yang ditautkan, atau{" "}
-                    <b>Impor CSV</b> dari ekspor analitik video.
+                    <b>Impor Excel</b> dari ekspor analitik video.
                 </Empty>
             </SectionCard>
         );
@@ -1892,7 +1892,7 @@ function sourceBadge(p: ContentPostRow): { label: string; cls: string } {
     }
     if (p.source === "csv") {
         return {
-            label: "Impor CSV",
+            label: "Impor File",
             cls: "border-border-subtle bg-surface-muted text-text-muted",
         };
     }

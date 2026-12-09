@@ -27,11 +27,13 @@ use App\Services\Channels\WebsiteJunsoAdapter;
 use App\Services\CrmSettingsService;
 use App\Services\OmnichannelSyncService;
 use App\Services\RfmAnalyzerService;
+use App\Support\SpreadsheetReader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
@@ -423,7 +425,7 @@ class OmnichannelHubTest extends TestCase
 
         $csv = $this->actingAs($user)->get('/reports/export');
         $csv->assertOk();
-        $content = $csv->streamedContent();
+        $content = $this->xlsxText($csv);
         $this->assertStringContainsString('JNS-PAID-1', $content);
         $this->assertStringNotContainsString('SHP-CANCEL-1', $content);
         $this->assertStringNotContainsString('SHP-UNPAID-1', $content);
@@ -572,11 +574,11 @@ class OmnichannelHubTest extends TestCase
 
         $monthlyCsv = $this->actingAs($user)->get('/reports/export?mode=monthly');
         $monthlyCsv->assertOk();
-        $this->assertStringContainsString('Agu 2026', $monthlyCsv->streamedContent());
+        $this->assertStringContainsString('Agu 2026', $this->xlsxText($monthlyCsv));
 
         $yearlyCsv = $this->actingAs($user)->get('/reports/export?mode=yearly');
         $yearlyCsv->assertOk();
-        $this->assertStringContainsString('2026,2,3,300000,450000,0,750000', $yearlyCsv->streamedContent());
+        $this->assertStringContainsString('2026,2,3,300000,450000,0,750000', $this->xlsxText($yearlyCsv));
     }
 
     public function test_login_requires_valid_captcha_blocks_brute_force_and_logs_audit(): void
@@ -1965,7 +1967,7 @@ class OmnichannelHubTest extends TestCase
         // Ekspor CSV kembali menghasilkan header standar Accurate Online
         $exportResponse = $this->actingAs($owner)->get('/inventory/export-accurate');
         $exportResponse->assertOk();
-        $exported = $exportResponse->streamedContent();
+        $exported = $this->xlsxText($exportResponse);
         $this->assertStringContainsString('Kode Barang', $exported);
         $this->assertStringContainsString('100037', $exported);
         $this->assertStringContainsString('100022', $exported);
@@ -2072,7 +2074,7 @@ class OmnichannelHubTest extends TestCase
         // Unduh contoh template CSV marketplace berhasil
         $tplRes = $this->actingAs($owner)->get('/orders/template-csv');
         $tplRes->assertOk();
-        $tplCsv = $tplRes->streamedContent();
+        $tplCsv = $this->xlsxText($tplRes);
         $this->assertStringContainsString('order_number,sku,nama_produk', $tplCsv);
         $this->assertStringContainsString('SHP-20261204-001', $tplCsv);
 
@@ -2357,5 +2359,16 @@ class OmnichannelHubTest extends TestCase
                 ->where('webOverview.connection_ok', true)
                 ->where('webOverview.failed_logs_24h', 0)
                 ->where('webOverview.web_stock_total', 943));
+    }
+
+    /** Isi unduhan Excel sebagai teks: sel dipisah koma, baris dipisah baris baru. */
+    private function xlsxText(TestResponse $response): string
+    {
+        $path = $response->baseResponse->getFile()->getPathname();
+
+        return implode("\n", array_map(
+            fn (array $row): string => implode(',', $row),
+            SpreadsheetReader::xlsxRows($path),
+        ));
     }
 }

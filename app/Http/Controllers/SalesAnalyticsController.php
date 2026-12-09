@@ -22,6 +22,7 @@ use App\Services\SalesAnalyticsService;
 use App\Services\ShopeeContentLiveService;
 use App\Services\ShopeeFinanceSyncService;
 use App\Services\TikTokContentService;
+use App\Support\XlsxWriter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -29,7 +30,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
 
 /**
@@ -291,7 +292,7 @@ class SalesAnalyticsController extends Controller
     {
         $validated = $request->validate([
             'type' => ['required', Rule::in(['live', 'content'])],
-            'file' => ['required', 'file', 'max:5120', 'mimes:csv,txt'],
+            'file' => ['required', 'file', 'max:5120', 'mimes:xlsx,csv,txt'],
         ]);
 
         /** @var User $user */
@@ -308,7 +309,7 @@ class SalesAnalyticsController extends Controller
         return back()->with('success', $message);
     }
 
-    public function template(Request $request, string $type, MarketingImportService $importer): StreamedResponse
+    public function template(Request $request, string $type, MarketingImportService $importer): BinaryFileResponse
     {
         abort_unless(in_array($type, ['live', 'content'], true), 404);
 
@@ -316,17 +317,12 @@ class SalesAnalyticsController extends Controller
         $user = $request->user();
         $rows = $importer->template($type, $user->canViewFinancialReports());
 
-        return response()->streamDownload(function () use ($rows): void {
-            $out = fopen('php://output', 'w');
-            if ($out === false) {
-                return;
-            }
-            fwrite($out, "\xEF\xBB\xBF");
-            foreach ($rows as $row) {
-                fputcsv($out, $row, ',', '"', '\\');
-            }
-            fclose($out);
-        }, "template-{$type}-junso.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+        $sheet = new XlsxWriter($type === 'live' ? 'Impor Live' : 'Impor Konten');
+        foreach ($rows as $i => $row) {
+            $i === 0 ? $sheet->header($row) : $sheet->row($row);
+        }
+
+        return $sheet->download("template-{$type}-junso.xlsx");
     }
 
     /**

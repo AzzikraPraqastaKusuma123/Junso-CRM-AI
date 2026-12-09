@@ -277,6 +277,8 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::patch('/tasks/{dailyTask}/status', [DailyTaskController::class, 'updateStatus'])->name('tasks.status');
         Route::post('/tasks/{dailyTask}/messages', [DailyTaskController::class, 'storeMessage'])->name('tasks.messages.store');
         Route::post('/tasks/{dailyTask}/read', [DailyTaskController::class, 'markRead'])->name('tasks.read');
+        Route::patch('/tasks/{dailyTask}/schedule', [DailyTaskController::class, 'updateSchedule'])->name('tasks.schedule');
+        Route::patch('/tasks/{dailyTask}/messages/{message}/note', [DailyTaskController::class, 'toggleNote'])->name('tasks.messages.note');
         Route::patch('/tasks/{dailyTask}/messages/{message}/decision', [DailyTaskController::class, 'toggleDecision'])->name('tasks.messages.decision');
         Route::get('/tasks/{dailyTask}/messages/{message}/attachment', [DailyTaskController::class, 'showAttachment'])->name('tasks.attachments.show');
 

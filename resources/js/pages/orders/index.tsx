@@ -216,7 +216,7 @@ export default function OrdersIndex() {
                                         className={btn.secondary}
                                     >
                                         <Upload />
-                                        Impor CSV
+                                        Impor Excel
                                     </button>
                                 </>
                             )}
@@ -1250,11 +1250,11 @@ function ImportMarketplaceCsvModal({
                 <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
                     <div>
                         <h2 className="text-base font-semibold text-text-primary">
-                            Impor CSV Pesanan Shopee atau TikTok
+                            Impor Pesanan Shopee atau TikTok
                         </h2>
                         <p className="mt-1 text-xs text-text-muted">
-                            Mendukung CSV ekspor Shopee Seller Centre dan TikTok
-                            Shop Seller Center.
+                            Mendukung file Excel atau CSV ekspor Shopee Seller Centre
+                            dan TikTok Shop Seller Center.
                         </p>
                     </div>
                     <button
@@ -1288,19 +1288,19 @@ function ImportMarketplaceCsvModal({
                 <div>
                     <div className="mb-1.5 flex items-center justify-between">
                         <label className="text-xs font-semibold text-text-primary">
-                            Upload File CSV (.csv)
+                            Unggah File Excel atau CSV
                         </label>
                         <a
                             href="/orders/template-csv"
                             className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy hover:underline"
                         >
                             <Download className="h-3 w-3" />
-                            Unduh Contoh CSV
+                            Unduh Contoh Excel
                         </a>
                     </div>
                     <input
                         type="file"
-                        accept=".csv,.txt"
+                        accept=".xlsx,.csv,.txt"
                         required
                         onChange={(e) =>
                             form.setData(

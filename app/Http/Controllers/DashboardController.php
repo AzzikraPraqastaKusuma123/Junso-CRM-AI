@@ -22,7 +22,7 @@ use App\Services\LiveMonitorService;
 use App\Services\OmnichannelSyncService;
 use App\Services\RestockForecastService;
 use App\Services\SalesAnalyticsService;
-use App\Support\CsvSafe;
+use App\Support\XlsxWriter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,7 +31,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class DashboardController extends Controller
 {
