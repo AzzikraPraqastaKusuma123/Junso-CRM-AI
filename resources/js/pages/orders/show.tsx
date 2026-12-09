@@ -56,6 +56,7 @@ type OrderDetailProps = SharedProps & {
             variant_name: string | null;
             qty: number;
             unit_price: number | null;
+            item_discount?: number | null;
             line_total: number | null;
         }>;
         raw_payload: unknown;
@@ -433,7 +434,7 @@ function EditOfflineOrderModal({
                       master_sku_id: matched.id,
                       qty: Math.max(1, it.qty),
                       unit_price: Math.max(0, it.unit_price ?? matched.price),
-                      discount_amount: 0,
+                      discount_amount: Math.max(0, it.item_discount ?? 0),
                   }
                 : null;
         })
@@ -689,7 +690,7 @@ function EditOfflineOrderModal({
                                     key={idx}
                                     className="grid grid-cols-12 items-end gap-2 rounded-xl border border-border-subtle bg-surface p-2"
                                 >
-                                    <div className="col-span-12 sm:col-span-6">
+                                    <div className="col-span-12 sm:col-span-5">
                                         <label className="mb-1 block text-[10px] font-semibold text-text-muted">
                                             Produk (SKU)
                                         </label>
@@ -717,7 +718,7 @@ function EditOfflineOrderModal({
                                             ))}
                                         </select>
                                     </div>
-                                    <div className="col-span-4 sm:col-span-2">
+                                    <div className="col-span-3 sm:col-span-2">
                                         <label className="mb-1 block text-[10px] font-semibold text-text-muted">
                                             Kts.
                                         </label>
@@ -738,7 +739,7 @@ function EditOfflineOrderModal({
                                             className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-xs"
                                         />
                                     </div>
-                                    <div className="col-span-6 sm:col-span-3">
+                                    <div className="col-span-4 sm:col-span-2">
                                         <label className="mb-1 block text-[10px] font-semibold text-text-muted">
                                             @Harga
                                         </label>
@@ -749,6 +750,27 @@ function EditOfflineOrderModal({
                                             onChange={(e) =>
                                                 updateItem(idx, {
                                                     unit_price: Math.max(
+                                                        0,
+                                                        Number(
+                                                            e.target.value,
+                                                        ) || 0,
+                                                    ),
+                                                })
+                                            }
+                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-xs"
+                                        />
+                                    </div>
+                                    <div className="col-span-3 sm:col-span-2">
+                                        <label className="mb-1 block text-[10px] font-semibold text-text-muted">
+                                            Diskon
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            value={row.discount_amount}
+                                            onChange={(e) =>
+                                                updateItem(idx, {
+                                                    discount_amount: Math.max(
                                                         0,
                                                         Number(
                                                             e.target.value,

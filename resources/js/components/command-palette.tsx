@@ -6,6 +6,7 @@ import {
     BarChart3,
     Boxes,
     Calculator,
+    CalendarDays,
     ClipboardCheck,
     ClipboardList,
     FileSpreadsheet,
@@ -169,6 +170,15 @@ function quickRoutesForRole(role: string): PaletteEntry[] {
             href: "/orders",
             keywords: "order pesanan resi scan barcode",
             icon: ShoppingBag,
+        },
+        {
+            id: "nav-offline-event",
+            group: "Navigasi Cepat",
+            title: "Acara Offline / Event Penjualan",
+            subtitle: "Catat, edit, dan pantau transaksi booth atau acara offline",
+            href: "/orders?channel=offline_event",
+            keywords: "acara event offline booth pameran edit",
+            icon: CalendarDays,
         },
         {
             id: "nav-packing",

@@ -1051,8 +1051,8 @@ class AccurateReportImportService
     {
         /** @var Carbon $date */
         $date = $invoice['invoice_date'];
-        $start = $date->copy()->timezone('Asia/Jakarta')->startOfDay()->utc();
-        $end = $date->copy()->timezone('Asia/Jakarta')->endOfDay()->utc();
+        $start = $date->copy()->timezone('Asia/Jakarta')->subDays(3)->startOfDay()->utc();
+        $end = $date->copy()->timezone('Asia/Jakarta')->addDay()->endOfDay()->utc();
 
         $apiChannelIds = collect([
             ChannelCode::WebJunso->value,

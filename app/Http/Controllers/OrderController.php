@@ -69,8 +69,6 @@ class OrderController extends Controller
                     'product_name' => $item->product_name,
                     'variant_name' => $item->variant_name,
                     'qty' => $item->qty,
-                    'unit_price' => $item->unit_price,
-                    'line_total' => $canViewFinancials ? $item->line_total : null,
                 ])->values()->all(),
                 'gross_amount' => $canViewFinancials ? $order->gross_amount : null,
                 'discount_amount' => $canViewFinancials ? $order->discount_amount : null,
@@ -260,6 +258,8 @@ class OrderController extends Controller
         $order->load(['channel', 'customer', 'items']);
         $webBaseUrl = rtrim((string) $settings->get('junso_web_base_url'), '/');
         $rawPayload = is_array($order->raw_payload) ? $order->raw_payload : [];
+        $canEdit = $importer->canEditOrder($order);
+        $canExposeItemRates = $canViewFinancials || $canEdit;
 
         return Inertia::render('orders/show', [
             'order' => [
@@ -268,7 +268,7 @@ class OrderController extends Controller
                 'order_number' => $order->order_number,
                 'channel_code' => $order->channel?->code->value,
                 'channel_name' => $order->channel?->name,
-                'can_edit' => $importer->canEditOrder($order),
+                'can_edit' => $canEdit,
                 'event_name' => $rawPayload['event_name'] ?? null,
                 'payment_method' => $rawPayload['payment_method'] ?? $order->shipping_service,
                 'notes' => $rawPayload['notes'] ?? null,
@@ -279,7 +279,7 @@ class OrderController extends Controller
                 'status_label' => $order->status_unified->label(),
                 'status_raw' => $order->status_raw,
                 'subtotal' => $canViewFinancials ? $order->subtotal : null,
-                'discount_amount' => $order->discount_amount,
+                'discount_amount' => $canExposeItemRates ? $order->discount_amount : null,
                 'platform_fee' => $canViewFinancials ? $order->platform_fee : null,
                 'shipping_cost' => $canViewFinancials ? $order->shipping_cost : null,
                 'gross_amount' => $canViewFinancials ? $order->gross_amount : null,
@@ -307,24 +307,29 @@ class OrderController extends Controller
                     'product_name' => $item->product_name,
                     'variant_name' => $item->variant_name,
                     'qty' => $item->qty,
-                    'unit_price' => $item->unit_price,
+                    'unit_price' => $canExposeItemRates ? $item->unit_price : null,
+                    'item_discount' => $canExposeItemRates
+                        ? max(0, ((int) $item->unit_price * (int) $item->qty) - (int) $item->line_total)
+                        : null,
                     'line_total' => $canViewFinancials ? $item->line_total : null,
                 ])->values()->all(),
                 'raw_payload' => $canViewFinancials ? $order->raw_payload : null,
             ],
-            'sellableSkus' => MasterSku::query()
-                ->where('is_active', true)
-                ->orderByRaw('CASE WHEN is_sellable = 1 THEN 0 ELSE 1 END')
-                ->orderBy('sku')
-                ->get(['id', 'sku', 'accurate_code', 'name', 'price', 'stock_on_hand'])
-                ->map(fn (MasterSku $s): array => [
-                    'id' => $s->id,
-                    'sku' => $s->sku,
-                    'accurate_code' => $s->accurate_code,
-                    'name' => $s->name,
-                    'price' => $s->price,
-                    'stock_on_hand' => $s->stock_on_hand,
-                ])->all(),
+            'sellableSkus' => $canEdit
+                ? MasterSku::query()
+                    ->where('is_active', true)
+                    ->orderByRaw('CASE WHEN is_sellable = 1 THEN 0 ELSE 1 END')
+                    ->orderBy('sku')
+                    ->get(['id', 'sku', 'accurate_code', 'name', 'price', 'stock_on_hand'])
+                    ->map(fn (MasterSku $s): array => [
+                        'id' => $s->id,
+                        'sku' => $s->sku,
+                        'accurate_code' => $s->accurate_code,
+                        'name' => $s->name,
+                        'price' => $s->price,
+                        'stock_on_hand' => $s->stock_on_hand,
+                    ])->all()
+                : [],
         ]);
     }
 
