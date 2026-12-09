@@ -6,9 +6,9 @@ import {
     ChevronRight,
     Clock,
     Pencil,
-    X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { SidePanel } from "@/components/side-panel";
 import type { TaskPriorityCode, TaskStatusCode } from "@/types";
 
 export type ScheduleItem = {
@@ -845,34 +845,13 @@ export function ScheduleEditModal({
     const length = diffDays(start, end) + 1;
 
     return (
-        <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 sm:items-center sm:p-4"
-            role="dialog"
-            aria-modal="true"
+        <SidePanel
+            title="Atur jadwal"
+            description={item.title}
+            onClose={onClose}
+            width="28rem"
         >
-            <div className="fixed inset-0" onClick={onClose} />
-            <form
-                onSubmit={save}
-                className="relative z-10 w-full max-w-sm rounded-t-3xl border border-border-subtle bg-surface p-5 shadow-2xl sm:rounded-2xl"
-            >
-                <div className="mb-3 flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                        <h2 className="text-base font-semibold text-text-primary">
-                            Atur jadwal
-                        </h2>
-                        <p className="mt-0.5 truncate text-xs text-text-muted">
-                            {item.title}
-                        </p>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        aria-label="Tutup"
-                        className="rounded-lg p-1 text-text-muted hover:bg-surface-muted"
-                    >
-                        <X className="h-4 w-4" />
-                    </button>
-                </div>
+            <form onSubmit={save}>
 
                 <div className="grid grid-cols-2 gap-2.5">
                     <label className="block">
@@ -945,6 +924,6 @@ export function ScheduleEditModal({
                     </button>
                 </div>
             </form>
-        </div>
+        </SidePanel>
     );
 }

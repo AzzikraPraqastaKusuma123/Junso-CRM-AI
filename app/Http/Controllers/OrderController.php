@@ -416,6 +416,57 @@ class OrderController extends Controller
         return back()->with('success', "Pesanan {$channel->code->label()} ({$order->order_number}) berhasil dicatat dan stok gudang otomatis disesuaikan.");
     }
 
+    /**
+     * Input penjualan Event / Acara Offline oleh karyawan jaga booth.
+     * Kanal selalu Event, status langsung selesai, stok langsung terpotong.
+     */
+    public function storeEvent(
+        Request $request,
+        MarketplaceOrderImportService $importer,
+        OmnichannelSyncService $sync,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'event_name' => ['required', 'string', 'max:120'],
+            'items' => ['required', 'array', 'min:1', 'max:30'],
+            'items.*.master_sku_id' => ['required', 'integer', 'distinct', Rule::exists('master_skus', 'id')->where('is_active', true)],
+            'items.*.qty' => ['required', 'integer', 'min:1', 'max:999'],
+            'items.*.unit_price' => ['required', 'integer', 'min:0'],
+            'items.*.discount_amount' => ['nullable', 'integer', 'min:0'],
+            'discount_amount' => ['nullable', 'integer', 'min:0'],
+            'payment_method' => ['required', 'string', 'max:40'],
+            'buyer_name' => ['nullable', 'string', 'max:120'],
+            'buyer_phone' => ['nullable', 'string', 'max:40'],
+            'shipping_city' => ['nullable', 'string', 'max:100'],
+            'notes' => ['nullable', 'string', 'max:400'],
+        ], [
+            'items.required' => 'Pilih minimal satu produk yang terjual.',
+            'items.*.master_sku_id.distinct' => 'Produk yang sama dipilih dua kali. Gabungkan jumlahnya di satu baris.',
+            'event_name.required' => 'Isi nama acara atau booth.',
+            'payment_method.required' => 'Pilih metode bayar.',
+        ]);
+
+        $channel = Channel::query()->where('code', ChannelCode::OfflineEvent->value)->first();
+
+        if ($channel === null) {
+            return back()->with('error', 'Kanal Event / Acara Offline belum ada. Minta Owner menambahkannya di Pengaturan kanal.');
+        }
+
+        $buyer = trim((string) ($validated['buyer_name'] ?? ''));
+        $staff = $request->user()?->name;
+        $notes = trim((string) ($validated['notes'] ?? ''));
+
+        $order = $importer->createManualOrder($channel, [
+            ...$validated,
+            'channel_id' => $channel->id,
+            'status' => UnifiedOrderStatus::Completed->value,
+            'ordered_at' => now('Asia/Jakarta')->toDateString(),
+            'buyer_name' => $buyer !== '' ? $buyer : 'Pembeli booth',
+            'notes' => trim($notes.($staff ? ($notes !== '' ? ' · ' : '').'Dicatat oleh '.$staff : '')),
+        ], $sync);
+
+        return back()->with('success', "Penjualan event {$order->order_number} tersimpan. Stok gudang sudah terpotong.");
+    }
+
     public function update(
         Request $request,
         OmnichannelOrder $order,

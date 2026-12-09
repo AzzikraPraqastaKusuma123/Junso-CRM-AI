@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { LiveCameraModal } from "@/components/live-camera-modal";
+import { SidePanel } from "@/components/side-panel";
 import { NotesFeed } from "@/components/not/notes-feed";
 import type { NoteRow } from "@/components/not/notes-feed";
 import {
@@ -2551,25 +2552,8 @@ function CreateTaskModal({
     const noteError = form.errors.title || form.errors.description;
 
     return (
-        <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
-            role="dialog"
-            aria-modal="true"
-        >
-            <div className="fixed inset-0" onClick={onClose} />
-            <div className="relative z-10 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-border-subtle bg-surface p-5 shadow-2xl sm:rounded-2xl sm:p-6">
-                <div className="mb-4 flex items-center justify-between">
-                    <h2 className="text-base font-semibold text-text-primary">
-                        Buat Catatan Baru
-                    </h2>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="rounded-xl p-1 text-text-muted hover:bg-surface-muted"
-                    >
-                        <X className="h-4 w-4" />
-                    </button>
-                </div>
+        <SidePanel title="Buat Catatan Baru" onClose={onClose}>
+            <div>
 
                 <form onSubmit={submit} className="space-y-3.5">
                     <AssigneePicker
@@ -2867,6 +2851,6 @@ function CreateTaskModal({
                 title="Kamera Lampiran Tugas"
                 onCapture={(file) => form.setData("attachment", file)}
             />
-        </div>
+        </SidePanel>
     );
 }

@@ -291,6 +291,10 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             Route::put('/orders/{order}', [OrderController::class, 'update'])->name('orders.update');
             Route::post('/orders/import-csv', [OrderController::class, 'importCsv'])->name('orders.import-csv');
         });
+        // Karyawan jaga booth: hanya kanal Event / Acara Offline, stok langsung terpotong.
+        Route::post('/orders/event', [OrderController::class, 'storeEvent'])
+            ->middleware(['permission:orders.event_input,owner', 'throttle:60,1'])
+            ->name('orders.event.store');
 
         Route::middleware('permission:stock.manage')->group(function (): void {
             Route::post('/inventory/skus/{masterSku}/adjust', [InventoryController::class, 'adjustStock'])->name('inventory.skus.adjust');

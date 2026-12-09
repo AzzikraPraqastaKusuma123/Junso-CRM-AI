@@ -16,6 +16,7 @@ use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
 use App\Services\OmnichannelSyncService;
 use App\Services\RestockForecastService;
+use App\Services\StockOutflowService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,7 @@ class InventoryController extends Controller
         Request $request,
         OmnichannelSyncService $sync,
         RestockForecastService $forecast,
+        StockOutflowService $outflow,
     ): Response {
         $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
         $search = trim((string) $request->query('search', ''));
@@ -196,8 +198,24 @@ class InventoryController extends Controller
                 ])->all(),
             'movements' => $movements,
             'filters' => ['search' => $search, 'filter' => $filter],
-        ]);
-    }
+            // Pesanan menunggu dikemas dan stok keluar per kanal (hanya baca).
+            'outflow' => fn (): array => $outflow->summary(),
+            'eventSkus' => fn (): array => MasterSku::query()
+                ->where('is_active', true)
+                ->where('is_sellable', true)
+                ->orderBy('name')
+                ->get(['id', 'sku', 'accurate_code', 'name', 'unit', 'price', 'stock_on_hand', 'is_bundle', 'is_sellable'])
+                ->map(fn (MasterSku $s): array => [
+                    'id' => $s->id,
+                    'sku' => $s->sku,
+                    'accurate_code' => $s->accurate_code,
+                    'name' => $s->name,
+                    'unit' => $s->unit ?: ($s->is_bundle ? 'Paket' : 'PCS'),
+                    'price' => $s->price,
+                    'stock_on_hand' => $s->stock_on_hand,
+                    'is_sellable' => $s->is_sellable,
+                ])->all(),
+        ]);    }
 
     public function storeSku(Request $request): RedirectResponse
     {

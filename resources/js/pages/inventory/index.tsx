@@ -1,4 +1,5 @@
 import { Head, router, useForm, usePage } from "@inertiajs/react";
+import { SidePanel } from "@/components/side-panel";
 import {
     ArrowRightLeft,
     Download,
@@ -1183,10 +1184,10 @@ function ImportAccurateCsvModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <SidePanel onClose={onClose}>
             <form
                 onSubmit={submit}
-                className="w-full max-w-md space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                className="space-y-4"
             >
                 <div className="border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">
@@ -1266,7 +1267,7 @@ function ImportAccurateCsvModal({
                     </button>
                 </div>
             </form>
-        </div>
+        </SidePanel>
     );
 }
 
@@ -1388,10 +1389,10 @@ function AccurateSkuFormModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <SidePanel onClose={onClose}>
             <form
                 onSubmit={submit}
-                className="max-h-[92dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                className="space-y-4"
             >
                 <div className="border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">
@@ -1887,7 +1888,7 @@ function AccurateSkuFormModal({
                     </button>
                 </div>
             </form>
-        </div>
+        </SidePanel>
     );
 }
 
@@ -1919,10 +1920,10 @@ function LinkListingModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <SidePanel onClose={onClose}>
             <form
                 onSubmit={submit}
-                className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                className="space-y-4"
             >
                 <div className="border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">
@@ -2031,7 +2032,7 @@ function LinkListingModal({
                     </button>
                 </div>
             </form>
-        </div>
+        </SidePanel>
     );
 }
 
@@ -2052,10 +2053,10 @@ function AdjustStockModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <SidePanel onClose={onClose}>
             <form
                 onSubmit={submit}
-                className="max-h-[90dvh] w-full max-w-sm space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                className="space-y-4"
             >
                 <h2 className="text-base font-semibold text-text-primary">
                     Ubah Jumlah Stok ({sku.sku})
@@ -2108,7 +2109,7 @@ function AdjustStockModal({
                     </button>
                 </div>
             </form>
-        </div>
+        </SidePanel>
     );
 }
 
@@ -2152,10 +2153,10 @@ function RemapListingModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <SidePanel onClose={onClose}>
             <form
                 onSubmit={submit}
-                className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl"
+                className="space-y-4"
             >
                 <div className="border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">
@@ -2256,6 +2257,6 @@ function RemapListingModal({
                     </button>
                 </div>
             </form>
-        </div>
+        </SidePanel>
     );
 }

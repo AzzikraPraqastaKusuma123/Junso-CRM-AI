@@ -15,9 +15,12 @@ import {
     Truck,
     Upload,
     X,
+    CalendarHeart,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useAccess } from "@/components/activity-feed";
+import { EventSalePanel } from "@/components/event-sale-panel";
+import { SidePanel } from "@/components/side-panel";
 import { btn, PageHeader, Pagination, WorkflowStepsBar } from "@/components/ui";
 import {
     channelBadgeClass,
@@ -111,6 +114,13 @@ export default function OrdersIndex() {
     const [shippingId, setShippingId] = useState<number | null>(null);
     const [showManualModal, setShowManualModal] = useState(false);
     const [showImportModal, setShowImportModal] = useState(false);
+    const [showEventPanel, setShowEventPanel] = useState(false);
+    const isOwner = auth.user?.role === "owner";
+    const canEventInput = isOwner || can("orders.event_input");
+    const openEventPanel = () =>
+        isOwner
+            ? setShowEventPanel(true)
+            : guard("orders.event_input", () => setShowEventPanel(true));
 
     useEffect(() => {
         if (typeof window === "undefined") return;
@@ -119,6 +129,8 @@ export default function OrdersIndex() {
         );
         if (openParam === "manual") {
             guard("orders.manage", () => setShowManualModal(true));
+        } else if (openParam === "event") {
+            openEventPanel();
         } else if (openParam === "import") {
             guard("orders.manage", () => setShowImportModal(true));
         }
@@ -203,6 +215,21 @@ export default function OrdersIndex() {
                     description="Semua pesanan dari website, Shopee, dan TikTok Shop dalam satu antrean."
                     actions={
                         <>
+                            {auth.user?.role === "karyawan" || isOwner ? (
+                                <button
+                                    type="button"
+                                    onClick={openEventPanel}
+                                    title={
+                                        canEventInput
+                                            ? "Catat penjualan di booth atau acara"
+                                            : "Perlu izin Input penjualan event. Klik untuk minta akses."
+                                    }
+                                    className={btn.secondary}
+                                >
+                                    <CalendarHeart />
+                                    Input Penjualan Event
+                                </button>
+                            ) : null}
                             <button
                                 type="button"
                                 disabled={syncingAll}
@@ -765,6 +792,13 @@ export default function OrdersIndex() {
                     />
                 )}
 
+                {showEventPanel && (
+                    <EventSalePanel
+                        skus={sellableSkus}
+                        onClose={() => setShowEventPanel(false)}
+                    />
+                )}
+
                 {showImportModal && (
                     <ImportMarketplaceCsvModal
                         channels={channelSummary}
@@ -907,8 +941,8 @@ function ManualOrderModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4">
-            <div className="max-h-[92dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-2xl sm:p-6">
+        <SidePanel onClose={onClose}>
+            <div className="space-y-4">
                 <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
                     <div>
                         <h2 className="text-base font-semibold text-text-primary">
@@ -920,13 +954,6 @@ function ManualOrderModal({
                             langsung terhitung otomatis.
                         </p>
                     </div>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="rounded-lg p-1 text-text-muted hover:bg-surface-muted"
-                    >
-                        <X className="h-4 w-4" />
-                    </button>
                 </div>
 
                 <form onSubmit={submit} className="space-y-3.5">
@@ -1348,7 +1375,7 @@ function ManualOrderModal({
                     </div>
                 </form>
             </div>
-        </div>
+        </SidePanel>
     );
 }
 
@@ -1376,10 +1403,10 @@ function ImportMarketplaceCsvModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <SidePanel onClose={onClose}>
             <form
                 onSubmit={submit}
-                className="w-full max-w-md space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                className="space-y-4"
             >
                 <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
                     <div>
@@ -1395,13 +1422,6 @@ function ImportMarketplaceCsvModal({
                             .
                         </p>
                     </div>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="rounded-lg p-1 text-text-muted hover:bg-surface-muted"
-                    >
-                        <X className="h-4 w-4" />
-                    </button>
                 </div>
 
                 <div>
@@ -1472,7 +1492,7 @@ function ImportMarketplaceCsvModal({
                     </button>
                 </div>
             </form>
-        </div>
+        </SidePanel>
     );
 }
 

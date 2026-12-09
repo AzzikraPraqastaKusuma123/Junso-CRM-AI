@@ -10,6 +10,7 @@ import {
     X,
 } from "lucide-react";
 import { useState } from "react";
+import { SidePanel } from "@/components/side-panel";
 
 export type SkuOption = { id: number; sku: string; name: string };
 export type PillarOption = { value: string; label: string };
@@ -126,30 +127,20 @@ function Modal({
     wide?: boolean;
 }) {
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-            <form
-                onSubmit={onSubmit}
-                className={`max-h-[90dvh] w-full ${wide ? "max-w-2xl" : "max-w-md"} space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6`}
-            >
-                <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-3">
-                    <div className="flex items-center gap-2">
-                        {icon}
-                        <h2 className="text-base font-semibold text-text-primary">
-                            {title}
-                        </h2>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="rounded-lg p-1 text-text-muted hover:bg-surface-muted hover:text-text-primary"
-                        aria-label="Tutup"
-                    >
-                        <X className="h-4 w-4" />
-                    </button>
-                </div>
+        <SidePanel
+            title={
+                <span className="flex items-center gap-2" aria-label={title}>
+                    {icon}
+                    {title}
+                </span>
+            }
+            onClose={onClose}
+            width={wide ? "42rem" : "32rem"}
+        >
+            <form onSubmit={onSubmit} className="space-y-4">
                 {children}
             </form>
-        </div>
+        </SidePanel>
     );
 }
 

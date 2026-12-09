@@ -161,7 +161,8 @@ export type PermissionCode =
     | "warehouse.manage"
     | "sales.manage"
     | "finance.manage"
-    | "affiliate_forms.edit";
+    | "affiliate_forms.edit"
+    | "orders.event_input";
 
 export type PermissionOption = {
     value: PermissionCode;
