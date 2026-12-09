@@ -10,8 +10,10 @@ use App\Models\OmnichannelOrder;
 use App\Models\OmnichannelOrderItem;
 use App\Models\SyncLog;
 use App\Services\CrmSettingsService;
+use App\Services\InventoryService;
 use App\Services\MarketplaceOrderImportService;
 use App\Services\OmnichannelSyncService;
+use App\Services\RfmAnalyzerService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -62,17 +64,26 @@ class OrderController extends Controller
                 'items_count' => $order->items->sum('qty'),
                 'items' => $order->items->map(fn (OmnichannelOrderItem $item): array => [
                     'id' => $item->id,
+                    'master_sku_id' => $item->master_sku_id,
                     'sku' => $item->sku,
                     'product_name' => $item->product_name,
                     'variant_name' => $item->variant_name,
                     'qty' => $item->qty,
+                    'unit_price' => $item->unit_price,
+                    'line_total' => $canViewFinancials ? $item->line_total : null,
                 ])->values()->all(),
                 'gross_amount' => $canViewFinancials ? $order->gross_amount : null,
+                'discount_amount' => $canViewFinancials ? $order->discount_amount : null,
                 'platform_fee' => $canViewFinancials ? $order->platform_fee : null,
                 'net_payout' => $canViewFinancials ? $order->net_payout : null,
+                'shipping_provider' => $order->shipping_provider,
                 'airwaybill_number' => $order->airwaybill_number,
+                'buyer_phone' => $order->buyer_phone,
                 'event_name' => is_array($order->raw_payload) ? ($order->raw_payload['event_name'] ?? null) : null,
-                'payment_method' => is_array($order->raw_payload) ? ($order->raw_payload['payment_method'] ?? null) : null,
+                'payment_method' => is_array($order->raw_payload) ? ($order->raw_payload['payment_method'] ?? $order->shipping_service) : $order->shipping_service,
+                'notes' => is_array($order->raw_payload) ? ($order->raw_payload['notes'] ?? null) : null,
+                'can_edit' => $order->channel?->code === ChannelCode::OfflineEvent
+                    || in_array(is_array($order->raw_payload) ? ($order->raw_payload['source'] ?? '') : '', ['manual_entry', 'accurate_faktur', 'csv_import'], true),
                 'web_order_url' => $order->channel?->code === ChannelCode::WebJunso && $webBaseUrl !== ''
                     ? $webBaseUrl.'/admin/orders/'.$order->external_order_id
                     : null,
@@ -239,11 +250,16 @@ class OrderController extends Controller
         ]);
     }
 
-    public function show(Request $request, OmnichannelOrder $order, CrmSettingsService $settings): Response
-    {
+    public function show(
+        Request $request,
+        OmnichannelOrder $order,
+        CrmSettingsService $settings,
+        MarketplaceOrderImportService $importer,
+    ): Response {
         $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
         $order->load(['channel', 'customer', 'items']);
         $webBaseUrl = rtrim((string) $settings->get('junso_web_base_url'), '/');
+        $rawPayload = is_array($order->raw_payload) ? $order->raw_payload : [];
 
         return Inertia::render('orders/show', [
             'order' => [
@@ -252,6 +268,10 @@ class OrderController extends Controller
                 'order_number' => $order->order_number,
                 'channel_code' => $order->channel?->code->value,
                 'channel_name' => $order->channel?->name,
+                'can_edit' => $importer->canEditOrder($order),
+                'event_name' => $rawPayload['event_name'] ?? null,
+                'payment_method' => $rawPayload['payment_method'] ?? $order->shipping_service,
+                'notes' => $rawPayload['notes'] ?? null,
                 'web_order_url' => $order->channel?->code === ChannelCode::WebJunso && $webBaseUrl !== ''
                     ? $webBaseUrl.'/admin/orders/'.$order->external_order_id
                     : null,
@@ -259,7 +279,7 @@ class OrderController extends Controller
                 'status_label' => $order->status_unified->label(),
                 'status_raw' => $order->status_raw,
                 'subtotal' => $canViewFinancials ? $order->subtotal : null,
-                'discount_amount' => $canViewFinancials ? $order->discount_amount : null,
+                'discount_amount' => $order->discount_amount,
                 'platform_fee' => $canViewFinancials ? $order->platform_fee : null,
                 'shipping_cost' => $canViewFinancials ? $order->shipping_cost : null,
                 'gross_amount' => $canViewFinancials ? $order->gross_amount : null,
@@ -282,15 +302,29 @@ class OrderController extends Controller
                 ],
                 'items' => $order->items->map(fn (OmnichannelOrderItem $item): array => [
                     'id' => $item->id,
+                    'master_sku_id' => $item->master_sku_id,
                     'sku' => $item->sku,
                     'product_name' => $item->product_name,
                     'variant_name' => $item->variant_name,
                     'qty' => $item->qty,
-                    'unit_price' => $canViewFinancials ? $item->unit_price : null,
+                    'unit_price' => $item->unit_price,
                     'line_total' => $canViewFinancials ? $item->line_total : null,
                 ])->values()->all(),
                 'raw_payload' => $canViewFinancials ? $order->raw_payload : null,
             ],
+            'sellableSkus' => MasterSku::query()
+                ->where('is_active', true)
+                ->orderByRaw('CASE WHEN is_sellable = 1 THEN 0 ELSE 1 END')
+                ->orderBy('sku')
+                ->get(['id', 'sku', 'accurate_code', 'name', 'price', 'stock_on_hand'])
+                ->map(fn (MasterSku $s): array => [
+                    'id' => $s->id,
+                    'sku' => $s->sku,
+                    'accurate_code' => $s->accurate_code,
+                    'name' => $s->name,
+                    'price' => $s->price,
+                    'stock_on_hand' => $s->stock_on_hand,
+                ])->all(),
         ]);
     }
 
@@ -375,6 +409,37 @@ class OrderController extends Controller
         $order = $importer->createManualOrder($channel, $validated, $sync);
 
         return back()->with('success', "Pesanan {$channel->code->label()} ({$order->order_number}) berhasil dicatat dan stok gudang otomatis disesuaikan.");
+    }
+
+    public function update(
+        Request $request,
+        OmnichannelOrder $order,
+        MarketplaceOrderImportService $importer,
+        InventoryService $inventory,
+        RfmAnalyzerService $rfm,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'status' => ['required', Rule::enum(UnifiedOrderStatus::class)],
+            'buyer_name' => ['required', 'string', 'max:120'],
+            'buyer_phone' => ['nullable', 'string', 'max:40'],
+            'shipping_city' => ['nullable', 'string', 'max:100'],
+            'shipping_provider' => ['nullable', 'string', 'max:80'],
+            'airwaybill_number' => ['nullable', 'string', 'max:80'],
+            'ordered_at' => ['nullable', 'date'],
+            'discount_amount' => ['nullable', 'integer', 'min:0'],
+            'event_name' => ['nullable', 'string', 'max:120'],
+            'payment_method' => ['nullable', 'string', 'max:40'],
+            'notes' => ['nullable', 'string', 'max:400'],
+            'items' => ['nullable', 'array', 'min:1', 'max:30'],
+            'items.*.master_sku_id' => ['required_with:items', 'integer', 'exists:master_skus,id'],
+            'items.*.qty' => ['required_with:items', 'integer', 'min:1', 'max:999'],
+            'items.*.unit_price' => ['nullable', 'integer', 'min:0'],
+            'items.*.discount_amount' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        $updated = $importer->updateManualOrder($order, $validated, $inventory, $rfm);
+
+        return back()->with('success', "Data pesanan / acara ({$updated->order_number}) berhasil diperbarui.");
     }
 
     public function importCsv(

@@ -288,6 +288,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             Route::post('/orders/sync-all', [OrderController::class, 'syncAll'])->name('orders.sync-all');
             Route::post('/orders/{order}/ship', [OrderController::class, 'ship'])->name('orders.ship');
             Route::post('/orders/manual', [OrderController::class, 'storeManual'])->name('orders.manual.store');
+            Route::put('/orders/{order}', [OrderController::class, 'update'])->name('orders.update');
             Route::post('/orders/import-csv', [OrderController::class, 'importCsv'])->name('orders.import-csv');
         });
 

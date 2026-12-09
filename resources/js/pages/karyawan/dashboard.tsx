@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from "@inertiajs/react";
 import {
     AlertTriangle,
+    CalendarDays,
     ClipboardCheck,
     ExternalLink,
     MessageSquare,
@@ -154,31 +155,38 @@ export default function KaryawanDashboard() {
                         <>
                             <Link
                                 href="/orders?open=manual"
-                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3.5 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
+                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
                             >
                                 <Plus className="h-4 w-4" />
-                                Input Pesanan / Faktur
+                                Catat Pesanan
+                            </Link>
+                            <Link
+                                href="/orders?channel=offline_event"
+                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
+                            >
+                                <CalendarDays className="h-4 w-4" />
+                                Acara Offline
                             </Link>
                             <Link
                                 href="/orders?open=import"
-                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3.5 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
+                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
                             >
                                 <Upload className="h-4 w-4" />
-                                Impor Excel Pesanan
+                                Impor Excel
                             </Link>
                             <Link
                                 href="/inventory?open=import"
-                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3.5 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
+                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
                             >
                                 <Package className="h-4 w-4" />
-                                Stok &amp; Impor Accurate
+                                Stok Gudang
                             </Link>
                             <Link
                                 href="/tasks"
-                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3.5 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
+                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
                             >
                                 <ClipboardCheck className="h-4 w-4" />
-                                Tugas saya
+                                Tugas
                             </Link>
                             <button
                                 type="button"

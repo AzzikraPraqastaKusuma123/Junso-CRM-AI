@@ -293,6 +293,71 @@ class InventoryService
     }
 
     /**
+     * Ambil snapshot kebutuhan stok fisik per master_sku_id saat pesanan masih berstatus aktif.
+     *
+     * @return array<int, int>
+     */
+    public function snapshotActiveSkuCounts(OmnichannelOrder $order): array
+    {
+        if (! $this->isActiveStockStatus($order->status_unified)) {
+            return [];
+        }
+
+        $order->loadMissing('items.masterSku.bundleItems.component');
+        $map = [];
+        foreach ($this->aggregateSkuDeductions($order) as $entry) {
+            /** @var MasterSku $sku */
+            $sku = $entry['sku'];
+            $map[$sku->id] = ($map[$sku->id] ?? 0) + $entry['qty'];
+        }
+
+        return $map;
+    }
+
+    /**
+     * Selaraskan selisih stok saat pesanan offline/manual diupdate (ubah qty atau status batal/aktif).
+     *
+     * @param  array<int, int>  $beforeCounts
+     */
+    public function reconcileEditedOrder(OmnichannelOrder $order, array $beforeCounts): void
+    {
+        $afterCounts = $this->snapshotActiveSkuCounts($order);
+        $skuIds = array_unique([...array_keys($beforeCounts), ...array_keys($afterCounts)]);
+
+        foreach ($skuIds as $skuId) {
+            $diff = ($beforeCounts[$skuId] ?? 0) - ($afterCounts[$skuId] ?? 0);
+            if ($diff === 0) {
+                continue;
+            }
+
+            $sku = MasterSku::query()->find($skuId);
+            if ($sku === null || $sku->is_bundle) {
+                continue;
+            }
+
+            $this->adjustStock(
+                sku: $sku,
+                delta: $diff,
+                source: 'manual_order_update',
+                referenceId: $order->order_number.':edit:'.now()->format('YmdHis'),
+                note: 'Update pesanan '.$order->order_number,
+                skipChannel: null,
+                idempotent: false,
+            );
+        }
+    }
+
+    private function isActiveStockStatus(UnifiedOrderStatus $status): bool
+    {
+        return in_array($status, [
+            UnifiedOrderStatus::ReadyToShip,
+            UnifiedOrderStatus::Processing,
+            UnifiedOrderStatus::Shipped,
+            UnifiedOrderStatus::Completed,
+        ], true);
+    }
+
+    /**
      * Gabungkan pemakaian stok per SKU fisik menggunakan reference_id deterministik
      * agar sync ulang order tidak pernah memotong stok dua kali meski baris order_items diganti.
      *

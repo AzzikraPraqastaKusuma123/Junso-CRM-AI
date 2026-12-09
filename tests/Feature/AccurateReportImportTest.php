@@ -433,6 +433,45 @@ class AccurateReportImportTest extends TestCase
             'buyer_name' => 'Cust Excel Karyawan',
         ]);
         $this->assertSame(47, $sku->fresh()->stock_on_hand);
+
+        // 4. Karyawan juga bisa mengedit & mengupdate data Event / Acara Offline + stok otomatis ikut disesuaikan.
+        $eventOrder = OmnichannelOrder::query()->where('order_number', 'SI.2026.12.00101')->firstOrFail();
+        $this->actingAs($karyawan)
+            ->put("/orders/{$eventOrder->id}", [
+                'status' => 'completed',
+                'buyer_name' => 'Pelanggan Acara Revisi',
+                'event_name' => 'Jakarta X Beauty Booth A1',
+                'shipping_city' => 'Jakarta Pusat',
+                'payment_method' => 'QRIS',
+                'shipping_provider' => 'Ambil di Booth',
+                'ordered_at' => '2026-12-09',
+                'discount_amount' => 58000,
+                'notes' => 'Update jumlah jadi 4 pcs',
+                'items' => [[
+                    'master_sku_id' => $sku->id,
+                    'qty' => 4,
+                    'unit_price' => 279000,
+                ]],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $eventOrder->refresh();
+        $this->assertSame('Pelanggan Acara Revisi', $eventOrder->buyer_name);
+        $this->assertSame('Jakarta X Beauty Booth A1', $eventOrder->raw_payload['event_name'] ?? null);
+        $this->assertSame(1058000, $eventOrder->gross_amount);
+        $this->assertSame(45, $sku->fresh()->stock_on_hand);
+
+        // Batalkan pesanan acara offline -> 4 pcs dikembalikan ke stok gudang (45 -> 49).
+        $this->actingAs($karyawan)
+            ->put("/orders/{$eventOrder->id}", [
+                'status' => 'cancelled',
+                'buyer_name' => 'Pelanggan Acara Revisi',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(49, $sku->fresh()->stock_on_hand);
     }
 
     /**

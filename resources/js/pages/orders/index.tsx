@@ -5,6 +5,7 @@ import {
     Download,
     ExternalLink,
     Link2,
+    Pencil,
     Plus,
     Printer,
     RefreshCw,
@@ -51,6 +52,7 @@ type OrderRow = {
     airwaybill_number: string | null;
     event_name?: string | null;
     payment_method?: string | null;
+    can_edit?: boolean;
     web_order_url?: string | null;
     ordered_at: string;
 };
@@ -234,7 +236,9 @@ export default function OrdersIndex() {
                                         className={btn.secondary}
                                     >
                                         <Plus />
-                                        Catat pesanan / Event
+                                        {filters.channel === "offline_event"
+                                            ? "Catat Acara Offline"
+                                            : "Catat pesanan / Event"}
                                     </button>
                                     <button
                                         type="button"
@@ -621,6 +625,15 @@ export default function OrdersIndex() {
                                                             Buka di Web
                                                         </a>
                                                     )}
+                                                {order.can_edit && (
+                                                    <Link
+                                                        href={`/orders/${order.id}?edit=1`}
+                                                        className="inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-purple-50/70 px-2.5 py-1 text-[11px] font-semibold text-purple-800 hover:bg-purple-100"
+                                                    >
+                                                        <Pencil className="h-3 w-3" />
+                                                        Edit Data
+                                                    </Link>
+                                                )}
                                                 <Link
                                                     href={`/orders/${order.id}`}
                                                     className="rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
@@ -743,6 +756,11 @@ export default function OrdersIndex() {
                     <ManualOrderModal
                         channels={channelSummary}
                         skus={sellableSkus}
+                        defaultChannelCode={
+                            filters.channel === "offline_event"
+                                ? "offline_event"
+                                : undefined
+                        }
                         onClose={() => setShowManualModal(false)}
                     />
                 )}
@@ -774,13 +792,18 @@ export default function OrdersIndex() {
 function ManualOrderModal({
     channels,
     skus,
+    defaultChannelCode,
     onClose,
 }: {
     channels: ChannelSummaryItem[];
     skus: SellableSkuOption[];
+    defaultChannelCode?: string;
     onClose: () => void;
 }) {
     const defaultChannel =
+        (defaultChannelCode
+            ? channels.find((c) => c.code === defaultChannelCode)
+            : undefined) ??
         channels.find((c) => c.code === "offline_event") ??
         channels.find((c) => c.code === "shopee") ??
         channels[0];

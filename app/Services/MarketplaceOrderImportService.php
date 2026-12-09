@@ -12,6 +12,9 @@ use App\Models\SyncLog;
 use App\Support\SpreadsheetReader;
 use App\Support\XlsxWriter;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
@@ -182,30 +185,7 @@ class MarketplaceOrderImportService
                 'unit_price' => $data['unit_price'] ?? null,
             ]];
 
-        $normalizedItems = [];
-        $subtotal = 0;
-
-        foreach ($rawItems as $row) {
-            /** @var MasterSku $sku */
-            $sku = MasterSku::query()->findOrFail((int) $row['master_sku_id']);
-            $qty = max(1, (int) ($row['qty'] ?? 1));
-            $unitPrice = isset($row['unit_price']) && $row['unit_price'] !== null && (int) $row['unit_price'] >= 0
-                ? (int) $row['unit_price']
-                : max(0, $sku->price);
-            $rawLine = $unitPrice * $qty;
-            $itemDiscount = max(0, min($rawLine, (int) ($row['discount_amount'] ?? 0)));
-            $lineTotal = max(0, $rawLine - $itemDiscount);
-            $subtotal += $lineTotal;
-
-            $normalizedItems[] = [
-                'sku' => $sku->sku,
-                'product_name' => $sku->product_name,
-                'variant_name' => $sku->variant_name,
-                'qty' => $qty,
-                'unit_price' => $unitPrice,
-                'line_total' => $lineTotal,
-            ];
-        }
+        [$normalizedItems, $subtotal] = $this->normalizeManualItems($rawItems);
 
         $discount = max(0, min($subtotal, (int) ($data['discount_amount'] ?? 0)));
         $gross = max(0, $subtotal - $discount);
@@ -283,6 +263,202 @@ class MarketplaceOrderImportService
                 'notes' => $notes,
             ], fn ($v): bool => $v !== null),
         ]);
+    }
+
+    public function canEditOrder(OmnichannelOrder $order): bool
+    {
+        $order->loadMissing('channel');
+        if ($order->channel?->code === ChannelCode::OfflineEvent) {
+            return true;
+        }
+
+        $source = is_array($order->raw_payload) ? (string) ($order->raw_payload['source'] ?? '') : '';
+
+        return in_array($source, ['manual_entry', 'accurate_faktur', 'csv_import'], true);
+    }
+
+    /**
+     * Perbarui data pesanan Event / Acara (Offline) maupun order manual / Accurate,
+     * serta selaraskan selisih stok gudang dan metrik RFM pelanggan secara atomik.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function updateManualOrder(
+        OmnichannelOrder $order,
+        array $data,
+        InventoryService $inventory,
+        RfmAnalyzerService $rfm,
+    ): OmnichannelOrder {
+        if (! $this->canEditOrder($order)) {
+            throw ValidationException::withMessages([
+                'order' => 'Hanya pesanan Event / Acara (Offline) dan pesanan manual/impor yang dapat diedit langsung.',
+            ]);
+        }
+
+        $order->loadMissing(['channel', 'customer', 'items.masterSku.bundleItems.component']);
+        $beforeCounts = $inventory->snapshotActiveSkuCounts($order);
+        $channel = $order->channel;
+
+        $status = UnifiedOrderStatus::tryFrom((string) ($data['status'] ?? $order->status_unified->value))
+            ?? $order->status_unified;
+
+        $hasItems = is_array($data['items'] ?? null) && $data['items'] !== [];
+        if ($hasItems) {
+            [$normalizedItems, $subtotal] = $this->normalizeManualItems($data['items']);
+        } else {
+            $normalizedItems = null;
+            $subtotal = (int) $order->subtotal;
+        }
+
+        $discount = array_key_exists('discount_amount', $data) && $data['discount_amount'] !== null
+            ? max(0, min($subtotal, (int) $data['discount_amount']))
+            : max(0, min($subtotal, (int) $order->discount_amount));
+        $gross = max(0, $subtotal - $discount);
+        $fee = array_key_exists('platform_fee', $data) && $data['platform_fee'] !== null
+            ? max(0, (int) $data['platform_fee'])
+            : max(0, (int) $order->platform_fee);
+
+        $rawPayload = is_array($order->raw_payload) ? $order->raw_payload : [];
+        $eventName = array_key_exists('event_name', $data)
+            ? (trim((string) $data['event_name']) !== '' ? trim((string) $data['event_name']) : null)
+            : ($rawPayload['event_name'] ?? null);
+        $paymentMethod = array_key_exists('payment_method', $data)
+            ? (trim((string) $data['payment_method']) !== '' ? trim((string) $data['payment_method']) : null)
+            : ($rawPayload['payment_method'] ?? $order->shipping_service);
+        $notes = array_key_exists('notes', $data)
+            ? (trim((string) $data['notes']) !== '' ? trim((string) $data['notes']) : null)
+            : ($rawPayload['notes'] ?? null);
+
+        $updatedPayload = array_filter([
+            ...$rawPayload,
+            'event_name' => $eventName,
+            'payment_method' => $paymentMethod,
+            'notes' => $notes,
+            'updated_manually_at' => now()->toIso8601String(),
+        ], fn ($v): bool => $v !== null);
+
+        $orderedAt = isset($data['ordered_at']) && trim((string) $data['ordered_at']) !== ''
+            ? Carbon::parse((string) $data['ordered_at'], 'Asia/Jakarta')->setTime(12, 0)->utc()
+            : $order->ordered_at;
+
+        $shippingProvider = array_key_exists('shipping_provider', $data)
+            ? (trim((string) $data['shipping_provider']) !== '' ? trim((string) $data['shipping_provider']) : ($eventName ?: ($channel?->code->value ?? 'offline_event')))
+            : ($order->shipping_provider ?: ($eventName ?: ($channel?->code->value ?? 'offline_event')));
+
+        $buyerName = array_key_exists('buyer_name', $data) && trim((string) $data['buyer_name']) !== ''
+            ? trim((string) $data['buyer_name'])
+            : $order->buyer_name;
+
+        DB::transaction(function () use (
+            $order,
+            $status,
+            $normalizedItems,
+            $subtotal,
+            $discount,
+            $gross,
+            $fee,
+            $eventName,
+            $paymentMethod,
+            $channel,
+            $updatedPayload,
+            $orderedAt,
+            $shippingProvider,
+            $buyerName,
+            $data,
+        ): void {
+            $order->update([
+                'status_unified' => $status,
+                'status_raw' => $channel?->code === ChannelCode::OfflineEvent && $eventName !== null
+                    ? 'EVENT: '.mb_substr($eventName, 0, 50)
+                    : strtoupper($status->value),
+                'subtotal' => $subtotal,
+                'discount_amount' => $discount,
+                'platform_fee' => $fee,
+                'gross_amount' => $gross,
+                'net_payout' => max(0, $gross - $fee),
+                'shipping_provider' => $shippingProvider,
+                'shipping_service' => $paymentMethod,
+                'airwaybill_number' => array_key_exists('airwaybill_number', $data)
+                    ? (trim((string) $data['airwaybill_number']) !== '' ? trim((string) $data['airwaybill_number']) : null)
+                    : $order->airwaybill_number,
+                'buyer_name' => $buyerName,
+                'buyer_phone' => array_key_exists('buyer_phone', $data)
+                    ? (trim((string) $data['buyer_phone']) !== '' ? trim((string) $data['buyer_phone']) : null)
+                    : $order->buyer_phone,
+                'shipping_city' => array_key_exists('shipping_city', $data)
+                    ? (trim((string) $data['shipping_city']) !== '' ? trim((string) $data['shipping_city']) : null)
+                    : $order->shipping_city,
+                'ordered_at' => $orderedAt,
+                'completed_at' => $status === UnifiedOrderStatus::Completed ? ($order->completed_at ?? now()) : $order->completed_at,
+                'cancelled_at' => $status === UnifiedOrderStatus::Cancelled ? ($order->cancelled_at ?? now()) : null,
+                'raw_payload' => $updatedPayload,
+            ]);
+
+            if ($normalizedItems !== null) {
+                $order->items()->delete();
+                foreach ($normalizedItems as $item) {
+                    $masterSku = MasterSku::query()->where('sku', $item['sku'])->first();
+                    $order->items()->create([
+                        'master_sku_id' => $masterSku?->id,
+                        'sku' => $item['sku'],
+                        'product_name' => $item['product_name'],
+                        'variant_name' => $item['variant_name'],
+                        'qty' => $item['qty'],
+                        'unit_price' => $item['unit_price'],
+                        'line_total' => $item['line_total'],
+                    ]);
+                }
+            }
+
+            if ($order->customer !== null) {
+                $order->customer->update([
+                    'name' => $buyerName,
+                    'city' => $order->shipping_city,
+                ]);
+            }
+        });
+
+        $freshOrder = $order->fresh(['channel', 'customer', 'items.masterSku.bundleItems.component']) ?? $order;
+        $inventory->reconcileEditedOrder($freshOrder, $beforeCounts);
+        if ($freshOrder->customer !== null) {
+            $rfm->recalculate($freshOrder->customer);
+        }
+
+        return $freshOrder;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rawItems
+     * @return array{0: list<array<string, mixed>>, 1: int}
+     */
+    private function normalizeManualItems(array $rawItems): array
+    {
+        $normalizedItems = [];
+        $subtotal = 0;
+
+        foreach ($rawItems as $row) {
+            /** @var MasterSku $sku */
+            $sku = MasterSku::query()->findOrFail((int) $row['master_sku_id']);
+            $qty = max(1, (int) ($row['qty'] ?? 1));
+            $unitPrice = isset($row['unit_price']) && $row['unit_price'] !== null && (int) $row['unit_price'] >= 0
+                ? (int) $row['unit_price']
+                : max(0, $sku->price);
+            $rawLine = $unitPrice * $qty;
+            $itemDiscount = max(0, min($rawLine, (int) ($row['discount_amount'] ?? 0)));
+            $lineTotal = max(0, $rawLine - $itemDiscount);
+            $subtotal += $lineTotal;
+
+            $normalizedItems[] = [
+                'sku' => $sku->sku,
+                'product_name' => $sku->product_name,
+                'variant_name' => $sku->variant_name,
+                'qty' => $qty,
+                'unit_price' => $unitPrice,
+                'line_total' => $lineTotal,
+            ];
+        }
+
+        return [$normalizedItems, $subtotal];
     }
 
     public function linkAllSellableSkus(Channel $channel): int

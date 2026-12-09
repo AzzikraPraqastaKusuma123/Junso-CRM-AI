@@ -7,6 +7,7 @@ import {
     ChevronsUpDown,
     Boxes,
     Calculator,
+    CalendarDays,
     ClipboardCheck,
     ClipboardList,
     Download,
@@ -346,6 +347,12 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             icon: ShoppingBag,
             badge: stats?.readyToShip,
         };
+        const acaraOffline: NavItem = {
+            label: "Acara Offline",
+            shortLabel: "Acara",
+            href: "/orders?channel=offline_event",
+            icon: CalendarDays,
+        };
         const analisis: NavItem = {
             label: "Analisis Penjualan",
             shortLabel: "Analisis",
@@ -469,18 +476,18 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         ],
                     },
                     {
-                        title: "Sistem",
+                        title: "Katalog & Kanal",
                         items: [
                             toko,
+                            produkAdmin,
                             live,
                             affiliate,
                             affiliateForms,
-                            produkAdmin,
-                            akun,
-                            log,
-                            laporanAi,
-                            setelan,
                         ],
+                    },
+                    {
+                        title: "Kontrol & Sistem",
+                        items: [akun, log, laporanAi, setelan],
                     },
                 ],
                 mobileSlots: [beranda("/admin"), alertsItem, tokensItem, toko],
@@ -492,19 +499,20 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 groups: [
                     { items: [beranda("/owner"), not] },
                     {
-                        title: "Penjualan",
+                        title: "Penjualan & Acara",
                         items: [
                             pesanan,
-                            analisis,
-                            live,
+                            acaraOffline,
                             pelanggan,
+                            live,
+                            analisis,
                             affiliate,
                             affiliateForms,
                         ],
                     },
-                    { title: "Gudang", items: [stok, gudang] },
+                    { title: "Persediaan & Gudang", items: [stok, gudang] },
                     {
-                        title: "Bisnis",
+                        title: "Keuangan & Kontrol",
                         items: [
                             {
                                 label: "Keuangan",
@@ -529,23 +537,38 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             groups: [
                 { items: [beranda("/karyawan"), not] },
                 {
-                    title: "Penjualan",
+                    title: "Penjualan & Acara",
                     items: [
                         pesanan,
-                        analisis,
-                        live,
+                        acaraOffline,
                         pelanggan,
+                        live,
+                        analisis,
                         affiliate,
                         affiliateForms,
                     ],
                 },
-                { title: "Gudang", items: [stok, gudang] },
+                { title: "Persediaan & Gudang", items: [stok, gudang] },
             ],
-            mobileSlots: [beranda("/karyawan"), not, pesanan, analisis],
+            mobileSlots: [beranda("/karyawan"), not, pesanan, stok],
         };
     })();
 
     const isActive = (href: string): boolean => {
+        if (href === "/orders?channel=offline_event") {
+            return (
+                url.startsWith("/orders") &&
+                url.includes("channel=offline_event")
+            );
+        }
+
+        if (href === "/orders") {
+            return (
+                url.startsWith("/orders") &&
+                !url.includes("channel=offline_event")
+            );
+        }
+
         if (
             href === "/admin" ||
             href === "/owner" ||

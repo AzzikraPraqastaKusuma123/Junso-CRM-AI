@@ -1,6 +1,7 @@
-﻿import { Head, Link, router, usePage } from "@inertiajs/react";
-import { ExternalLink, Truck } from "lucide-react";
-import { useState } from "react";
+import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
+import { ExternalLink, Pencil, Plus, Trash2, Truck, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useAccess } from "@/components/activity-feed";
 import { PageHeader, SectionCard } from "@/components/ui";
 import {
     channelBadgeClass,
@@ -17,6 +18,10 @@ type OrderDetailProps = SharedProps & {
         order_number: string;
         channel_code: string | null;
         channel_name: string | null;
+        can_edit?: boolean;
+        event_name?: string | null;
+        payment_method?: string | null;
+        notes?: string | null;
         web_order_url?: string | null;
         status_unified: string;
         status_label: string;
@@ -45,6 +50,7 @@ type OrderDetailProps = SharedProps & {
         } | null;
         items: Array<{
             id: number;
+            master_sku_id?: number | null;
             sku: string;
             product_name: string;
             variant_name: string | null;
@@ -54,12 +60,34 @@ type OrderDetailProps = SharedProps & {
         }>;
         raw_payload: unknown;
     };
+    sellableSkus?: Array<{
+        id: number;
+        sku: string;
+        accurate_code?: string | null;
+        name: string;
+        price: number;
+        stock_on_hand: number;
+    }>;
 };
 
 export default function OrderShow() {
-    const { auth, order } = usePage<OrderDetailProps>().props;
+    const {
+        auth,
+        order,
+        sellableSkus = [],
+    } = usePage<OrderDetailProps>().props;
     const canViewReports = Boolean(auth.user?.can_view_reports);
+    const { can, guard } = useAccess();
     const [shipping, setShipping] = useState(false);
+    const [showEditModal, setShowEditModal] = useState(false);
+
+    useEffect(() => {
+        if (typeof window === "undefined" || !order.can_edit) return;
+        if (new URLSearchParams(window.location.search).get("edit") === "1") {
+            guard("orders.manage", () => setShowEditModal(true));
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const handleShip = () => {
         router.post(
@@ -95,6 +123,25 @@ export default function OrderShow() {
                             >
                                 {order.status_label}
                             </span>
+                            {order.can_edit && (
+                                <button
+                                    type="button"
+                                    title={
+                                        can("orders.manage")
+                                            ? undefined
+                                            : "Perlu izin Proses pesanan. Klik untuk minta akses."
+                                    }
+                                    onClick={() =>
+                                        guard("orders.manage", () =>
+                                            setShowEditModal(true),
+                                        )
+                                    }
+                                    className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 h-9 text-[13px] font-medium text-text-primary hover:border-navy hover:text-navy"
+                                >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                    Edit Data
+                                </button>
+                            )}
                             {order.status_unified === "ready_to_ship" && (
                                 <button
                                     type="button"
@@ -340,8 +387,458 @@ export default function OrderShow() {
                         )}
                     </div>
                 </div>
+
+                {showEditModal && order.can_edit && (
+                    <EditOfflineOrderModal
+                        order={order}
+                        skus={sellableSkus}
+                        onClose={() => setShowEditModal(false)}
+                    />
+                )}
             </div>
         </>
+    );
+}
+
+function EditOfflineOrderModal({
+    order,
+    skus,
+    onClose,
+}: {
+    order: OrderDetailProps["order"];
+    skus: NonNullable<OrderDetailProps["sellableSkus"]>;
+    onClose: () => void;
+}) {
+    const isOfflineEvent = order.channel_code === "offline_event";
+    const initialDate = (() => {
+        try {
+            return new Date(order.ordered_at).toISOString().slice(0, 10);
+        } catch {
+            return new Date().toISOString().slice(0, 10);
+        }
+    })();
+
+    const initialItems = order.items
+        .map((it) => {
+            const matched =
+                skus.find((s) => s.id === it.master_sku_id) ??
+                skus.find(
+                    (s) =>
+                        s.sku.toUpperCase() === it.sku.toUpperCase() ||
+                        (s.accurate_code ?? "").toUpperCase() ===
+                            it.sku.toUpperCase(),
+                );
+            return matched
+                ? {
+                      master_sku_id: matched.id,
+                      qty: Math.max(1, it.qty),
+                      unit_price: Math.max(0, it.unit_price ?? matched.price),
+                      discount_amount: 0,
+                  }
+                : null;
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    const form = useForm({
+        status: order.status_unified,
+        buyer_name: order.buyer_name,
+        buyer_phone: order.buyer_phone ?? "",
+        shipping_city: order.shipping_city ?? "",
+        event_name: order.event_name ?? "",
+        payment_method: order.payment_method ?? "C.O.D",
+        shipping_provider: order.shipping_provider ?? "",
+        airwaybill_number: order.airwaybill_number ?? "",
+        ordered_at: initialDate,
+        discount_amount: order.discount_amount ?? 0,
+        notes: order.notes ?? "",
+        items:
+            initialItems.length > 0
+                ? initialItems
+                : skus.length > 0
+                  ? [
+                        {
+                            master_sku_id: skus[0].id,
+                            qty: 1,
+                            unit_price: skus[0].price,
+                            discount_amount: 0,
+                        },
+                    ]
+                  : [],
+    });
+
+    const addItem = () => {
+        if (skus.length === 0) return;
+        form.setData("items", [
+            ...form.data.items,
+            {
+                master_sku_id: skus[0].id,
+                qty: 1,
+                unit_price: skus[0].price,
+                discount_amount: 0,
+            },
+        ]);
+    };
+
+    const updateItem = (
+        index: number,
+        patch: Partial<(typeof form.data.items)[number]>,
+    ) => {
+        form.setData(
+            "items",
+            form.data.items.map((row, idx) =>
+                idx === index ? { ...row, ...patch } : row,
+            ),
+        );
+    };
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        form.put(`/orders/${order.id}`, {
+            preserveScroll: true,
+            onSuccess: () => onClose(),
+        });
+    };
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4">
+            <div className="max-h-[92dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-2xl sm:p-6">
+                <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
+                    <div>
+                        <h2 className="text-base font-semibold text-text-primary">
+                            Update Data {isOfflineEvent ? "Acara Offline" : "Pesanan"} (
+                            {order.order_number})
+                        </h2>
+                        <p className="mt-0.5 text-xs text-text-muted">
+                            Ubah status, nama acara, pelanggan, pembayaran, item,
+                            maupun stok gudang akan ikut tersinkron otomatis.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="rounded-lg p-1 text-text-muted hover:bg-surface-muted"
+                    >
+                        <X className="h-4 w-4" />
+                    </button>
+                </div>
+
+                <form onSubmit={submit} className="space-y-3.5">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Status Pesanan
+                            </label>
+                            <select
+                                value={form.data.status}
+                                onChange={(e) =>
+                                    form.setData("status", e.target.value)
+                                }
+                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                            >
+                                <option value="completed">Selesai</option>
+                                <option value="ready_to_ship">Siap Dikemas</option>
+                                <option value="processing">Diproses</option>
+                                <option value="shipped">Dikirim</option>
+                                <option value="unpaid">Belum Bayar</option>
+                                <option value="cancelled">
+                                    Dibatalkan (Kembalikan Stok)
+                                </option>
+                            </select>
+                        </div>
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Tgl. Transaksi / Acara
+                            </label>
+                            <input
+                                type="date"
+                                value={form.data.ordered_at}
+                                onChange={(e) =>
+                                    form.setData("ordered_at", e.target.value)
+                                }
+                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            />
+                        </div>
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Metode Pembayaran
+                            </label>
+                            <select
+                                value={form.data.payment_method}
+                                onChange={(e) =>
+                                    form.setData(
+                                        "payment_method",
+                                        e.target.value,
+                                    )
+                                }
+                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                            >
+                                <option value="C.O.D">C.O.D</option>
+                                <option value="QRIS">QRIS</option>
+                                <option value="Cash">Tunai / Cash</option>
+                                <option value="Transfer">Transfer Bank</option>
+                                <option value="EDC">Kartu / EDC</option>
+                                <option value="Tempo">Tempo</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Nama Pembeli / Pengunjung *
+                            </label>
+                            <input
+                                required
+                                value={form.data.buyer_name}
+                                onChange={(e) =>
+                                    form.setData("buyer_name", e.target.value)
+                                }
+                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            />
+                        </div>
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                No. WA / Telepon
+                            </label>
+                            <input
+                                value={form.data.buyer_phone}
+                                onChange={(e) =>
+                                    form.setData("buyer_phone", e.target.value)
+                                }
+                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            />
+                        </div>
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Nama Acara / Keterangan
+                            </label>
+                            <input
+                                value={form.data.event_name}
+                                onChange={(e) =>
+                                    form.setData("event_name", e.target.value)
+                                }
+                                placeholder="mis. Jakarta X Beauty / Booth"
+                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            />
+                        </div>
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Lokasi Acara / Alamat Kota
+                            </label>
+                            <input
+                                value={form.data.shipping_city}
+                                onChange={(e) =>
+                                    form.setData(
+                                        "shipping_city",
+                                        e.target.value,
+                                    )
+                                }
+                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            />
+                        </div>
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Jasa Pengiriman (Opsional)
+                            </label>
+                            <input
+                                value={form.data.shipping_provider}
+                                onChange={(e) =>
+                                    form.setData(
+                                        "shipping_provider",
+                                        e.target.value,
+                                    )
+                                }
+                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            />
+                        </div>
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                No. Resi / Catatan SPG
+                            </label>
+                            <input
+                                value={form.data.airwaybill_number}
+                                onChange={(e) =>
+                                    form.setData(
+                                        "airwaybill_number",
+                                        e.target.value,
+                                    )
+                                }
+                                className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                            />
+                        </div>
+                    </div>
+
+                    {form.data.items.length > 0 && (
+                        <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+                            <div className="flex items-center justify-between">
+                                <span className="text-xs font-semibold text-text-primary">
+                                    Rincian Produk ({form.data.items.length}{" "}
+                                    baris)
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={addItem}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-navy/20 bg-surface px-2.5 py-1 text-[11px] font-semibold text-navy hover:bg-navy hover:text-white"
+                                >
+                                    <Plus className="h-3 w-3" />
+                                    Tambah Barang
+                                </button>
+                            </div>
+                            {form.data.items.map((row, idx) => (
+                                <div
+                                    key={idx}
+                                    className="grid grid-cols-12 items-end gap-2 rounded-xl border border-border-subtle bg-surface p-2"
+                                >
+                                    <div className="col-span-12 sm:col-span-6">
+                                        <label className="mb-1 block text-[10px] font-semibold text-text-muted">
+                                            Produk (SKU)
+                                        </label>
+                                        <select
+                                            value={row.master_sku_id}
+                                            onChange={(e) => {
+                                                const id = Number(
+                                                    e.target.value,
+                                                );
+                                                const found = skus.find(
+                                                    (s) => s.id === id,
+                                                );
+                                                updateItem(idx, {
+                                                    master_sku_id: id,
+                                                    unit_price:
+                                                        found?.price ?? 0,
+                                                });
+                                            }}
+                                            className="w-full rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs"
+                                        >
+                                            {skus.map((s) => (
+                                                <option key={s.id} value={s.id}>
+                                                    {s.sku} — {s.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="col-span-4 sm:col-span-2">
+                                        <label className="mb-1 block text-[10px] font-semibold text-text-muted">
+                                            Kts.
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min={1}
+                                            value={row.qty}
+                                            onChange={(e) =>
+                                                updateItem(idx, {
+                                                    qty: Math.max(
+                                                        1,
+                                                        Number(
+                                                            e.target.value,
+                                                        ) || 1,
+                                                    ),
+                                                })
+                                            }
+                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-xs"
+                                        />
+                                    </div>
+                                    <div className="col-span-6 sm:col-span-3">
+                                        <label className="mb-1 block text-[10px] font-semibold text-text-muted">
+                                            @Harga
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            value={row.unit_price}
+                                            onChange={(e) =>
+                                                updateItem(idx, {
+                                                    unit_price: Math.max(
+                                                        0,
+                                                        Number(
+                                                            e.target.value,
+                                                        ) || 0,
+                                                    ),
+                                                })
+                                            }
+                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-xs"
+                                        />
+                                    </div>
+                                    <div className="col-span-2 flex justify-end sm:col-span-1">
+                                        <button
+                                            type="button"
+                                            disabled={
+                                                form.data.items.length <= 1
+                                            }
+                                            onClick={() =>
+                                                form.setData(
+                                                    "items",
+                                                    form.data.items.filter(
+                                                        (_, i) => i !== idx,
+                                                    ),
+                                                )
+                                            }
+                                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle text-text-muted hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-35"
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Diskon Faktur / Acara (Rp)
+                            </label>
+                            <input
+                                type="number"
+                                min={0}
+                                value={form.data.discount_amount}
+                                onChange={(e) =>
+                                    form.setData(
+                                        "discount_amount",
+                                        Math.max(
+                                            0,
+                                            Number(e.target.value) || 0,
+                                        ),
+                                    )
+                                }
+                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            />
+                        </div>
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Catatan Tambahan
+                            </label>
+                            <input
+                                value={form.data.notes}
+                                onChange={(e) =>
+                                    form.setData("notes", e.target.value)
+                                }
+                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="flex justify-end gap-2 border-t border-border-subtle pt-3">
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="rounded-xl border border-border-subtle px-4 py-2 text-xs font-semibold text-text-muted hover:text-text-primary"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={form.processing}
+                            className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
+                        >
+                            {form.processing
+                                ? "Menyimpan..."
+                                : "Simpan Perubahan"}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
     );
 }
 
