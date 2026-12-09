@@ -14,7 +14,7 @@ class SecurityHeaders
     {
         // Lewat HTTPS (domain/ngrok), cookie sesi & XSRF wajib "Secure" agar tidak
         // pernah terkirim lewat koneksi http polos. Nilai .env tetap dihormati bila diisi.
-        if ($request->isSecure() && env('SESSION_SECURE_COOKIE') === null) {
+        if ($request->isSecure() && config('session.secure') === null) {
             config(['session.secure' => true]);
         }
 

@@ -903,6 +903,43 @@ class BriefingService
      * @param  Collection<int, Channel>  $channels
      * @return array<string, mixed>
      */
+    /** Waktu ramah baca dalam WIB, misalnya "9 Des 2026 09.33 WIB". */
+    private function wibTime(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        try {
+            $at = $value instanceof \DateTimeInterface
+                ? Carbon::instance($value)
+                : Carbon::parse((string) $value, 'UTC');
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return $at->timezone(self::TZ)->locale('id')->translatedFormat('j M Y H.i').' WIB';
+    }
+
+    /**
+     * Nilai teks fakta dibersihkan dari tanda kurung dan garis miring sebelum
+     * dikirim ke AI, supaya nama seperti "Event / Acara (Offline)" tidak
+     * disalin mentah ke narasi.
+     */
+    private static function plainFacts(mixed $value): mixed
+    {
+        if (is_array($value)) {
+            return array_map(self::plainFacts(...), $value);
+        }
+        if (! is_string($value)) {
+            return $value;
+        }
+        $value = preg_replace('/\s*\(([^()]*)\)/u', ' $1', $value) ?? $value;
+        $value = str_replace([' / ', ' & '], [' atau ', ' dan '], $value);
+
+        return trim(preg_replace('/\s{2,}/u', ' ', $value) ?? $value);
+    }
+
     private function systemFacts($channels): array
     {
         $backups = app(DatabaseBackupService::class)->listBackups();
@@ -911,17 +948,19 @@ class BriefingService
 
         return [
             'backup_terakhir' => $lastBackup === null ? 'BELUM ADA BACKUP' : [
-                'waktu' => $lastBackup['created_at'],
-                'ukuran_mb' => round($lastBackup['size_bytes'] / 1048576, 2),
+                'waktu' => $this->wibTime($lastBackup['created_at']),
+                'ukuran' => $lastBackup['size_bytes'] >= 1048576
+                    ? round($lastBackup['size_bytes'] / 1048576, 1).' MB'
+                    : max(1, (int) round($lastBackup['size_bytes'] / 1024)).' KB',
                 'jumlah_file_backup' => count($backups),
             ],
-            'scheduler_terakhir_jalan' => SyncLog::query()->max('created_at'),
+            'scheduler_terakhir_jalan' => $this->wibTime(SyncLog::query()->max('created_at')),
             'job_antrian_gagal' => Schema::hasTable('failed_jobs') ? DB::table('failed_jobs')->count() : 0,
             'kanal' => $channels->map(fn ($c): array => [
                 'nama' => $c->name,
                 'aktif' => (bool) $c->is_active,
-                'sinkron_terakhir' => $c->last_synced_at?->toIso8601String(),
-                'token_berakhir' => $c->token_expires_at?->toIso8601String(),
+                'sinkron_terakhir' => $this->wibTime($c->last_synced_at),
+                'token_berakhir' => $this->wibTime($c->token_expires_at),
             ])->values()->all(),
             'ruang_disk_bebas_gb' => $freeBytes !== false ? round($freeBytes / 1073741824, 1) : null,
             'akun_belum_pernah_ganti_sandi' => Schema::hasColumn('users', 'password_changed_at') ? User::query()->whereNull('password_changed_at')->count() : null,
@@ -1029,11 +1068,11 @@ class BriefingService
         };
 
         return "Kamu adalah {$name}, analis bisnis, marketing dan sistem senior Junso Indonesia.\n{$instruction}\n\n"
-            .'Aturan wajib: Bahasa Indonesia profesional dan jernih. Gunakan **tebal** pada angka/istilah penting dan poin "- " yang rapi. Jangan memakai huruf miring, jangan memakai simbol & (tulis "dan"), jangan menulis penjelasan di dalam tanda kurung (masukkan ke kalimat biasa), dan jangan membuka dengan sapaan waktu (pagi/siang/malam) karena laporan bisa diperbarui kapan saja. Bedakan tegas periode data (kemarin, 7 hari, bulan berjalan, akumulasi sepanjang waktu) dan sebutkan periodenya setiap kali menulis angka; akumulasi sepanjang waktu TIDAK BOLEH disebut sebagai penjualan kemarin/hari ini. JANGAN mengarang angka di luar JSON.'
+            .'Aturan wajib: Bahasa Indonesia profesional dan jernih. Gunakan **tebal** hanya pada angka kunci, tanggal penting, dan nama kanal atau produk, paling banyak dua kali per poin; jangan menebalkan kata umum seperti sinkronisasi, token, backup, atau job. Gunakan poin "- " yang rapi dan kalimat yang langsung ke inti tanpa basa-basi. Jangan memakai huruf miring, jangan memakai simbol & (tulis "dan"), jangan menulis penjelasan di dalam tanda kurung (masukkan ke kalimat biasa), dan jangan membuka dengan sapaan waktu (pagi/siang/malam) karena laporan bisa diperbarui kapan saja. Bedakan tegas periode data (kemarin, 7 hari, bulan berjalan, akumulasi sepanjang waktu) dan sebutkan periodenya setiap kali menulis angka; akumulasi sepanjang waktu TIDAK BOLEH disebut sebagai penjualan kemarin/hari ini. JANGAN mengarang angka di luar JSON.'
             .($role === UserRole::Administrator
                 ? ' Bila semua normal, katakan singkat bahwa sistem sehat lalu fokus pada pencegahan.'
                 : ' Bila penjualan/LIVE kemarin 0, sampaikan jujur dan langsung arahkan ke analisis dan strategi ke depan.')
-            ."\n\nDATA RIIL HARIAN:\n".json_encode($facts, JSON_UNESCAPED_UNICODE);
+            ."\n\nDATA RIIL HARIAN:\n".json_encode(self::plainFacts($facts), JSON_UNESCAPED_UNICODE);
     }
 
     /**

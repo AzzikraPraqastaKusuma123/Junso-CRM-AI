@@ -289,9 +289,9 @@ class DashboardController extends Controller
     }
 
     /**
-     * Ekspor CSV pesanan terbayar atau rekap laporan Harian/Bulanan/Tahunan lintas kanal.
+     * Ekspor Excel pesanan terbayar atau rekap laporan Harian/Bulanan/Tahunan lintas kanal.
      */
-    public function exportCsv(Request $request): StreamedResponse
+    public function exportCsv(Request $request): BinaryFileResponse
     {
         $period = $this->normalizePeriod((string) $request->query('period', 'all'));
         $mode = (string) $request->query('mode', 'orders');
@@ -305,99 +305,79 @@ class DashboardController extends Controller
         if ($mode !== 'orders') {
             $orders = $this->queryPaidOrders($rangeStart)->get();
             $rows = $this->buildPeriodReport($orders, $mode, $period);
-            $filename = "laporan-penjualan-{$mode}-{$stamp}.csv";
-
-            return response()->streamDownload(function () use ($rows): void {
-                $out = fopen('php://output', 'w');
-                if ($out === false) {
-                    return;
-                }
-
-                fwrite($out, "\xEF\xBB\xBF");
-                fputcsv($out, [
-                    'Periode',
-                    'Order Lunas',
-                    'Unit Terjual',
-                    'Website junso.id (Gross)',
-                    'Shopee (Gross)',
-                    'TikTok Shop (Gross)',
-                    'Total Gross Pembeli',
-                    'Fee Platform',
-                    'Net Payout',
-                    'Rata-rata Order',
-                    'Pertumbuhan (%)',
-                ]);
-
-                foreach ($rows as $row) {
-                    fputcsv($out, [
-                        $row['label'],
-                        $row['orders_count'],
-                        $row['units_sold'],
-                        $row['channels']['web_junso']['gross'],
-                        $row['channels']['shopee']['gross'],
-                        $row['channels']['tiktok']['gross'],
-                        $row['gross_amount'],
-                        $row['platform_fee'],
-                        $row['net_payout'],
-                        $row['avg_order_value'],
-                        $row['growth_pct'] === null ? '-' : $row['growth_pct'].'%',
-                    ]);
-                }
-
-                fclose($out);
-            }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
-        }
-
-        $filename = 'laporan-penjualan-omnichannel-'.$stamp.'.csv';
-
-        return response()->streamDownload(function () use ($rangeStart): void {
-            $out = fopen('php://output', 'w');
-            if ($out === false) {
-                return;
-            }
-
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, [
-                'No. Pesanan',
-                'Kanal',
-                'Tanggal',
-                'Pembeli',
-                'Status',
-                'Subtotal',
-                'Diskon',
+            $sheet = (new XlsxWriter('Laporan '.ucfirst($mode)))->header([
+                'Periode',
+                'Order Lunas',
+                'Unit Terjual',
+                'Website junso.id Gross',
+                'Shopee Gross',
+                'TikTok Shop Gross',
+                'Total Gross Pembeli',
                 'Fee Platform',
-                'Ongkir',
-                'Gross Pembeli',
                 'Net Payout',
-                'Resi',
+                'Rata-rata Order',
+                'Pertumbuhan %',
             ]);
 
-            OmnichannelOrder::query()
-                ->with('channel:id,name')
-                ->whereIn('status_unified', self::PAID_STATUSES)
-                ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart))
-                ->orderByDesc('ordered_at')
-                ->chunk(200, function ($orders) use ($out): void {
-                    foreach ($orders as $order) {
-                        fputcsv($out, [
-                            $order->order_number,
-                            $order->channel?->name ?? '-',
-                            $order->ordered_at->timezone(self::REPORT_TZ)->format('Y-m-d H:i'),
-                            CsvSafe::cell($order->buyer_name),
-                            $order->status_unified->label(),
-                            $order->subtotal,
-                            $order->discount_amount,
-                            $order->platform_fee,
-                            $order->shipping_cost,
-                            $order->gross_amount,
-                            $order->net_payout,
-                            $order->airwaybill_number ?? '',
-                        ]);
-                    }
-                });
+            foreach ($rows as $row) {
+                $sheet->row([
+                    $row['label'],
+                    (int) $row['orders_count'],
+                    (int) $row['units_sold'],
+                    (int) $row['channels']['web_junso']['gross'],
+                    (int) $row['channels']['shopee']['gross'],
+                    (int) $row['channels']['tiktok']['gross'],
+                    (int) $row['gross_amount'],
+                    (int) $row['platform_fee'],
+                    (int) $row['net_payout'],
+                    (int) $row['avg_order_value'],
+                    $row['growth_pct'] === null ? null : (float) $row['growth_pct'],
+                ]);
+            }
 
-            fclose($out);
-        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+            return $sheet->download("laporan-penjualan-{$mode}-{$stamp}.xlsx");
+        }
+
+        $sheet = (new XlsxWriter('Pesanan Lunas'))->header([
+            'No. Pesanan',
+            'Kanal',
+            'Tanggal',
+            'Pembeli',
+            'Status',
+            'Subtotal',
+            'Diskon',
+            'Fee Platform',
+            'Ongkir',
+            'Gross Pembeli',
+            'Net Payout',
+            'Resi',
+        ]);
+
+        OmnichannelOrder::query()
+            ->with('channel:id,name')
+            ->whereIn('status_unified', self::PAID_STATUSES)
+            ->when($rangeStart !== null, fn (Builder $q) => $q->where('ordered_at', '>=', $rangeStart))
+            ->orderByDesc('ordered_at')
+            ->chunk(200, function ($orders) use ($sheet): void {
+                foreach ($orders as $order) {
+                    $sheet->row([
+                        (string) $order->order_number,
+                        $order->channel?->name ?? '-',
+                        $order->ordered_at->timezone(self::REPORT_TZ)->format('Y-m-d H:i'),
+                        (string) $order->buyer_name,
+                        $order->status_unified->label(),
+                        (int) $order->subtotal,
+                        (int) $order->discount_amount,
+                        (int) $order->platform_fee,
+                        (int) $order->shipping_cost,
+                        (int) $order->gross_amount,
+                        (int) $order->net_payout,
+                        (string) ($order->airwaybill_number ?? ''),
+                    ]);
+                }
+            });
+
+        return $sheet->download('laporan-penjualan-omnichannel-'.$stamp.'.xlsx');
     }
 
     private function normalizePeriod(string $period): string
