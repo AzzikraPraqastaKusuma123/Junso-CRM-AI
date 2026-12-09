@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import {
     AlertTriangle,
     BadgeCheck,
@@ -24,18 +24,18 @@ import {
     UserPlus,
     Users,
     X,
-} from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
-import { AffiliateTrackingLinksSection } from '@/components/affiliate-tracking-links';
-import type { AffiliateTrackingLinksData } from '@/components/affiliate-tracking-links';
-import { btn, InfoTip, PageHeader, SectionCard } from '@/components/ui';
-import { formatDateTime, formatRupiah } from '@/lib/format';
-import type { Paginated, SharedProps } from '@/types';
+} from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { AffiliateTrackingLinksSection } from "@/components/affiliate-tracking-links";
+import type { AffiliateTrackingLinksData } from "@/components/affiliate-tracking-links";
+import { btn, InfoTip, PageHeader, SectionCard } from "@/components/ui";
+import { formatDateTime, formatRupiah } from "@/lib/format";
+import type { Paginated, SharedProps } from "@/types";
 
 type FormField = {
     key: string;
     label: string;
-    type: 'text' | 'textarea' | 'number' | 'phone' | 'select' | 'checkbox';
+    type: "text" | "textarea" | "number" | "phone" | "select" | "checkbox";
     placeholder?: string;
     helper?: string;
     required?: boolean;
@@ -236,30 +236,30 @@ type LiveAffiliateData = {
 type Props = SharedProps & LiveAffiliateData;
 
 const STATUS_BADGE: Record<string, string> = {
-    baru: 'border-amber-200 bg-amber-50 text-amber-800',
-    aktif: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-    vip: 'border-indigo-200 bg-indigo-50 text-navy',
-    nonaktif: 'border-slate-200 bg-slate-100 text-slate-600',
+    baru: "border-amber-200 bg-amber-50 text-amber-800",
+    aktif: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    vip: "border-indigo-200 bg-indigo-50 text-navy",
+    nonaktif: "border-slate-200 bg-slate-100 text-slate-600",
 };
 
 const VERIFY_BADGE: Record<string, string> = {
-    verified: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-    not_found: 'border-amber-200 bg-amber-50 text-amber-800',
-    scope_missing: 'border-amber-200 bg-amber-50 text-amber-800',
-    no_handle: 'border-slate-200 bg-slate-100 text-slate-600',
-    pending: 'border-slate-200 bg-slate-50 text-slate-600',
-    error: 'border-rose-200 bg-rose-50 text-rose-700',
+    verified: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    not_found: "border-amber-200 bg-amber-50 text-amber-800",
+    scope_missing: "border-amber-200 bg-amber-50 text-amber-800",
+    no_handle: "border-slate-200 bg-slate-100 text-slate-600",
+    pending: "border-slate-200 bg-slate-50 text-slate-600",
+    error: "border-rose-200 bg-rose-50 text-rose-700",
 };
 
 function formatCompactCount(val: number | null | undefined): string {
-    if (val === null || val === undefined) return '—';
+    if (val === null || val === undefined) return "—";
     if (val >= 1_000_000) {
-        return `${(val / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt`;
+        return `${(val / 1_000_000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} jt`;
     }
     if (val >= 1_000) {
-        return `${(val / 1_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} rb`;
+        return `${(val / 1_000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} rb`;
     }
-    return val.toLocaleString('id-ID');
+    return val.toLocaleString("id-ID");
 }
 
 const POLL_INTERVAL_MS = 10_000;
@@ -309,7 +309,7 @@ export default function AffiliatesIndex() {
     const [verifyingId, setVerifyingId] = useState<number | null>(null);
     const [importingHandle, setImportingHandle] = useState<string | null>(null);
     const [importingAll, setImportingAll] = useState(false);
-    const [lookupQuery, setLookupQuery] = useState('');
+    const [lookupQuery, setLookupQuery] = useState("");
     const [lookupBusy, setLookupBusy] = useState(false);
     const [lookupResult, setLookupResult] = useState<{
         ok: boolean;
@@ -347,17 +347,17 @@ export default function AffiliatesIndex() {
         try {
             const xsrf = decodeURIComponent(
                 document.cookie
-                    .split('; ')
-                    .find((c) => c.startsWith('XSRF-TOKEN='))
-                    ?.split('=')[1] ?? '',
+                    .split("; ")
+                    .find((c) => c.startsWith("XSRF-TOKEN="))
+                    ?.split("=")[1] ?? "",
             );
-            const res = await fetch('/affiliates/lookup-creator', {
-                method: 'POST',
-                credentials: 'same-origin',
+            const res = await fetch("/affiliates/lookup-creator", {
+                method: "POST",
+                credentials: "same-origin",
                 headers: {
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
-                    'X-XSRF-TOKEN': xsrf,
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                    "X-XSRF-TOKEN": xsrf,
                 },
                 body: JSON.stringify({ username: q }),
             });
@@ -367,8 +367,8 @@ export default function AffiliatesIndex() {
             setLookupResult({
                 ok: false,
                 found: false,
-                status: 'error',
-                message: 'Gagal menghubungi server untuk cek akun TikTok.',
+                status: "error",
+                message: "Gagal menghubungi server untuk cek akun TikTok.",
                 creator: null,
             });
         } finally {
@@ -384,7 +384,7 @@ export default function AffiliatesIndex() {
     const handleImportCreator = (handle: string) => {
         setImportingHandle(handle);
         router.post(
-            '/affiliates/import-creator',
+            "/affiliates/import-creator",
             { handle },
             {
                 preserveScroll: true,
@@ -399,7 +399,7 @@ export default function AffiliatesIndex() {
     const handleImportAllDetected = () => {
         setImportingAll(true);
         router.post(
-            '/affiliates/import-all-detected',
+            "/affiliates/import-all-detected",
             {},
             {
                 preserveScroll: true,
@@ -417,36 +417,36 @@ export default function AffiliatesIndex() {
 
     const fetchLiveSnapshot = useCallback(async () => {
         if (
-            typeof document !== 'undefined' &&
-            document.visibilityState !== 'visible'
+            typeof document !== "undefined" &&
+            document.visibilityState !== "visible"
         ) {
             return;
         }
         try {
             const params = new URLSearchParams();
             if (initialProps.filters.form_id) {
-                params.set('form_id', String(initialProps.filters.form_id));
+                params.set("form_id", String(initialProps.filters.form_id));
             }
             if (initialProps.filters.status) {
-                params.set('status', initialProps.filters.status);
+                params.set("status", initialProps.filters.status);
             }
             if (
                 initialProps.filters.verify &&
-                initialProps.filters.verify !== 'all'
+                initialProps.filters.verify !== "all"
             ) {
-                params.set('verify', initialProps.filters.verify);
+                params.set("verify", initialProps.filters.verify);
             }
             if (initialProps.filters.search) {
-                params.set('search', initialProps.filters.search);
+                params.set("search", initialProps.filters.search);
             }
             const currentPage = initialProps.submissions.current_page ?? 1;
             if (currentPage > 1) {
-                params.set('page', String(currentPage));
+                params.set("page", String(currentPage));
             }
 
             const res = await fetch(`/affiliates/live?${params.toString()}`, {
-                headers: { Accept: 'application/json' },
-                credentials: 'same-origin',
+                headers: { Accept: "application/json" },
+                credentials: "same-origin",
             });
             if (!res.ok) {
                 return;
@@ -470,20 +470,20 @@ export default function AffiliatesIndex() {
     useEffect(() => {
         const timer = window.setInterval(fetchLiveSnapshot, POLL_INTERVAL_MS);
         const onVisible = () => {
-            if (document.visibilityState === 'visible') {
+            if (document.visibilityState === "visible") {
                 void fetchLiveSnapshot();
             }
         };
         const onFocus = () => {
             void fetchLiveSnapshot();
         };
-        document.addEventListener('visibilitychange', onVisible);
-        window.addEventListener('focus', onFocus);
+        document.addEventListener("visibilitychange", onVisible);
+        window.addEventListener("focus", onFocus);
 
         return () => {
             window.clearInterval(timer);
-            document.removeEventListener('visibilitychange', onVisible);
-            window.removeEventListener('focus', onFocus);
+            document.removeEventListener("visibilitychange", onVisible);
+            window.removeEventListener("focus", onFocus);
         };
     }, [fetchLiveSnapshot]);
 
@@ -501,7 +501,7 @@ export default function AffiliatesIndex() {
     } = live;
 
     const primaryForm = forms[0] ?? null;
-    const isAdministrator = initialProps.auth?.user?.role === 'administrator';
+    const isAdministrator = initialProps.auth?.user?.role === "administrator";
     const analyticsCreators = tiktokPerformance.analytics_creators ?? [];
     const analyticsCreatorsCount =
         tiktokPerformance.totals.analytics_creators_count ??
@@ -519,11 +519,11 @@ export default function AffiliatesIndex() {
     const navigate = (patch: Partial<typeof filters>) => {
         const next = { ...filters, ...patch };
         router.get(
-            '/affiliates',
+            "/affiliates",
             {
                 ...(next.form_id ? { form_id: next.form_id } : {}),
                 status: next.status,
-                ...(next.verify && next.verify !== 'all'
+                ...(next.verify && next.verify !== "all"
                     ? { verify: next.verify }
                     : {}),
                 ...(next.search ? { search: next.search } : {}),
@@ -538,14 +538,14 @@ export default function AffiliatesIndex() {
             setCopiedSlug(form.slug);
             window.setTimeout(() => setCopiedSlug(null), 2200);
         } catch {
-            window.prompt('Salin link formulir affiliate:', form.public_url);
+            window.prompt("Salin link formulir affiliate:", form.public_url);
         }
     };
 
     const handleSyncTikTok = () => {
         setSyncingTikTok(true);
         router.post(
-            '/affiliates/sync-tiktok',
+            "/affiliates/sync-tiktok",
             {},
             {
                 preserveScroll: true,
@@ -560,7 +560,7 @@ export default function AffiliatesIndex() {
     const handleVerifyAll = () => {
         setVerifyingAll(true);
         router.post(
-            '/affiliates/verify-tiktok-all',
+            "/affiliates/verify-tiktok-all",
             {},
             {
                 preserveScroll: true,
@@ -600,12 +600,12 @@ export default function AffiliatesIndex() {
     };
 
     const lastLiveClock = serverTime
-        ? new Date(serverTime).toLocaleTimeString('id-ID', {
-              hour: '2-digit',
-              minute: '2-digit',
-              second: '2-digit',
+        ? new Date(serverTime).toLocaleTimeString("id-ID", {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
           })
-        : '—';
+        : "—";
 
     return (
         <>
@@ -616,8 +616,8 @@ export default function AffiliatesIndex() {
                     title="Data & Performa Affiliate"
                     description={
                         canViewFinancials
-                            ? 'Terhubung otomatis ke Form Publik & TikTok Shop Affiliate API — data pendaftar, order, GMV, dan komisi memperbarui sendiri secara live tanpa refresh.'
-                            : 'Data anggota affiliate & performa penjualan TikTok Shop otomatis memperbarui sendiri secara live tanpa perlu refresh manual.'
+                            ? "Terhubung otomatis ke Form Publik & TikTok Shop Affiliate API — data pendaftar, order, GMV, dan komisi memperbarui sendiri secara live tanpa refresh."
+                            : "Data anggota affiliate & performa penjualan TikTok Shop otomatis memperbarui sendiri secara live tanpa perlu refresh manual."
                     }
                     actions={
                         <>
@@ -637,8 +637,8 @@ export default function AffiliatesIndex() {
                                         <Copy />
                                     )}
                                     {copiedSlug === primaryForm.slug
-                                        ? 'Link Tersalin!'
-                                        : 'Salin Link Form'}
+                                        ? "Link Tersalin!"
+                                        : "Salin Link Form"}
                                 </button>
                             )}
                             <a
@@ -656,17 +656,20 @@ export default function AffiliatesIndex() {
                                 )}
                             </a>
                             <a
-                                href={`/affiliates/export${filters.form_id ? `?form_id=${filters.form_id}` : ''}`}
+                                href={`/affiliates/export${filters.form_id ? `?form_id=${filters.form_id}` : ""}`}
                                 className={btn.secondary}
                             >
                                 <Download />
                                 Ekspor CSV
                             </a>
-                            <Link href="/affiliates/forms" className={btn.primary}>
+                            <Link
+                                href="/affiliates/forms"
+                                className={btn.primary}
+                            >
                                 <FileSpreadsheet />
                                 {canManage
-                                    ? 'Kelola Form & Pertanyaan'
-                                    : 'Lihat Link & Pertanyaan'}
+                                    ? "Kelola Form & Pertanyaan"
+                                    : "Lihat Link & Pertanyaan"}
                             </Link>
                         </>
                     }
@@ -677,12 +680,12 @@ export default function AffiliatesIndex() {
                     className={`flex flex-col gap-3 rounded-2xl border px-4 py-3 text-xs ${
                         tiktokStatus.analytics_connected &&
                         !tiktokStatus.scope_missing
-                            ? 'border-teal-200 bg-teal-50/60 text-teal-950'
+                            ? "border-teal-200 bg-teal-50/60 text-teal-950"
                             : tiktokStatus.analytics_connected
-                              ? 'border-teal-200/80 bg-gradient-to-r from-teal-50/60 via-surface to-amber-50/50 text-text-primary'
+                              ? "border-teal-200/80 bg-gradient-to-r from-teal-50/60 via-surface to-amber-50/50 text-text-primary"
                               : tiktokStatus.scope_missing
-                                ? 'border-amber-200 bg-amber-50/80 text-amber-950'
-                                : 'border-border-subtle bg-surface text-text-muted'
+                                ? "border-amber-200 bg-amber-50/80 text-amber-950"
+                                : "border-border-subtle bg-surface text-text-muted"
                     }`}
                 >
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -697,8 +700,8 @@ export default function AffiliatesIndex() {
                             <div className="min-w-0 space-y-1.5">
                                 <p className="font-semibold text-text-primary">
                                     {tiktokStatus.tiktok_connected
-                                        ? `Koneksi TikTok Shop Affiliate (${tiktokStatus.shop_name ?? 'JUNSO STORE'})`
-                                        : 'TikTok Shop Belum Tersambung'}
+                                        ? `Koneksi TikTok Shop Affiliate (${tiktokStatus.shop_name ?? "JUNSO STORE"})`
+                                        : "TikTok Shop Belum Tersambung"}
                                     <InfoTip text="CRM menarik 3 lapis data asli dari TikTok Shop: (1) Video & kreator affiliate dari Shop Analytics API, (2) Order & komisi affiliate dari Scope 733764, dan (3) Followers & GMV kreator dari Creator Marketplace API." />
                                 </p>
 
@@ -707,87 +710,88 @@ export default function AffiliatesIndex() {
                                     <span
                                         className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${
                                             tiktokStatus.analytics_connected
-                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                                : 'border-slate-200 bg-slate-100 text-slate-600'
+                                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                                : "border-slate-200 bg-slate-100 text-slate-600"
                                         }`}
                                     >
                                         <span
                                             className={`h-1.5 w-1.5 rounded-full ${
                                                 tiktokStatus.analytics_connected
-                                                    ? 'bg-emerald-500'
-                                                    : 'bg-slate-400'
+                                                    ? "bg-emerald-500"
+                                                    : "bg-slate-400"
                                             }`}
                                         />
-                                        Video Kreator Affiliate:{' '}
+                                        Video Kreator Affiliate:{" "}
                                         {tiktokStatus.analytics_connected
                                             ? `Terhubung Live (${analyticsCreatorsCount} kreator · ${analyticsVideosCount} video)`
-                                            : 'Belum ada video kreator'}
+                                            : "Belum ada video kreator"}
                                     </span>
 
                                     <span
                                         className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${
-                                            tiktokStatus.sync_status === 'ok' &&
+                                            tiktokStatus.sync_status === "ok" &&
                                             !tiktokStatus.scope_missing &&
                                             tiktokStatus.tiktok_connected
-                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                                : 'border-amber-300 bg-amber-50 text-amber-900'
+                                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                                : "border-amber-300 bg-amber-50 text-amber-900"
                                         }`}
                                     >
                                         <span
                                             className={`h-1.5 w-1.5 rounded-full ${
                                                 tiktokStatus.sync_status ===
-                                                    'ok' &&
+                                                    "ok" &&
                                                 !tiktokStatus.scope_missing &&
                                                 tiktokStatus.tiktok_connected
-                                                    ? 'bg-emerald-500'
-                                                    : 'bg-amber-500'
+                                                    ? "bg-emerald-500"
+                                                    : "bg-amber-500"
                                             }`}
                                         />
-                                        Order &amp; Komisi (Scope 733764):{' '}
+                                        Order &amp; Komisi (Scope 733764):{" "}
                                         {tiktokStatus.scope_missing
-                                            ? 'Butuh OAuth Ulang'
+                                            ? "Butuh OAuth Ulang"
                                             : !tiktokStatus.tiktok_connected
-                                              ? 'Terputus'
+                                              ? "Terputus"
                                               : tiktokStatus.sync_status ===
-                                                  'ok'
-                                                ? 'Terhubung Live'
+                                                  "ok"
+                                                ? "Terhubung Live"
                                                 : tiktokStatus.sync_status ===
-                                                    'error'
-                                                  ? 'Gagal / Cek Koneksi'
-                                                  : 'Menunggu Sinkron'}
+                                                    "error"
+                                                  ? "Gagal / Cek Koneksi"
+                                                  : "Menunggu Sinkron"}
                                     </span>
 
                                     <span
                                         className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${
                                             tiktokStatus.marketplace_scope_missing
-                                                ? 'border-amber-300 bg-amber-50 text-amber-900'
+                                                ? "border-amber-300 bg-amber-50 text-amber-900"
                                                 : !tiktokStatus.tiktok_connected
-                                                  ? 'border-slate-200 bg-slate-100 text-slate-600'
+                                                  ? "border-slate-200 bg-slate-100 text-slate-600"
                                                   : tiktokStatus.marketplace_message ||
                                                       tiktokStatus.marketplace_granted
-                                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                                    : 'border-slate-200 bg-slate-50 text-slate-700'
+                                                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                                    : "border-slate-200 bg-slate-50 text-slate-700"
                                         }`}
                                     >
                                         <span
                                             className={`h-1.5 w-1.5 rounded-full ${
                                                 tiktokStatus.marketplace_scope_missing
-                                                    ? 'bg-amber-500'
+                                                    ? "bg-amber-500"
                                                     : tiktokStatus.marketplace_message ||
                                                         tiktokStatus.marketplace_granted
-                                                      ? 'bg-emerald-500'
-                                                      : 'bg-slate-400'
+                                                      ? "bg-emerald-500"
+                                                      : "bg-slate-400"
                                             }`}
                                         />
-                                        Followers &amp; GMV (Creator Marketplace):{' '}
+                                        Followers &amp; GMV (Creator
+                                        Marketplace):{" "}
                                         {tiktokStatus.marketplace_scope_missing
-                                            ? 'Butuh OAuth Ulang'
+                                            ? "Butuh OAuth Ulang"
                                             : !tiktokStatus.tiktok_connected
-                                              ? 'Terputus'
+                                              ? "Terputus"
                                               : tiktokStatus.marketplace_message ||
                                                   tiktokStatus.marketplace_granted
-                                                ? 'Aktif'
-                                                : 'Belum Diuji'}
+                                                ? "Aktif"
+                                                : "Belum Diuji"}
                                     </span>
                                 </div>
 
@@ -797,27 +801,25 @@ export default function AffiliatesIndex() {
                                         <strong>
                                             Cara aktifkan Order/Komisi &amp;
                                             Followers/GMV:
-                                        </strong>{' '}
-                                        (1) Klik{' '}
+                                        </strong>{" "}
+                                        (1) Klik{" "}
                                         <strong>Publish changes</strong> di
                                         TikTok Shop Partner Center agar izin
-                                        Scope <code>733764</code> &amp;{' '}
+                                        Scope <code>733764</code> &amp;{" "}
                                         <code>
                                             seller.creator_marketplace.read
-                                        </code>{' '}
-                                        aktif, lalu (2) masuk sebagai{' '}
-                                        <strong>Administrator</strong> → menu{' '}
-                                        <strong>
-                                            Toko Online (/channels)
-                                        </strong>{' '}
-                                        → klik{' '}
+                                        </code>{" "}
+                                        aktif, lalu (2) masuk sebagai{" "}
+                                        <strong>Administrator</strong> → menu{" "}
+                                        <strong>Toko Online (/channels)</strong>{" "}
+                                        → klik{" "}
                                         <strong>
                                             Sambungkan Ulang Akun TikTok Shop
                                         </strong>
                                         .
                                         {tiktokStatus.last_synced_at
                                             ? ` · Sinkron terakhir: ${formatDateTime(tiktokStatus.last_synced_at)}`
-                                            : ''}
+                                            : ""}
                                     </p>
                                 )}
 
@@ -827,7 +829,7 @@ export default function AffiliatesIndex() {
                                             {tiktokStatus.sync_message}
                                             {tiktokStatus.last_synced_at
                                                 ? ` · Sinkron TikTok terakhir: ${formatDateTime(tiktokStatus.last_synced_at)}`
-                                                : ''}
+                                                : ""}
                                         </p>
                                     )}
                             </div>
@@ -865,11 +867,11 @@ export default function AffiliatesIndex() {
                                         className="inline-flex items-center gap-1.5 rounded-lg border border-navy/25 bg-white px-3 py-1.5 text-[11px] font-semibold text-navy hover:bg-indigo-50 disabled:opacity-60"
                                     >
                                         <ShieldCheck
-                                            className={`h-3.5 w-3.5 ${verifyingAll ? 'animate-pulse' : ''}`}
+                                            className={`h-3.5 w-3.5 ${verifyingAll ? "animate-pulse" : ""}`}
                                         />
                                         {verifyingAll
-                                            ? 'Memverifikasi...'
-                                            : 'Cek Followers & Viewers'}
+                                            ? "Memverifikasi..."
+                                            : "Cek Followers & Viewers"}
                                     </button>
                                     <button
                                         type="button"
@@ -878,11 +880,11 @@ export default function AffiliatesIndex() {
                                         className="inline-flex items-center gap-1.5 rounded-lg bg-navy px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                                     >
                                         <RefreshCw
-                                            className={`h-3.5 w-3.5 ${syncingTikTok ? 'animate-spin' : ''}`}
+                                            className={`h-3.5 w-3.5 ${syncingTikTok ? "animate-spin" : ""}`}
                                         />
                                         {syncingTikTok
-                                            ? 'Menarik TikTok...'
-                                            : 'Tarik Data TikTok'}
+                                            ? "Menarik TikTok..."
+                                            : "Tarik Data TikTok"}
                                     </button>
                                 </>
                             )}
@@ -916,8 +918,8 @@ export default function AffiliatesIndex() {
                             >
                                 <Search className="h-3.5 w-3.5" />
                                 {lookupBusy
-                                    ? 'Mengecek TikTok...'
-                                    : 'Cek Akun TikTok'}
+                                    ? "Mengecek TikTok..."
+                                    : "Cek Akun TikTok"}
                             </button>
                         </form>
 
@@ -974,14 +976,14 @@ export default function AffiliatesIndex() {
                                                         {lookupResult.creator
                                                             ?.creator_level
                                                             ? ` · Lv.${lookupResult.creator.creator_level}`
-                                                            : ''}
+                                                            : ""}
                                                     </span>
                                                 ) : (
                                                     <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
                                                         {lookupResult.status ===
-                                                        'scope_missing'
-                                                            ? 'Butuh Scope Creator Marketplace'
-                                                            : 'Belum Terverifikasi API'}
+                                                        "scope_missing"
+                                                            ? "Butuh Scope Creator Marketplace"
+                                                            : "Belum Terverifikasi API"}
                                                     </span>
                                                 )}
                                             </div>
@@ -1043,12 +1045,12 @@ export default function AffiliatesIndex() {
                                                 {(
                                                     lookupResult.creator
                                                         .local_videos_count ?? 0
-                                                ).toLocaleString('id-ID')}{' '}
-                                                video ·{' '}
+                                                ).toLocaleString("id-ID")}{" "}
+                                                video ·{" "}
                                                 {formatCompactCount(
                                                     lookupResult.creator
                                                         .local_video_views ?? 0,
-                                                )}{' '}
+                                                )}{" "}
                                                 view
                                             </p>
                                         </div>
@@ -1060,11 +1062,11 @@ export default function AffiliatesIndex() {
                                                 {
                                                     lookupResult.creator
                                                         .local_orders_count
-                                                }{' '}
-                                                order ·{' '}
+                                                }{" "}
+                                                order ·{" "}
                                                 {lookupResult.creator.local_clicks.toLocaleString(
-                                                    'id-ID',
-                                                )}{' '}
+                                                    "id-ID",
+                                                )}{" "}
                                                 klik
                                             </p>
                                         </div>
@@ -1099,19 +1101,19 @@ export default function AffiliatesIndex() {
 
                 {/* Kartu KPI Live */}
                 <div
-                    className={`grid grid-cols-2 gap-2.5 ${canViewFinancials ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}
+                    className={`grid grid-cols-2 gap-2.5 ${canViewFinancials ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}
                 >
                     <div className="rounded-2xl border border-teal-200/80 bg-teal-50/40 p-3.5 shadow-xs">
                         <p className="text-[11px] font-semibold text-teal-900">
                             Kreator Terdeteksi TikTok API
                         </p>
                         <p className="mt-1 text-xl font-bold text-teal-700 tabular-nums">
-                            {analyticsCreatorsCount.toLocaleString('id-ID')}{' '}
+                            {analyticsCreatorsCount.toLocaleString("id-ID")}{" "}
                             kreator
                         </p>
                         <p className="mt-0.5 text-[11px] text-teal-900/80">
-                            {analyticsVideosCount.toLocaleString('id-ID')} video
-                            · {formatCompactCount(analyticsViewsTotal)} view ·{' '}
+                            {analyticsVideosCount.toLocaleString("id-ID")} video
+                            · {formatCompactCount(analyticsViewsTotal)} view ·{" "}
                             {formatCompactCount(analyticsLikesTotal)} like
                         </p>
                     </div>
@@ -1121,11 +1123,11 @@ export default function AffiliatesIndex() {
                             Anggota Affiliate Terdaftar
                         </p>
                         <p className="mt-1 text-xl font-bold text-navy tabular-nums">
-                            {summary.total_affiliates.toLocaleString('id-ID')}{' '}
+                            {summary.total_affiliates.toLocaleString("id-ID")}{" "}
                             akun
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
-                            {summary.verified_tiktok} valid TikTok ·{' '}
+                            {summary.verified_tiktok} valid TikTok ·{" "}
                             {summary.baru} baru
                         </p>
                     </div>
@@ -1136,14 +1138,14 @@ export default function AffiliatesIndex() {
                         </p>
                         <p className="mt-1 text-xl font-bold text-teal-700 tabular-nums">
                             {tiktokPerformance.totals.orders_count.toLocaleString(
-                                'id-ID',
-                            )}{' '}
+                                "id-ID",
+                            )}{" "}
                             order
                         </p>
                         <p className="mt-0.5 text-[11px] text-text-muted">
                             {tiktokPerformance.totals.units_sold.toLocaleString(
-                                'id-ID',
-                            )}{' '}
+                                "id-ID",
+                            )}{" "}
                             pcs · {tiktokPerformance.totals.video_orders} video
                             · {tiktokPerformance.totals.live_orders} LIVE
                         </p>
@@ -1179,12 +1181,12 @@ export default function AffiliatesIndex() {
                                     )}
                                 </p>
                                 <p className="mt-0.5 text-[11px] text-text-muted">
-                                    {tiktokPerformance.totals.matched_creators}{' '}
-                                    cocok ·{' '}
+                                    {tiktokPerformance.totals.matched_creators}{" "}
+                                    cocok ·{" "}
                                     {
                                         tiktokPerformance.totals
                                             .unregistered_creators
-                                    }{' '}
+                                    }{" "}
                                     belum form
                                 </p>
                             </div>
@@ -1195,14 +1197,14 @@ export default function AffiliatesIndex() {
                                 Tercocokkan &amp; Form Aktif
                             </p>
                             <p className="mt-1 text-xl font-bold text-emerald-700 tabular-nums">
-                                {tiktokPerformance.totals.matched_creators}{' '}
+                                {tiktokPerformance.totals.matched_creators}{" "}
                                 cocok
                             </p>
                             <p className="mt-0.5 text-[11px] text-text-muted">
-                                {summary.active_forms} link form ·{' '}
+                                {summary.active_forms} link form ·{" "}
                                 {summary.avg_age !== null
                                     ? `rata ${summary.avg_age} thn`
-                                    : 'belum isi umur'}
+                                    : "belum isi umur"}
                             </p>
                         </div>
                     )}
@@ -1217,11 +1219,11 @@ export default function AffiliatesIndex() {
                             <div className="flex flex-wrap items-center gap-2">
                                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
                                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                    {analyticsCreatorsCount} kreator ·{' '}
-                                    {analyticsVideosCount} video ·{' '}
+                                    {analyticsCreatorsCount} kreator ·{" "}
+                                    {analyticsVideosCount} video ·{" "}
                                     {analyticsViewsTotal.toLocaleString(
-                                        'id-ID',
-                                    )}{' '}
+                                        "id-ID",
+                                    )}{" "}
                                     view
                                 </span>
                                 {canManage && unimportedCreatorsCount > 0 && (
@@ -1233,7 +1235,7 @@ export default function AffiliatesIndex() {
                                     >
                                         <UserPlus className="h-3.5 w-3.5" />
                                         {importingAll
-                                            ? 'Mengimpor...'
+                                            ? "Mengimpor..."
                                             : `Impor Semua (${unimportedCreatorsCount}) ke Anggota`}
                                     </button>
                                 )}
@@ -1270,9 +1272,9 @@ export default function AffiliatesIndex() {
                                                         {isImported ? (
                                                             <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
                                                                 <BadgeCheck className="h-3 w-3" />
-                                                                Anggota:{' '}
+                                                                Anggota:{" "}
                                                                 {creator.matched_affiliate_name ??
-                                                                    'Terdaftar'}
+                                                                    "Terdaftar"}
                                                             </span>
                                                         ) : (
                                                             <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-800">
@@ -1282,7 +1284,7 @@ export default function AffiliatesIndex() {
                                                         )}
                                                     </div>
                                                     <p className="mt-0.5 text-[11px] text-text-muted">
-                                                        Upload terakhir:{' '}
+                                                        Upload terakhir:{" "}
                                                         {formatDateTime(
                                                             creator.latest_posted_at,
                                                         )}
@@ -1324,8 +1326,8 @@ export default function AffiliatesIndex() {
                                                             >
                                                                 <UserPlus className="h-3 w-3" />
                                                                 {isBusy
-                                                                    ? 'Memasukkan...'
-                                                                    : '+ Jadikan Anggota'}
+                                                                    ? "Memasukkan..."
+                                                                    : "+ Jadikan Anggota"}
                                                             </button>
                                                         )}
                                                 </div>
@@ -1339,7 +1341,7 @@ export default function AffiliatesIndex() {
                                                     {(creator.lives_count ??
                                                         0) > 0
                                                         ? ` · ${creator.lives_count} LIVE`
-                                                        : ''}
+                                                        : ""}
                                                 </span>
                                                 <span className="text-border-subtle">
                                                     ·
@@ -1347,8 +1349,8 @@ export default function AffiliatesIndex() {
                                                 <span className="inline-flex items-center gap-1 font-semibold text-text-primary tabular-nums">
                                                     <Eye className="h-3.5 w-3.5 text-navy" />
                                                     {creator.views_total.toLocaleString(
-                                                        'id-ID',
-                                                    )}{' '}
+                                                        "id-ID",
+                                                    )}{" "}
                                                     view
                                                 </span>
                                                 <span className="text-border-subtle">
@@ -1357,18 +1359,17 @@ export default function AffiliatesIndex() {
                                                 <span className="inline-flex items-center gap-1 text-text-muted tabular-nums">
                                                     <Heart className="h-3 w-3 text-rose-500" />
                                                     {creator.likes_total.toLocaleString(
-                                                        'id-ID',
-                                                    )}{' '}
+                                                        "id-ID",
+                                                    )}{" "}
                                                     like
                                                 </span>
                                                 <span className="text-border-subtle">
                                                     ·
                                                 </span>
                                                 <span className="text-text-muted tabular-nums">
-                                                    {creator.comments_total}{' '}
-                                                    komen ·{' '}
-                                                    {creator.shares_total}{' '}
-                                                    share
+                                                    {creator.comments_total}{" "}
+                                                    komen ·{" "}
+                                                    {creator.shares_total} share
                                                 </span>
                                                 {canViewFinancials &&
                                                     creator.gmv !== null &&
@@ -1378,7 +1379,7 @@ export default function AffiliatesIndex() {
                                                                 ·
                                                             </span>
                                                             <span className="font-semibold text-emerald-700 tabular-nums">
-                                                                GMV{' '}
+                                                                GMV{" "}
                                                                 {formatRupiah(
                                                                     creator.gmv,
                                                                 )}
@@ -1429,10 +1430,10 @@ export default function AffiliatesIndex() {
                                                                 </div>
                                                                 <span className="shrink-0 text-[10px] font-semibold text-teal-800 tabular-nums">
                                                                     {vid.views.toLocaleString(
-                                                                        'id-ID',
-                                                                    )}{' '}
-                                                                    view ·{' '}
-                                                                    {vid.likes}{' '}
+                                                                        "id-ID",
+                                                                    )}{" "}
+                                                                    view ·{" "}
+                                                                    {vid.likes}{" "}
                                                                     like
                                                                 </span>
                                                             </div>
@@ -1453,11 +1454,11 @@ export default function AffiliatesIndex() {
                     <div className="no-scrollbar scroll-fade -mx-1 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:[mask-image:none]">
                         <button
                             type="button"
-                            onClick={() => navigate({ status: 'all' })}
+                            onClick={() => navigate({ status: "all" })}
                             className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
-                                filters.status === 'all'
-                                    ? 'border-navy bg-navy text-white'
-                                    : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary'
+                                filters.status === "all"
+                                    ? "border-navy bg-navy text-white"
+                                    : "border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary"
                             }`}
                         >
                             Semua ({summary.total_affiliates})
@@ -1469,8 +1470,8 @@ export default function AffiliatesIndex() {
                                 onClick={() => navigate({ status: st.value })}
                                 className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
                                     filters.status === st.value
-                                        ? 'border-navy bg-navy text-white'
-                                        : 'border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary'
+                                        ? "border-navy bg-navy text-white"
+                                        : "border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary"
                                 }`}
                             >
                                 {st.label} ({st.count})
@@ -1480,7 +1481,7 @@ export default function AffiliatesIndex() {
 
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                         <select
-                            value={filters.verify ?? 'all'}
+                            value={filters.verify ?? "all"}
                             onChange={(e) =>
                                 navigate({ verify: e.target.value })
                             }
@@ -1498,7 +1499,7 @@ export default function AffiliatesIndex() {
 
                         {forms.length > 1 && (
                             <select
-                                value={filters.form_id ?? ''}
+                                value={filters.form_id ?? ""}
                                 onChange={(e) =>
                                     navigate({
                                         form_id: e.target.value
@@ -1591,12 +1592,12 @@ export default function AffiliatesIndex() {
                                     ).filter(
                                         ([k]) =>
                                             ![
-                                                'full_name',
-                                                'age',
-                                                'whatsapp',
-                                                'tiktok_username',
-                                                'shopee_username',
-                                                'consent',
+                                                "full_name",
+                                                "age",
+                                                "whatsapp",
+                                                "tiktok_username",
+                                                "shopee_username",
+                                                "consent",
                                             ].includes(k),
                                     );
                                     const perf = sub.tiktok_perf;
@@ -1621,8 +1622,8 @@ export default function AffiliatesIndex() {
                                                 <p className="mt-0.5 text-[11px] text-text-muted">
                                                     {sub.age !== null
                                                         ? `Umur ${sub.age} thn`
-                                                        : 'Umur —'}{' '}
-                                                    ·{' '}
+                                                        : "Umur —"}{" "}
+                                                    ·{" "}
                                                     {formatDateTime(
                                                         sub.submitted_at,
                                                     )}
@@ -1635,7 +1636,7 @@ export default function AffiliatesIndex() {
                                             </td>
                                             <td className="px-4 py-3">
                                                 <p className="font-mono text-[11px] font-medium text-text-primary">
-                                                    {sub.whatsapp || '—'}
+                                                    {sub.whatsapp || "—"}
                                                 </p>
                                                 {sub.wa_url && (
                                                     <a
@@ -1683,7 +1684,7 @@ export default function AffiliatesIndex() {
                                                                 ) : (
                                                                     <span className="text-text-muted">
                                                                         {sub.tiktok_username ||
-                                                                            '—'}
+                                                                            "—"}
                                                                     </span>
                                                                 )}
                                                             </div>
@@ -1702,7 +1703,7 @@ export default function AffiliatesIndex() {
                                                                     }`}
                                                                 >
                                                                     {sub.tiktok_verify_status ===
-                                                                        'verified' && (
+                                                                        "verified" && (
                                                                         <BadgeCheck className="h-3 w-3" />
                                                                     )}
                                                                     {
@@ -1723,7 +1724,7 @@ export default function AffiliatesIndex() {
                                                     </div>
 
                                                     {sub.tiktok_verify_status ===
-                                                        'verified' && (
+                                                        "verified" && (
                                                         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-emerald-50/60 px-2 py-1 text-[10px] font-medium text-emerald-950">
                                                             <span className="inline-flex items-center gap-1">
                                                                 <Users className="h-3 w-3 text-emerald-700" />
@@ -1731,7 +1732,7 @@ export default function AffiliatesIndex() {
                                                                     {formatCompactCount(
                                                                         sub.tiktok_followers,
                                                                     )}
-                                                                </strong>{' '}
+                                                                </strong>{" "}
                                                                 followers
                                                             </span>
                                                             <span className="inline-flex items-center gap-1">
@@ -1740,13 +1741,13 @@ export default function AffiliatesIndex() {
                                                                     {formatCompactCount(
                                                                         sub.tiktok_avg_video_views,
                                                                     )}
-                                                                </strong>{' '}
-                                                                video ·{' '}
+                                                                </strong>{" "}
+                                                                video ·{" "}
                                                                 <strong>
                                                                     {formatCompactCount(
                                                                         sub.tiktok_avg_live_views,
                                                                     )}
-                                                                </strong>{' '}
+                                                                </strong>{" "}
                                                                 LIVE
                                                             </span>
                                                             {canViewFinancials &&
@@ -1755,7 +1756,7 @@ export default function AffiliatesIndex() {
                                                                 sub.tiktok_creator_gmv >
                                                                     0 && (
                                                                     <span className="font-semibold text-navy">
-                                                                        GMV 30h:{' '}
+                                                                        GMV 30h:{" "}
                                                                         {formatRupiah(
                                                                             sub.tiktok_creator_gmv,
                                                                         )}
@@ -1770,7 +1771,7 @@ export default function AffiliatesIndex() {
                                                         </span>
                                                         <span className="text-text-primary">
                                                             {sub.shopee_username ||
-                                                                '—'}
+                                                                "—"}
                                                         </span>
                                                     </div>
                                                 </div>
@@ -1783,43 +1784,42 @@ export default function AffiliatesIndex() {
                                                             <p className="font-semibold text-navy tabular-nums">
                                                                 {
                                                                     perf.videos_count
-                                                                }{' '}
-                                                                video ·{' '}
+                                                                }{" "}
+                                                                video ·{" "}
                                                                 {(
                                                                     perf.video_views ??
                                                                     0
                                                                 ).toLocaleString(
-                                                                    'id-ID',
-                                                                )}{' '}
+                                                                    "id-ID",
+                                                                )}{" "}
                                                                 view
                                                             </p>
                                                         )}
                                                         <p className="font-semibold text-teal-800 tabular-nums">
-                                                            {perf.orders_count}{' '}
-                                                            order ·{' '}
-                                                            {perf.units_sold}{' '}
+                                                            {perf.orders_count}{" "}
+                                                            order ·{" "}
+                                                            {perf.units_sold}{" "}
                                                             pcs
                                                         </p>
                                                         <p className="text-[10px] text-text-muted">
-                                                            {perf.video_orders}{' '}
-                                                            Video ·{' '}
-                                                            {perf.live_orders}{' '}
-                                                            LIVE ·{' '}
+                                                            {perf.video_orders}{" "}
+                                                            Video ·{" "}
+                                                            {perf.live_orders}{" "}
+                                                            LIVE ·{" "}
                                                             {
                                                                 perf.showcase_orders
-                                                            }{' '}
+                                                            }{" "}
                                                             Etalase
                                                         </p>
                                                         {canViewFinancials &&
-                                                            perf.gmv !==
-                                                                null &&
+                                                            perf.gmv !== null &&
                                                             perf.gmv > 0 && (
                                                                 <p className="text-[11px] font-semibold text-navy tabular-nums">
-                                                                    GMV{' '}
+                                                                    GMV{" "}
                                                                     {formatRupiah(
                                                                         perf.gmv,
-                                                                    )}{' '}
-                                                                    · Kom.{' '}
+                                                                    )}{" "}
+                                                                    · Kom.{" "}
                                                                     {formatRupiah(
                                                                         perf.commission ??
                                                                             0,
@@ -1839,7 +1839,7 @@ export default function AffiliatesIndex() {
                                                         STATUS_BADGE[
                                                             sub.status
                                                         ] ??
-                                                        'border-border-subtle bg-surface-muted text-text-muted'
+                                                        "border-border-subtle bg-surface-muted text-text-muted"
                                                     }`}
                                                 >
                                                     {sub.status_label}
@@ -1861,15 +1861,15 @@ export default function AffiliatesIndex() {
                                                                 >
                                                                     <span className="font-semibold">
                                                                         {k}:
-                                                                    </span>{' '}
+                                                                    </span>{" "}
                                                                     {typeof v ===
-                                                                    'boolean'
+                                                                    "boolean"
                                                                         ? v
-                                                                            ? 'Ya'
-                                                                            : 'Tidak'
+                                                                            ? "Ya"
+                                                                            : "Tidak"
                                                                         : String(
                                                                               v ??
-                                                                                  '—',
+                                                                                  "—",
                                                                           )}
                                                                 </p>
                                                             ),
@@ -1903,7 +1903,7 @@ export default function AffiliatesIndex() {
                                                                 title="Cek ulang akun, followers & viewers TikTok"
                                                             >
                                                                 <ShieldCheck
-                                                                    className={`h-3.5 w-3.5 ${verifyingId === sub.id ? 'animate-pulse' : ''}`}
+                                                                    className={`h-3.5 w-3.5 ${verifyingId === sub.id ? "animate-pulse" : ""}`}
                                                                 />
                                                             </button>
                                                         )}
@@ -1978,14 +1978,14 @@ export default function AffiliatesIndex() {
                                         <p className="text-[11px] text-text-muted">
                                             {sub.age !== null
                                                 ? `Umur ${sub.age} thn`
-                                                : 'Umur —'}{' '}
+                                                : "Umur —"}{" "}
                                             · {formatDateTime(sub.submitted_at)}
                                         </p>
                                     </div>
                                     <span
                                         className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
                                             STATUS_BADGE[sub.status] ??
-                                            'border-border-subtle bg-surface-muted'
+                                            "border-border-subtle bg-surface-muted"
                                         }`}
                                     >
                                         {sub.status_label}
@@ -1996,18 +1996,18 @@ export default function AffiliatesIndex() {
                                     <p>
                                         <span className="text-text-muted">
                                             WA:
-                                        </span>{' '}
+                                        </span>{" "}
                                         <span className="font-mono font-medium">
-                                            {sub.whatsapp || '—'}
+                                            {sub.whatsapp || "—"}
                                         </span>
                                     </p>
                                     <p>
                                         <span className="text-text-muted">
                                             TikTok:
-                                        </span>{' '}
+                                        </span>{" "}
                                         <span className="font-medium text-navy">
-                                            {sub.tiktok_username || '—'}
-                                        </span>{' '}
+                                            {sub.tiktok_username || "—"}
+                                        </span>{" "}
                                         <span
                                             className={`ml-1 inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${
                                                 VERIFY_BADGE[
@@ -2019,21 +2019,21 @@ export default function AffiliatesIndex() {
                                         </span>
                                     </p>
                                     {sub.tiktok_verify_status ===
-                                        'verified' && (
+                                        "verified" && (
                                         <p className="text-[11px] font-medium text-emerald-900">
-                                            Followers:{' '}
+                                            Followers:{" "}
                                             <strong>
                                                 {formatCompactCount(
                                                     sub.tiktok_followers,
                                                 )}
-                                            </strong>{' '}
-                                            · Video:{' '}
+                                            </strong>{" "}
+                                            · Video:{" "}
                                             <strong>
                                                 {formatCompactCount(
                                                     sub.tiktok_avg_video_views,
                                                 )}
-                                            </strong>{' '}
-                                            · LIVE:{' '}
+                                            </strong>{" "}
+                                            · LIVE:{" "}
                                             <strong>
                                                 {formatCompactCount(
                                                     sub.tiktok_avg_live_views,
@@ -2044,9 +2044,9 @@ export default function AffiliatesIndex() {
                                     <p>
                                         <span className="text-text-muted">
                                             Shopee:
-                                        </span>{' '}
+                                        </span>{" "}
                                         <span className="font-medium">
-                                            {sub.shopee_username || '—'}
+                                            {sub.shopee_username || "—"}
                                         </span>
                                     </p>
                                     {sub.tiktok_perf && (
@@ -2054,36 +2054,36 @@ export default function AffiliatesIndex() {
                                             {(sub.tiktok_perf.videos_count ??
                                                 0) > 0 && (
                                                 <p className="font-semibold text-navy">
-                                                    Video TikTok:{' '}
+                                                    Video TikTok:{" "}
                                                     {
                                                         sub.tiktok_perf
                                                             .videos_count
-                                                    }{' '}
-                                                    video ·{' '}
+                                                    }{" "}
+                                                    video ·{" "}
                                                     {(
                                                         sub.tiktok_perf
                                                             .video_views ?? 0
                                                     ).toLocaleString(
-                                                        'id-ID',
-                                                    )}{' '}
+                                                        "id-ID",
+                                                    )}{" "}
                                                     view
                                                 </p>
                                             )}
                                             <p className="font-semibold text-teal-800">
-                                                Order Affiliate:{' '}
-                                                {sub.tiktok_perf.orders_count}{' '}
-                                                order ·{' '}
+                                                Order Affiliate:{" "}
+                                                {sub.tiktok_perf.orders_count}{" "}
+                                                order ·{" "}
                                                 {sub.tiktok_perf.units_sold} pcs
                                             </p>
                                             {canViewFinancials &&
                                                 sub.tiktok_perf.gmv !== null &&
                                                 sub.tiktok_perf.gmv > 0 && (
                                                     <p className="font-semibold text-navy">
-                                                        GMV{' '}
+                                                        GMV{" "}
                                                         {formatRupiah(
                                                             sub.tiktok_perf.gmv,
-                                                        )}{' '}
-                                                        · Komisi{' '}
+                                                        )}{" "}
+                                                        · Komisi{" "}
                                                         {formatRupiah(
                                                             sub.tiktok_perf
                                                                 .commission ??
@@ -2140,7 +2140,7 @@ export default function AffiliatesIndex() {
                 {submissions.last_page > 1 && (
                     <div className="flex items-center justify-between text-xs text-text-muted">
                         <span>
-                            Halaman {submissions.current_page} dari{' '}
+                            Halaman {submissions.current_page} dari{" "}
                             {submissions.last_page} ({submissions.total} akun)
                         </span>
                         <div className="flex gap-1.5">
@@ -2155,8 +2155,8 @@ export default function AffiliatesIndex() {
                                         }
                                         className={`rounded-lg border px-2.5 py-1 text-xs ${
                                             l.active
-                                                ? 'border-navy bg-navy text-white'
-                                                : 'border-border-subtle bg-surface hover:bg-surface-muted'
+                                                ? "border-navy bg-navy text-white"
+                                                : "border-border-subtle bg-surface hover:bg-surface-muted"
                                         }`}
                                         dangerouslySetInnerHTML={{
                                             __html: l.label,
@@ -2197,12 +2197,12 @@ export default function AffiliatesIndex() {
                                                 </p>
                                             )}
                                             <p className="mt-0.5 text-[11px] text-text-muted">
-                                                {c.orders_count} order ·{' '}
+                                                {c.orders_count} order ·{" "}
                                                 {c.units_sold} pcs
                                                 {canViewFinancials &&
                                                 c.gmv !== null
                                                     ? ` · ${formatRupiah(c.gmv)}`
-                                                    : ''}
+                                                    : ""}
                                             </p>
                                         </div>
                                         {primaryForm && (
@@ -2244,8 +2244,8 @@ export default function AffiliatesIndex() {
                             </p>
                             <p className="mt-0.5 text-[11px]">
                                 {tiktokStatus.scope_missing
-                                    ? 'Aktifkan scope Read Seller Affiliate Collaboration (ID 733764) di TikTok Shop Partner Center, klik Publish changes, lalu sambungkan ulang TikTok Shop di menu Toko Online.'
-                                    : 'Begitu ada pembelian melalui kreator affiliate TikTok Shop, transaksinya otomatis muncul dan terhubung ke akun anggota di sini.'}
+                                    ? "Aktifkan scope Read Seller Affiliate Collaboration (ID 733764) di TikTok Shop Partner Center, klik Publish changes, lalu sambungkan ulang TikTok Shop di menu Toko Online."
+                                    : "Begitu ada pembelian melalui kreator affiliate TikTok Shop, transaksinya otomatis muncul dan terhubung ke akun anggota di sini."}
                             </p>
                         </div>
                     ) : (
@@ -2281,8 +2281,8 @@ export default function AffiliatesIndex() {
                                                 key={ord.id}
                                                 className={
                                                     ord.is_cancelled
-                                                        ? 'opacity-60'
-                                                        : ''
+                                                        ? "opacity-60"
+                                                        : ""
                                                 }
                                             >
                                                 <td className="py-2.5 pr-3">
@@ -2292,7 +2292,7 @@ export default function AffiliatesIndex() {
                                                     <p className="text-[10px] text-text-muted">
                                                         {formatDateTime(
                                                             ord.ordered_at,
-                                                        )}{' '}
+                                                        )}{" "}
                                                         · {ord.order_status}
                                                     </p>
                                                 </td>
@@ -2400,12 +2400,12 @@ function EditAffiliateModal({
 }) {
     const form = useForm({
         full_name: submission.full_name,
-        age: submission.age !== null ? String(submission.age) : '',
-        whatsapp: submission.whatsapp ?? '',
-        tiktok_username: submission.tiktok_username ?? '',
-        shopee_username: submission.shopee_username ?? '',
+        age: submission.age !== null ? String(submission.age) : "",
+        whatsapp: submission.whatsapp ?? "",
+        tiktok_username: submission.tiktok_username ?? "",
+        shopee_username: submission.shopee_username ?? "",
         status: submission.status,
-        internal_notes: submission.internal_notes ?? '',
+        internal_notes: submission.internal_notes ?? "",
         answers: submission.answers ?? {},
     });
 
@@ -2413,7 +2413,7 @@ function EditAffiliateModal({
         e.preventDefault();
         form.transform((d) => ({
             ...d,
-            age: d.age !== '' ? Number(d.age) : null,
+            age: d.age !== "" ? Number(d.age) : null,
         }));
         form.put(`/affiliates/submissions/${submission.id}`, {
             preserveScroll: true,
@@ -2455,7 +2455,7 @@ function EditAffiliateModal({
                             <input
                                 value={form.data.full_name}
                                 onChange={(e) =>
-                                    form.setData('full_name', e.target.value)
+                                    form.setData("full_name", e.target.value)
                                 }
                                 required
                                 className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
@@ -2471,7 +2471,7 @@ function EditAffiliateModal({
                                 max={120}
                                 value={form.data.age}
                                 onChange={(e) =>
-                                    form.setData('age', e.target.value)
+                                    form.setData("age", e.target.value)
                                 }
                                 className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                             />
@@ -2486,7 +2486,7 @@ function EditAffiliateModal({
                             <input
                                 value={form.data.whatsapp}
                                 onChange={(e) =>
-                                    form.setData('whatsapp', e.target.value)
+                                    form.setData("whatsapp", e.target.value)
                                 }
                                 className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                             />
@@ -2498,7 +2498,7 @@ function EditAffiliateModal({
                             <select
                                 value={form.data.status}
                                 onChange={(e) =>
-                                    form.setData('status', e.target.value)
+                                    form.setData("status", e.target.value)
                                 }
                                 className="mt-1 w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
                             >
@@ -2519,7 +2519,7 @@ function EditAffiliateModal({
                                 value={form.data.tiktok_username}
                                 onChange={(e) =>
                                     form.setData(
-                                        'tiktok_username',
+                                        "tiktok_username",
                                         e.target.value,
                                     )
                                 }
@@ -2534,7 +2534,7 @@ function EditAffiliateModal({
                                 value={form.data.shopee_username}
                                 onChange={(e) =>
                                     form.setData(
-                                        'shopee_username',
+                                        "shopee_username",
                                         e.target.value,
                                     )
                                 }
@@ -2551,7 +2551,7 @@ function EditAffiliateModal({
                             rows={3}
                             value={form.data.internal_notes}
                             onChange={(e) =>
-                                form.setData('internal_notes', e.target.value)
+                                form.setData("internal_notes", e.target.value)
                             }
                             placeholder="Catatan bahan konten, performa, atau reward affiliate..."
                             className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
@@ -2573,8 +2573,8 @@ function EditAffiliateModal({
                         >
                             <Save />
                             {form.processing
-                                ? 'Menyimpan...'
-                                : 'Simpan Perubahan'}
+                                ? "Menyimpan..."
+                                : "Simpan Perubahan"}
                         </button>
                     </div>
                 </form>
