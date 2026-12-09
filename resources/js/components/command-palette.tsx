@@ -175,7 +175,8 @@ function quickRoutesForRole(role: string): PaletteEntry[] {
             id: "nav-offline-event",
             group: "Navigasi Cepat",
             title: "Acara Offline / Event Penjualan",
-            subtitle: "Catat, edit, dan pantau transaksi booth atau acara offline",
+            subtitle:
+                "Catat, edit, dan pantau transaksi booth atau acara offline",
             href: "/orders?channel=offline_event",
             keywords: "acara event offline booth pameran edit",
             icon: CalendarDays,
@@ -297,6 +298,16 @@ function quickRoutesForRole(role: string): PaletteEntry[] {
                 href: "/reports/executive-print?period=30d",
                 keywords: "pdf cetak laporan eksekutif print",
                 icon: Printer,
+            },
+            {
+                id: "nav-accurate",
+                group: "Keuangan Owner",
+                title: "Accurate dan Analisis AI",
+                subtitle:
+                    "Impor Faktur, Histori Bank, lalu minta AI membaca omzet dan biaya",
+                href: "/accurate",
+                keywords: "accurate faktur impor excel analisis ai bank biaya",
+                icon: Sparkles,
             },
             {
                 id: "nav-audit",

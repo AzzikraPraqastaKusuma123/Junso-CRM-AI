@@ -852,7 +852,6 @@ export function ScheduleEditModal({
             width="28rem"
         >
             <form onSubmit={save}>
-
                 <div className="grid grid-cols-2 gap-2.5">
                     <label className="block">
                         <span className="mb-1 block text-[11px] font-semibold text-text-muted">

@@ -2554,7 +2554,6 @@ function CreateTaskModal({
     return (
         <SidePanel title="Buat Catatan Baru" onClose={onClose}>
             <div>
-
                 <form onSubmit={submit} className="space-y-3.5">
                     <AssigneePicker
                         assignees={employees}

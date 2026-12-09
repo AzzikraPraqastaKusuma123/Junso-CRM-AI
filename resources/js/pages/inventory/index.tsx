@@ -1,5 +1,4 @@
 import { Head, router, useForm, usePage } from "@inertiajs/react";
-import { SidePanel } from "@/components/side-panel";
 import {
     ArrowRightLeft,
     Download,
@@ -19,6 +18,11 @@ import {
     WorkflowStepsBar,
 } from "@/components/ui";
 import { useAccess } from "@/components/activity-feed";
+import { EventSalePanel } from "@/components/event-sale-panel";
+import type { EventSkuOption } from "@/components/event-sale-panel";
+import { SidePanel } from "@/components/side-panel";
+import { StockOutflowSection } from "@/components/stock-outflow";
+import type { StockOutflow } from "@/components/stock-outflow";
 import { channelBadgeClass, formatDateTime, formatRupiah } from "@/lib/format";
 import type { SharedProps } from "@/types";
 
@@ -132,6 +136,8 @@ type InventoryProps = SharedProps & {
     }>;
     movements: MovementRow[];
     filters: { search: string; filter: string };
+    outflow?: StockOutflow;
+    eventSkus?: EventSkuOption[];
 };
 
 export default function InventoryIndex() {
@@ -146,6 +152,8 @@ export default function InventoryIndex() {
         channelOptions = [],
         movements,
         filters,
+        outflow,
+        eventSkus = [],
     } = usePage<InventoryProps>().props;
     const canViewReports = Boolean(auth.user?.can_view_reports);
     // Semua peran yang membuka halaman ini melihat tombol ubah; tanpa izin,
@@ -173,6 +181,13 @@ export default function InventoryIndex() {
     const [search, setSearch] = useState(filters.search);
     const [showCreate, setShowCreate] = useState(false);
     const [showImportCsv, setShowImportCsv] = useState(false);
+    const [showEventPanel, setShowEventPanel] = useState(false);
+    const role = auth.user?.role;
+    const canOpenEvent = role === "owner" || role === "karyawan";
+    const openEventPanel = () =>
+        role === "owner"
+            ? setShowEventPanel(true)
+            : guard("orders.event_input", () => setShowEventPanel(true));
     const [editing, setEditing] = useState<SkuRow | null>(null);
     const [linking, setLinking] = useState<SkuRow | null>(null);
     const [remapping, setRemapping] = useState<{
@@ -338,6 +353,23 @@ export default function InventoryIndex() {
                         },
                     ]}
                 />
+
+                {outflow ? (
+                    <StockOutflowSection
+                        data={outflow}
+                        onInputEvent={canOpenEvent ? openEventPanel : undefined}
+                        eventLocked={
+                            role !== "owner" && !can("orders.event_input")
+                        }
+                    />
+                ) : null}
+
+                {showEventPanel && (
+                    <EventSalePanel
+                        skus={eventSkus}
+                        onClose={() => setShowEventPanel(false)}
+                    />
+                )}
 
                 {webOverview && (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface px-4 py-3 text-xs shadow-xs">
@@ -1185,10 +1217,7 @@ function ImportAccurateCsvModal({
 
     return (
         <SidePanel onClose={onClose}>
-            <form
-                onSubmit={submit}
-                className="space-y-4"
-            >
+            <form onSubmit={submit} className="space-y-4">
                 <div className="border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">
                         Impor Excel Accurate Online
@@ -1211,8 +1240,8 @@ function ImportAccurateCsvModal({
                         <strong className="text-text-primary">
                             Histori Bank
                         </strong>
-                        . Sistem otomatis memperbarui SKU, memotong stok
-                        gudang, dan mencegah pemotongan ganda.
+                        . Sistem otomatis memperbarui SKU, memotong stok gudang,
+                        dan mencegah pemotongan ganda.
                     </p>
                 </div>
 
@@ -1390,10 +1419,7 @@ function AccurateSkuFormModal({
 
     return (
         <SidePanel onClose={onClose}>
-            <form
-                onSubmit={submit}
-                className="space-y-4"
-            >
+            <form onSubmit={submit} className="space-y-4">
                 <div className="border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">
                         {mode === "create"
@@ -1411,7 +1437,10 @@ function AccurateSkuFormModal({
                 <div className="flex gap-1.5 rounded-xl border border-border-subtle bg-surface-muted/50 p-1 text-xs font-semibold">
                     {[
                         { id: "umum" as const, label: "1. Umum & Jenis" },
-                        { id: "penjualan" as const, label: "2. Penjualan & Stok" },
+                        {
+                            id: "penjualan" as const,
+                            label: "2. Penjualan & Stok",
+                        },
                         { id: "akun" as const, label: "3. Akun Perkiraan" },
                     ].map((t) => (
                         <button
@@ -1467,7 +1496,10 @@ function AccurateSkuFormModal({
                                 <select
                                     value={form.data.item_type}
                                     onChange={(e) =>
-                                        form.setData("item_type", e.target.value)
+                                        form.setData(
+                                            "item_type",
+                                            e.target.value,
+                                        )
                                     }
                                     className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
                                 >
@@ -1921,10 +1953,7 @@ function LinkListingModal({
 
     return (
         <SidePanel onClose={onClose}>
-            <form
-                onSubmit={submit}
-                className="space-y-4"
-            >
+            <form onSubmit={submit} className="space-y-4">
                 <div className="border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">
                         Tautkan {sku.sku} ke Toko / Marketplace
@@ -2054,10 +2083,7 @@ function AdjustStockModal({
 
     return (
         <SidePanel onClose={onClose}>
-            <form
-                onSubmit={submit}
-                className="space-y-4"
-            >
+            <form onSubmit={submit} className="space-y-4">
                 <h2 className="text-base font-semibold text-text-primary">
                     Ubah Jumlah Stok ({sku.sku})
                 </h2>
@@ -2154,10 +2180,7 @@ function RemapListingModal({
 
     return (
         <SidePanel onClose={onClose}>
-            <form
-                onSubmit={submit}
-                className="space-y-4"
-            >
+            <form onSubmit={submit} className="space-y-4">
                 <div className="border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">
                         Pindahkan / Gabungkan SKU Toko Online

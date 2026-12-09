@@ -68,14 +68,13 @@ export function StockOutflowSection({
 }) {
     const [showAll, setShowAll] = useState(false);
     const channels = [...data.channels].sort(
-        (a, b) =>
-            CHANNEL_ORDER.indexOf(a.code) - CHANNEL_ORDER.indexOf(b.code),
+        (a, b) => CHANNEL_ORDER.indexOf(a.code) - CHANNEL_ORDER.indexOf(b.code),
     );
     const max30 = Math.max(1, ...channels.map((c) => c.pcs_30d));
     const products = showAll ? data.products : data.products.slice(0, 8);
 
     return (
-        <section className="min-w-0 rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs sm:p-5">
+        <section className="@container min-w-0 rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs sm:p-5">
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                     <h2 className="text-[15px] font-semibold tracking-tight text-text-primary">
@@ -114,15 +113,13 @@ export function StockOutflowSection({
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-                <div className="grid grid-cols-3 gap-2 lg:grid-cols-1">
+            <div className="grid grid-cols-1 gap-3 @4xl:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+                <div className="grid grid-cols-3 gap-2 @4xl:grid-cols-1">
                     <Stat
                         label="Menunggu dikemas"
                         value={`${num(data.totals.waiting_orders)} pesanan`}
                         hint={`${num(data.totals.waiting_pcs)} pcs`}
-                        tone={
-                            data.totals.waiting_orders > 0 ? "warn" : "plain"
-                        }
+                        tone={data.totals.waiting_orders > 0 ? "warn" : "plain"}
                     />
                     <Stat
                         label="Stok keluar 7 hari"
@@ -134,7 +131,7 @@ export function StockOutflowSection({
                     />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+                <div className="grid grid-cols-2 content-start gap-2 self-start @2xl:grid-cols-4">
                     {channels.map((c) => (
                         <div
                             key={c.code}
@@ -172,7 +169,7 @@ export function StockOutflowSection({
                 </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <div className="mt-4 grid grid-cols-1 gap-4 @5xl:grid-cols-2">
                 <div className="min-w-0">
                     <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-text-primary">
                         <PackageCheck className="h-3.5 w-3.5 text-navy" />

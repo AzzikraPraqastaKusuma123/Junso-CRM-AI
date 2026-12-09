@@ -1,4 +1,4 @@
-@import 'tailwindcss';
+@import "tailwindcss";
 
 @source '../views';
 @source '../js';
@@ -47,13 +47,17 @@
 
     /* Bayangan berlapis halus dan konsisten */
     --shadow-xs: 0 1px 2px rgb(9 16 58 / 0.04), 0 1px 1px rgb(9 16 58 / 0.02);
-    --shadow-sm: 0 2px 4px -1px rgb(9 16 58 / 0.05), 0 1px 2px rgb(9 16 58 / 0.04);
-    --shadow-md: 0 8px 20px -6px rgb(9 16 58 / 0.09), 0 2px 6px -2px rgb(9 16 58 / 0.04);
-    --shadow-xl: 0 20px 44px -12px rgb(9 16 58 / 0.22), 0 6px 14px -4px rgb(9 16 58 / 0.08);
+    --shadow-sm:
+        0 2px 4px -1px rgb(9 16 58 / 0.05), 0 1px 2px rgb(9 16 58 / 0.04);
+    --shadow-md:
+        0 8px 20px -6px rgb(9 16 58 / 0.09), 0 2px 6px -2px rgb(9 16 58 / 0.04);
+    --shadow-xl:
+        0 20px 44px -12px rgb(9 16 58 / 0.22),
+        0 6px 14px -4px rgb(9 16 58 / 0.08);
 
-    --font-display: 'Inter', ui-sans-serif, system-ui, sans-serif;
-    --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
@@ -71,7 +75,7 @@
         background-color: var(--color-surface-muted);
         color: var(--color-text-primary);
         /* cv11: huruf "a" satu tingkat, ss03: angka lebih rapi untuk dasbor */
-        font-feature-settings: 'cv11', 'ss03';
+        font-feature-settings: "cv11", "ss03";
         letter-spacing: -0.003em;
     }
 
@@ -165,14 +169,14 @@
 }
 
 @layer base {
-  @media (pointer: coarse) {
-    .overflow-x-auto {
-        scrollbar-width: none;
+    @media (pointer: coarse) {
+        .overflow-x-auto {
+            scrollbar-width: none;
+        }
+        .overflow-x-auto::-webkit-scrollbar {
+            display: none;
+        }
     }
-    .overflow-x-auto::-webkit-scrollbar {
-        display: none;
-    }
-  }
 }
 
 /*
@@ -180,11 +184,11 @@
  * (data-sidebar="rail") atau otomatis di layar tablet (data-sidebar="auto").
  */
 @custom-variant rail {
-    :where([data-sidebar='rail']) & {
+    :where([data-sidebar="rail"]) & {
         @slot;
     }
     @media (width >= 48rem) and (width < 64rem) {
-        :where([data-sidebar='auto']) & {
+        :where([data-sidebar="auto"]) & {
             @slot;
         }
     }
@@ -195,7 +199,7 @@
  * bergeser ke kiri supaya tetap terlihat di samping panel.
  */
 @media (width >= 64rem) {
-    body[data-side-panel='open'] main {
+    body[data-side-panel="open"] main {
         padding-right: calc(var(--side-panel-width, 30rem) + 1.5rem);
         max-width: none;
         transition: padding-right 0.2s ease;

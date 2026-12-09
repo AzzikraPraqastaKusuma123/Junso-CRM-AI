@@ -215,7 +215,8 @@ class InventoryController extends Controller
                     'stock_on_hand' => $s->stock_on_hand,
                     'is_sellable' => $s->is_sellable,
                 ])->all(),
-        ]);    }
+        ]);
+    }
 
     public function storeSku(Request $request): RedirectResponse
     {

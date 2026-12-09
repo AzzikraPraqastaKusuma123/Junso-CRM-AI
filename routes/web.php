@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccessController;
+use App\Http\Controllers\AccurateController;
 use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AdminTokenMonitorController;
 use App\Http\Controllers\AffiliateHubController;
@@ -179,6 +180,8 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/reports/export', [DashboardController::class, 'exportCsv'])->name('reports.export');
         Route::get('/reports/executive-print', [DashboardController::class, 'executivePrint'])->name('reports.executive-print');
         Route::get('/owner/audit', [UserManagementController::class, 'ownerAudit'])->name('owner.audit');
+        Route::get('/accurate', [AccurateController::class, 'index'])->name('accurate.index');
+        Route::post('/accurate/analyze', [AccurateController::class, 'analyze'])->middleware('throttle:6,10')->name('accurate.analyze');
 
         Route::post('/tasks/{dailyTask}/repeat-today', [DailyTaskController::class, 'duplicateToday'])->name('tasks.repeat-today');
         Route::patch('/tasks/{dailyTask}/pin', [DailyTaskController::class, 'togglePin'])->name('tasks.pin');

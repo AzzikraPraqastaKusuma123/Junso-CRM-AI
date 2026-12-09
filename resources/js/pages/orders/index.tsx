@@ -1404,18 +1404,15 @@ function ImportMarketplaceCsvModal({
 
     return (
         <SidePanel onClose={onClose}>
-            <form
-                onSubmit={submit}
-                className="space-y-4"
-            >
+            <form onSubmit={submit} className="space-y-4">
                 <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
                     <div>
                         <h2 className="text-base font-semibold text-text-primary">
                             Impor Pesanan Shopee, TikTok, atau Accurate
                         </h2>
                         <p className="mt-1 text-xs text-text-muted">
-                            Mendukung file Excel/CSV ekspor Shopee Seller Centre,
-                            TikTok Shop Seller Center, serta{" "}
+                            Mendukung file Excel/CSV ekspor Shopee Seller
+                            Centre, TikTok Shop Seller Center, serta{" "}
                             <strong className="text-text-primary">
                                 Faktur Penjualan Accurate (.xlsx multi-sheet)
                             </strong>

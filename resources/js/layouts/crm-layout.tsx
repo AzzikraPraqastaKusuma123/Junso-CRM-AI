@@ -34,6 +34,8 @@ import {
     VolumeX,
     X,
     LifeBuoy,
+    ChevronDown,
+    Sparkles,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -66,6 +68,8 @@ type NavItem = {
 type NavGroup = { title?: string; items: NavItem[] };
 
 const COLLAPSE_KEY = "junso.sidebar.collapsed";
+/** Grup menu yang dilipat pengguna, disimpan per perangkat. */
+const NAV_CLOSED_KEY = "junso.nav.closed.v1";
 const SOUND_KEY = "junso.sound.enabled";
 
 function playAlertChime() {
@@ -121,6 +125,28 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
     const [collapsed, setCollapsed] = useState(false);
     const [isDesktop, setIsDesktop] = useState(true);
     const [tabletExpanded, setTabletExpanded] = useState(false);
+    const [closedGroups, setClosedGroups] = useState<string[]>([]);
+
+    useEffect(() => {
+        try {
+            const raw = window.localStorage.getItem(NAV_CLOSED_KEY);
+            const parsed: unknown = raw ? JSON.parse(raw) : [];
+            if (Array.isArray(parsed)) {
+                setClosedGroups(parsed.filter((v) => typeof v === "string"));
+            }
+        } catch {
+            // Data rusak diabaikan, semua grup terbuka.
+        }
+    }, []);
+
+    const toggleGroup = (title: string) =>
+        setClosedGroups((prev) => {
+            const next = prev.includes(title)
+                ? prev.filter((t) => t !== title)
+                : [...prev, title];
+            window.localStorage.setItem(NAV_CLOSED_KEY, JSON.stringify(next));
+            return next;
+        });
 
     // Dibaca setelah mount agar markup awal sama dengan server (tanpa hydration mismatch).
     useEffect(() => {
@@ -467,27 +493,18 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
 
             return {
                 groups: [
+                    { items: [beranda("/admin"), alertsItem, laporanAi] },
                     {
-                        items: [
-                            beranda("/admin"),
-                            alertsItem,
-                            tokensItem,
-                            backupItem,
-                        ],
+                        title: "Koneksi dan Sinkron",
+                        items: [toko, tokensItem, log],
                     },
                     {
-                        title: "Katalog & Kanal",
-                        items: [
-                            toko,
-                            produkAdmin,
-                            live,
-                            affiliate,
-                            affiliateForms,
-                        ],
+                        title: "Akun dan Keamanan",
+                        items: [akun, setelan, backupItem],
                     },
                     {
-                        title: "Kontrol & Sistem",
-                        items: [akun, log, laporanAi, setelan],
+                        title: "Data Toko",
+                        items: [produkAdmin, affiliate, affiliateForms, live],
                     },
                 ],
                 mobileSlots: [beranda("/admin"), alertsItem, tokensItem, toko],
@@ -499,26 +516,28 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 groups: [
                     { items: [beranda("/owner"), not] },
                     {
-                        title: "Penjualan & Acara",
-                        items: [
-                            pesanan,
-                            acaraOffline,
-                            pelanggan,
-                            live,
-                            analisis,
-                            affiliate,
-                            affiliateForms,
-                        ],
+                        title: "Penjualan",
+                        items: [pesanan, acaraOffline, pelanggan, analisis],
                     },
-                    { title: "Persediaan & Gudang", items: [stok, gudang] },
                     {
-                        title: "Keuangan & Kontrol",
+                        title: "Marketing",
+                        items: [live, affiliate, affiliateForms],
+                    },
+                    { title: "Gudang", items: [stok, gudang] },
+                    {
+                        title: "Keuangan dan Kontrol",
                         items: [
                             {
                                 label: "Keuangan",
                                 shortLabel: "Profit",
                                 href: "/finance",
                                 icon: Calculator,
+                            },
+                            {
+                                label: "Accurate dan AI",
+                                shortLabel: "Accurate",
+                                href: "/accurate",
+                                icon: Sparkles,
                             },
                             {
                                 label: "Audit Login",
@@ -537,18 +556,17 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             groups: [
                 { items: [beranda("/karyawan"), not] },
                 {
-                    title: "Penjualan & Acara",
-                    items: [
-                        pesanan,
-                        acaraOffline,
-                        pelanggan,
-                        live,
-                        analisis,
-                        affiliate,
-                        affiliateForms,
-                    ],
+                    title: "Kerja Harian",
+                    items: [pesanan, acaraOffline, stok],
                 },
-                { title: "Persediaan & Gudang", items: [stok, gudang] },
+                {
+                    title: "Konten dan Affiliate",
+                    items: [live, affiliate, affiliateForms],
+                },
+                {
+                    title: "Data Lainnya",
+                    items: [pelanggan, analisis, gudang],
+                },
             ],
             mobileSlots: [beranda("/karyawan"), not, pesanan, stok],
         };
@@ -718,25 +736,57 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 aria-label="Menu utama"
                 className="no-scrollbar flex-1 overflow-y-auto px-3 pt-2 pb-4 rail:px-2"
             >
-                {groups.map((group, i) => (
-                    <div
-                        key={group.title ?? `g${i}`}
-                        className={
-                            i > 0
-                                ? "mt-5 rail:mt-3 rail:border-t rail:border-white/10 rail:pt-3"
-                                : ""
-                        }
-                    >
-                        {group.title && (
-                            <p className="mb-1.5 px-3 text-[10px] font-semibold tracking-[0.1em] text-white/40 uppercase rail:sr-only">
-                                {group.title}
-                            </p>
-                        )}
-                        <div className="space-y-0.5">
-                            {group.items.map((item) => renderNavItem(item))}
+                {groups.map((group, i) => {
+                    const title = group.title;
+                    // Grup dengan halaman aktif selalu terbuka.
+                    const isClosed =
+                        title !== undefined &&
+                        closedGroups.includes(title) &&
+                        !group.items.some((item) => isActive(item.href));
+                    const hiddenBadges = isClosed
+                        ? group.items.reduce(
+                              (sum, item) => sum + (item.badge ?? 0),
+                              0,
+                          )
+                        : 0;
+
+                    return (
+                        <div
+                            key={title ?? `g${i}`}
+                            className={
+                                i > 0
+                                    ? "mt-4 rail:mt-3 rail:border-t rail:border-white/10 rail:pt-3"
+                                    : ""
+                            }
+                        >
+                            {title && (
+                                <button
+                                    type="button"
+                                    onClick={() => toggleGroup(title)}
+                                    aria-expanded={!isClosed}
+                                    className="mb-1 flex w-full items-center gap-1.5 rounded-md px-3 py-1 text-left text-[10px] font-semibold tracking-[0.1em] text-white/45 uppercase transition-colors hover:text-white/80 rail:sr-only"
+                                >
+                                    <span className="flex-1 truncate">
+                                        {title}
+                                    </span>
+                                    {hiddenBadges > 0 && (
+                                        <span className="rounded-full bg-white/15 px-1.5 text-[10px] tracking-normal text-white/90 tabular-nums">
+                                            {hiddenBadges}
+                                        </span>
+                                    )}
+                                    <ChevronDown
+                                        className={`h-3 w-3 shrink-0 transition-transform ${isClosed ? "-rotate-90" : ""}`}
+                                    />
+                                </button>
+                            )}
+                            <div
+                                className={`space-y-0.5 ${isClosed ? "hidden rail:block" : ""}`}
+                            >
+                                {group.items.map((item) => renderNavItem(item))}
+                            </div>
                         </div>
-                    </div>
-                ))}
+                    );
+                })}
             </nav>
 
             <div className="relative shrink-0 border-t border-white/10 p-2.5">
