@@ -7,9 +7,14 @@ use App\Models\Channel;
 use App\Models\ErpExpense;
 use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
+use App\Services\AccurateInventoryService;
+use App\Services\AccurateReportImportService;
 use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
+use App\Services\CrmSettingsService;
 use App\Services\ErpReportService;
+use App\Services\InventoryService;
+use App\Services\OmnichannelSyncService;
 use App\Services\ShopeeFinanceSyncService;
 use App\Services\TikTokFinanceSyncService;
 use Illuminate\Http\RedirectResponse;
@@ -126,7 +131,24 @@ class FinanceErpController extends Controller
             'title' => ['required', 'string', 'max:180'],
             'amount' => ['required', 'integer', 'min:1'],
             'note' => ['nullable', 'string', 'max:500'],
+            'voucher_no' => ['nullable', 'string', 'max:60'],
+            'transaction_no' => ['nullable', 'string', 'max:60'],
+            'bank_name' => ['nullable', 'string', 'max:80'],
         ]);
+
+        $noteParts = [];
+        $voucherNo = trim((string) ($validated['voucher_no'] ?? ''));
+        $bankName = trim((string) ($validated['bank_name'] ?? ''));
+        $transNo = trim((string) ($validated['transaction_no'] ?? ''));
+        $rawNote = trim((string) ($validated['note'] ?? ''));
+        if ($voucherNo !== '') {
+            $noteParts[] = "[Accurate {$voucherNo}]".($bankName !== '' ? " {$bankName}" : '').($transNo !== '' ? " · {$transNo}" : '');
+        } elseif ($bankName !== '' || $transNo !== '') {
+            $noteParts[] = trim("{$bankName} {$transNo}");
+        }
+        if ($rawNote !== '') {
+            $noteParts[] = $rawNote;
+        }
 
         ErpExpense::query()->create([
             'expense_date' => $validated['expense_date'],
@@ -134,7 +156,7 @@ class FinanceErpController extends Controller
             'channel_id' => $validated['channel_id'] ?? null,
             'title' => trim($validated['title']),
             'amount' => (int) $validated['amount'],
-            'note' => isset($validated['note']) && trim($validated['note']) !== '' ? trim($validated['note']) : null,
+            'note' => $noteParts !== [] ? mb_substr(implode(' — ', $noteParts), 0, 500) : null,
             'created_by' => $request->user()?->id,
         ]);
 
@@ -147,6 +169,33 @@ class FinanceErpController extends Controller
         $expense->delete();
 
         return back()->with('success', "Catatan pengeluaran \"{$title}\" dihapus.");
+    }
+
+    public function importAccurateBank(
+        Request $request,
+        AccurateInventoryService $accurate,
+        InventoryService $inventory,
+        CrmSettingsService $settings,
+        AccurateReportImportService $reports,
+        OmnichannelSyncService $sync,
+    ): RedirectResponse {
+        $request->validate([
+            'csv_file' => ['required', 'file', 'mimes:xlsx,csv,txt', 'max:10240'],
+        ], [
+            'csv_file.required' => 'Pilih file Excel Histori Bank / laporan Accurate terlebih dahulu.',
+            'csv_file.mimes' => 'File harus berformat Excel .xlsx atau .csv.',
+        ]);
+
+        $res = $accurate->importCsv(
+            file: $request->file('csv_file'),
+            inventory: $inventory,
+            settings: $settings,
+            reports: $reports,
+            sync: $sync,
+            userId: $request->user()?->id,
+        );
+
+        return back()->with('success', (string) ($res['summary_message'] ?? 'Impor file Accurate selesai.'));
     }
 
     public function updateSkuCosts(Request $request): RedirectResponse

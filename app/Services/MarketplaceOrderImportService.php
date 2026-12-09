@@ -21,15 +21,36 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 class MarketplaceOrderImportService
 {
     /**
-     * @return array{imported: int, items: int, skipped: int}
+     * @return array{imported: int, items: int, skipped: int, summary_message?: string}
      */
     public function importCsv(
         Channel $channel,
         UploadedFile $file,
         OmnichannelSyncService $sync,
     ): array {
-        // Excel .xlsx maupun CSV lama dibaca menjadi baris yang sama.
-        $lines = SpreadsheetReader::rows($file);
+        $sheets = SpreadsheetReader::xlsxSheets($file);
+        if ($sheets !== []) {
+            $reports = app(AccurateReportImportService::class);
+            if ($reports->detectReportTypeFromSheets($sheets) === 'faktur_penjualan') {
+                $res = $reports->importFakturPenjualan(
+                    sheets: $sheets,
+                    inventory: app(InventoryService::class),
+                    settings: app(CrmSettingsService::class),
+                    sync: $sync,
+                );
+
+                return [
+                    'imported' => (int) $res['orders_imported'],
+                    'items' => (int) $res['stock_deductions'],
+                    'skipped' => (int) $res['orders_skipped_existing'],
+                    'summary_message' => (string) $res['summary_message'],
+                ];
+            }
+            $lines = $sheets[0]['rows'] ?? [];
+        } else {
+            // Excel .xlsx maupun CSV lama dibaca menjadi baris yang sama.
+            $lines = SpreadsheetReader::rows($file);
+        }
 
         if (count($lines) < 2) {
             return ['imported' => 0, 'items' => 0, 'skipped' => 0];
@@ -168,10 +189,12 @@ class MarketplaceOrderImportService
             /** @var MasterSku $sku */
             $sku = MasterSku::query()->findOrFail((int) $row['master_sku_id']);
             $qty = max(1, (int) ($row['qty'] ?? 1));
-            $unitPrice = isset($row['unit_price']) && $row['unit_price'] !== null && (int) $row['unit_price'] > 0
+            $unitPrice = isset($row['unit_price']) && $row['unit_price'] !== null && (int) $row['unit_price'] >= 0
                 ? (int) $row['unit_price']
                 : max(0, $sku->price);
-            $lineTotal = $unitPrice * $qty;
+            $rawLine = $unitPrice * $qty;
+            $itemDiscount = max(0, min($rawLine, (int) ($row['discount_amount'] ?? 0)));
+            $lineTotal = max(0, $rawLine - $itemDiscount);
             $subtotal += $lineTotal;
 
             $normalizedItems[] = [
@@ -211,12 +234,18 @@ class MarketplaceOrderImportService
         $eventName = isset($data['event_name']) && trim((string) $data['event_name']) !== ''
             ? trim((string) $data['event_name'])
             : null;
+        $shippingProvider = isset($data['shipping_provider']) && trim((string) $data['shipping_provider']) !== ''
+            ? trim((string) $data['shipping_provider'])
+            : ($eventName ?: $channel->code->value);
         $paymentMethod = isset($data['payment_method']) && trim((string) $data['payment_method']) !== ''
             ? trim((string) $data['payment_method'])
             : null;
         $notes = isset($data['notes']) && trim((string) $data['notes']) !== ''
             ? trim((string) $data['notes'])
             : null;
+        $orderedAtIso = isset($data['ordered_at']) && trim((string) $data['ordered_at']) !== ''
+            ? \Illuminate\Support\Carbon::parse((string) $data['ordered_at'], 'Asia/Jakarta')->setTime(12, 0)->toIso8601String()
+            : now()->toIso8601String();
 
         return $sync->upsertNormalizedOrder($channel, [
             'external_order_id' => $orderNo,
@@ -232,7 +261,7 @@ class MarketplaceOrderImportService
             'gross_amount' => $gross,
             'net_payout' => max(0, $gross - $fee),
             'fee_source' => $feeSource,
-            'shipping_provider' => $eventName ?: $channel->code->value,
+            'shipping_provider' => $shippingProvider,
             'shipping_service' => $paymentMethod,
             'airwaybill_number' => isset($data['airwaybill_number']) && trim((string) $data['airwaybill_number']) !== ''
                 ? trim((string) $data['airwaybill_number'])
@@ -244,7 +273,7 @@ class MarketplaceOrderImportService
             'shipping_city' => isset($data['shipping_city']) && trim((string) $data['shipping_city']) !== ''
                 ? trim((string) $data['shipping_city'])
                 : null,
-            'ordered_at' => now()->toIso8601String(),
+            'ordered_at' => $orderedAtIso,
             'items' => $normalizedItems,
             'raw_payload' => array_filter([
                 'source' => 'manual_entry',

@@ -89,9 +89,8 @@ if (
 
 createInertiaApp({
     title: (title) => {
-        if (!title) return "Junso CRM";
-        if (title.includes("JUNSO Official")) return title;
-        return `${title} — Junso CRM`;
+        if (title && title.includes("JUNSO Official")) return title;
+        return "CRM Junso";
     },
     layout: (name) =>
         name.startsWith("auth/") || name.startsWith("public/")

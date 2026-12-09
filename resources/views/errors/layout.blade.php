@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>@yield('code') · Junso CRM</title>
+    <title>CRM Junso</title>
     <link rel="icon" href="/icons/junso-app-icon.svg" type="image/svg+xml">
     <style>
         *{box-sizing:border-box;margin:0}

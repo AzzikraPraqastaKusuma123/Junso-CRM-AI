@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Junso CRM — Omnichannel Hub",
-  "short_name": "Junso CRM",
+  "name": "CRM Junso",
+  "short_name": "CRM Junso",
   "description": "Dasbor penjualan harian, bulanan, tahunan, kontrol stok SKU, dan CRM pelanggan lintas kanal (Website junso.id, Shopee, TikTok Shop).",
   "start_url": "/",
   "scope": "/",

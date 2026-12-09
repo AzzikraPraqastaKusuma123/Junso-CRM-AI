@@ -10,6 +10,7 @@ use App\Models\MasterSku;
 use App\Models\OmnichannelOrderItem;
 use App\Models\SkuBundleItem;
 use App\Services\AccurateInventoryService;
+use App\Services\AccurateReportImportService;
 use App\Services\Channels\WebsiteJunsoAdapter;
 use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
@@ -65,6 +66,7 @@ class InventoryController extends Controller
                     'category_name' => $sku->category_name,
                     'item_type' => $sku->item_type ?: 'INV',
                     'unit' => $sku->unit ?: ($sku->is_bundle ? 'Paket' : 'PCS'),
+                    'accounting_codes' => $sku->resolvedAccountingCodes(),
                     // Harga jual boleh dilihat semua peran; modal & kemasan khusus Owner.
                     'price' => $sku->price,
                     'cost_price' => $canViewFinancials ? $sku->effectiveCostPrice() : null,
@@ -168,12 +170,24 @@ class InventoryController extends Controller
             ])
             ->all();
 
+        $categoryOptions = MasterSku::query()
+            ->whereNotNull('category_name')
+            ->where('category_name', '!=', '')
+            ->distinct()
+            ->orderBy('category_name')
+            ->pluck('category_name')
+            ->merge(['Skincare', 'Bundling Package', 'Umum'])
+            ->unique()
+            ->values()
+            ->all();
+
         return Inertia::render('inventory/index', [
             'skus' => $skus,
             'summaryCounts' => $summaryCounts,
             'webOverview' => $webOverview,
             'componentOptions' => $componentOptions,
             'allSkuOptions' => $allSkuOptions,
+            'categoryOptions' => $categoryOptions,
             'channelOptions' => Channel::query()->orderBy('id')->get(['id', 'code', 'name'])
                 ->map(fn (Channel $c): array => [
                     'id' => $c->id,
@@ -192,6 +206,7 @@ class InventoryController extends Controller
             'accurate_code' => ['nullable', 'string', 'max:64'],
             'name' => ['required', 'string', 'max:150'],
             'category_name' => ['nullable', 'string', 'max:100'],
+            'item_type' => ['nullable', 'string', 'in:INV,NON,SVC,GRP'],
             'unit' => ['nullable', 'string', 'max:24'],
             'price' => ['required', 'integer', 'min:0'],
             'cost_price' => ['nullable', 'integer', 'min:0'],
@@ -201,6 +216,9 @@ class InventoryController extends Controller
             'safety_buffer' => ['required', 'integer', 'min:0'],
             'is_bundle' => ['required', 'boolean'],
             'is_sellable' => ['nullable', 'boolean'],
+            'is_active' => ['nullable', 'boolean'],
+            'accounting_codes' => ['nullable', 'array'],
+            'accounting_codes.*' => ['nullable', 'string', 'max:32'],
             'bundle_items' => ['array'],
             'bundle_items.*.component_sku_id' => ['required_with:bundle_items', 'integer', 'exists:master_skus,id'],
             'bundle_items.*.qty' => ['required_with:bundle_items', 'integer', 'min:1'],
@@ -215,14 +233,20 @@ class InventoryController extends Controller
                 ? trim($validated['accurate_code'])
                 : $skuCode;
 
+            $accounts = $this->sanitizeAccountingCodes($validated['accounting_codes'] ?? null);
+
             $sku = MasterSku::query()->create([
                 'sku' => $skuCode,
                 'accurate_code' => $accurateCode,
                 'name' => $validated['name'],
                 'product_name' => $validated['name'],
-                'category_name' => $validated['category_name'] ?? null,
-                'item_type' => 'INV',
-                'unit' => $validated['unit'] ?? ($validated['is_bundle'] ? 'Paket' : 'PCS'),
+                'category_name' => trim((string) ($validated['category_name'] ?? '')) !== ''
+                    ? trim((string) $validated['category_name'])
+                    : null,
+                'item_type' => strtoupper(trim((string) ($validated['item_type'] ?? 'INV'))) ?: 'INV',
+                'unit' => trim((string) ($validated['unit'] ?? '')) !== ''
+                    ? trim((string) $validated['unit'])
+                    : ($validated['is_bundle'] ? 'Paket' : 'PCS'),
                 'price' => (int) $validated['price'],
                 'cost_price' => $canCost ? (int) ($validated['cost_price'] ?? 0) : 0,
                 'packaging_cost' => $canCost ? (int) ($validated['packaging_cost'] ?? 0) : 0,
@@ -230,10 +254,13 @@ class InventoryController extends Controller
                 'stock_on_hand' => $validated['is_bundle'] ? 0 : (int) $validated['stock_on_hand'],
                 'safety_buffer' => (int) $validated['safety_buffer'],
                 'is_bundle' => (bool) $validated['is_bundle'],
-                'is_sellable' => array_key_exists('is_sellable', $validated)
+                'is_sellable' => array_key_exists('is_sellable', $validated) && $validated['is_sellable'] !== null
                     ? (bool) $validated['is_sellable']
                     : strcasecmp((string) ($validated['category_name'] ?? ''), 'Umum') !== 0,
-                'is_active' => true,
+                'is_active' => array_key_exists('is_active', $validated) && $validated['is_active'] !== null
+                    ? (bool) $validated['is_active']
+                    : true,
+                'accounting_codes' => $accounts,
             ]);
 
             if ($validated['is_bundle']) {
@@ -270,6 +297,7 @@ class InventoryController extends Controller
             'name' => ['required', 'string', 'max:150'],
             'accurate_code' => ['nullable', 'string', 'max:64'],
             'category_name' => ['nullable', 'string', 'max:100'],
+            'item_type' => ['nullable', 'string', 'in:INV,NON,SVC,GRP'],
             'unit' => ['nullable', 'string', 'max:24'],
             'price' => ['required', 'integer', 'min:0'],
             'cost_price' => ['nullable', 'integer', 'min:0'],
@@ -278,6 +306,8 @@ class InventoryController extends Controller
             'is_active' => ['required', 'boolean'],
             'is_sellable' => ['nullable', 'boolean'],
             'is_bundle' => ['nullable', 'boolean'],
+            'accounting_codes' => ['nullable', 'array'],
+            'accounting_codes.*' => ['nullable', 'string', 'max:32'],
             'bundle_items' => ['nullable', 'array'],
             'bundle_items.*.component_sku_id' => ['required_with:bundle_items', 'integer', 'exists:master_skus,id'],
             'bundle_items.*.qty' => ['required_with:bundle_items', 'integer', 'min:1'],
@@ -315,6 +345,12 @@ class InventoryController extends Controller
             }
             if (array_key_exists('unit', $validated) && trim((string) $validated['unit']) !== '') {
                 $payload['unit'] = trim((string) $validated['unit']);
+            }
+            if (array_key_exists('item_type', $validated) && trim((string) $validated['item_type']) !== '') {
+                $payload['item_type'] = strtoupper(trim((string) $validated['item_type']));
+            }
+            if (array_key_exists('accounting_codes', $validated) && is_array($validated['accounting_codes'])) {
+                $payload['accounting_codes'] = $this->sanitizeAccountingCodes($validated['accounting_codes'], $masterSku->resolvedAccountingCodes());
             }
             if (array_key_exists('is_sellable', $validated) && $validated['is_sellable'] !== null) {
                 $payload['is_sellable'] = (bool) $validated['is_sellable'];
@@ -534,20 +570,59 @@ class InventoryController extends Controller
         AccurateInventoryService $accurate,
         InventoryService $inventory,
         CrmSettingsService $settings,
+        AccurateReportImportService $reports,
+        OmnichannelSyncService $sync,
     ): RedirectResponse {
         $request->validate([
-            'csv_file' => ['required', 'file', 'mimes:xlsx,csv,txt', 'max:5120'],
+            'csv_file' => ['required', 'file', 'mimes:xlsx,csv,txt', 'max:10240'],
         ], [
             'csv_file.required' => 'Pilih file Excel format Accurate terlebih dahulu.',
             'csv_file.mimes' => 'File harus berformat Excel .xlsx atau .csv.',
-            'csv_file.max' => 'Ukuran file maksimal 5 MB.',
+            'csv_file.max' => 'Ukuran file maksimal 10 MB.',
         ]);
 
-        $res = $accurate->importCsv($request->file('csv_file'), $inventory, $settings);
+        $res = $accurate->importCsv(
+            file: $request->file('csv_file'),
+            inventory: $inventory,
+            settings: $settings,
+            reports: $reports,
+            sync: $sync,
+            userId: $request->user()?->id,
+        );
 
         return back()->with(
             'success',
-            "Impor Accurate selesai: {$res['updated']} diperbarui, {$res['created']} item baru, {$res['skipped_duplicates']} baris duplikat dilewati."
+            (string) ($res['summary_message'] ?? "Impor Accurate selesai: {$res['updated']} diperbarui, {$res['created']} item baru, {$res['skipped_duplicates']} baris duplikat dilewati.")
         );
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $input
+     * @param  array<string, string>|null  $base
+     * @return array<string, string>
+     */
+    private function sanitizeAccountingCodes(?array $input, ?array $base = null): array
+    {
+        $defaults = $base ?? [
+            'barang_terkirim' => '110402',
+            'pembelian_belum_tertagih' => '210203',
+            'penjualan' => '400001',
+            'diskon_penjualan' => '400004',
+            'retur_penjualan' => '400003',
+            'retur_pembelian' => '110401',
+        ];
+
+        if (! is_array($input)) {
+            return $defaults;
+        }
+
+        foreach ($defaults as $key => $fallback) {
+            $val = trim((string) ($input[$key] ?? ''));
+            if ($val !== '') {
+                $defaults[$key] = $val;
+            }
+        }
+
+        return $defaults;
     }
 }

@@ -9,6 +9,7 @@ import {
     Save,
     Trash2,
     TrendingUp,
+    Upload,
 } from "lucide-react";
 import { useState } from "react";
 import {
@@ -146,6 +147,7 @@ export default function FinanceErpIndex() {
         "overview" | "cogs" | "expenses"
     >("overview");
     const [showExpenseModal, setShowExpenseModal] = useState(false);
+    const [showImportBankModal, setShowImportBankModal] = useState(false);
 
     const [costDrafts, setCostDrafts] = useState<
         Record<number, { cost_price: number; packaging_cost: number }>
@@ -261,6 +263,14 @@ export default function FinanceErpIndex() {
                                 <Printer className="h-3.5 w-3.5" />
                                 Cetak PDF
                             </Link>
+                            <button
+                                type="button"
+                                onClick={() => setShowImportBankModal(true)}
+                                className={btn.secondary}
+                            >
+                                <Upload className="h-3.5 w-3.5" />
+                                Impor Histori Bank
+                            </button>
                             <button
                                 type="button"
                                 onClick={() => setShowExpenseModal(true)}
@@ -977,6 +987,12 @@ export default function FinanceErpIndex() {
                         onClose={() => setShowExpenseModal(false)}
                     />
                 )}
+
+                {showImportBankModal && (
+                    <ImportAccurateBankModal
+                        onClose={() => setShowImportBankModal(false)}
+                    />
+                )}
             </div>
         </>
     );
@@ -1024,6 +1040,9 @@ function AddExpenseModal({
 }) {
     const form = useForm({
         expense_date: new Date().toISOString().slice(0, 10),
+        voucher_no: "",
+        transaction_no: "",
+        bank_name: "Pettycash Lisa",
         category: categories[0]?.value ?? "ads_meta",
         channel_id: "" as string | number,
         title: "",
@@ -1056,7 +1075,7 @@ function AddExpenseModal({
                     </h2>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div>
                         <label className="mb-1 block text-xs font-semibold text-text-primary">
                             Tanggal
@@ -1073,7 +1092,20 @@ function AddExpenseModal({
                     </div>
                     <div>
                         <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            Nominal (Rp)
+                            No Bukti # (Accurate)
+                        </label>
+                        <input
+                            value={form.data.voucher_no}
+                            onChange={(e) =>
+                                form.setData("voucher_no", e.target.value)
+                            }
+                            placeholder="JV.2026.12.00014"
+                            className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                        />
+                    </div>
+                    <div>
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            Nominal Kredit (Rp)
                         </label>
                         <input
                             type="number"
@@ -1084,6 +1116,35 @@ function AddExpenseModal({
                                 form.setData("amount", Number(e.target.value))
                             }
                             className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                        />
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            Bank / Kas
+                        </label>
+                        <input
+                            value={form.data.bank_name}
+                            onChange={(e) =>
+                                form.setData("bank_name", e.target.value)
+                            }
+                            placeholder="Pettycash Lisa / BCA"
+                            className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                        />
+                    </div>
+                    <div>
+                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                            No. Trans # (Opsional)
+                        </label>
+                        <input
+                            value={form.data.transaction_no}
+                            onChange={(e) =>
+                                form.setData("transaction_no", e.target.value)
+                            }
+                            placeholder="1101010102.2026.12..."
+                            className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
                         />
                     </div>
                 </div>
@@ -1167,6 +1228,85 @@ function AddExpenseModal({
                         className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
                         {form.processing ? "Menyimpan..." : "Simpan Biaya"}
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+}
+
+function ImportAccurateBankModal({ onClose }: { onClose: () => void }) {
+    const form = useForm<{ csv_file: File | null }>({
+        csv_file: null,
+    });
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        form.post("/finance/import-accurate", {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => onClose(),
+        });
+    };
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+            <form
+                onSubmit={submit}
+                className="w-full max-w-md space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+            >
+                <div className="border-b border-border-subtle pb-3">
+                    <h2 className="text-base font-semibold text-text-primary">
+                        Impor Histori Bank Accurate Online
+                    </h2>
+                    <p className="mt-1 text-xs leading-relaxed text-text-muted">
+                        Unggah file Excel mentah{" "}
+                        <strong className="text-text-primary">
+                            Histori Bank
+                        </strong>{" "}
+                        dari Accurate. Transaksi keluar (Kredit) otomatis
+                        dicatat sebagai pengeluaran sesuai kategori, sedangkan
+                        Transfer Bank / Topup dilewati.
+                    </p>
+                </div>
+
+                <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-text-primary">
+                        Pilih File Excel (.xlsx)
+                    </label>
+                    <input
+                        type="file"
+                        accept=".xlsx,.csv,.txt"
+                        required
+                        onChange={(e) =>
+                            form.setData(
+                                "csv_file",
+                                e.target.files?.[0] ?? null,
+                            )
+                        }
+                        className="w-full rounded-xl border border-border-subtle bg-surface-muted/40 px-3 py-2 text-xs"
+                    />
+                    {form.errors.csv_file && (
+                        <p className="mt-1 text-xs font-medium text-danger">
+                            {form.errors.csv_file}
+                        </p>
+                    )}
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="rounded-xl border border-border-subtle px-4 py-2 text-xs font-semibold text-text-muted hover:text-text-primary"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={form.processing}
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
+                    >
+                        {form.processing ? "Mengimpor..." : "Impor Sekarang"}
                     </button>
                 </div>
             </form>

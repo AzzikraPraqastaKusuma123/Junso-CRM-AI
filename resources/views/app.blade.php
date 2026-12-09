@@ -10,9 +10,9 @@
         <meta name="theme-color" content="#09103A" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="Junso CRM" />
+        <meta name="apple-mobile-web-app-title" content="CRM Junso" />
         <meta name="mobile-web-app-capable" content="yes" />
-        <title inertia>{{ config('app.name', 'Junso CRM') }}</title>
+        <title inertia>CRM Junso</title>
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="icon" type="image/svg+xml" href="/icons/junso-app-icon.svg" />
         <link rel="apple-touch-icon" href="/icons/icon-192.png" />

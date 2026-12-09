@@ -105,20 +105,47 @@ class AccurateInventoryService
     }
 
     /**
-     * Impor file CSV ekspor Accurate Online (otomatis deduplikasi baris kembar berdasarkan Kode Barang).
+     * Impor file ekspor Accurate Online: otomatis mendeteksi Katalog Barang & Jasa,
+     * Faktur Penjualan (multi-sheet), Penjualan Pelanggan per Barang, maupun Histori Bank.
      *
-     * @return array{imported: int, created: int, updated: int, skipped_duplicates: int}
+     * @return array<string, mixed>
      */
     public function importCsv(
         UploadedFile $file,
         InventoryService $inventory,
         CrmSettingsService $settings,
+        ?AccurateReportImportService $reports = null,
+        ?OmnichannelSyncService $sync = null,
+        ?int $userId = null,
     ): array {
-        // Excel .xlsx maupun CSV lama dibaca menjadi baris yang sama.
-        $lines = SpreadsheetReader::rows($file);
+        $sheets = SpreadsheetReader::xlsxSheets($file);
+        if ($sheets !== []) {
+            $reports ??= app(AccurateReportImportService::class);
+            $type = $reports->detectReportTypeFromSheets($sheets);
+            if ($type !== 'catalog') {
+                return $reports->importFromSheets(
+                    type: $type,
+                    sheets: $sheets,
+                    inventory: $inventory,
+                    settings: $settings,
+                    sync: $sync ?? app(OmnichannelSyncService::class),
+                    userId: $userId,
+                );
+            }
+            $lines = $sheets[0]['rows'] ?? [];
+        } else {
+            $lines = SpreadsheetReader::rows($file);
+        }
 
         if (count($lines) < 2) {
-            return ['imported' => 0, 'created' => 0, 'updated' => 0, 'skipped_duplicates' => 0];
+            return [
+                'report_type' => 'catalog',
+                'imported' => 0,
+                'created' => 0,
+                'updated' => 0,
+                'skipped_duplicates' => 0,
+                'summary_message' => 'File tidak berisi baris data yang dapat diimpor.',
+            ];
         }
 
         $headerRow = $lines[0];
@@ -287,10 +314,12 @@ class AccurateInventoryService
         }
 
         return [
+            'report_type' => 'catalog',
             'imported' => $created + $updated,
             'created' => $created,
             'updated' => $updated,
             'skipped_duplicates' => $skippedDuplicates,
+            'summary_message' => "Impor Accurate selesai: {$updated} diperbarui, {$created} item baru, {$skippedDuplicates} baris duplikat dilewati.",
         ];
     }
 
@@ -330,9 +359,10 @@ class AccurateInventoryService
             ['sku' => '100021', 'name' => 'Box Sun Shield Spray', 'category' => 'Umum', 'unit' => 'PCS', 'price' => 0, 'stock' => 535, 'buffer' => 50, 'sellable' => false],
             ['sku' => '100025', 'name' => 'Disposable Face Towel', 'category' => 'Umum', 'unit' => 'PCS', 'price' => 0, 'stock' => 0, 'buffer' => 10, 'sellable' => false],
             ['sku' => '100039', 'name' => 'Hardbox', 'category' => 'Umum', 'unit' => 'PCS', 'price' => 0, 'stock' => 50, 'buffer' => 10, 'sellable' => false],
+            ['sku' => '100035', 'name' => 'Parfum', 'category' => 'Umum', 'unit' => 'PCS', 'price' => 0, 'stock' => 0, 'buffer' => 0, 'sellable' => false],
             ['sku' => '100033', 'name' => 'JUNSO ACNE SPOT TREATMENT 2', 'category' => 'Skincare', 'unit' => 'PCS', 'price' => 0, 'stock' => 300, 'buffer' => 10, 'sellable' => false],
-            ['sku' => 'JUNSOSS2', 'name' => 'JUNSO SUN SCREEN SPRAY 2', 'category' => 'Skincare', 'unit' => 'PCS', 'price' => 389000, 'stock' => 274, 'buffer' => 10, 'sellable' => false],
-            ['sku' => 'JUNSOTS2', 'name' => 'JUNSO TONER SERUM 2', 'category' => 'Skincare', 'unit' => 'PCS', 'price' => 0, 'stock' => 0, 'buffer' => 0, 'sellable' => false],
+            ['sku' => 'JUNSOSS2', 'name' => 'JUNSO SUN SCREEN SPRAY 2', 'category' => 'Skincare', 'unit' => 'PCS', 'price' => 389000, 'stock' => 274, 'buffer' => 10, 'sellable' => true],
+            ['sku' => 'JUNSOTS2', 'name' => 'JUNSO TONER SERUM 2', 'category' => 'Skincare', 'unit' => 'PCS', 'price' => 398000, 'stock' => 0, 'buffer' => 0, 'sellable' => true],
             ['sku' => '100026', 'name' => 'Label Sunscreen', 'category' => 'Umum', 'unit' => 'PCS', 'price' => 0, 'stock' => 0, 'buffer' => 0, 'sellable' => false],
             ['sku' => '100027', 'name' => 'Label Toner Serum', 'category' => 'Umum', 'unit' => 'PCS', 'price' => 0, 'stock' => 0, 'buffer' => 0, 'sellable' => false],
             ['sku' => '100032', 'name' => 'Label acne spot', 'category' => 'Umum', 'unit' => 'PCS', 'price' => 0, 'stock' => 0, 'buffer' => 0, 'sellable' => false],

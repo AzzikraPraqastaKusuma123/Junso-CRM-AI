@@ -190,6 +190,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/finance', [FinanceErpController::class, 'index'])->name('finance.index');
         Route::middleware('permission:finance.manage')->group(function (): void {
             Route::post('/finance/expenses', [FinanceErpController::class, 'storeExpense'])->name('finance.expenses.store');
+            Route::post('/finance/import-accurate', [FinanceErpController::class, 'importAccurateBank'])->name('finance.accurate.import');
             Route::delete('/finance/expenses/{expense}', [FinanceErpController::class, 'destroyExpense'])->name('finance.expenses.destroy');
             Route::put('/finance/sku-costs', [FinanceErpController::class, 'updateSkuCosts'])->name('finance.sku-costs.update');
             Route::post('/finance/reconcile-tiktok', [FinanceErpController::class, 'reconcileTikTok'])->middleware('throttle:10,1')->name('finance.reconcile-tiktok');

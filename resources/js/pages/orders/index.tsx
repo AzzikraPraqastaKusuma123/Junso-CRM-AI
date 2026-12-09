@@ -71,9 +71,12 @@ type ChannelSummaryItem = {
 type SellableSkuOption = {
     id: number;
     sku: string;
+    accurate_code?: string | null;
     name: string;
+    unit?: string;
     price: number;
     stock_on_hand: number;
+    is_sellable?: boolean;
 };
 
 type OrdersProps = SharedProps & {
@@ -761,7 +764,9 @@ function ManualOrderModal({
                 ? "completed"
                 : "ready_to_ship",
         event_name: "",
-        payment_method: "QRIS",
+        payment_method: "C.O.D",
+        shipping_provider: "",
+        ordered_at: new Date().toISOString().slice(0, 10),
         discount_amount: 0,
         buyer_name: "",
         buyer_phone: "",
@@ -776,6 +781,7 @@ function ManualOrderModal({
                           master_sku_id: skus[0].id,
                           qty: 1,
                           unit_price: skus[0].price,
+                          discount_amount: 0,
                       },
                   ]
                 : [],
@@ -787,7 +793,13 @@ function ManualOrderModal({
     const isOfflineEvent = selectedChannel?.code === "offline_event";
 
     const subtotal = form.data.items.reduce(
-        (sum, row) => sum + Math.max(0, row.unit_price) * Math.max(1, row.qty),
+        (sum, row) =>
+            sum +
+            Math.max(
+                0,
+                Math.max(0, row.unit_price) * Math.max(1, row.qty) -
+                    Math.max(0, row.discount_amount || 0),
+            ),
         0,
     );
     const totalUnits = form.data.items.reduce(
@@ -807,6 +819,7 @@ function ManualOrderModal({
                 master_sku_id: skus[0].id,
                 qty: 1,
                 unit_price: skus[0].price,
+                discount_amount: 0,
             },
         ]);
     };
@@ -825,6 +838,7 @@ function ManualOrderModal({
             master_sku_id: number;
             qty: number;
             unit_price: number;
+            discount_amount: number;
         }>,
     ) => {
         const next = form.data.items.map((row, idx) =>
@@ -919,57 +933,101 @@ function ManualOrderModal({
                         </div>
                     </div>
 
-                    {isOfflineEvent && (
-                        <div className="space-y-2.5 rounded-xl border border-purple-200 bg-purple-50/60 p-3">
-                            <p className="text-[11px] font-semibold text-purple-900">
-                                Detail Event / Acara Offline (0% Biaya Admin
-                                Marketplace)
-                            </p>
-                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                                <div>
-                                    <label className="mb-1 block text-[11px] font-semibold text-text-primary">
-                                        Nama Event / Acara *
-                                    </label>
-                                    <input
-                                        required={isOfflineEvent}
-                                        value={form.data.event_name}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                "event_name",
-                                                e.target.value,
-                                            )
-                                        }
-                                        placeholder="mis. Jakarta X Beauty / Booth Mall"
-                                        className="w-full rounded-xl border border-purple-200 bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="mb-1 block text-[11px] font-semibold text-text-primary">
-                                        Metode Pembayaran
-                                    </label>
-                                    <select
-                                        value={form.data.payment_method}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                "payment_method",
-                                                e.target.value,
-                                            )
-                                        }
-                                        className="w-full rounded-xl border border-purple-200 bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
-                                    >
-                                        <option value="QRIS">QRIS</option>
-                                        <option value="Cash">
-                                            Tunai / Cash
-                                        </option>
-                                        <option value="Transfer">
-                                            Transfer Bank
-                                        </option>
-                                        <option value="EDC">Kartu / EDC</option>
-                                    </select>
-                                </div>
-                            </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                No. Faktur # (Opsional)
+                            </label>
+                            <input
+                                value={form.data.order_number}
+                                onChange={(e) =>
+                                    form.setData("order_number", e.target.value)
+                                }
+                                placeholder="Otomatis / SI.2026.12.00009"
+                                className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                            />
                         </div>
-                    )}
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Tgl. Faktur
+                            </label>
+                            <input
+                                type="date"
+                                value={form.data.ordered_at}
+                                onChange={(e) =>
+                                    form.setData("ordered_at", e.target.value)
+                                }
+                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            />
+                        </div>
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Syarat Pembayaran
+                            </label>
+                            <select
+                                value={form.data.payment_method}
+                                onChange={(e) =>
+                                    form.setData(
+                                        "payment_method",
+                                        e.target.value,
+                                    )
+                                }
+                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                            >
+                                <option value="C.O.D">C.O.D</option>
+                                <option value="Transfer">Transfer Bank</option>
+                                <option value="QRIS">QRIS</option>
+                                <option value="Cash">Tunai / Cash</option>
+                                <option value="EDC">Kartu / EDC</option>
+                                <option value="Tempo">Tempo</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Jasa Pengiriman (Kurir)
+                            </label>
+                            <input
+                                list="accurate-courier-options"
+                                value={form.data.shipping_provider}
+                                onChange={(e) =>
+                                    form.setData(
+                                        "shipping_provider",
+                                        e.target.value,
+                                    )
+                                }
+                                placeholder="SPX / JNT / AnterAja Sameday / Lion Parcel"
+                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            />
+                            <datalist id="accurate-courier-options">
+                                <option value="SPX" />
+                                <option value="JNT" />
+                                <option value="AnterAja Sameday" />
+                                <option value="Lion Parcel" />
+                                <option value="SiCepat" />
+                                <option value="GoSend" />
+                            </datalist>
+                        </div>
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Nama Event / Keterangan (Opsional)
+                            </label>
+                            <input
+                                value={form.data.event_name}
+                                onChange={(e) =>
+                                    form.setData("event_name", e.target.value)
+                                }
+                                placeholder={
+                                    isOfflineEvent
+                                        ? "mis. Jakarta X Beauty / Booth"
+                                        : "Catatan faktur Accurate"
+                                }
+                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            />
+                        </div>
+                    </div>
 
                     {/* Daftar Produk Multi-Item */}
                     <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
@@ -994,9 +1052,9 @@ function ManualOrderModal({
                                     key={idx}
                                     className="grid grid-cols-12 items-end gap-2 rounded-xl border border-border-subtle bg-surface p-2.5"
                                 >
-                                    <div className="col-span-12 sm:col-span-6">
+                                    <div className="col-span-12 sm:col-span-5">
                                         <label className="mb-1 block text-[10px] font-semibold text-text-muted">
-                                            Produk (SKU)
+                                            Kode &amp; Nama Barang
                                         </label>
                                         <select
                                             value={item.master_sku_id}
@@ -1017,15 +1075,19 @@ function ManualOrderModal({
                                         >
                                             {skus.map((s) => (
                                                 <option key={s.id} value={s.id}>
-                                                    {s.sku} — {s.name} (Stok{" "}
+                                                    {s.accurate_code &&
+                                                    s.accurate_code !== s.sku
+                                                        ? `${s.accurate_code} (${s.sku})`
+                                                        : s.sku}{" "}
+                                                    — {s.name} (Stok{" "}
                                                     {s.stock_on_hand})
                                                 </option>
                                             ))}
                                         </select>
                                     </div>
-                                    <div className="col-span-4 sm:col-span-2">
+                                    <div className="col-span-3 sm:col-span-2">
                                         <label className="mb-1 block text-[10px] font-semibold text-text-muted">
-                                            Qty
+                                            Kts.
                                         </label>
                                         <input
                                             type="number"
@@ -1046,9 +1108,9 @@ function ManualOrderModal({
                                             className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-xs outline-none focus:border-navy"
                                         />
                                     </div>
-                                    <div className="col-span-6 sm:col-span-3">
+                                    <div className="col-span-4 sm:col-span-2">
                                         <label className="mb-1 block text-[10px] font-semibold text-text-muted">
-                                            Harga Satuan (Rp)
+                                            @Harga
                                         </label>
                                         <input
                                             type="number"
@@ -1057,6 +1119,27 @@ function ManualOrderModal({
                                             onChange={(e) =>
                                                 updateItemRow(idx, {
                                                     unit_price: Math.max(
+                                                        0,
+                                                        Number(
+                                                            e.target.value,
+                                                        ) || 0,
+                                                    ),
+                                                })
+                                            }
+                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-xs outline-none focus:border-navy"
+                                        />
+                                    </div>
+                                    <div className="col-span-3 sm:col-span-2">
+                                        <label className="mb-1 block text-[10px] font-semibold text-text-muted">
+                                            Diskon
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            value={item.discount_amount}
+                                            onChange={(e) =>
+                                                updateItemRow(idx, {
+                                                    discount_amount: Math.max(
                                                         0,
                                                         Number(
                                                             e.target.value,
@@ -1250,11 +1333,15 @@ function ImportMarketplaceCsvModal({
                 <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
                     <div>
                         <h2 className="text-base font-semibold text-text-primary">
-                            Impor Pesanan Shopee atau TikTok
+                            Impor Pesanan Shopee, TikTok, atau Accurate
                         </h2>
                         <p className="mt-1 text-xs text-text-muted">
-                            Mendukung file Excel atau CSV ekspor Shopee Seller Centre
-                            dan TikTok Shop Seller Center.
+                            Mendukung file Excel/CSV ekspor Shopee Seller Centre,
+                            TikTok Shop Seller Center, serta{" "}
+                            <strong className="text-text-primary">
+                                Faktur Penjualan Accurate (.xlsx multi-sheet)
+                            </strong>
+                            .
                         </p>
                     </div>
                     <button

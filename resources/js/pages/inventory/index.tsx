@@ -40,6 +40,14 @@ type SkuRow = {
     is_sellable?: boolean;
     is_active: boolean;
     is_low: boolean;
+    accounting_codes?: {
+        barang_terkirim: string;
+        pembelian_belum_tertagih: string;
+        penjualan: string;
+        diskon_penjualan: string;
+        retur_penjualan: string;
+        retur_pembelian: string;
+    } | null;
     forecast?: {
         sold_30d: number;
         avg_daily_sales: number;
@@ -115,6 +123,7 @@ type InventoryProps = SharedProps & {
         is_bundle: boolean;
         stock_on_hand: number;
     }>;
+    categoryOptions?: string[];
     channelOptions?: Array<{
         id: number;
         code: string;
@@ -132,6 +141,7 @@ export default function InventoryIndex() {
         webOverview,
         componentOptions,
         allSkuOptions = [],
+        categoryOptions = ["Skincare", "Bundling Package", "Umum"],
         channelOptions = [],
         movements,
         filters,
@@ -1084,16 +1094,22 @@ export default function InventoryIndex() {
                 </SectionCard>
 
                 {showCreate && (
-                    <CreateSkuModal
+                    <AccurateSkuFormModal
+                        mode="create"
                         componentOptions={componentOptions}
+                        categoryOptions={categoryOptions}
+                        canViewReports={canViewReports}
                         onClose={() => setShowCreate(false)}
                     />
                 )}
 
                 {editing && (
-                    <EditSkuModal
+                    <AccurateSkuFormModal
+                        mode="edit"
                         sku={editing}
                         componentOptions={componentOptions}
+                        categoryOptions={categoryOptions}
+                        canViewReports={canViewReports}
                         onClose={() => setEditing(null)}
                     />
                 )}
@@ -1154,19 +1170,44 @@ function ImportAccurateCsvModal({ onClose }: { onClose: () => void }) {
             >
                 <div className="border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">
-                        Impor Barang Accurate Online
+                        Impor Excel Accurate Online
                     </h2>
-                    <p className="mt-1 text-xs text-text-muted">
-                        Unggah file Excel hasil ekspor menu Barang Jasa, atau file
-                        yang sudah Anda ubah di Excel. CSV lama juga diterima. Baris ganda dari ekspor Accurate
-                        otomatis disaring berdasarkan Kode Barang.
+                    <p className="mt-1 text-xs leading-relaxed text-text-muted">
+                        Langsung unggah file mentah ekspor Accurate (tanpa edit
+                        manual):{" "}
+                        <strong className="text-text-primary">
+                            Daftar Barang Jasa
+                        </strong>
+                        ,{" "}
+                        <strong className="text-text-primary">
+                            Faktur Penjualan
+                        </strong>{" "}
+                        (multi-sheet),{" "}
+                        <strong className="text-text-primary">
+                            Penjualan Pelanggan per Barang
+                        </strong>
+                        , atau{" "}
+                        <strong className="text-text-primary">
+                            Histori Bank
+                        </strong>
+                        . Sistem otomatis memperbarui SKU, memotong stok
+                        gudang, dan mencegah pemotongan ganda.
                     </p>
                 </div>
 
                 <div>
-                    <label className="mb-1.5 block text-xs font-semibold text-text-primary">
-                        Pilih File Excel atau CSV
-                    </label>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <label className="block text-xs font-semibold text-text-primary">
+                            Pilih File Excel atau CSV
+                        </label>
+                        <a
+                            href="/inventory/export-accurate"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy hover:underline"
+                        >
+                            <Download className="h-3 w-3" />
+                            Unduh Template Barang & Jasa
+                        </a>
+                    </div>
                     <input
                         type="file"
                         accept=".xlsx,.csv,.txt"
@@ -1207,53 +1248,92 @@ function ImportAccurateCsvModal({ onClose }: { onClose: () => void }) {
     );
 }
 
-function EditSkuModal({
+type AccurateAccounts = {
+    barang_terkirim: string;
+    pembelian_belum_tertagih: string;
+    penjualan: string;
+    diskon_penjualan: string;
+    retur_penjualan: string;
+    retur_pembelian: string;
+};
+
+const DEFAULT_ACCURATE_ACCOUNTS: AccurateAccounts = {
+    barang_terkirim: "110402",
+    pembelian_belum_tertagih: "210203",
+    penjualan: "400001",
+    diskon_penjualan: "400004",
+    retur_penjualan: "400003",
+    retur_pembelian: "110401",
+};
+
+function AccurateSkuFormModal({
+    mode,
     sku,
     componentOptions,
+    categoryOptions,
+    canViewReports,
     onClose,
 }: {
-    sku: SkuRow;
+    mode: "create" | "edit";
+    sku?: SkuRow;
     componentOptions: Array<{
         id: number;
         sku: string;
         name: string;
         stock_on_hand: number;
     }>;
+    categoryOptions: string[];
+    canViewReports: boolean;
     onClose: () => void;
 }) {
+    const [tab, setTab] = useState<"umum" | "penjualan" | "akun">("umum");
+    const [skuTouched, setSkuTouched] = useState(mode === "edit");
+
     const form = useForm<{
-        name: string;
+        sku: string;
         accurate_code: string;
+        name: string;
         category_name: string;
+        item_type: string;
         unit: string;
         price: number;
         cost_price: number;
         packaging_cost: number;
+        stock_on_hand: number;
         safety_buffer: number;
         is_active: boolean;
         is_sellable: boolean;
         is_bundle: boolean;
+        accounting_codes: AccurateAccounts;
         bundle_items: Array<{ component_sku_id: number; qty: number }>;
     }>({
-        name: sku.name,
-        accurate_code: sku.accurate_code ?? sku.sku,
-        category_name: sku.category_name ?? "Skincare",
-        unit: sku.unit ?? (sku.is_bundle ? "Paket" : "PCS"),
-        price: sku.price ?? 0,
-        cost_price: sku.cost_price ?? 0,
-        packaging_cost: sku.packaging_cost ?? 0,
-        safety_buffer: sku.safety_buffer,
-        is_active: sku.is_active,
-        is_sellable: sku.is_sellable !== false,
-        is_bundle: sku.is_bundle,
-        bundle_items: sku.bundle_items.map((b) => ({
-            component_sku_id: b.component_sku_id,
-            qty: b.qty,
-        })),
+        sku: sku?.sku ?? "",
+        accurate_code: sku?.accurate_code ?? sku?.sku ?? "",
+        name: sku?.name ?? "",
+        category_name: sku?.category_name ?? "Skincare",
+        item_type: sku?.item_type ?? "INV",
+        unit: sku?.unit ?? (sku?.is_bundle ? "Paket" : "PCS"),
+        price: sku?.price ?? 0,
+        cost_price: sku?.cost_price ?? 0,
+        packaging_cost: sku?.packaging_cost ?? 0,
+        stock_on_hand: sku?.stock_on_hand ?? 0,
+        safety_buffer: sku?.safety_buffer ?? 2,
+        is_active: sku?.is_active ?? true,
+        is_sellable: sku ? sku.is_sellable !== false : true,
+        is_bundle: sku?.is_bundle ?? false,
+        accounting_codes: {
+            ...DEFAULT_ACCURATE_ACCOUNTS,
+            ...(sku?.accounting_codes ?? {}),
+        },
+        bundle_items:
+            sku?.bundle_items.map((b) => ({
+                component_sku_id: b.component_sku_id,
+                qty: b.qty,
+            })) ?? [],
     });
 
     const addComponent = () => {
-        const candidates = componentOptions.filter((c) => c.id !== sku.id);
+        const candidates = componentOptions.filter((c) => c.id !== sku?.id);
         if (candidates.length === 0) return;
         form.setData("bundle_items", [
             ...form.data.bundle_items,
@@ -1263,9 +1343,25 @@ function EditSkuModal({
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
-        form.put(`/inventory/skus/${sku.id}`, {
-            preserveScroll: true,
-            onSuccess: () => onClose(),
+        if (mode === "create") {
+            form.post("/inventory/skus", {
+                preserveScroll: true,
+                onSuccess: () => onClose(),
+            });
+            return;
+        }
+        if (sku) {
+            form.put(`/inventory/skus/${sku.id}`, {
+                preserveScroll: true,
+                onSuccess: () => onClose(),
+            });
+        }
+    };
+
+    const setAccount = (key: keyof AccurateAccounts, value: string) => {
+        form.setData("accounting_codes", {
+            ...form.data.accounting_codes,
+            [key]: value,
         });
     };
 
@@ -1273,262 +1369,482 @@ function EditSkuModal({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
             <form
                 onSubmit={submit}
-                className="max-h-[90dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                className="max-h-[92dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
                 <div className="border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">
-                        Edit Produk ({sku.sku})
+                        {mode === "create"
+                            ? "Tambah Barang & Jasa (Format Accurate)"
+                            : `Edit Barang & Jasa (${sku?.sku})`}
                     </h2>
                     <p className="mt-0.5 text-[11px] text-text-muted">
-                        Atur harga, modal HPP, kemasan, isi paket bundle, dan
-                        cadangan aman lintas 3 toko.
+                        Input kolom lengkap persis Barang &amp; Jasa Accurate
+                        Online (Kategori, Kode Barang, Jenis, Satuan, Harga
+                        Jual, Stok, dan Kode Perkiraan).
                     </p>
                 </div>
 
-                <div>
-                    <label className="mb-1 block text-xs font-semibold text-text-primary">
-                        Nama Produk
-                    </label>
-                    <input
-                        required
-                        value={form.data.name}
-                        onChange={(e) => form.setData("name", e.target.value)}
-                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
-                    />
-                    {form.errors.name && (
-                        <p className="mt-1 text-[11px] text-rose-600">
-                            {form.errors.name}
-                        </p>
-                    )}
-                </div>
-
-                <div className="grid grid-cols-3 gap-2.5">
-                    <div>
-                        <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            Kode Accurate
-                        </label>
-                        <input
-                            value={form.data.accurate_code}
-                            onChange={(e) =>
-                                form.setData("accurate_code", e.target.value)
-                            }
-                            className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
-                        />
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            Kategori
-                        </label>
-                        <input
-                            value={form.data.category_name}
-                            onChange={(e) =>
-                                form.setData("category_name", e.target.value)
-                            }
-                            className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
-                        />
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            Satuan
-                        </label>
-                        <select
-                            value={form.data.unit}
-                            onChange={(e) =>
-                                form.setData("unit", e.target.value)
-                            }
-                            className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                {/* Tab persis Barang & Jasa Accurate */}
+                <div className="flex gap-1.5 rounded-xl border border-border-subtle bg-surface-muted/50 p-1 text-xs font-semibold">
+                    {[
+                        { id: "umum" as const, label: "1. Umum & Jenis" },
+                        { id: "penjualan" as const, label: "2. Penjualan & Stok" },
+                        { id: "akun" as const, label: "3. Akun Perkiraan" },
+                    ].map((t) => (
+                        <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => setTab(t.id)}
+                            className={`flex-1 rounded-lg px-2.5 py-1.5 transition ${
+                                tab === t.id
+                                    ? "bg-navy text-white shadow-xs"
+                                    : "text-text-muted hover:text-text-primary"
+                            }`}
                         >
-                            <option value="PCS">PCS</option>
-                            <option value="Paket">Paket</option>
-                        </select>
-                    </div>
+                            {t.label}
+                        </button>
+                    ))}
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                    <div>
-                        <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            Harga Jual (Rp)
-                        </label>
-                        <input
-                            type="number"
-                            required
-                            min={0}
-                            value={form.data.price}
-                            onChange={(e) =>
-                                form.setData("price", Number(e.target.value))
-                            }
-                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
-                        />
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            Stok Cadangan Aman
-                        </label>
-                        <input
-                            type="number"
-                            required
-                            min={0}
-                            value={form.data.safety_buffer}
-                            onChange={(e) =>
-                                form.setData(
-                                    "safety_buffer",
-                                    Number(e.target.value),
-                                )
-                            }
-                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
-                        />
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            HPP Modal / pcs (Rp)
-                        </label>
-                        <input
-                            type="number"
-                            min={0}
-                            disabled={form.data.is_bundle}
-                            value={form.data.cost_price}
-                            onChange={(e) =>
-                                form.setData(
-                                    "cost_price",
-                                    Number(e.target.value),
-                                )
-                            }
-                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy disabled:bg-surface-muted"
-                        />
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            Biaya Kemasan (Rp)
-                        </label>
-                        <input
-                            type="number"
-                            min={0}
-                            value={form.data.packaging_cost}
-                            onChange={(e) =>
-                                form.setData(
-                                    "packaging_cost",
-                                    Number(e.target.value),
-                                )
-                            }
-                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
-                        />
-                    </div>
-                </div>
-
-                <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3 py-2 text-xs">
-                    <input
-                        type="checkbox"
-                        checked={form.data.is_sellable}
-                        onChange={(e) =>
-                            form.setData("is_sellable", e.target.checked)
-                        }
-                        className="accent-navy"
-                    />
-                    Produk dijual di toko online (hapus centang jika bahan kemas
-                    atau stok internal)
-                </label>
-
-                <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3 py-2 text-xs">
-                    <input
-                        type="checkbox"
-                        checked={form.data.is_bundle}
-                        onChange={(e) =>
-                            form.setData("is_bundle", e.target.checked)
-                        }
-                        className="accent-navy"
-                    />
-                    Paket Bundle (stok dan modal otomatis dihitung dari SKU
-                    satuan)
-                </label>
-
-                {form.data.is_bundle && (
-                    <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold text-text-primary">
-                                Komponen Paket
-                            </span>
-                            <button
-                                type="button"
-                                onClick={addComponent}
-                                className="text-xs font-semibold text-navy hover:underline"
-                            >
-                                + Tambah Komponen
-                            </button>
-                        </div>
-                        {form.data.bundle_items.map((item, idx) => (
-                            <div key={idx} className="flex gap-2">
-                                <select
-                                    value={item.component_sku_id}
-                                    onChange={(e) => {
-                                        const next = [
-                                            ...form.data.bundle_items,
-                                        ];
-                                        next[idx] = {
-                                            ...next[idx],
-                                            component_sku_id: Number(
-                                                e.target.value,
-                                            ),
-                                        };
-                                        form.setData("bundle_items", next);
-                                    }}
-                                    className="flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
-                                >
-                                    {componentOptions
-                                        .filter((opt) => opt.id !== sku.id)
-                                        .map((opt) => (
-                                            <option key={opt.id} value={opt.id}>
-                                                {opt.sku} — {opt.name}
-                                            </option>
-                                        ))}
-                                </select>
+                {tab === "umum" && (
+                    <div className="space-y-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                                <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                    Kategori Barang *
+                                </label>
                                 <input
-                                    type="number"
-                                    min={1}
-                                    value={item.qty}
+                                    list="accurate-category-options"
+                                    value={form.data.category_name}
                                     onChange={(e) => {
-                                        const next = [
-                                            ...form.data.bundle_items,
-                                        ];
-                                        next[idx] = {
-                                            ...next[idx],
-                                            qty: Number(e.target.value),
-                                        };
-                                        form.setData("bundle_items", next);
+                                        const val = e.target.value;
+                                        form.setData((prev) => ({
+                                            ...prev,
+                                            category_name: val,
+                                            is_sellable:
+                                                val.trim().toLowerCase() ===
+                                                "umum"
+                                                    ? false
+                                                    : prev.is_sellable,
+                                        }));
                                     }}
-                                    className="w-16 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs"
+                                    placeholder="Skincare / Bundling Package / Umum"
+                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                                 />
-                                <button
-                                    type="button"
-                                    onClick={() =>
+                                <datalist id="accurate-category-options">
+                                    {categoryOptions.map((cat) => (
+                                        <option key={cat} value={cat} />
+                                    ))}
+                                </datalist>
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                    Jenis Barang
+                                </label>
+                                <select
+                                    value={form.data.item_type}
+                                    onChange={(e) =>
+                                        form.setData("item_type", e.target.value)
+                                    }
+                                    className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                                >
+                                    <option value="INV">
+                                        INV — Persediaan
+                                    </option>
+                                    <option value="NON">
+                                        NON — Non Persediaan
+                                    </option>
+                                    <option value="SVC">SVC — Jasa</option>
+                                    <option value="GRP">
+                                        GRP — Grup / Paket
+                                    </option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                                <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                    Kode Barang (Accurate) *
+                                </label>
+                                <input
+                                    required={mode === "create"}
+                                    value={form.data.accurate_code}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        form.setData((prev) => ({
+                                            ...prev,
+                                            accurate_code: val,
+                                            sku:
+                                                mode === "create" && !skuTouched
+                                                    ? val.toUpperCase()
+                                                    : prev.sku,
+                                        }));
+                                    }}
+                                    placeholder="Contoh: JUNSOFW atau 100039"
+                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                                />
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                    SKU CRM Junso *
+                                </label>
+                                <input
+                                    required
+                                    disabled={mode === "edit"}
+                                    value={form.data.sku}
+                                    onChange={(e) => {
+                                        setSkuTouched(true);
                                         form.setData(
-                                            "bundle_items",
-                                            form.data.bundle_items.filter(
-                                                (_, i) => i !== idx,
-                                            ),
+                                            "sku",
+                                            e.target.value.toUpperCase(),
+                                        );
+                                    }}
+                                    placeholder="JUNSOFW"
+                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy disabled:bg-surface-muted"
+                                />
+                                {form.errors.sku && (
+                                    <p className="mt-1 text-[11px] text-rose-600">
+                                        {form.errors.sku}
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            <div className="sm:col-span-2">
+                                <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                    Nama Barang *
+                                </label>
+                                <input
+                                    required
+                                    value={form.data.name}
+                                    onChange={(e) =>
+                                        form.setData("name", e.target.value)
+                                    }
+                                    placeholder="Contoh: JUNSO SUN SCREEN SPRAY 2"
+                                    className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                                />
+                                {form.errors.name && (
+                                    <p className="mt-1 text-[11px] text-rose-600">
+                                        {form.errors.name}
+                                    </p>
+                                )}
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                    Satuan
+                                </label>
+                                <input
+                                    list="accurate-unit-options"
+                                    value={form.data.unit}
+                                    onChange={(e) =>
+                                        form.setData("unit", e.target.value)
+                                    }
+                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                />
+                                <datalist id="accurate-unit-options">
+                                    <option value="PCS" />
+                                    <option value="Paket" />
+                                    <option value="Box" />
+                                    <option value="Botol" />
+                                </datalist>
+                            </div>
+                        </div>
+
+                        <div className="space-y-2 pt-1">
+                            <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3 py-2 text-xs">
+                                <input
+                                    type="checkbox"
+                                    checked={form.data.is_sellable}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            "is_sellable",
+                                            e.target.checked,
                                         )
                                     }
-                                    className="rounded-lg border border-rose-200 px-2 text-xs text-rose-600"
-                                >
-                                    ×
-                                </button>
+                                    className="accent-navy"
+                                />
+                                Dapat dijual di toko / katalog jual (hapus
+                                centang jika Bahan Kemas atau stok internal)
+                            </label>
+
+                            <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3 py-2 text-xs">
+                                <input
+                                    type="checkbox"
+                                    checked={form.data.is_bundle}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            "is_bundle",
+                                            e.target.checked,
+                                        )
+                                    }
+                                    className="accent-navy"
+                                />
+                                Bundling / Grup (stok otomatis dihitung dari SKU
+                                penyusun)
+                            </label>
+
+                            <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3 py-2 text-xs">
+                                <input
+                                    type="checkbox"
+                                    checked={!form.data.is_active}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            "is_active",
+                                            !e.target.checked,
+                                        )
+                                    }
+                                    className="accent-navy"
+                                />
+                                Non Aktif (centang untuk menonaktifkan barang
+                                seperti di Accurate)
+                            </label>
+                        </div>
+
+                        {form.data.is_bundle && (
+                            <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs font-semibold text-text-primary">
+                                        Rincian Komponen Bundling
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={addComponent}
+                                        className="text-xs font-semibold text-navy hover:underline"
+                                    >
+                                        + Tambah Komponen
+                                    </button>
+                                </div>
+                                {form.data.bundle_items.map((item, idx) => (
+                                    <div key={idx} className="flex gap-2">
+                                        <select
+                                            value={item.component_sku_id}
+                                            onChange={(e) => {
+                                                const next = [
+                                                    ...form.data.bundle_items,
+                                                ];
+                                                next[idx] = {
+                                                    ...next[idx],
+                                                    component_sku_id: Number(
+                                                        e.target.value,
+                                                    ),
+                                                };
+                                                form.setData(
+                                                    "bundle_items",
+                                                    next,
+                                                );
+                                            }}
+                                            className="flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
+                                        >
+                                            {componentOptions
+                                                .filter(
+                                                    (opt) => opt.id !== sku?.id,
+                                                )
+                                                .map((opt) => (
+                                                    <option
+                                                        key={opt.id}
+                                                        value={opt.id}
+                                                    >
+                                                        {opt.sku} — {opt.name}
+                                                    </option>
+                                                ))}
+                                        </select>
+                                        <input
+                                            type="number"
+                                            min={1}
+                                            value={item.qty}
+                                            onChange={(e) => {
+                                                const next = [
+                                                    ...form.data.bundle_items,
+                                                ];
+                                                next[idx] = {
+                                                    ...next[idx],
+                                                    qty: Number(e.target.value),
+                                                };
+                                                form.setData(
+                                                    "bundle_items",
+                                                    next,
+                                                );
+                                            }}
+                                            className="w-16 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                form.setData(
+                                                    "bundle_items",
+                                                    form.data.bundle_items.filter(
+                                                        (_, i) => i !== idx,
+                                                    ),
+                                                )
+                                            }
+                                            className="rounded-lg border border-rose-200 px-2 text-xs text-rose-600"
+                                        >
+                                            ×
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {tab === "penjualan" && (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Def. Harga Jual Satuan #1 (Rp)
+                            </label>
+                            <input
+                                type="number"
+                                required
+                                min={0}
+                                value={form.data.price}
+                                onChange={(e) =>
+                                    form.setData(
+                                        "price",
+                                        Number(e.target.value),
+                                    )
+                                }
+                                className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                            />
+                        </div>
+
+                        {mode === "create" && !form.data.is_bundle ? (
+                            <div>
+                                <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                    Kts. Awal / Stok Gudang
+                                </label>
+                                <input
+                                    type="number"
+                                    min={0}
+                                    value={form.data.stock_on_hand}
+                                    onChange={(e) =>
+                                        form.setData(
+                                            "stock_on_hand",
+                                            Number(e.target.value),
+                                        )
+                                    }
+                                    className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                                />
+                            </div>
+                        ) : (
+                            <div>
+                                <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                    Stok Gudang Saat Ini
+                                </label>
+                                <input
+                                    disabled
+                                    value={`${sku?.effective_stock ?? 0} ${form.data.unit}`}
+                                    className="w-full rounded-xl border border-border-subtle bg-surface-muted px-3.5 py-2 text-xs text-text-muted"
+                                />
+                            </div>
+                        )}
+
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                Stok Minimum / Cadangan Aman
+                            </label>
+                            <input
+                                type="number"
+                                required
+                                min={0}
+                                value={form.data.safety_buffer}
+                                onChange={(e) =>
+                                    form.setData(
+                                        "safety_buffer",
+                                        Number(e.target.value),
+                                    )
+                                }
+                                className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                            />
+                        </div>
+
+                        {canViewReports && (
+                            <>
+                                <div>
+                                    <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                        HPP Modal / pcs (Rp)
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        disabled={form.data.is_bundle}
+                                        value={form.data.cost_price}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                "cost_price",
+                                                Number(e.target.value),
+                                            )
+                                        }
+                                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy disabled:bg-surface-muted"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                        Biaya Kemasan (Rp)
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        value={form.data.packaging_cost}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                "packaging_cost",
+                                                Number(e.target.value),
+                                            )
+                                        }
+                                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                                    />
+                                </div>
+                            </>
+                        )}
+                    </div>
+                )}
+
+                {tab === "akun" && (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {[
+                            {
+                                key: "barang_terkirim" as const,
+                                label: "Barang Terkirim",
+                            },
+                            {
+                                key: "pembelian_belum_tertagih" as const,
+                                label: "Pembelian Belum Tertagih",
+                            },
+                            { key: "penjualan" as const, label: "Penjualan" },
+                            {
+                                key: "diskon_penjualan" as const,
+                                label: "Diskon Penjualan",
+                            },
+                            {
+                                key: "retur_penjualan" as const,
+                                label: "Retur Penjualan",
+                            },
+                            {
+                                key: "retur_pembelian" as const,
+                                label: "Retur Pembelian",
+                            },
+                        ].map((acc) => (
+                            <div key={acc.key}>
+                                <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                    {acc.label}
+                                </label>
+                                <input
+                                    value={form.data.accounting_codes[acc.key]}
+                                    onChange={(e) =>
+                                        setAccount(acc.key, e.target.value)
+                                    }
+                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                                />
                             </div>
                         ))}
                     </div>
                 )}
 
-                <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3 py-2 text-xs">
-                    <input
-                        type="checkbox"
-                        checked={form.data.is_active}
-                        onChange={(e) =>
-                            form.setData("is_active", e.target.checked)
-                        }
-                        className="accent-navy"
-                    />
-                    Produk aktif dijual dan dipantau stoknya
-                </label>
-
-                <div className="flex justify-end gap-2 pt-1">
+                <div className="flex justify-end gap-2 border-t border-border-subtle pt-3">
                     <button
                         type="button"
                         onClick={onClose}
@@ -1541,7 +1857,11 @@ function EditSkuModal({
                         disabled={form.processing}
                         className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
-                        {form.processing ? "Menyimpan..." : "Simpan Perubahan"}
+                        {form.processing
+                            ? "Menyimpan..."
+                            : mode === "create"
+                              ? "Simpan Barang"
+                              : "Simpan Perubahan"}
                     </button>
                 </div>
             </form>
@@ -1763,240 +2083,6 @@ function AdjustStockModal({
                         className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover"
                     >
                         Simpan
-                    </button>
-                </div>
-            </form>
-        </div>
-    );
-}
-
-function CreateSkuModal({
-    componentOptions,
-    onClose,
-}: {
-    componentOptions: Array<{
-        id: number;
-        sku: string;
-        name: string;
-        stock_on_hand: number;
-    }>;
-    onClose: () => void;
-}) {
-    const form = useForm<{
-        sku: string;
-        name: string;
-        category_name: string;
-        price: number;
-        stock_on_hand: number;
-        safety_buffer: number;
-        is_bundle: boolean;
-        bundle_items: Array<{ component_sku_id: number; qty: number }>;
-    }>({
-        sku: "",
-        name: "",
-        category_name: "",
-        price: 0,
-        stock_on_hand: 0,
-        safety_buffer: 2,
-        is_bundle: false,
-        bundle_items: [],
-    });
-
-    const addComponent = () => {
-        if (componentOptions.length === 0) return;
-        form.setData("bundle_items", [
-            ...form.data.bundle_items,
-            { component_sku_id: componentOptions[0].id, qty: 1 },
-        ]);
-    };
-
-    const submit = (e: React.FormEvent) => {
-        e.preventDefault();
-        form.post("/inventory/skus", {
-            onSuccess: () => onClose(),
-        });
-    };
-
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-            <form
-                onSubmit={submit}
-                className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-6 shadow-xl"
-            >
-                <h2 className="text-base font-semibold text-text-primary">
-                    Tambah Produk atau Paket Baru
-                </h2>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                        <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            Kode Produk (SKU)
-                        </label>
-                        <input
-                            required
-                            value={form.data.sku}
-                            onChange={(e) =>
-                                form.setData("sku", e.target.value)
-                            }
-                            placeholder="JUNSO-PAKET-1"
-                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
-                        />
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            Harga Jual (Rp)
-                        </label>
-                        <input
-                            type="number"
-                            required
-                            min={0}
-                            value={form.data.price}
-                            onChange={(e) =>
-                                form.setData("price", Number(e.target.value))
-                            }
-                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
-                        />
-                    </div>
-                </div>
-
-                <div>
-                    <label className="mb-1 block text-xs font-semibold text-text-primary">
-                        Nama Produk
-                    </label>
-                    <input
-                        required
-                        value={form.data.name}
-                        onChange={(e) => form.setData("name", e.target.value)}
-                        placeholder="Contoh: Paket Glowing Pagi dan Malam"
-                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
-                    />
-                </div>
-
-                <label className="flex items-center gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3 py-2 text-xs">
-                    <input
-                        type="checkbox"
-                        checked={form.data.is_bundle}
-                        onChange={(e) =>
-                            form.setData("is_bundle", e.target.checked)
-                        }
-                        className="accent-navy"
-                    />
-                    Ini adalah paket gabungan (stok otomatis dihitung dari
-                    produk isiannya)
-                </label>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {!form.data.is_bundle && (
-                        <div>
-                            <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                Stok Awal di Gudang
-                            </label>
-                            <input
-                                type="number"
-                                min={0}
-                                value={form.data.stock_on_hand}
-                                onChange={(e) =>
-                                    form.setData(
-                                        "stock_on_hand",
-                                        Number(e.target.value),
-                                    )
-                                }
-                                className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
-                            />
-                        </div>
-                    )}
-                    <div>
-                        <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            Stok Cadangan Aman
-                        </label>
-                        <input
-                            type="number"
-                            min={0}
-                            value={form.data.safety_buffer}
-                            onChange={(e) =>
-                                form.setData(
-                                    "safety_buffer",
-                                    Number(e.target.value),
-                                )
-                            }
-                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
-                        />
-                    </div>
-                </div>
-
-                {form.data.is_bundle && (
-                    <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold text-text-primary">
-                                Produk Isi Paket
-                            </span>
-                            <button
-                                type="button"
-                                onClick={addComponent}
-                                className="text-xs font-semibold text-navy hover:underline"
-                            >
-                                + Tambah Isi Paket
-                            </button>
-                        </div>
-                        {form.data.bundle_items.map((item, idx) => (
-                            <div key={idx} className="flex gap-2">
-                                <select
-                                    value={item.component_sku_id}
-                                    onChange={(e) => {
-                                        const next = [
-                                            ...form.data.bundle_items,
-                                        ];
-                                        next[idx] = {
-                                            ...next[idx],
-                                            component_sku_id: Number(
-                                                e.target.value,
-                                            ),
-                                        };
-                                        form.setData("bundle_items", next);
-                                    }}
-                                    className="flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
-                                >
-                                    {componentOptions.map((opt) => (
-                                        <option key={opt.id} value={opt.id}>
-                                            {opt.sku} — {opt.name}
-                                        </option>
-                                    ))}
-                                </select>
-                                <input
-                                    type="number"
-                                    min={1}
-                                    value={item.qty}
-                                    onChange={(e) => {
-                                        const next = [
-                                            ...form.data.bundle_items,
-                                        ];
-                                        next[idx] = {
-                                            ...next[idx],
-                                            qty: Number(e.target.value),
-                                        };
-                                        form.setData("bundle_items", next);
-                                    }}
-                                    className="w-16 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs"
-                                />
-                            </div>
-                        ))}
-                    </div>
-                )}
-
-                <div className="flex justify-end gap-2 pt-1">
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="rounded-xl border border-border-subtle px-4 py-2 text-xs font-semibold text-text-muted hover:text-text-primary"
-                    >
-                        Batal
-                    </button>
-                    <button
-                        type="submit"
-                        disabled={form.processing}
-                        className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover"
-                    >
-                        Simpan Produk
                     </button>
                 </div>
             </form>

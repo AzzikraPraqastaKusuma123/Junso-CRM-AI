@@ -129,15 +129,18 @@ class OrderController extends Controller
         $sellableSkus = $canViewFinancials
             ? MasterSku::query()
                 ->where('is_active', true)
-                ->where('is_sellable', true)
+                ->orderByRaw('CASE WHEN is_sellable = 1 THEN 0 ELSE 1 END')
                 ->orderBy('sku')
-                ->get(['id', 'sku', 'name', 'price', 'stock_on_hand'])
+                ->get(['id', 'sku', 'accurate_code', 'name', 'unit', 'price', 'stock_on_hand', 'is_sellable'])
                 ->map(fn (MasterSku $s): array => [
                     'id' => $s->id,
                     'sku' => $s->sku,
+                    'accurate_code' => $s->accurate_code,
                     'name' => $s->name,
+                    'unit' => $s->unit ?: ($s->is_bundle ? 'Paket' : 'PCS'),
                     'price' => $s->price,
                     'stock_on_hand' => $s->stock_on_hand,
+                    'is_sellable' => $s->is_sellable,
                 ])->all()
             : [];
 
@@ -351,13 +354,16 @@ class OrderController extends Controller
             'items.*.master_sku_id' => ['required_with:items', 'integer', 'exists:master_skus,id'],
             'items.*.qty' => ['required_with:items', 'integer', 'min:1', 'max:999'],
             'items.*.unit_price' => ['nullable', 'integer', 'min:0'],
+            'items.*.discount_amount' => ['nullable', 'integer', 'min:0'],
             'discount_amount' => ['nullable', 'integer', 'min:0'],
             'platform_fee' => ['nullable', 'integer', 'min:0'],
             'order_number' => ['nullable', 'string', 'max:80'],
+            'ordered_at' => ['nullable', 'date'],
             'status' => ['required', Rule::enum(UnifiedOrderStatus::class)],
             'buyer_name' => ['required', 'string', 'max:120'],
             'buyer_phone' => ['nullable', 'string', 'max:40'],
             'shipping_city' => ['nullable', 'string', 'max:100'],
+            'shipping_provider' => ['nullable', 'string', 'max:80'],
             'airwaybill_number' => ['nullable', 'string', 'max:80'],
             'event_name' => ['nullable', 'string', 'max:120'],
             'payment_method' => ['nullable', 'string', 'max:40'],
@@ -388,7 +394,7 @@ class OrderController extends Controller
         $channel = Channel::query()->findOrFail((int) $validated['channel_id']);
         $res = $importer->importCsv($channel, $request->file('csv_file'), $sync);
 
-        return back()->with('success', "Impor CSV {$channel->code->label()} selesai: {$res['imported']} pesanan ({$res['items']} item produk) masuk.");
+        return back()->with('success', $res['summary_message'] ?? "Impor CSV {$channel->code->label()} selesai: {$res['imported']} pesanan ({$res['items']} item produk) masuk.");
     }
 
     public function exportOrderTemplate(MarketplaceOrderImportService $importer): BinaryFileResponse

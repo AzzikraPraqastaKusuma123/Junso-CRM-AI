@@ -60,51 +60,89 @@ class SpreadsheetReader
      */
     public static function xlsxRows(string $path): array
     {
+        $sheets = self::xlsxSheets($path, firstOnly: true);
+
+        return $sheets[0]['rows'] ?? [];
+    }
+
+    /**
+     * Baca seluruh sheet dari file `.xlsx` (mendukung ekspor multi-sheet seperti Faktur Penjualan Accurate).
+     *
+     * @return list<array{name: string, rows: list<list<string>>}>
+     */
+    public static function xlsxSheets(string|UploadedFile $file, bool $firstOnly = false): array
+    {
+        $path = $file instanceof UploadedFile ? (string) $file->getRealPath() : $file;
         $zip = new ZipArchive;
-        if ($zip->open($path) !== true) {
+        if ($path === '' || ! self::looksLikeZip($path) || $zip->open($path) !== true) {
             return [];
         }
 
         try {
-            $sheetFile = self::firstSheetPath($zip);
-            $stat = $sheetFile !== null ? $zip->statName($sheetFile) : false;
-            if ($stat === false || $stat['size'] > self::MAX_SHEET_BYTES) {
-                return [];
-            }
-
             $shared = self::sharedStrings($zip);
-            $sheet = self::xml((string) $zip->getFromName($sheetFile));
-            if ($sheet === null) {
+            $entries = self::sheetEntries($zip);
+            if ($entries === []) {
                 return [];
             }
 
-            $rows = [];
-            foreach ($sheet->sheetData->row ?? [] as $row) {
-                $cells = [];
-                $next = 0;
-                foreach ($row->c as $c) {
-                    $ref = (string) $c['r'];
-                    $index = $ref !== '' ? self::columnIndex($ref) : $next;
-                    while ($next < $index) {
-                        $cells[] = '';
-                        $next++;
-                    }
-                    $cells[] = self::cellValue($c, $shared);
-                    $next++;
-                }
-
-                while ($cells !== [] && trim(end($cells)) === '') {
-                    array_pop($cells);
-                }
-                if ($cells !== []) {
-                    $rows[] = $cells;
-                }
+            if ($firstOnly) {
+                $entries = [$entries[0]];
             }
 
-            return $rows;
+            $out = [];
+            foreach ($entries as $entry) {
+                $stat = $zip->statName($entry['path']);
+                if ($stat === false || $stat['size'] > self::MAX_SHEET_BYTES) {
+                    continue;
+                }
+
+                $sheet = self::xml((string) $zip->getFromName($entry['path']));
+                if ($sheet === null) {
+                    continue;
+                }
+
+                $out[] = [
+                    'name' => $entry['name'],
+                    'rows' => self::parseSheetXml($sheet, $shared),
+                ];
+            }
+
+            return $out;
         } finally {
             $zip->close();
         }
+    }
+
+    /**
+     * @param  list<string>  $shared
+     * @return list<list<string>>
+     */
+    private static function parseSheetXml(SimpleXMLElement $sheet, array $shared): array
+    {
+        $rows = [];
+        foreach ($sheet->sheetData->row ?? [] as $row) {
+            $cells = [];
+            $next = 0;
+            foreach ($row->c as $c) {
+                $ref = (string) $c['r'];
+                $index = $ref !== '' ? self::columnIndex($ref) : $next;
+                while ($next < $index) {
+                    $cells[] = '';
+                    $next++;
+                }
+                $cells[] = self::cellValue($c, $shared);
+                $next++;
+            }
+
+            while ($cells !== [] && trim(end($cells)) === '') {
+                array_pop($cells);
+            }
+            if ($cells !== []) {
+                $rows[] = $cells;
+            }
+        }
+
+        return $rows;
     }
 
     // ---------------------------------------------------------------------
@@ -121,23 +159,43 @@ class SpreadsheetReader
         return $magic === "PK\x03\x04";
     }
 
-    private static function firstSheetPath(ZipArchive $zip): ?string
+    /**
+     * @return list<array{name: string, path: string}>
+     */
+    private static function sheetEntries(ZipArchive $zip): array
     {
         $workbook = self::xml((string) $zip->getFromName('xl/workbook.xml'));
         $rels = self::xml((string) $zip->getFromName('xl/_rels/workbook.xml.rels'));
 
-        if ($workbook !== null && $rels !== null && isset($workbook->sheets->sheet[0])) {
-            $rid = (string) $workbook->sheets->sheet[0]->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships')['id'];
+        $relMap = [];
+        if ($rels !== null) {
             foreach ($rels->Relationship as $rel) {
-                if ((string) $rel['Id'] === $rid) {
-                    $target = ltrim((string) $rel['Target'], '/');
+                $target = ltrim((string) $rel['Target'], '/');
+                $relMap[(string) $rel['Id']] = str_starts_with($target, 'xl/') ? $target : 'xl/'.$target;
+            }
+        }
 
-                    return str_starts_with($target, 'xl/') ? $target : 'xl/'.$target;
+        $entries = [];
+        if ($workbook !== null && isset($workbook->sheets->sheet)) {
+            foreach ($workbook->sheets->sheet as $sheet) {
+                $rid = (string) $sheet->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships')['id'];
+                if ($rid !== '' && isset($relMap[$rid])) {
+                    $entries[] = [
+                        'name' => (string) ($sheet['name'] ?: 'Sheet'),
+                        'path' => $relMap[$rid],
+                    ];
                 }
             }
         }
 
-        return $zip->locateName('xl/worksheets/sheet1.xml') !== false ? 'xl/worksheets/sheet1.xml' : null;
+        if ($entries === [] && $zip->locateName('xl/worksheets/sheet1.xml') !== false) {
+            $entries[] = [
+                'name' => 'Sheet1',
+                'path' => 'xl/worksheets/sheet1.xml',
+            ];
+        }
+
+        return $entries;
     }
 
     /**
@@ -147,7 +205,7 @@ class SpreadsheetReader
     {
         $raw = $zip->getFromName('xl/sharedStrings.xml');
         $xml = $raw !== false ? self::xml($raw) : null;
-        if ($xml === null) {
+        if ($xml === null || ! isset($xml->si)) {
             return [];
         }
 
@@ -167,10 +225,10 @@ class SpreadsheetReader
         $type = (string) $c['t'];
 
         $value = match ($type) {
-            's' => $shared[(int) $c->v] ?? '',
-            'inlineStr' => self::richText($c->is),
-            'b' => ((string) $c->v) === '1' ? 'YA' : 'TIDAK',
-            default => (string) $c->v,
+            's' => isset($c->v) ? ($shared[(int) $c->v] ?? '') : '',
+            'inlineStr' => isset($c->is) ? self::richText($c->is) : '',
+            'b' => isset($c->v) && ((string) $c->v) === '1' ? 'YA' : 'TIDAK',
+            default => isset($c->v) ? (string) $c->v : '',
         };
 
         // Angka bulat yang tersimpan sebagai 12.0 atau 1.2E+5 dikembalikan rapi.
@@ -192,8 +250,12 @@ class SpreadsheetReader
             return (string) $node->t;
         }
         $text = '';
-        foreach ($node->r as $run) {
-            $text .= (string) $run->t;
+        if (isset($node->r)) {
+            foreach ($node->r as $run) {
+                if (isset($run->t)) {
+                    $text .= (string) $run->t;
+                }
+            }
         }
 
         return $text;
