@@ -4,6 +4,7 @@ import {
     AlertTriangle,
     BarChart3,
     Bell,
+    Bot,
     ChevronsUpDown,
     Boxes,
     Calculator,
@@ -391,6 +392,13 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             href: "/live",
             icon: Video,
         };
+        const timAi: NavItem = {
+            label: "Tim AI Marketing",
+            shortLabel: "Tim AI",
+            href: "/ai-marketing",
+            icon: Bot,
+            badge: stats?.aiAttention,
+        };
         const pelanggan: NavItem = {
             label: "Pelanggan",
             shortLabel: "Pembeli",
@@ -504,7 +512,13 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     },
                     {
                         title: "Data Toko",
-                        items: [produkAdmin, affiliate, affiliateForms, live],
+                        items: [
+                            produkAdmin,
+                            affiliate,
+                            affiliateForms,
+                            live,
+                            timAi,
+                        ],
                     },
                 ],
                 mobileSlots: [beranda("/admin"), alertsItem, tokensItem, toko],
@@ -521,7 +535,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     },
                     {
                         title: "Marketing",
-                        items: [live, affiliate, affiliateForms],
+                        items: [timAi, live, affiliate, affiliateForms],
                     },
                     { title: "Gudang", items: [stok, gudang] },
                     {
@@ -561,7 +575,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 },
                 {
                     title: "Konten dan Affiliate",
-                    items: [live, affiliate, affiliateForms],
+                    items: [timAi, live, affiliate, affiliateForms],
                 },
                 {
                     title: "Data Lainnya",

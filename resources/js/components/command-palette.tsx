@@ -3,6 +3,7 @@ import {
     Activity,
     AlertTriangle,
     ArrowRight,
+    Bot,
     BarChart3,
     Boxes,
     Calculator,
@@ -255,6 +256,17 @@ function quickRoutesForRole(role: string): PaletteEntry[] {
             href: "/live",
             keywords: "live video tiktok konten",
             icon: Video,
+        },
+        {
+            id: "nav-ai-marketing",
+            group: "Navigasi Cepat",
+            title: "Tim AI Marketing",
+            subtitle:
+                "Raka, Cleo, Nara, Tara, Ari menyiapkan ide sampai skrip konten",
+            href: "/ai-marketing",
+            keywords:
+                "tim ai marketing konten skrip ide caption raka cleo nara tara ari not tugas",
+            icon: Bot,
         },
         {
             id: "nav-analytics",

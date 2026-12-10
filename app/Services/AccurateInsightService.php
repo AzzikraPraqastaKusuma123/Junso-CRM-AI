@@ -88,9 +88,14 @@ class AccurateInsightService
             $channels[$code]['faktur']++;
             $channels[$code]['omzet'] += (int) $order->gross_amount;
 
+            // Diskon faktur dibagi ke setiap barang sebanding nilai barisnya,
+            // sama seperti laporan Penjualan per Barang di Accurate.
+            $linesSum = (int) $order->items->sum('line_total');
+            $factor = $linesSum > 0 ? (int) $order->gross_amount / $linesSum : 0;
+
             foreach ($order->items as $item) {
                 $qty = (int) $item->qty;
-                $line = (int) $item->line_total;
+                $line = (int) round((int) $item->line_total * $factor);
                 $name = $item->masterSku?->name ?? $item->product_name ?? $item->sku ?? 'Produk';
                 $key = $item->master_sku_id ? 'sku:'.$item->master_sku_id : 'nama:'.$name;
 

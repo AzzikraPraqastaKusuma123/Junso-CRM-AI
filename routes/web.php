@@ -6,6 +6,7 @@ use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AdminTokenMonitorController;
 use App\Http\Controllers\AffiliateHubController;
 use App\Http\Controllers\AffiliateTrackingLinkController;
+use App\Http\Controllers\AiMarketingController;
 use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BackupController;
@@ -224,6 +225,21 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     // diubah hanya oleh yang diberi izin "Ubah produk & harga jual".
     Route::middleware('role:owner,karyawan,administrator')->group(function (): void {
         Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
+
+        // Tim AI Marketing: hak menjalankan dan memutuskan dicek di controller (Owner, Administrator, atau izin Karyawan).
+        Route::get('/ai-marketing', [AiMarketingController::class, 'index'])->name('ai-marketing.index');
+        Route::get('/ai-marketing/demo', [AiMarketingController::class, 'demo'])->name('ai-marketing.demo');
+        Route::get('/ai-marketing/jobs/{aiMarketingJob}', [AiMarketingController::class, 'show'])->name('ai-marketing.show');
+        Route::post('/ai-marketing/jobs', [AiMarketingController::class, 'store'])->middleware('throttle:10,1')->name('ai-marketing.store');
+        Route::post('/ai-marketing/jobs/{aiMarketingJob}/advance', [AiMarketingController::class, 'advance'])->middleware('throttle:60,1')->name('ai-marketing.advance');
+        Route::post('/ai-marketing/jobs/{aiMarketingJob}/continue', [AiMarketingController::class, 'continue'])->name('ai-marketing.continue');
+        Route::post('/ai-marketing/jobs/{aiMarketingJob}/retry', [AiMarketingController::class, 'retry'])->middleware('throttle:20,1')->name('ai-marketing.retry');
+        Route::post('/ai-marketing/jobs/{aiMarketingJob}/stop', [AiMarketingController::class, 'stop'])->name('ai-marketing.stop');
+        Route::post('/ai-marketing/jobs/{aiMarketingJob}/revise', [AiMarketingController::class, 'revise'])->middleware('throttle:20,1')->name('ai-marketing.revise');
+        Route::post('/ai-marketing/jobs/{aiMarketingJob}/send', [AiMarketingController::class, 'send'])->middleware('throttle:20,1')->name('ai-marketing.send');
+        Route::put('/ai-marketing/brand', [AiMarketingController::class, 'updateBrand'])->name('ai-marketing.brand.update');
+        Route::put('/ai-marketing/products/{masterSku}', [AiMarketingController::class, 'updateProductFacts'])->name('ai-marketing.products.update');
+        Route::put('/ai-marketing/settings', [AiMarketingController::class, 'updateSettings'])->name('ai-marketing.settings.update');
 
         // Data Akun Affiliate, Halaman Kelola Form Terpisah, & Live JSON Auto-Update.
         Route::get('/affiliates', [AffiliateHubController::class, 'index'])->name('affiliates.index');

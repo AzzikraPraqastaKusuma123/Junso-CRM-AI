@@ -162,7 +162,8 @@ export type PermissionCode =
     | "sales.manage"
     | "finance.manage"
     | "affiliate_forms.edit"
-    | "orders.event_input";
+    | "orders.event_input"
+    | "ai_marketing.run";
 
 export type PermissionOption = {
     value: PermissionCode;
@@ -231,6 +232,7 @@ export type SharedProps = {
         accessRequests?: number;
         passwordHelp?: number;
         openSystemAlerts?: number;
+        aiAttention?: number;
     };
     adminAlerts?: AdminAlertsSummary | null;
     quickTaskAssignees?: QuickAssigneeOption[];

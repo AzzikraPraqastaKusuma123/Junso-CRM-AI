@@ -7,6 +7,7 @@ use App\Enums\TaskStatus;
 use App\Enums\UnifiedOrderStatus;
 use App\Enums\UserRole;
 use App\Models\AccessRequest;
+use App\Models\AiMarketingJob;
 use App\Models\AssistantReport;
 use App\Models\Channel;
 use App\Models\CrmCustomer;
@@ -18,6 +19,7 @@ use App\Models\SyncLog;
 use App\Models\SystemAlert;
 use App\Models\User;
 use App\Services\ActivityService;
+use App\Services\AiMarketing\AiMarketingAccess;
 use App\Services\Assistant\BriefingService;
 use App\Services\Assistant\GeminiAssistant;
 use App\Services\CrmSettingsService;
@@ -111,6 +113,7 @@ class HandleInertiaRequests extends Middleware
                     'accessRequests' => 0,
                     'passwordHelp' => 0,
                     'openSystemAlerts' => 0,
+                    'aiAttention' => 0,
                 ];
 
                 if ($user === null || ! $this->hasAppTables()) {
@@ -118,6 +121,14 @@ class HandleInertiaRequests extends Middleware
                 }
 
                 $since24h = now()->subDay();
+
+                // Pekerjaan Tim AI Marketing yang perlu dicek oleh yang boleh mengendalikannya.
+                $aiAttention = fn (): int => Schema::hasTable('ai_marketing_jobs') && AiMarketingAccess::canRun($user)
+                    ? AiMarketingJob::query()
+                        ->whereIn('status', AiMarketingJob::ATTENTION_STATUSES)
+                        ->when(! AiMarketingAccess::seesAll($user), fn ($q) => $q->where('created_by', $user->id))
+                        ->count()
+                    : 0;
 
                 if ($role === UserRole::Administrator) {
                     return [
@@ -137,6 +148,7 @@ class HandleInertiaRequests extends Middleware
                         'openSystemAlerts' => Schema::hasTable('system_alerts')
                             ? SystemAlert::query()->open()->count()
                             : 0,
+                        'aiAttention' => $aiAttention(),
                     ];
                 }
 
@@ -181,6 +193,7 @@ class HandleInertiaRequests extends Middleware
                         'lowStock' => $lowStock,
                         'pendingVips' => $pendingVips,
                         'pendingTasks' => $pendingTasks,
+                        'aiAttention' => $aiAttention(),
                     ];
                 }
 
@@ -207,6 +220,7 @@ class HandleInertiaRequests extends Middleware
                     'readyToShip' => $readyToShip,
                     'lowStock' => $lowStock,
                     'pendingTasks' => $pendingTasks,
+                    'aiAttention' => $aiAttention(),
                 ];
             },
             'adminAlerts' => function () use ($user, $role): ?array {

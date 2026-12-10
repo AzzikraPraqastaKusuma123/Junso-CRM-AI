@@ -377,6 +377,8 @@ Schedule::command('crm:sync-shopee-finance')->everyFifteenMinutes()->withoutOver
 Schedule::command('crm:sync-shopee-health')->everyThirtyMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-shopee-media')->everyThirtyMinutes()->withoutOverlapping();
 Schedule::command('crm:recalculate-rfm')->dailyAt('02:00');
+// Tim AI Marketing tetap berjalan walau halamannya ditutup.
+Schedule::command('crm:ai-marketing-run')->everyMinute()->withoutOverlapping(5);
 
 Artisan::command('crm:assistant-briefing {--force : Buat ulang walau sudah ada} {--notify : Kirim notifikasi ke seluruh user sesuai perannya} {--slot=morning : Penanda jadwal notifikasi (morning/evening)}', function (BriefingService $briefings): void {
     $date = $briefings->currentDate();

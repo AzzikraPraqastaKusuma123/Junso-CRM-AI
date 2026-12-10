@@ -186,10 +186,121 @@ class GeminiAssistant
         }
     }
 
+    /**
+     * Jawaban berformat JSON tetap untuk agent Tim AI Marketing.
+     * Melempar RuntimeException berbahasa Indonesia bila gagal, supaya pesan
+     * kesalahannya bisa ditampilkan apa adanya di layar.
+     *
+     * @param  array<string, mixed>  $schema  skema OpenAPI untuk responseSchema Gemini
+     * @return array{data: array<string, mixed>, tokens: int, model: string}
+     */
+    public function structured(string $system, string $prompt, array $schema, string $feature, int $maxOutputTokens = 2048, ?string $model = null, ?int $userId = null): array
+    {
+        if (! $this->isConfigured()) {
+            throw new RuntimeException('AI belum diatur. Minta Administrator mengisi kunci AI di Setelan API.');
+        }
+
+        $this->assertWithinBudget();
+        $model = trim((string) $model) !== '' ? trim((string) $model) : $this->model();
+
+        if ($this->provider() === 'openai') {
+            $res = $this->callOpenAi([
+                'model' => $model,
+                'messages' => [
+                    ['role' => 'system', 'content' => $system."\n\nBalas hanya dengan satu objek JSON yang mengikuti skema ini:\n".json_encode($schema, JSON_UNESCAPED_UNICODE)],
+                    ['role' => 'user', 'content' => $prompt],
+                ],
+                'temperature' => 0.4,
+                'max_tokens' => $maxOutputTokens,
+                'response_format' => ['type' => 'json_object'],
+            ], $feature, $userId);
+            $text = (string) ($res['choices'][0]['message']['content'] ?? '');
+            $tokens = $this->tokens->extractOpenAiTokens($res)['total'];
+            $cut = ($res['choices'][0]['finish_reason'] ?? '') === 'length';
+        } else {
+            $res = $this->callGemini([
+                'systemInstruction' => ['parts' => [['text' => $system]]],
+                'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
+                'generationConfig' => [
+                    ...$this->geminiGenerationConfig(0.4, $maxOutputTokens, 256, $model),
+                    'responseMimeType' => 'application/json',
+                    'responseSchema' => $schema,
+                ],
+            ], $feature, $userId, $model);
+            $text = collect($res['candidates'][0]['content']['parts'] ?? [])
+                ->filter(fn ($p): bool => isset($p['text']) && empty($p['thought']))
+                ->pluck('text')
+                ->implode('');
+            $tokens = $this->tokens->extractGeminiTokens($res)['total'];
+            $cut = ($res['candidates'][0]['finishReason'] ?? '') === 'MAX_TOKENS';
+        }
+
+        $data = json_decode(trim($text), true);
+        if (! is_array($data)) {
+            // Cadangan: ambil objek JSON dari teks bila model menambahkan kalimat pembuka.
+            $start = strpos($text, '{');
+            $end = strrpos($text, '}');
+            $data = $start !== false && $end !== false && $end > $start
+                ? json_decode(substr($text, $start, $end - $start + 1), true)
+                : null;
+        }
+
+        if (! is_array($data)) {
+            throw new RuntimeException($cut
+                ? 'Jawaban AI terpotong karena terlalu panjang. Coba lagi atau kurangi jumlah konten.'
+                : 'Format jawaban AI tidak terbaca. Coba lagi.');
+        }
+
+        return ['data' => $data, 'tokens' => $tokens, 'model' => $model];
+    }
+
+    /**
+     * Riset singkat dengan Google Search (khusus Gemini) untuk memeriksa klaim.
+     *
+     * @return array{text: string, sources: list<array{title: string, uri: string}>, tokens: int, model: string}
+     */
+    public function research(string $prompt, string $feature, ?string $model = null, ?int $userId = null): array
+    {
+        if (! $this->isConfigured() || $this->provider() !== 'gemini') {
+            return ['text' => '', 'sources' => [], 'tokens' => 0, 'model' => ''];
+        }
+
+        $this->assertWithinBudget();
+        $model = trim((string) $model) !== '' ? trim((string) $model) : $this->model();
+
+        $res = $this->callGemini([
+            'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
+            'tools' => [['google_search' => new \stdClass]],
+            'generationConfig' => $this->geminiGenerationConfig(0.2, 1800, 256, $model),
+        ], $feature, $userId, $model);
+
+        $text = collect($res['candidates'][0]['content']['parts'] ?? [])
+            ->filter(fn ($p): bool => isset($p['text']) && empty($p['thought']))
+            ->pluck('text')
+            ->implode('');
+
+        $sources = collect($res['candidates'][0]['groundingMetadata']['groundingChunks'] ?? [])
+            ->map(fn ($c): array => [
+                'title' => mb_substr(trim((string) ($c['web']['title'] ?? '')), 0, 160),
+                'uri' => trim((string) ($c['web']['uri'] ?? '')),
+            ])
+            ->filter(fn (array $s): bool => $s['uri'] !== '' && str_starts_with($s['uri'], 'https://'))
+            ->unique('uri')
+            ->take(10)
+            ->values()
+            ->all();
+
+        return [
+            'text' => trim($text),
+            'sources' => $sources,
+            'tokens' => $this->tokens->extractGeminiTokens($res)['total'],
+            'model' => $model,
+        ];
+    }
+
     // ---------------------------------------------------------------------
     // Provider Loops (Gemini & OpenAI)
     // ---------------------------------------------------------------------
-
     /**
      * @param  list<array{role: string, text: string}>  $history
      * @param  Collection<int, AssistantFile>  $attached
@@ -398,14 +509,14 @@ class GeminiAssistant
     /**
      * @return array<string, mixed>
      */
-    private function geminiGenerationConfig(float $temperature, int $maxOutputTokens, int $thinkingBudget): array
+    private function geminiGenerationConfig(float $temperature, int $maxOutputTokens, int $thinkingBudget, ?string $model = null): array
     {
         $cfg = [
             'temperature' => $temperature,
             'maxOutputTokens' => $maxOutputTokens,
         ];
 
-        $modelLower = strtolower($this->model());
+        $modelLower = strtolower($model ?? $this->model());
 
         // Model gemini-2.5-* memakai thinkingBudget; model gemini-3.x / 4.x / alias latest memakai thinkingLevel.
         if (str_contains($modelLower, '2.5')) {
@@ -427,9 +538,9 @@ class GeminiAssistant
      * @param  array<string, mixed>  $body
      * @return array<string, mixed>
      */
-    private function callGemini(array $body, string $feature = 'assistant.chat', ?int $userId = null): array
+    private function callGemini(array $body, string $feature = 'assistant.chat', ?int $userId = null, ?string $model = null): array
     {
-        $model = $this->model();
+        $model = $model ?? $this->model();
         $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent';
         $apiKey = (string) $this->settings->get('ai_api_key');
         $t0 = hrtime(true);

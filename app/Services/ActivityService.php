@@ -61,6 +61,9 @@ class ActivityService
         'channels.update' => ['Toko Online', '/channels', 'Mengubah setelan toko online'],
         'channels.push-stock' => ['Stok', '/channels', 'Mengirim stok ke toko online'],
         'assistant.actions.approve' => ['Asisten', '/tasks', 'Menjalankan usulan asisten'],
+        'ai-marketing.brand.update' => ['Tim AI Marketing', '/ai-marketing', 'Memperbarui profil brand Tim AI Marketing'],
+        'ai-marketing.products.update' => ['Tim AI Marketing', '/ai-marketing', 'Memperbarui data klaim produk'],
+        'ai-marketing.settings.update' => ['Tim AI Marketing', '/ai-marketing', 'Memperbarui pengaturan Tim AI Marketing'],
     ];
 
     /** Akun tim hanya diberitahukan ke Administrator lain. */
