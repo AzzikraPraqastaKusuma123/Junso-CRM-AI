@@ -11,6 +11,7 @@ class InventoryMovement extends Model
 
     protected $fillable = [
         'master_sku_id',
+        'warehouse_id',
         'delta',
         'stock_after',
         'source',
@@ -32,5 +33,11 @@ class InventoryMovement extends Model
     public function masterSku(): BelongsTo
     {
         return $this->belongsTo(MasterSku::class);
+    }
+
+    /** @return BelongsTo<Warehouse, $this> */
+    public function warehouse(): BelongsTo
+    {
+        return $this->belongsTo(Warehouse::class);
     }
 }

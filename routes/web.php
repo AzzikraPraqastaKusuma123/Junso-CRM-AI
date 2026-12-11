@@ -26,11 +26,13 @@ use App\Http\Controllers\SalesAnalyticsController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\ShopeeMediaController;
+use App\Http\Controllers\StockCheckoutController;
 use App\Http\Controllers\SyncLogController;
 use App\Http\Controllers\SystemAlertController;
 use App\Http\Controllers\TikTokContentController;
 use App\Http\Controllers\UserManagementController;
 use App\Http\Controllers\WarehouseErpController;
+use App\Http\Controllers\WarehouseStockController;
 use App\Http\Controllers\WebhookController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -181,6 +183,9 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/reports/export', [DashboardController::class, 'exportCsv'])->name('reports.export');
         Route::get('/reports/executive-print', [DashboardController::class, 'executivePrint'])->name('reports.executive-print');
         Route::get('/owner/audit', [UserManagementController::class, 'ownerAudit'])->name('owner.audit');
+        // Input stok gudang hanya oleh Owner.
+        Route::post('/warehouse/stock/input', [WarehouseStockController::class, 'input'])->middleware('throttle:30,1')->name('warehouse.stock.input');
+        Route::post('/warehouse/stock/items', [WarehouseStockController::class, 'storeItem'])->middleware('throttle:30,1')->name('warehouse.stock.items.store');
         Route::get('/accurate', [AccurateController::class, 'index'])->name('accurate.index');
         Route::post('/accurate/analyze', [AccurateController::class, 'analyze'])->middleware('throttle:6,10')->name('accurate.analyze');
 
@@ -318,9 +323,16 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::middleware('permission:stock.manage')->group(function (): void {
             Route::post('/inventory/skus/{masterSku}/adjust', [InventoryController::class, 'adjustStock'])->name('inventory.skus.adjust');
             Route::post('/inventory/skus/{masterSku}/push', [InventoryController::class, 'pushStock'])->name('inventory.skus.push');
+            Route::post('/warehouse/stock/transfer', [WarehouseStockController::class, 'transfer'])->middleware('throttle:30,1')->name('warehouse.stock.transfer');
         });
 
         Route::get('/warehouse', [WarehouseErpController::class, 'index'])->name('warehouse.index');
+        // Checkout barang: rekap pembelian dari satu gudang, ditandai Selesai oleh bagian gudang.
+        Route::middleware(['permission:warehouse.manage,owner', 'throttle:60,1'])->group(function (): void {
+            Route::post('/warehouse/checkouts', [StockCheckoutController::class, 'store'])->name('warehouse.checkouts.store');
+            Route::post('/warehouse/checkouts/{checkout}/complete', [StockCheckoutController::class, 'complete'])->name('warehouse.checkouts.complete');
+            Route::post('/warehouse/checkouts/{checkout}/cancel', [StockCheckoutController::class, 'cancel'])->name('warehouse.checkouts.cancel');
+        });
         Route::middleware('permission:warehouse.manage')->group(function (): void {
             Route::post('/warehouse/purchase-orders/{purchaseOrder}/receive', [WarehouseErpController::class, 'receivePo'])->name('warehouse.po.receive');
             Route::post('/warehouse/opnames/{stockOpname}/submit', [WarehouseErpController::class, 'submitOpname'])->name('warehouse.opname.submit');

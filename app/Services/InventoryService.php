@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\ChannelCode;
 use App\Enums\UnifiedOrderStatus;
 use App\Models\Channel;
 use App\Models\InventoryMovement;
@@ -9,6 +10,8 @@ use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\SyncLog;
 use App\Models\SystemAlert;
+use App\Models\Warehouse;
+use App\Models\WarehouseStock;
 use App\Services\Channels\ChannelRegistry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -37,6 +40,8 @@ class InventoryService
         ?string $note = null,
         ?Channel $skipChannel = null,
         bool $idempotent = false,
+        ?Warehouse $warehouse = null,
+        bool $pushToChannels = true,
     ): ?MasterSku {
         if ($sku->is_bundle) {
             throw ValidationException::withMessages([
@@ -44,7 +49,14 @@ class InventoryService
             ]);
         }
 
-        $updated = DB::transaction(function () use ($sku, $delta, $source, $referenceId, $note, $idempotent): ?MasterSku {
+        // Gudang selain Online Shop punya stok sendiri dan tidak dikirim ke marketplace.
+        if ($warehouse !== null && ! $warehouse->is_primary) {
+            return $this->adjustSecondaryStock($sku, $warehouse, $delta, $source, $referenceId, $note, $idempotent);
+        }
+
+        $primaryId = $warehouse?->id ?? Warehouse::query()->where('is_primary', true)->value('id');
+
+        $updated = DB::transaction(function () use ($sku, $delta, $source, $referenceId, $note, $idempotent, $primaryId): ?MasterSku {
             // Kunci baris SKU dulu, baru cek idempoten: dua proses yang memotong
             // stok untuk pesanan yang sama (webhook + sinkron terjadwal) antre di
             // sini, sehingga stok tidak terpotong dua kali.
@@ -71,6 +83,7 @@ class InventoryService
 
             InventoryMovement::query()->create([
                 'master_sku_id' => $locked->id,
+                'warehouse_id' => $primaryId,
                 'delta' => $actualDelta,
                 'stock_after' => $after,
                 'source' => $source,
@@ -82,11 +95,103 @@ class InventoryService
             return $locked->refresh();
         });
 
-        if ($updated !== null && $this->settings->get('auto_sync_stock')) {
+        if ($updated !== null && $pushToChannels && $this->settings->get('auto_sync_stock')) {
             $this->pushSkuAndParentBundles($updated, skipChannel: $skipChannel);
         }
 
         return $updated;
+    }
+
+    /**
+     * Ubah stok gudang selain Online Shop. Baris SKU tetap dikunci supaya
+     * antrean sama dengan alur stok utama dan idempoten tetap aman.
+     */
+    public static function isEventSale(OmnichannelOrder $order): bool
+    {
+        $payload = is_array($order->raw_payload) ? $order->raw_payload : [];
+
+        return trim((string) ($payload['event_name'] ?? '')) !== '';
+    }
+
+    private function adjustSecondaryStock(
+        MasterSku $sku,
+        Warehouse $warehouse,
+        int $delta,
+        string $source,
+        ?string $referenceId,
+        ?string $note,
+        bool $idempotent,
+    ): ?MasterSku {
+        return DB::transaction(function () use ($sku, $warehouse, $delta, $source, $referenceId, $note, $idempotent): ?MasterSku {
+            /** @var MasterSku $locked */
+            $locked = MasterSku::query()->whereKey($sku->id)->lockForUpdate()->firstOrFail();
+
+            if ($idempotent && $referenceId !== null) {
+                $alreadyExists = InventoryMovement::query()
+                    ->where('master_sku_id', $sku->id)
+                    ->where('source', $source)
+                    ->where('reference_id', $referenceId)
+                    ->exists();
+
+                if ($alreadyExists) {
+                    return null;
+                }
+            }
+
+            $row = WarehouseStock::query()->firstOrCreate(
+                ['warehouse_id' => $warehouse->id, 'master_sku_id' => $locked->id],
+                ['qty' => 0],
+            );
+
+            $before = (int) $row->qty;
+            $after = max(0, $before + $delta);
+
+            $row->update(['qty' => $after]);
+
+            InventoryMovement::query()->create([
+                'master_sku_id' => $locked->id,
+                'warehouse_id' => $warehouse->id,
+                'delta' => $after - $before,
+                'stock_after' => $after,
+                'source' => $source,
+                'reference_id' => $referenceId,
+                'note' => $note,
+                'created_at' => now(),
+            ]);
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Gudang yang dipakai pesanan. Penjualan event, yaitu pesanan kanal Event
+     * yang punya nama acara, memakai Gudang Event. Pesanan offline biasa dan
+     * pesanan event lama yang dulu sudah memotong stok Online Shop tetap di Online Shop.
+     */
+    public function warehouseForOrder(OmnichannelOrder $order): ?Warehouse
+    {
+        $order->loadMissing('channel');
+
+        if ($order->channel?->code !== ChannelCode::OfflineEvent || ! self::isEventSale($order)) {
+            return null;
+        }
+
+        $event = Warehouse::query()->where('code', Warehouse::EVENT)->first();
+        if ($event === null) {
+            return null;
+        }
+
+        $first = InventoryMovement::query()
+            ->where('source', 'order_'.ChannelCode::OfflineEvent->value)
+            ->where('reference_id', 'like', $order->order_number.':sku:%')
+            ->orderBy('id')
+            ->first(['id', 'warehouse_id']);
+
+        if ($first !== null && $first->warehouse_id !== $event->id) {
+            return null;
+        }
+
+        return $event;
     }
 
     /**
@@ -107,6 +212,7 @@ class InventoryService
         $order->loadMissing('channel', 'items.masterSku.bundleItems.component');
         $channelCode = $order->channel?->code->value ?? 'unknown';
         $source = 'order_'.$channelCode;
+        $warehouse = $this->warehouseForOrder($order);
 
         foreach ($this->aggregateSkuDeductions($order) as $entry) {
             /** @var MasterSku $sku */
@@ -120,6 +226,7 @@ class InventoryService
                 note: $entry['note'],
                 skipChannel: $originChannel,
                 idempotent: true,
+                warehouse: $warehouse,
             );
         }
     }
@@ -142,13 +249,15 @@ class InventoryService
             /** @var MasterSku $sku */
             $sku = $entry['sku'];
 
-            $wasDeducted = InventoryMovement::query()
+            $deduction = InventoryMovement::query()
+                ->with('warehouse')
                 ->where('master_sku_id', $sku->id)
                 ->where('source', $deductSource)
                 ->where('reference_id', $entry['reference_id'])
-                ->exists();
+                ->first();
 
-            if ($wasDeducted) {
+            if ($deduction !== null) {
+                // Kembalikan ke gudang yang dulu terpotong.
                 $this->adjustStock(
                     sku: $sku,
                     delta: $entry['qty'],
@@ -157,6 +266,7 @@ class InventoryService
                     note: 'Batal '.$entry['note'],
                     skipChannel: $originChannel,
                     idempotent: true,
+                    warehouse: $deduction->warehouse,
                 );
             }
         }
@@ -322,6 +432,7 @@ class InventoryService
     public function reconcileEditedOrder(OmnichannelOrder $order, array $beforeCounts): void
     {
         $afterCounts = $this->snapshotActiveSkuCounts($order);
+        $warehouse = $this->warehouseForOrder($order);
         $skuIds = array_unique([...array_keys($beforeCounts), ...array_keys($afterCounts)]);
 
         foreach ($skuIds as $skuId) {
@@ -343,6 +454,7 @@ class InventoryService
                 note: 'Update pesanan '.$order->order_number,
                 skipChannel: null,
                 idempotent: false,
+                warehouse: $warehouse,
             );
         }
     }

@@ -11,6 +11,8 @@ export type EventSkuOption = {
     unit?: string | null;
     price: number;
     stock_on_hand: number;
+    /** Stok Gudang Event. Penjualan event memotong gudang ini. */
+    event_stock?: number;
     is_sellable?: boolean;
 };
 
@@ -128,7 +130,7 @@ export function EventSalePanel({
     const shortages = form.data.items.filter((r) => {
         const sku = skuById.get(r.master_sku_id);
 
-        return sku !== undefined && r.qty > sku.stock_on_hand;
+        return sku !== undefined && r.qty > eventStock(sku);
     });
 
     const submit = (e: React.FormEvent) => {
@@ -153,7 +155,7 @@ export function EventSalePanel({
                     Input Penjualan Event
                 </span>
             }
-            description="Kanal Event / Acara Offline. Stok gudang langsung terpotong saat disimpan."
+            description="Kanal Event / Acara Offline. Stok Gudang Event langsung terpotong saat disimpan."
             onClose={onClose}
             width="34rem"
         >
@@ -198,8 +200,7 @@ export function EventSalePanel({
                         {form.data.items.map((row, idx) => {
                             const sku = skuById.get(row.master_sku_id);
                             const short =
-                                sku !== undefined &&
-                                row.qty > sku.stock_on_hand;
+                                sku !== undefined && row.qty > eventStock(sku);
 
                             return (
                                 <div
@@ -226,8 +227,8 @@ export function EventSalePanel({
                                         >
                                             {options.map((s) => (
                                                 <option key={s.id} value={s.id}>
-                                                    {s.name} · stok{" "}
-                                                    {s.stock_on_hand}
+                                                    {s.name} · stok event{" "}
+                                                    {eventStock(s)}
                                                 </option>
                                             ))}
                                         </select>
@@ -357,10 +358,10 @@ export function EventSalePanel({
                                     </div>
                                     {short ? (
                                         <p className="text-[11px] font-medium text-amber-700">
-                                            Stok tercatat tinggal{" "}
-                                            {sku?.stock_on_hand}. Penjualan
-                                            tetap bisa disimpan, cek stok fisik
-                                            di booth.
+                                            Stok Gudang Event tinggal{" "}
+                                            {sku ? eventStock(sku) : 0}. Minta
+                                            admin memindahkan stok dari Gudang
+                                            Online Shop dulu.
                                         </p>
                                     ) : null}
                                 </div>
@@ -468,8 +469,8 @@ export function EventSalePanel({
                         ) : null}
                         {shortages.length > 0 ? (
                             <p className="text-[11px] text-amber-700">
-                                {shortages.length} produk melebihi stok
-                                tercatat.
+                                {shortages.length} produk melebihi stok Gudang
+                                Event.
                             </p>
                         ) : null}
                         <div className="flex items-center justify-between gap-3">
@@ -491,7 +492,9 @@ export function EventSalePanel({
                                 </button>
                                 <button
                                     type="submit"
-                                    disabled={form.processing}
+                                    disabled={
+                                        form.processing || shortages.length > 0
+                                    }
                                     className="rounded-xl bg-navy px-5 py-2.5 text-sm font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                                 >
                                     {form.processing
@@ -505,4 +508,8 @@ export function EventSalePanel({
             )}
         </SidePanel>
     );
+}
+
+function eventStock(sku: EventSkuOption): number {
+    return sku.event_stock ?? sku.stock_on_hand;
 }

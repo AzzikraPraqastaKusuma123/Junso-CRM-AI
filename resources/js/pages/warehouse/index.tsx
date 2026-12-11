@@ -11,6 +11,10 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { PageHeader, SectionCard, Tabs } from "@/components/ui";
+import { WarehouseStockPanel } from "@/components/warehouse/warehouse-stock-panel";
+import type { WarehouseStockData } from "@/components/warehouse/warehouse-stock-panel";
+import { CheckoutPanel } from "@/components/warehouse/checkout-panel";
+import type { CheckoutData } from "@/components/warehouse/checkout-panel";
 import { formatDateTime, formatRupiah } from "@/lib/format";
 import type { SharedProps } from "@/types";
 
@@ -120,6 +124,11 @@ type WarehouseProps = SharedProps & {
     stockOpnames: OpnameRow[];
     skuOptions: SkuOpt[];
     restockRecommendations?: RestockRow[];
+    warehouseStock?: WarehouseStockData;
+    canManageStock?: boolean;
+    canInputStock?: boolean;
+    checkoutData?: CheckoutData;
+    canCheckout?: boolean;
 };
 
 export default function WarehouseErpIndex() {
@@ -131,11 +140,16 @@ export default function WarehouseErpIndex() {
         stockOpnames,
         skuOptions,
         restockRecommendations = [],
+        warehouseStock,
+        canManageStock = false,
+        canInputStock = false,
+        checkoutData,
+        canCheckout = false,
     } = usePage<WarehouseProps>().props;
 
-    const [activeTab, setActiveTab] = useState<"po" | "batches" | "opname">(
-        "po",
-    );
+    const [activeTab, setActiveTab] = useState<
+        "gudang" | "checkout" | "po" | "batches" | "opname"
+    >(warehouseStock ? "gudang" : "po");
     const [showCreatePo, setShowCreatePo] = useState(false);
     const [poPreset, setPoPreset] = useState<{
         master_sku_id: number;
@@ -430,6 +444,24 @@ export default function WarehouseErpIndex() {
                     value={activeTab}
                     onChange={setActiveTab}
                     tabs={[
+                        ...(warehouseStock
+                            ? [
+                                  {
+                                      key: "gudang" as const,
+                                      label: "Stok per gudang",
+                                      count: warehouseStock.warehouses.length,
+                                  },
+                              ]
+                            : []),
+                        ...(checkoutData
+                            ? [
+                                  {
+                                      key: "checkout" as const,
+                                      label: "Checkout barang",
+                                      count: checkoutData.counts.menunggu ?? 0,
+                                  },
+                              ]
+                            : []),
                         {
                             key: "po",
                             label: "PO maklon",
@@ -447,6 +479,22 @@ export default function WarehouseErpIndex() {
                         },
                     ]}
                 />
+
+                {activeTab === "gudang" && warehouseStock && (
+                    <WarehouseStockPanel
+                        data={warehouseStock}
+                        canManage={canManageStock}
+                        canInput={canInputStock}
+                    />
+                )}
+
+                {activeTab === "checkout" && checkoutData && (
+                    <CheckoutPanel
+                        data={checkoutData}
+                        warehouses={warehouseStock?.warehouses ?? []}
+                        canCheckout={canCheckout}
+                    />
+                )}
 
                 {activeTab === "po" && (
                     <SectionCard title="Daftar Purchase Order">

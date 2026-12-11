@@ -39,6 +39,7 @@ type SkuRow = {
     packaging_cost?: number | null;
     stock_on_hand: number;
     effective_stock: number;
+    event_stock?: number;
     available_stock: number;
     safety_buffer: number;
     is_bundle: boolean;
@@ -532,7 +533,8 @@ export default function InventoryIndex() {
                                     Harga Jual
                                 </th>
                                 <th className="px-4 py-3 text-right">
-                                    Stok Gudang
+                                    Stok Online Shop
+                                    <InfoTip text="Stok Gudang Online Shop, yang dipakai Shopee, TikTok dan website. Stok Gudang Event ditulis di bawahnya dan tidak dikirim ke marketplace." />
                                 </th>
                                 <th className="px-4 py-3 text-right">
                                     Siap Jual / Aman
@@ -634,6 +636,11 @@ export default function InventoryIndex() {
                                             >
                                                 {sku.effective_stock}
                                             </span>
+                                            {(sku.event_stock ?? 0) > 0 && (
+                                                <span className="block text-[11px] font-medium text-violet-700">
+                                                    Event: {sku.event_stock}
+                                                </span>
+                                            )}
                                             {sku.is_bundle && (
                                                 <span className="block text-[11px] text-text-muted">
                                                     Hitung otomatis
@@ -883,6 +890,11 @@ export default function InventoryIndex() {
                                         <p className="mt-1 text-[11px] text-text-muted">
                                             {sku.available_stock} bisa dijual
                                         </p>
+                                        {(sku.event_stock ?? 0) > 0 && (
+                                            <p className="text-[11px] font-medium text-violet-700">
+                                                Event: {sku.event_stock}
+                                            </p>
+                                        )}
                                         {sku.forecast &&
                                             (sku.forecast.days_of_inventory !==
                                                 null ||

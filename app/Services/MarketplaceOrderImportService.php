@@ -175,7 +175,10 @@ class MarketplaceOrderImportService
      *
      * @param  array<string, mixed>  $data
      */
-    public function createManualOrder(Channel $channel, array $data, OmnichannelSyncService $sync): OmnichannelOrder
+    /**
+     * @param  array<string, mixed>  $extraPayload  ditambahkan ke raw_payload, misalnya sumber checkout gudang
+     */
+    public function createManualOrder(Channel $channel, array $data, OmnichannelSyncService $sync, bool $affectStock = true, array $extraPayload = []): OmnichannelOrder
     {
         $rawItems = is_array($data['items'] ?? null) && $data['items'] !== []
             ? $data['items']
@@ -224,7 +227,7 @@ class MarketplaceOrderImportService
             ? trim((string) $data['notes'])
             : null;
         $orderedAtIso = isset($data['ordered_at']) && trim((string) $data['ordered_at']) !== ''
-            ? \Illuminate\Support\Carbon::parse((string) $data['ordered_at'], 'Asia/Jakarta')->setTime(12, 0)->toIso8601String()
+            ? Carbon::parse((string) $data['ordered_at'], 'Asia/Jakarta')->setTime(12, 0)->toIso8601String()
             : now()->toIso8601String();
 
         return $sync->upsertNormalizedOrder($channel, [
@@ -261,18 +264,24 @@ class MarketplaceOrderImportService
                 'event_name' => $eventName,
                 'payment_method' => $paymentMethod,
                 'notes' => $notes,
+                ...$extraPayload,
             ], fn ($v): bool => $v !== null),
-        ]);
+        ], $affectStock);
     }
 
     public function canEditOrder(OmnichannelOrder $order): bool
     {
         $order->loadMissing('channel');
+        $source = is_array($order->raw_payload) ? (string) ($order->raw_payload['source'] ?? '') : '';
+
+        // Pesanan dari checkout gudang diubah lewat tab Checkout barang supaya stok tidak terhitung dua kali.
+        if ($source === 'stock_checkout') {
+            return false;
+        }
+
         if ($order->channel?->code === ChannelCode::OfflineEvent) {
             return true;
         }
-
-        $source = is_array($order->raw_payload) ? (string) ($order->raw_payload['source'] ?? '') : '';
 
         return in_array($source, ['manual_entry', 'accurate_faktur', 'csv_import'], true);
     }

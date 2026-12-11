@@ -9,6 +9,7 @@ use App\Models\InventoryMovement;
 use App\Models\MasterSku;
 use App\Models\OmnichannelOrderItem;
 use App\Models\SkuBundleItem;
+use App\Models\Warehouse;
 use App\Services\AccurateInventoryService;
 use App\Services\AccurateReportImportService;
 use App\Services\Channels\WebsiteJunsoAdapter;
@@ -36,6 +37,8 @@ class InventoryController extends Controller
         $search = trim((string) $request->query('search', ''));
         $filter = (string) $request->query('filter', 'all');
         $forecastMap = $forecast->forecastMap($canViewFinancials);
+        $eventWarehouse = Warehouse::query()->where('code', Warehouse::EVENT)->first();
+        $eventMap = $eventWarehouse?->qtyMap() ?? [];
 
         $skus = MasterSku::query()
             ->with(['listings.channel:id,code,name', 'bundleItems.component:id,sku,name,stock_on_hand'])
@@ -53,7 +56,7 @@ class InventoryController extends Controller
             ->orderByRaw('CASE WHEN is_sellable = 1 THEN 0 ELSE 1 END')
             ->orderBy('id')
             ->get()
-            ->map(function (MasterSku $sku) use ($canViewFinancials, $forecastMap): array {
+            ->map(function (MasterSku $sku) use ($canViewFinancials, $forecastMap, $eventWarehouse, $eventMap): array {
                 $effective = $sku->effectiveStock();
                 $available = max(0, $effective - $sku->safety_buffer);
                 $fc = $forecastMap[$sku->id] ?? null;
@@ -76,6 +79,8 @@ class InventoryController extends Controller
                     'weight_grams' => $sku->weight_grams,
                     'stock_on_hand' => $sku->stock_on_hand,
                     'effective_stock' => $effective,
+                    // Stok Gudang Event terpisah dan tidak dikirim ke marketplace.
+                    'event_stock' => $eventWarehouse?->availableFor($sku, $eventMap) ?? 0,
                     'available_stock' => $available,
                     'safety_buffer' => $sku->safety_buffer,
                     'is_bundle' => $sku->is_bundle,
@@ -200,21 +205,27 @@ class InventoryController extends Controller
             'filters' => ['search' => $search, 'filter' => $filter],
             // Pesanan menunggu dikemas dan stok keluar per kanal (hanya baca).
             'outflow' => fn (): array => $outflow->summary(),
-            'eventSkus' => fn (): array => MasterSku::query()
-                ->where('is_active', true)
-                ->where('is_sellable', true)
-                ->orderBy('name')
-                ->get(['id', 'sku', 'accurate_code', 'name', 'unit', 'price', 'stock_on_hand', 'is_bundle', 'is_sellable'])
-                ->map(fn (MasterSku $s): array => [
-                    'id' => $s->id,
-                    'sku' => $s->sku,
-                    'accurate_code' => $s->accurate_code,
-                    'name' => $s->name,
-                    'unit' => $s->unit ?: ($s->is_bundle ? 'Paket' : 'PCS'),
-                    'price' => $s->price,
-                    'stock_on_hand' => $s->stock_on_hand,
-                    'is_sellable' => $s->is_sellable,
-                ])->all(),
+            'eventSkus' => fn (): array => (function (): array {
+                $event = Warehouse::query()->where('code', Warehouse::EVENT)->first();
+                $eventMap = $event?->qtyMap() ?? [];
+
+                return MasterSku::query()
+                    ->where('is_active', true)
+                    ->where('is_sellable', true)
+                    ->orderBy('name')
+                    ->get(['id', 'sku', 'accurate_code', 'name', 'unit', 'price', 'stock_on_hand', 'is_bundle', 'is_sellable'])
+                    ->map(fn (MasterSku $s): array => [
+                        'id' => $s->id,
+                        'sku' => $s->sku,
+                        'accurate_code' => $s->accurate_code,
+                        'name' => $s->name,
+                        'unit' => $s->unit ?: ($s->is_bundle ? 'Paket' : 'PCS'),
+                        'price' => $s->price,
+                        'stock_on_hand' => $s->stock_on_hand,
+                        'event_stock' => $event?->availableFor($s, $eventMap) ?? 0,
+                        'is_sellable' => $s->is_sellable,
+                    ])->all();
+            })(),
         ]);
     }
 

@@ -14,6 +14,7 @@ use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\TikTokAffiliateOrder;
 use App\Models\User;
+use App\Models\Warehouse;
 use App\Services\AffiliateFormService;
 use App\Services\OmnichannelSyncService;
 use App\Services\TikTokAffiliateSyncService;
@@ -70,6 +71,11 @@ class EventOrderAndAffiliateFormTest extends TestCase
             'is_active' => true,
         ]);
 
+        // Penjualan event memotong Gudang Event, jadi isi dulu stoknya.
+        $eventWarehouse = Warehouse::event();
+        $eventWarehouse->stocks()->create(['master_sku_id' => $serum->id, 'qty' => 5]);
+        $eventWarehouse->stocks()->create(['master_sku_id' => $wash->id, 'qty' => 3]);
+
         $this->actingAs($owner)
             ->post('/orders/manual', [
                 'channel_id' => $eventChannel->id,
@@ -99,9 +105,11 @@ class EventOrderAndAffiliateFormTest extends TestCase
         $this->assertCount(2, $order->items);
         $this->assertSame('Jakarta X Beauty 2026', $order->raw_payload['event_name'] ?? null);
 
-        // Stok kedua produk berkurang otomatis.
-        $this->assertSame(28, $serum->fresh()->stock_on_hand);
-        $this->assertSame(19, $wash->fresh()->stock_on_hand);
+        // Stok Gudang Event kedua produk berkurang otomatis, Online Shop tetap.
+        $this->assertSame(3, $eventWarehouse->qtyFor($serum));
+        $this->assertSame(2, $eventWarehouse->qtyFor($wash));
+        $this->assertSame(30, $serum->fresh()->stock_on_hand);
+        $this->assertSame(20, $wash->fresh()->stock_on_hand);
     }
 
     public function test_public_affiliate_form_is_isolated_from_crm_and_supports_access_code_and_host_lock(): void

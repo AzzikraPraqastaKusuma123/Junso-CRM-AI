@@ -11,6 +11,8 @@ use App\Models\InventoryMovement;
 use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\User;
+use App\Models\Warehouse;
+use App\Models\WarehouseStock;
 use App\Services\InventoryService;
 use App\Services\OmnichannelSyncService;
 use App\Services\StockOutflowService;
@@ -45,6 +47,19 @@ class StockOutflowAndEventInputTest extends TestCase
             'is_sellable' => true,
             'is_active' => true,
         ]);
+    }
+
+    private function eventQty(MasterSku $sku, ?int $set = null): int
+    {
+        $event = Warehouse::event();
+        if ($set !== null) {
+            WarehouseStock::query()->updateOrCreate(
+                ['warehouse_id' => $event->id, 'master_sku_id' => $sku->id],
+                ['qty' => $set],
+            );
+        }
+
+        return $event->qtyFor($sku);
     }
 
     private function channel(ChannelCode $code): Channel
@@ -88,6 +103,7 @@ class StockOutflowAndEventInputTest extends TestCase
         $event = $this->channel(ChannelCode::OfflineEvent);
         $tiktok = $this->channel(ChannelCode::TikTok);
         $serum = $this->sku('SERUM', 30, 150000);
+        $this->eventQty($serum, 5);
 
         $this->actingAs($staff)
             ->post('/orders/event', [
@@ -110,11 +126,13 @@ class StockOutflowAndEventInputTest extends TestCase
         $this->assertSame(420000, $order->gross_amount);
         $this->assertSame('Pembeli booth', $order->buyer_name);
         $this->assertSame('Bazaar Kemang', $order->raw_payload['event_name'] ?? null);
-        $this->assertSame(27, $serum->fresh()->stock_on_hand);
+        // Penjualan event memotong Gudang Event, stok Online Shop tetap.
+        $this->assertSame(2, $this->eventQty($serum));
+        $this->assertSame(30, $serum->fresh()->stock_on_hand);
 
         // Sinkron ulang pesanan yang sama tidak memotong stok lagi.
         app(InventoryService::class)->deductForOrder($order->fresh());
-        $this->assertSame(27, $serum->fresh()->stock_on_hand);
+        $this->assertSame(2, $this->eventQty($serum));
         $this->assertSame(1, InventoryMovement::query()->where('source', 'order_offline_event')->count());
     }
 
@@ -142,6 +160,7 @@ class StockOutflowAndEventInputTest extends TestCase
         $owner = $this->makeUser(UserRole::Owner);
         $this->channel(ChannelCode::OfflineEvent);
         $serum = $this->sku('SERUM', 10);
+        $this->eventQty($serum, 4);
 
         $this->actingAs($owner)
             ->post('/orders/event', [
@@ -152,7 +171,8 @@ class StockOutflowAndEventInputTest extends TestCase
             ])
             ->assertSessionHas('success');
 
-        $this->assertSame(8, $serum->fresh()->stock_on_hand);
+        $this->assertSame(2, $this->eventQty($serum));
+        $this->assertSame(10, $serum->fresh()->stock_on_hand);
     }
 
     public function test_event_sale_requires_event_name_and_rejects_duplicate_product_rows(): void

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Permission;
+use App\Enums\UserRole;
 use App\Models\MasterSku;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
@@ -11,6 +13,8 @@ use App\Models\StockOpnameItem;
 use App\Services\InventoryService;
 use App\Services\OmnichannelSyncService;
 use App\Services\RestockForecastService;
+use App\Services\StockCheckoutService;
+use App\Services\WarehouseService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +27,8 @@ class WarehouseErpController extends Controller
         Request $request,
         OmnichannelSyncService $sync,
         RestockForecastService $forecast,
+        WarehouseService $warehouseService,
+        StockCheckoutService $checkoutService,
     ): Response {
         $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
 
@@ -152,6 +158,12 @@ class WarehouseErpController extends Controller
             'stockOpnames' => $stockOpnames,
             'skuOptions' => $skuOptions,
             'restockRecommendations' => $forecast->restockRecommendations($canViewFinancials, 12),
+            'warehouseStock' => $warehouseService->overview($canViewFinancials),
+            'canManageStock' => $request->user()?->hasPermission(Permission::StockManage) ?? false,
+            'canInputStock' => $request->user()?->userRole() === UserRole::Owner,
+            'checkoutData' => $checkoutService->pageData(),
+            'canCheckout' => $request->user() !== null
+                && ($request->user()->userRole() === UserRole::Owner || $request->user()->hasPermission(Permission::WarehouseManage)),
         ]);
     }
 

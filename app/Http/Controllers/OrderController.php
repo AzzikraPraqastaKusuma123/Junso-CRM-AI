@@ -9,11 +9,13 @@ use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\OmnichannelOrderItem;
 use App\Models\SyncLog;
+use App\Models\Warehouse;
 use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
 use App\Services\MarketplaceOrderImportService;
 use App\Services\OmnichannelSyncService;
 use App\Services\RfmAnalyzerService;
+use App\Services\WarehouseService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -80,8 +82,9 @@ class OrderController extends Controller
                 'event_name' => is_array($order->raw_payload) ? ($order->raw_payload['event_name'] ?? null) : null,
                 'payment_method' => is_array($order->raw_payload) ? ($order->raw_payload['payment_method'] ?? $order->shipping_service) : $order->shipping_service,
                 'notes' => is_array($order->raw_payload) ? ($order->raw_payload['notes'] ?? null) : null,
-                'can_edit' => $order->channel?->code === ChannelCode::OfflineEvent
-                    || in_array(is_array($order->raw_payload) ? ($order->raw_payload['source'] ?? '') : '', ['manual_entry', 'accurate_faktur', 'csv_import'], true),
+                'can_edit' => (is_array($order->raw_payload) ? ($order->raw_payload['source'] ?? '') : '') !== 'stock_checkout'
+                    && ($order->channel?->code === ChannelCode::OfflineEvent
+                    || in_array(is_array($order->raw_payload) ? ($order->raw_payload['source'] ?? '') : '', ['manual_entry', 'accurate_faktur', 'csv_import'], true)),
                 'web_order_url' => $order->channel?->code === ChannelCode::WebJunso && $webBaseUrl !== ''
                     ? $webBaseUrl.'/admin/orders/'.$order->external_order_id
                     : null,
@@ -135,12 +138,14 @@ class OrderController extends Controller
             ->values()
             ->all();
 
+        $event = Warehouse::query()->where('code', Warehouse::EVENT)->first();
+        $eventMap = $event?->qtyMap() ?? [];
         $sellableSkus = $request->user() !== null
             ? MasterSku::query()
                 ->where('is_active', true)
                 ->orderByRaw('CASE WHEN is_sellable = 1 THEN 0 ELSE 1 END')
                 ->orderBy('sku')
-                ->get(['id', 'sku', 'accurate_code', 'name', 'unit', 'price', 'stock_on_hand', 'is_sellable'])
+                ->get(['id', 'sku', 'accurate_code', 'name', 'unit', 'price', 'stock_on_hand', 'is_bundle', 'is_sellable'])
                 ->map(fn (MasterSku $s): array => [
                     'id' => $s->id,
                     'sku' => $s->sku,
@@ -149,6 +154,7 @@ class OrderController extends Controller
                     'unit' => $s->unit ?: ($s->is_bundle ? 'Paket' : 'PCS'),
                     'price' => $s->price,
                     'stock_on_hand' => $s->stock_on_hand,
+                    'event_stock' => $event?->availableFor($s, $eventMap) ?? 0,
                     'is_sellable' => $s->is_sellable,
                 ])->all()
             : [];
@@ -411,6 +417,22 @@ class OrderController extends Controller
 
         /** @var Channel $channel */
         $channel = Channel::query()->findOrFail((int) $validated['channel_id']);
+
+        // Pesanan kanal Event yang punya nama acara memotong Gudang Event.
+        $isEventSale = $channel->code === ChannelCode::OfflineEvent
+            && trim((string) ($validated['event_name'] ?? '')) !== ''
+            && $validated['status'] !== UnifiedOrderStatus::Cancelled->value;
+        if ($isEventSale) {
+            $items = $validated['items'] ?? [[
+                'master_sku_id' => (int) $validated['master_sku_id'],
+                'qty' => (int) ($validated['qty'] ?? 1),
+            ]];
+            $shortage = $this->eventShortage($items);
+            if ($shortage !== null) {
+                return back()->withErrors(['items' => $shortage]);
+            }
+        }
+
         $order = $importer->createManualOrder($channel, $validated, $sync);
 
         return back()->with('success', "Pesanan {$channel->code->label()} ({$order->order_number}) berhasil dicatat dan stok gudang otomatis disesuaikan.");
@@ -451,6 +473,13 @@ class OrderController extends Controller
             return back()->with('error', 'Kanal Event / Acara Offline belum ada. Minta Owner menambahkannya di Pengaturan kanal.');
         }
 
+        // Penjualan event memotong Gudang Event. Tolak kalau stoknya kurang,
+        // supaya angka gudang tetap sama dengan barang yang benar-benar ada.
+        $shortage = $this->eventShortage($validated['items']);
+        if ($shortage !== null) {
+            return back()->withErrors(['items' => $shortage]);
+        }
+
         $buyer = trim((string) ($validated['buyer_name'] ?? ''));
         $staff = $request->user()?->name;
         $notes = trim((string) ($validated['notes'] ?? ''));
@@ -465,6 +494,21 @@ class OrderController extends Controller
         ], $sync);
 
         return back()->with('success', "Penjualan event {$order->order_number} tersimpan. Stok gudang sudah terpotong.");
+    }
+
+    /**
+     * @param  list<array{master_sku_id: int, qty: int}>  $items
+     */
+    private function eventShortage(array $items): ?string
+    {
+        $event = Warehouse::query()->where('code', Warehouse::EVENT)->first();
+        if ($event === null) {
+            return null;
+        }
+
+        $short = app(WarehouseService::class)->shortage($event, $items);
+
+        return $short === null ? null : $short.' Pindahkan stok dari Gudang Online Shop dulu di menu Gudang.';
     }
 
     public function update(
