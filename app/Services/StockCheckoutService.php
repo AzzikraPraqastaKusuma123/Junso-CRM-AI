@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\ChannelCode;
 use App\Enums\UnifiedOrderStatus;
+use App\Models\BoothEvent;
 use App\Models\Channel;
 use App\Models\InventoryMovement;
 use App\Models\MasterSku;
@@ -15,8 +16,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Checkout barang dari satu gudang: rekap pembelian dengan nama pembeli.
- * Stok ditahan saat dibuat, gudang menandai Selesai, batal mengembalikan stok.
+ * Checkout COD di acara event: rekap pembelian dengan nama pembeli dan list barang.
+ * Stok acara ditahan saat dibuat, gudang menekan Konfirmasi COD sehingga pesanan Selesai
+ * dan masuk omzet. Batal mengembalikan stok ke acara.
  */
 class StockCheckoutService
 {
@@ -30,6 +32,7 @@ class StockCheckoutService
         private readonly MarketplaceOrderImportService $orders,
         private readonly OmnichannelSyncService $sync,
         private readonly RfmAnalyzerService $rfm,
+        private readonly BoothEventService $events,
     ) {}
 
     /**
@@ -37,14 +40,37 @@ class StockCheckoutService
      *
      * @throws ValidationException
      */
-    public function create(Warehouse $warehouse, array $data, User $user): StockCheckout
+    public function create(BoothEvent $event, array $data, User $user): StockCheckout
     {
         $items = $data['items'];
+        $warehouse = Warehouse::event();
 
-        $checkout = DB::transaction(function () use ($warehouse, $data, $items, $user): StockCheckout {
-            // Kunci SKU fisik dulu supaya dua checkout bersamaan tidak memakai stok yang sama.
+        return DB::transaction(function () use ($event, $warehouse, $data, $items, $user): StockCheckout {
+            // Kunci acara dan SKU dulu supaya dua checkout bersamaan tidak memakai stok yang sama.
+            $event = BoothEvent::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
+            if ($event->status !== BoothEvent::RUNNING) {
+                throw ValidationException::withMessages([
+                    'booth_event_id' => $event->status === BoothEvent::PREPARING
+                        ? "Acara {$event->name} belum dimulai."
+                        : "Acara {$event->name} sudah selesai.",
+                ]);
+            }
+
             $needs = $this->warehouses->physicalNeeds($items);
             MasterSku::query()->whereIn('id', array_keys($needs))->lockForUpdate()->get();
+
+            $remaining = $this->events->remaining($event);
+            $short = [];
+            foreach ($needs as $id => $need) {
+                if (! array_key_exists($id, $remaining)) {
+                    $short[] = "{$need['sku']->name} belum diinput ke stok acara";
+                } elseif ($need['qty'] > $remaining[$id]) {
+                    $short[] = "{$need['sku']->name} butuh {$need['qty']}, sisa {$remaining[$id]}";
+                }
+            }
+            if ($short !== []) {
+                throw ValidationException::withMessages(['items' => "Stok acara {$event->name} kurang: ".implode('; ', $short).'.']);
+            }
 
             $shortage = $this->warehouses->shortage($warehouse, $items);
             if ($shortage !== null) {
@@ -69,7 +95,9 @@ class StockCheckoutService
                 'buyer_name' => trim($data['buyer_name']),
                 'buyer_phone' => ($data['buyer_phone'] ?? null) ?: null,
                 'warehouse_id' => $warehouse->id,
+                'booth_event_id' => $event->id,
                 'status' => StockCheckout::WAITING,
+                'payment_method' => 'cod',
                 'note' => ($data['note'] ?? null) ?: null,
                 'total_qty' => $totalQty,
                 'total_amount' => $totalAmount,
@@ -83,26 +111,18 @@ class StockCheckoutService
                     delta: -$need['qty'],
                     source: self::SOURCE,
                     referenceId: $checkout->checkout_number.':sku:'.$need['sku']->sku,
-                    note: "Checkout {$checkout->checkout_number} untuk {$checkout->buyer_name}",
+                    note: "Checkout {$checkout->checkout_number} acara {$event->name} untuk {$checkout->buyer_name} oleh {$user->name}",
                     idempotent: true,
                     warehouse: $warehouse,
                     pushToChannels: false,
                 );
             }
 
-            $order = $this->createOrder($checkout, $warehouse, $rows, $user);
+            $order = $this->createOrder($checkout, $event, $rows, $user);
             $checkout->update(['omnichannel_order_id' => $order->id]);
 
             return $checkout;
         });
-
-        // Kirim stok baru ke marketplace setelah tersimpan, kalau gudangnya Online Shop.
-        $this->warehouses->pushIfOnlineChanged([$warehouse], array_values(array_map(
-            fn (array $n): MasterSku => $n['sku'],
-            $this->warehouses->physicalNeeds($items),
-        )));
-
-        return $checkout;
     }
 
     /**
@@ -177,14 +197,14 @@ class StockCheckoutService
     }
 
     /**
-     * Data halaman: daftar checkout dan pilihan barang beserta stok tiap gudang.
+     * Data halaman: daftar checkout beserta list barangnya.
      *
-     * @return array{checkouts: list<array<string, mixed>>, skus: list<array<string, mixed>>, counts: array<string, int>}
+     * @return array{checkouts: list<array<string, mixed>>, counts: array<string, int>}
      */
     public function pageData(): array
     {
         $checkouts = StockCheckout::query()
-            ->with(['items.masterSku:id,sku,name', 'warehouse:id,code,name', 'creator:id,name', 'completer:id,name', 'canceller:id,name'])
+            ->with(['items.masterSku:id,sku,name', 'warehouse:id,code,name', 'boothEvent:id,code,name', 'creator:id,name', 'completer:id,name', 'canceller:id,name'])
             ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [StockCheckout::WAITING])
             ->latest('id')
             ->limit(60)
@@ -197,6 +217,9 @@ class StockCheckoutService
                 'buyer_phone' => $c->buyer_phone,
                 'warehouse' => $c->warehouse?->name,
                 'warehouse_code' => $c->warehouse?->code,
+                'event_id' => $c->booth_event_id,
+                'event' => $c->boothEvent?->name,
+                'payment_method' => $c->payment_method,
                 'status' => $c->status,
                 'status_label' => StockCheckout::STATUS_LABELS[$c->status] ?? $c->status,
                 'note' => $c->note,
@@ -218,28 +241,6 @@ class StockCheckoutService
             ])
             ->all();
 
-        $warehouses = $this->warehouses->warehouses();
-        $maps = $warehouses->mapWithKeys(fn (Warehouse $w): array => [$w->id => $w->qtyMap()]);
-
-        $skus = MasterSku::query()
-            ->with('bundleItems.component')
-            ->where('is_active', true)
-            ->orderByRaw('CASE WHEN is_sellable = 1 THEN 0 ELSE 1 END')
-            ->orderBy('name')
-            ->get()
-            ->map(fn (MasterSku $s): array => [
-                'id' => $s->id,
-                'sku' => $s->sku,
-                'name' => $s->name,
-                'price' => (int) $s->price,
-                'is_bundle' => (bool) $s->is_bundle,
-                'stock' => $warehouses->mapWithKeys(fn (Warehouse $w): array => [
-                    $w->code => $w->availableFor($s, $maps[$w->id]),
-                ])->all(),
-            ])
-            ->values()
-            ->all();
-
         $counts = StockCheckout::query()
             ->selectRaw('status, COUNT(*) as total')
             ->groupBy('status')
@@ -247,29 +248,32 @@ class StockCheckoutService
             ->map(fn ($n): int => (int) $n)
             ->all();
 
-        return ['checkouts' => $checkouts, 'skus' => $skus, 'counts' => $counts];
+        return ['checkouts' => $checkouts, 'counts' => $counts];
     }
 
     /**
-     * Catat checkout sebagai pesanan kanal Offline supaya masuk Pesanan dan Omzet.
+     * Catat checkout sebagai pesanan kanal Offline Event berstatus Belum dibayar.
+     * Setelah Konfirmasi COD statusnya Selesai sehingga baru masuk omzet.
      * Stok tidak dipotong lagi karena checkout sudah menahannya.
      *
      * @param  list<array{master_sku_id: int, qty: int, unit_price: int, line_total: int}>  $rows
      */
-    private function createOrder(StockCheckout $checkout, Warehouse $warehouse, array $rows, User $user): OmnichannelOrder
+    private function createOrder(StockCheckout $checkout, BoothEvent $event, array $rows, User $user): OmnichannelOrder
     {
         $this->sync->ensureDefaultChannels();
         /** @var Channel $channel */
         $channel = Channel::query()->where('code', ChannelCode::OfflineEvent->value)->firstOrFail();
 
-        $notes = trim(($checkout->note ? $checkout->note.' · ' : '')."Checkout gudang {$warehouse->name} oleh {$user->name}");
+        $notes = trim(($checkout->note ? $checkout->note.' · ' : '')."Checkout COD acara {$event->name} oleh {$user->name}");
 
         return $this->orders->createManualOrder($channel, [
             'order_number' => $checkout->checkout_number,
-            'status' => UnifiedOrderStatus::Processing->value,
+            'status' => UnifiedOrderStatus::Unpaid->value,
             'buyer_name' => $checkout->buyer_name,
             'buyer_phone' => $checkout->buyer_phone,
-            'shipping_provider' => 'Checkout '.$warehouse->name,
+            'shipping_provider' => 'Acara '.$event->name,
+            'event_name' => $event->name,
+            'payment_method' => 'COD',
             'notes' => $notes,
             'items' => array_map(fn (array $r): array => [
                 'master_sku_id' => $r['master_sku_id'],
@@ -279,7 +283,8 @@ class StockCheckoutService
         ], $this->sync, affectStock: false, extraPayload: [
             'source' => 'stock_checkout',
             'checkout_number' => $checkout->checkout_number,
-            'warehouse' => $warehouse->code,
+            'warehouse' => Warehouse::EVENT,
+            'booth_event_id' => $event->id,
         ]);
     }
 

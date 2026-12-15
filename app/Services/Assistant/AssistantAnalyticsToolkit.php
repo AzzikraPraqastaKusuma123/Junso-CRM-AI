@@ -403,7 +403,7 @@ class AssistantAnalyticsToolkit
     public function tasksSnapshot(User $user): array
     {
         $this->requireBusinessRole($user);
-        $q = DailyTask::query();
+        $q = DailyTask::query()->visibleTo($user);
         if ($user->userRole() === UserRole::Karyawan) {
             $q->where(fn ($w) => $w->where('assigned_to', $user->id)->orWhere('created_by', $user->id));
         }

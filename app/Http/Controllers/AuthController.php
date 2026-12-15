@@ -30,7 +30,8 @@ class AuthController extends Controller
 
     public function captcha(Request $request, CaptchaService $captcha): HttpResponse
     {
-        $code = $captcha->issue($request->session());
+        $id = (string) $request->query('id', '');
+        $code = $captcha->issue($request->session(), 5, preg_match(CaptchaService::ID_PATTERN, $id) === 1 ? $id : null);
         $png = $captcha->renderPng($code);
 
         return response($png, 200, [
@@ -47,6 +48,7 @@ class AuthController extends Controller
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
             'captcha' => ['required', 'string', 'max:16'],
+            'captcha_id' => ['nullable', 'string', 'regex:'.CaptchaService::ID_PATTERN],
         ], [
             'captcha.required' => 'Kode keamanan CAPTCHA wajib diisi.',
         ]);
@@ -63,12 +65,12 @@ class AuthController extends Controller
             ])->onlyInput('email');
         }
 
-        if (! $captcha->verifyAndConsume($request->session(), $validated['captcha'])) {
+        if (! $captcha->verifyAndConsume($request->session(), $validated['captcha'], $validated['captcha_id'] ?? null)) {
             RateLimiter::hit($throttleKey, self::LOCKOUT_SECONDS);
             $this->recordAudit($request, null, $email, null, 'captcha_failed', 'Kode CAPTCHA salah atau kedaluwarsa');
 
             return back()->withErrors([
-                'captcha' => 'Kode CAPTCHA salah atau kedaluwarsa. Silakan masukkan kode baru.',
+                'captcha' => 'Kode CAPTCHA salah atau sudah kedaluwarsa. Gambar sudah diganti otomatis, ketik kode yang baru.',
             ])->onlyInput('email');
         }
 

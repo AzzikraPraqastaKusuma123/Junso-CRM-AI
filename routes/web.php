@@ -10,11 +10,13 @@ use App\Http\Controllers\AiMarketingController;
 use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BackupController;
+use App\Http\Controllers\BoothEventController;
 use App\Http\Controllers\ChannelController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DailyTaskController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FinanceErpController;
+use App\Http\Controllers\HostLiveScheduleController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\KaryawanDashboardController;
 use App\Http\Controllers\LiveMonitorController;
@@ -186,12 +188,18 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         // Input stok gudang hanya oleh Owner.
         Route::post('/warehouse/stock/input', [WarehouseStockController::class, 'input'])->middleware('throttle:30,1')->name('warehouse.stock.input');
         Route::post('/warehouse/stock/items', [WarehouseStockController::class, 'storeItem'])->middleware('throttle:30,1')->name('warehouse.stock.items.store');
+        // Acara event: buat acara, input stok acara, mulai dan tutup acara hanya oleh Owner.
+        Route::middleware('throttle:30,1')->group(function (): void {
+            Route::post('/warehouse/events', [BoothEventController::class, 'store'])->name('warehouse.events.store');
+            Route::post('/warehouse/events/{boothEvent}/stock', [BoothEventController::class, 'addStock'])->name('warehouse.events.stock');
+            Route::post('/warehouse/events/{boothEvent}/start', [BoothEventController::class, 'start'])->name('warehouse.events.start');
+            Route::post('/warehouse/events/{boothEvent}/close', [BoothEventController::class, 'close'])->name('warehouse.events.close');
+        });
         Route::get('/accurate', [AccurateController::class, 'index'])->name('accurate.index');
         Route::post('/accurate/analyze', [AccurateController::class, 'analyze'])->middleware('throttle:6,10')->name('accurate.analyze');
 
         Route::post('/tasks/{dailyTask}/repeat-today', [DailyTaskController::class, 'duplicateToday'])->name('tasks.repeat-today');
         Route::patch('/tasks/{dailyTask}/pin', [DailyTaskController::class, 'togglePin'])->name('tasks.pin');
-        Route::delete('/tasks/{dailyTask}', [DailyTaskController::class, 'destroy'])->name('tasks.destroy');
         Route::post('/tasks/weekly-recap/regenerate', [DailyTaskController::class, 'regenerateRecap'])->middleware('throttle:5,10')->name('tasks.weekly-recap.regenerate');
         Route::get('/inventory/export-accurate', [InventoryController::class, 'exportAccurateCsv'])->name('inventory.accurate.export');
         Route::post('/inventory/push-all-web', [InventoryController::class, 'pushAllWeb'])->middleware('permission:stock.manage')->name('inventory.push-all-web');
@@ -303,6 +311,21 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::patch('/tasks/{dailyTask}/messages/{message}/note', [DailyTaskController::class, 'toggleNote'])->name('tasks.messages.note');
         Route::patch('/tasks/{dailyTask}/messages/{message}/decision', [DailyTaskController::class, 'toggleDecision'])->name('tasks.messages.decision');
         Route::get('/tasks/{dailyTask}/messages/{message}/attachment', [DailyTaskController::class, 'showAttachment'])->name('tasks.attachments.show');
+        Route::post('/tasks/{dailyTask}/messages/{message}/forward', [DailyTaskController::class, 'forwardMessage'])->middleware('throttle:60,1')->name('tasks.messages.forward');
+        Route::patch('/tasks/{dailyTask}/hide', [DailyTaskController::class, 'toggleHidden'])->name('tasks.hide');
+        // Hapus NOT: pembuatnya atau Owner.
+        Route::delete('/tasks/{dailyTask}', [DailyTaskController::class, 'destroy'])->name('tasks.destroy');
+
+        // Jadwal Host Live di NOT: semua bisa melihat, ubah hanya Owner atau orang yang diberi izin Buat jadwal host live.
+        Route::middleware(['permission:live_schedule.manage,owner', 'throttle:60,1'])->prefix('/tasks/host-live')->name('tasks.host-live.')->group(function (): void {
+            Route::post('/slots', [HostLiveScheduleController::class, 'storeSlot'])->name('slots.store');
+            Route::put('/slots/{slot}', [HostLiveScheduleController::class, 'updateSlot'])->name('slots.update');
+            Route::delete('/slots/{slot}', [HostLiveScheduleController::class, 'destroySlot'])->name('slots.destroy');
+            Route::post('/copy-day', [HostLiveScheduleController::class, 'copyDay'])->name('copy-day');
+            Route::put('/shifts', [HostLiveScheduleController::class, 'setShifts'])->name('shifts');
+            Route::post('/crews', [HostLiveScheduleController::class, 'storeCrew'])->name('crews.store');
+            Route::put('/crews/{crew}', [HostLiveScheduleController::class, 'updateCrew'])->name('crews.update');
+        });
 
         Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
         Route::get('/orders/packing-slip', [OrderController::class, 'packingSlip'])->name('orders.packing-slip');
@@ -327,7 +350,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         });
 
         Route::get('/warehouse', [WarehouseErpController::class, 'index'])->name('warehouse.index');
-        // Checkout barang: rekap pembelian dari satu gudang, ditandai Selesai oleh bagian gudang.
+        // Checkout COD acara: dibuat di booth, lalu bagian gudang menekan Konfirmasi COD.
         Route::middleware(['permission:warehouse.manage,owner', 'throttle:60,1'])->group(function (): void {
             Route::post('/warehouse/checkouts', [StockCheckoutController::class, 'store'])->name('warehouse.checkouts.store');
             Route::post('/warehouse/checkouts/{checkout}/complete', [StockCheckoutController::class, 'complete'])->name('warehouse.checkouts.complete');

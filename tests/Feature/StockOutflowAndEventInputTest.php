@@ -110,6 +110,7 @@ class StockOutflowAndEventInputTest extends TestCase
                 // Kanal lain dari klien diabaikan: selalu Event.
                 'channel_id' => $tiktok->id,
                 'event_name' => 'Bazaar Kemang',
+                'sale_date' => now('Asia/Jakarta')->toDateString(),
                 'payment_method' => 'QRIS',
                 'buyer_name' => '',
                 'notes' => 'Booth A12',
@@ -145,6 +146,7 @@ class StockOutflowAndEventInputTest extends TestCase
         $this->actingAs($staff)
             ->post('/orders/event', [
                 'event_name' => 'Bazaar',
+                'sale_date' => now('Asia/Jakarta')->toDateString(),
                 'payment_method' => 'Tunai',
                 'items' => [['master_sku_id' => $serum->id, 'qty' => 1, 'unit_price' => 100000]],
             ])
@@ -165,6 +167,7 @@ class StockOutflowAndEventInputTest extends TestCase
         $this->actingAs($owner)
             ->post('/orders/event', [
                 'event_name' => 'Pop up store',
+                'sale_date' => now('Asia/Jakarta')->toDateString(),
                 'payment_method' => 'Tunai',
                 'buyer_name' => 'Rina',
                 'items' => [['master_sku_id' => $serum->id, 'qty' => 2, 'unit_price' => 100000]],
@@ -185,6 +188,7 @@ class StockOutflowAndEventInputTest extends TestCase
             ->from('/orders')
             ->post('/orders/event', [
                 'event_name' => '',
+                'sale_date' => now('Asia/Jakarta')->toDateString(),
                 'payment_method' => 'Tunai',
                 'items' => [
                     ['master_sku_id' => $serum->id, 'qty' => 1, 'unit_price' => 100000],
@@ -281,5 +285,34 @@ class StockOutflowAndEventInputTest extends TestCase
         $this->assertSame([UserRole::Karyawan], Permission::OrdersEventInput->eligibleRoles());
         $this->assertSame(Permission::OrdersEventInput, Permission::guess('minta akses input penjualan event booth'));
         $this->assertSame(Permission::OrdersManage, Permission::guess('kirim paket pesanan'));
+    }
+
+    public function test_event_sale_requires_date_and_converts_selling_unit_to_base_stock(): void
+    {
+        $staff = $this->makeUser(UserRole::Karyawan, [Permission::OrdersEventInput->value]);
+        $this->channel(ChannelCode::OfflineEvent);
+        $serum = $this->sku('SERUM', 30, 150000);
+        $this->eventQty($serum, 10);
+        $base = [
+            'event_name' => 'Bazaar Kemang',
+            'payment_method' => 'Tunai',
+            'items' => [['master_sku_id' => $serum->id, 'qty' => 2, 'unit_price' => 280000, 'unit' => 'dus', 'unit_size' => 2]],
+        ];
+
+        $this->actingAs($staff)->post('/orders/event', $base)->assertSessionHasErrors('sale_date');
+        $this->actingAs($staff)->post('/orders/event', [...$base, 'sale_date' => now('Asia/Jakarta')->addDay()->toDateString()])
+            ->assertSessionHasErrors('sale_date');
+        $this->assertSame(0, OmnichannelOrder::query()->count());
+
+        $day = now('Asia/Jakarta')->subDays(3)->toDateString();
+        $this->actingAs($staff)->post('/orders/event', [...$base, 'sale_date' => $day])->assertSessionHas('success');
+
+        $order = OmnichannelOrder::query()->with('items')->sole();
+        // 2 DUS isi 2 = 4 PCS dipotong dari gudang Acara Event, total tetap 2 x 280.000.
+        $this->assertSame(6, $this->eventQty($serum));
+        $this->assertSame(560000, $order->gross_amount);
+        $this->assertSame(4, (int) $order->items->sum('qty'));
+        $this->assertSame($day, $order->ordered_at->timezone('Asia/Jakarta')->toDateString());
+        $this->assertStringContainsString('2 DUS isi 2', (string) ($order->raw_payload['notes'] ?? ''));
     }
 }

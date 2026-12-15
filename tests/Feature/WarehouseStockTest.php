@@ -285,6 +285,7 @@ class WarehouseStockTest extends TestCase
         $this->actingAs($owner)
             ->post('/orders/event', [
                 'event_name' => 'Bazar',
+                'sale_date' => now('Asia/Jakarta')->toDateString(),
                 'payment_method' => 'Tunai',
                 'items' => [['master_sku_id' => $fw->id, 'qty' => 4, 'unit_price' => 100000]],
             ])
@@ -311,6 +312,7 @@ class WarehouseStockTest extends TestCase
             ->from('/orders')
             ->post('/orders/event', [
                 'event_name' => 'Bazar',
+                'sale_date' => now('Asia/Jakarta')->toDateString(),
                 'payment_method' => 'Tunai',
                 'items' => [['master_sku_id' => $fw->id, 'qty' => 1, 'unit_price' => 100000]],
             ])
@@ -339,6 +341,7 @@ class WarehouseStockTest extends TestCase
         $this->actingAs($owner)
             ->post('/orders/event', [
                 'event_name' => 'Bazar',
+                'sale_date' => now('Asia/Jakarta')->toDateString(),
                 'payment_method' => 'Tunai',
                 'items' => [['master_sku_id' => $pack->id, 'qty' => 2, 'unit_price' => 180000]],
             ])
@@ -422,9 +425,9 @@ class WarehouseStockTest extends TestCase
             ->get('/warehouse')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('warehouseStock.warehouses.0.name', 'Gudang Online Shop')
+                ->where('warehouseStock.warehouses.0.name', 'Toko Online')
                 ->where('warehouseStock.warehouses.0.total_qty', 12)
-                ->where('warehouseStock.warehouses.1.name', 'Gudang Event')
+                ->where('warehouseStock.warehouses.1.name', 'Acara Event')
                 ->where('warehouseStock.warehouses.1.total_qty', 3)
                 ->where('warehouseStock.rows.0.qty.event', 3)
                 ->where('warehouseStock.total_qty', 15)

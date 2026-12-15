@@ -11,7 +11,13 @@ class DailyTaskRead extends Model
         'daily_task_id',
         'user_id',
         'last_read_message_id',
+        'hidden_at',
     ];
+
+    protected function casts(): array
+    {
+        return ['hidden_at' => 'datetime'];
+    }
 
     /** @return BelongsTo<DailyTask, $this> */
     public function task(): BelongsTo

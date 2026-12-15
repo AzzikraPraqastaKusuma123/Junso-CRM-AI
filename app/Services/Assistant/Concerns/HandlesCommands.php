@@ -337,6 +337,7 @@ trait HandlesCommands
 
         $tasks = DailyTask::query()
             ->with('assignee:id,name')
+            ->visibleTo($owner)
             ->where('status', TaskStatus::Submitted->value)
             ->when($employees->isNotEmpty(), fn ($q) => $q->whereIn('assigned_to', $employees->pluck('id')))
             ->latest('submitted_at')

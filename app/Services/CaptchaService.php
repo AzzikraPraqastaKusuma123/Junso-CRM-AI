@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Contracts\Session\Session;
+use Illuminate\Support\Facades\Cache;
 
 class CaptchaService
 {
@@ -10,12 +11,15 @@ class CaptchaService
 
     private const ALPHABET = '2345679ABCDEFGHJKLMNPQRSTUVWXYZ';
 
-    private const TTL_SECONDS = 300;
+    private const TTL_SECONDS = 600;
+
+    /** Nomor gambar dari browser: setiap gambar punya kode sendiri, jadi tidak tertukar bila gambar dimuat ulang beberapa kali. */
+    public const ID_PATTERN = '/^[A-Za-z0-9-]{16,64}$/';
 
     /**
      * Membuat kode tantangan acak baru, menyimpan hash-nya di session, dan mengembalikan kode untuk dirender sekali.
      */
-    public function issue(Session $session, int $length = 5): string
+    public function issue(Session $session, int $length = 5, ?string $id = null): string
     {
         $maxIndex = strlen(self::ALPHABET) - 1;
         $code = '';
@@ -28,6 +32,9 @@ class CaptchaService
             'hash' => $this->hashCode($code),
             'expires_at' => now()->addSeconds(self::TTL_SECONDS)->getTimestamp(),
         ]);
+        if ($this->validId($id)) {
+            Cache::put($this->cacheKey((string) $id), $this->hashCode($code), self::TTL_SECONDS);
+        }
 
         return $code;
     }
@@ -35,8 +42,20 @@ class CaptchaService
     /**
      * Memvalidasi jawaban CAPTCHA dan langsung menghanguskan tantangan lama (sekali pakai).
      */
-    public function verifyAndConsume(Session $session, string $input): bool
+    public function verifyAndConsume(Session $session, string $input, ?string $id = null): bool
     {
+        $normalizedInput = strtoupper(preg_replace('/\s+/', '', $input) ?? '');
+
+        // Kode yang terikat ke nomor gambar dicek lebih dulu dan langsung hangus setelah dicoba.
+        if ($this->validId($id)) {
+            $hash = Cache::pull($this->cacheKey((string) $id));
+            if (is_string($hash) && $hash !== '') {
+                $session->forget(self::SESSION_KEY);
+
+                return $normalizedInput !== '' && hash_equals($hash, $this->hashCode($normalizedInput));
+            }
+        }
+
         $stored = $session->pull(self::SESSION_KEY);
         if (! is_array($stored)) {
             return false;
@@ -123,6 +142,16 @@ class CaptchaService
         imagedestroy($img);
 
         return $binary;
+    }
+
+    private function validId(?string $id): bool
+    {
+        return $id !== null && preg_match(self::ID_PATTERN, $id) === 1;
+    }
+
+    private function cacheKey(string $id): string
+    {
+        return 'auth-captcha:'.hash('sha256', $id);
     }
 
     private function hashCode(string $code): string

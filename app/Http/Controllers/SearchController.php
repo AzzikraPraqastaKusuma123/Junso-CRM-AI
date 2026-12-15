@@ -38,8 +38,8 @@ class SearchController extends Controller
         $groups = [];
 
         if ($role !== UserRole::Administrator) {
-            $groups[] = $this->tasks($like);
-            $groups[] = $this->taskMessages($like);
+            $groups[] = $this->tasks($like, $user);
+            $groups[] = $this->taskMessages($like, $user);
             $groups[] = $this->orders($like, $q);
             $groups[] = $this->customers($like);
         }
@@ -62,10 +62,11 @@ class SearchController extends Controller
         return ['key' => $key, 'label' => $label, 'more' => $more, 'items' => $items];
     }
 
-    private function tasks(string $like): array
+    private function tasks(string $like, User $user): array
     {
         $items = DailyTask::query()
             ->with('assignee:id,name')
+            ->visibleTo($user)
             ->where(fn ($w) => $w->where('title', 'like', $like)->orWhere('description', 'like', $like))
             ->latest('updated_at')
             ->limit(self::PER_GROUP)
@@ -80,10 +81,11 @@ class SearchController extends Controller
         return $this->group('tasks', 'NOT', '/tasks', $items);
     }
 
-    private function taskMessages(string $like): array
+    private function taskMessages(string $like, User $user): array
     {
         $items = DailyTaskMessage::query()
             ->with(['task:id,title', 'sender:id,name'])
+            ->whereHas('task', fn ($t) => $t->visibleTo($user))
             ->where(fn ($w) => $w->where('message', 'like', $like)->orWhere('attachment_name', 'like', $like))
             ->latest('id')
             ->limit(self::PER_GROUP)

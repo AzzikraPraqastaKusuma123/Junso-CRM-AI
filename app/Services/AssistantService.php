@@ -997,7 +997,7 @@ class AssistantService
      */
     private function tasksAnswer(User $user, bool $owner): array
     {
-        $q = DailyTask::query();
+        $q = DailyTask::query()->visibleTo($user);
         if (! $owner) {
             $q->where(fn ($w) => $w->where('assigned_to', $user->id)->orWhereNull('assigned_to'));
         }

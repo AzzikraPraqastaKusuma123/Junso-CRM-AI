@@ -106,7 +106,8 @@ class WeeklyRecapService
     {
         $from = $startWib->copy()->utc();
         $to = $endWib->copy()->utc();
-        $titleOf = fn (?DailyTask $t): string => Str::limit((string) $t?->title, 70);
+        // Judul NOT pribadi diganti tulisan umum karena ringkasan ini dibaca seluruh tim.
+        $titleOf = fn (?DailyTask $t): string => $t?->is_private ? 'NOT pribadi' : Str::limit((string) $t?->title, 70);
 
         $completed = DailyTask::query()->with('assignee:id,name')
             ->where('status', TaskStatus::Completed->value)
@@ -125,6 +126,7 @@ class WeeklyRecapService
 
         $messages = DailyTaskMessage::query()->whereBetween('created_at', [$from, $to]);
         $decisions = DailyTaskMessage::query()->with(['task:id,title', 'sender:id,name'])
+            ->whereHas('task', fn ($q) => $q->where('is_private', false))
             ->where('is_decision', true)
             ->where(fn ($q) => $q->whereBetween('decision_marked_at', [$from, $to])->orWhereBetween('created_at', [$from, $to]))
             ->orderBy('created_at')

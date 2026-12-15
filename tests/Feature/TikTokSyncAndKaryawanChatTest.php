@@ -276,17 +276,26 @@ class TikTokSyncAndKaryawanChatTest extends TestCase
         $this->assertSame($owner->id, $note->assigned_to);
         $this->assertFalse((bool) $note->is_pinned_note);
 
-        // Karyawan B (bukan pembuat maupun penerima) tetap bebas chat di thread tersebut
+        // NOT untuk satu orang bersifat pribadi: Karyawan B yang bukan pembuat maupun penerima tidak bisa ikut chat.
+        $this->assertTrue((bool) $note->is_private);
         $this->actingAs($staffB)
             ->post("/tasks/{$note->id}/messages", [
                 'message' => 'Siap, di meja packing 2 juga sisa 1 roll.',
             ])
-            ->assertRedirect();
+            ->assertNotFound();
+        $this->assertDatabaseMissing('daily_task_messages', ['daily_task_id' => $note->id, 'user_id' => $staffB->id]);
 
+        // NOT untuk semua tim tetap bebas dichat siapa pun.
+        $this->actingAs($staffA)->post('/tasks', ['description' => 'Rak 3 kosong, siapa yang bisa bantu isi?'])->assertRedirect();
+        $teamNote = DailyTask::query()->latest('id')->firstOrFail();
+        $this->assertFalse((bool) $teamNote->is_private);
+        $this->actingAs($staffB)
+            ->post("/tasks/{$teamNote->id}/messages", ['message' => 'Saya bantu isi rak 3.'])
+            ->assertRedirect();
         $this->assertDatabaseHas('daily_task_messages', [
-            'daily_task_id' => $note->id,
+            'daily_task_id' => $teamNote->id,
             'user_id' => $staffB->id,
-            'message' => 'Siap, di meja packing 2 juga sisa 1 roll.',
+            'message' => 'Saya bantu isi rak 3.',
         ]);
 
         // Karyawan A tetap bisa memantau & mengubah status NOT yang ia buat sendiri (InProgress/Submitted)
@@ -294,8 +303,10 @@ class TikTokSyncAndKaryawanChatTest extends TestCase
             ->patch("/tasks/{$note->id}/status", ['status' => TaskStatus::InProgress->value])
             ->assertRedirect();
 
-        // Namun hanya Owner yang boleh menghapus atau menyematkan (pin) NOT
+        // Hanya Owner yang boleh menyematkan NOT. Menghapus boleh oleh pembuatnya, tapi tidak oleh orang lain.
         $this->actingAs($staffA)->patch("/tasks/{$note->id}/pin")->assertForbidden();
-        $this->actingAs($staffA)->delete("/tasks/{$note->id}")->assertForbidden();
+        $this->actingAs($staffB)->delete("/tasks/{$teamNote->id}")->assertForbidden();
+        $this->actingAs($staffA)->delete("/tasks/{$note->id}")->assertRedirect();
+        $this->assertModelMissing($note);
     }
 }

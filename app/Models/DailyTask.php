@@ -7,6 +7,7 @@ use App\Enums\TaskStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 
@@ -15,6 +16,7 @@ class DailyTask extends Model
     protected $fillable = [
         'created_by',
         'assigned_to',
+        'is_private',
         'title',
         'description',
         'category',
@@ -40,6 +42,7 @@ class DailyTask extends Model
             'start_date' => 'date:Y-m-d',
             'end_date' => 'date:Y-m-d',
             'is_pinned_note' => 'boolean',
+            'is_private' => 'boolean',
             'submitted_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
@@ -59,6 +62,17 @@ class DailyTask extends Model
                 $task->end_date = $task->start_date;
             }
         });
+
+        // NOT untuk satu orang selalu pribadi: hanya pembuat dan penerimanya yang melihat.
+        static::created(function (DailyTask $task): void {
+            if ($task->assigned_to === null) {
+                return;
+            }
+            $task->recipients()->syncWithoutDetaching([$task->assigned_to]);
+            if (! $task->is_private) {
+                $task->forceFill(['is_private' => true])->saveQuietly();
+            }
+        });
     }
 
     /** @return BelongsTo<User, $this> */
@@ -71,6 +85,35 @@ class DailyTask extends Model
     public function assignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_to');
+    }
+
+    /**
+     * Penerima NOT pribadi. NOT pribadi hanya terlihat oleh pembuat dan penerima ini.
+     *
+     * @return BelongsToMany<User, $this>
+     */
+    public function recipients(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'daily_task_recipients', 'daily_task_id', 'user_id')->withTimestamps();
+    }
+
+    /** NOT yang boleh dilihat orang ini: NOT tim, NOT buatannya, atau NOT pribadi yang ditujukan kepadanya. */
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        return $query->where(function (Builder $q) use ($user): void {
+            $q->where('daily_tasks.is_private', false)
+                ->orWhere('daily_tasks.created_by', $user->id)
+                ->orWhereExists(fn ($r) => $r->selectRaw('1')->from('daily_task_recipients')
+                    ->whereColumn('daily_task_recipients.daily_task_id', 'daily_tasks.id')
+                    ->where('daily_task_recipients.user_id', $user->id));
+        });
+    }
+
+    public function isVisibleTo(User $user): bool
+    {
+        return ! $this->is_private
+            || $this->created_by === $user->id
+            || $this->recipients()->whereKey($user->id)->exists();
     }
 
     /** @return HasMany<DailyTaskMessage, $this> */

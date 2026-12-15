@@ -12,7 +12,7 @@ import {
 import { useMemo, useState } from "react";
 import { SectionCard } from "@/components/ui";
 import { formatDateTime, formatRupiah } from "@/lib/format";
-import type { WarehouseInfo } from "./warehouse-stock-panel";
+import type { BoothEventRow } from "./event-panel";
 
 export type CheckoutRow = {
     id: number;
@@ -22,6 +22,9 @@ export type CheckoutRow = {
     buyer_phone: string | null;
     warehouse: string | null;
     warehouse_code: string | null;
+    event_id: number | null;
+    event: string | null;
+    payment_method: string | null;
     status: "menunggu" | "selesai" | "batal";
     status_label: string;
     note: string | null;
@@ -42,25 +45,15 @@ export type CheckoutRow = {
     }[];
 };
 
-export type CheckoutSku = {
-    id: number;
-    sku: string;
-    name: string;
-    price: number;
-    is_bundle: boolean;
-    stock: Record<string, number>;
-};
-
 export type CheckoutData = {
     checkouts: CheckoutRow[];
-    skus: CheckoutSku[];
     counts: Partial<Record<CheckoutRow["status"], number>>;
 };
 
 type Filter = CheckoutRow["status"];
 
 const FILTERS: { key: Filter; label: string }[] = [
-    { key: "menunggu", label: "Menunggu gudang" },
+    { key: "menunggu", label: "Menunggu konfirmasi" },
     { key: "selesai", label: "Selesai" },
     { key: "batal", label: "Dibatalkan" },
 ];
@@ -90,13 +83,14 @@ function WarehouseBadge({
 
 export function CheckoutPanel({
     data,
-    warehouses,
+    events,
     canCheckout,
 }: {
     data: CheckoutData;
-    warehouses: WarehouseInfo[];
+    events: BoothEventRow[];
     canCheckout: boolean;
 }) {
+    const running = events.filter((e) => e.status === "berjalan");
     const [filter, setFilter] = useState<Filter>("menunggu");
     const [creating, setCreating] = useState(false);
     const [busy, setBusy] = useState<string | null>(null);
@@ -106,8 +100,8 @@ export function CheckoutPanel({
     const act = (c: CheckoutRow, action: "complete" | "cancel") => {
         const question =
             action === "complete"
-                ? `Barang untuk ${c.buyer_name} sudah disiapkan dan keluar dari gudang?`
-                : `Batalkan checkout ${c.checkout_number}? Stok akan kembali ke ${c.warehouse}.`;
+                ? `Konfirmasi COD untuk ${c.buyer_name}? Barang sudah diserahkan dan uang ${formatRupiah(c.total_amount)} sudah diterima.`
+                : `Batalkan checkout ${c.checkout_number}? Stok akan kembali ke ${c.event ? `acara ${c.event}` : c.warehouse}.`;
         if (!window.confirm(question)) {
             return;
         }
@@ -125,13 +119,19 @@ export function CheckoutPanel({
     return (
         <SectionCard
             title="Checkout barang"
-            subtitle="Rekap pembelian per pembeli. Stok gudang ditahan saat checkout dibuat, lalu bagian gudang menandai Selesai setelah barang disiapkan."
+            subtitle="Checkout COD di acara. Stok acara ditahan saat checkout dibuat. Setelah barang diserahkan dan uang diterima, bagian gudang menekan Konfirmasi COD sehingga pesanan Selesai dan masuk omzet."
             action={
                 canCheckout ? (
                     <button
                         type="button"
+                        disabled={running.length === 0}
+                        title={
+                            running.length === 0
+                                ? "Belum ada acara yang berjalan"
+                                : undefined
+                        }
                         onClick={() => setCreating(true)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3 text-[13px] font-medium text-white hover:bg-navy-hover"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-50"
                     >
                         <Plus className="h-3.5 w-3.5" />
                         Buat checkout
@@ -139,6 +139,14 @@ export function CheckoutPanel({
                 ) : undefined
             }
         >
+            {canCheckout && running.length === 0 && (
+                <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                    Belum ada acara yang berjalan. Checkout COD bisa dibuat
+                    setelah Owner membuat acara, menginput stok acara, lalu
+                    menekan Mulai acara di tab Acara event.
+                </p>
+            )}
+
             <div className="mb-3 flex flex-wrap gap-2">
                 {FILTERS.map((f) => (
                     <button
@@ -160,7 +168,7 @@ export function CheckoutPanel({
                 <div className="rounded-xl border border-dashed border-border-subtle px-4 py-8 text-center text-xs text-text-muted">
                     <ShoppingBag className="mx-auto mb-2 h-5 w-5" />
                     {filter === "menunggu"
-                        ? "Tidak ada checkout yang menunggu gudang."
+                        ? "Tidak ada checkout yang menunggu konfirmasi."
                         : "Belum ada data."}
                 </div>
             ) : (
@@ -178,8 +186,17 @@ export function CheckoutPanel({
                                         </p>
                                         <WarehouseBadge
                                             code={c.warehouse_code}
-                                            name={c.warehouse}
+                                            name={
+                                                c.event
+                                                    ? `Acara ${c.event}`
+                                                    : c.warehouse
+                                            }
                                         />
+                                        {c.payment_method === "cod" && (
+                                            <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
+                                                COD
+                                            </span>
+                                        )}
                                         <span
                                             className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[c.status]}`}
                                         >
@@ -216,7 +233,10 @@ export function CheckoutPanel({
                                 </div>
                             </div>
 
-                            <ul className="mt-2 space-y-0.5 text-xs text-text-primary">
+                            <p className="mt-2 text-[11px] font-semibold text-text-muted">
+                                List barang
+                            </p>
+                            <ul className="mt-0.5 space-y-0.5 text-xs text-text-primary">
                                 {c.items.map((it, i) => (
                                     <li
                                         key={i}
@@ -240,7 +260,10 @@ export function CheckoutPanel({
                             {c.status === "selesai" && (
                                 <p className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
                                     <CheckCircle2 className="h-3.5 w-3.5" />
-                                    Selesai oleh {c.completed_by ?? "-"},{" "}
+                                    {c.payment_method === "cod"
+                                        ? "COD dikonfirmasi"
+                                        : "Selesai"}{" "}
+                                    oleh {c.completed_by ?? "-"},{" "}
                                     {formatDateTime(c.completed_at)}
                                 </p>
                             )}
@@ -271,14 +294,14 @@ export function CheckoutPanel({
                                         <CheckCircle2 className="h-3.5 w-3.5" />
                                         {busy === `complete-${c.id}`
                                             ? "Menyimpan..."
-                                            : "Selesai"}
+                                            : "Konfirmasi COD"}
                                     </button>
                                 </div>
                             )}
                             {c.status === "menunggu" && !canCheckout && (
                                 <p className="mt-2 inline-flex items-center gap-1 text-[11px] text-amber-700">
                                     <Clock className="h-3.5 w-3.5" />
-                                    Menunggu bagian gudang
+                                    Menunggu konfirmasi bagian gudang
                                 </p>
                             )}
                         </li>
@@ -288,8 +311,7 @@ export function CheckoutPanel({
 
             {creating && (
                 <CreateCheckoutModal
-                    skus={data.skus}
-                    warehouses={warehouses}
+                    events={running}
                     onClose={() => setCreating(false)}
                 />
             )}
@@ -303,35 +325,63 @@ const fieldClass =
 type ItemRow = { master_sku_id: number; qty: number; unit_price: number };
 
 function CreateCheckoutModal({
-    skus,
-    warehouses,
+    events,
     onClose,
 }: {
-    skus: CheckoutSku[];
-    warehouses: WarehouseInfo[];
+    events: BoothEventRow[];
     onClose: () => void;
 }) {
-    const first = skus[0];
+    const firstItem = (e: BoothEventRow | undefined) =>
+        e?.items.find((i) => i.remaining > 0);
+    const start = events[0];
+    const startItem = firstItem(start);
     const form = useForm<{
-        warehouse_id: number;
+        booth_event_id: number;
         buyer_name: string;
         buyer_phone: string;
         note: string;
         items: ItemRow[];
     }>({
-        warehouse_id: warehouses[0]?.id ?? 0,
+        booth_event_id: start?.id ?? 0,
         buyer_name: "",
         buyer_phone: "",
         note: "",
-        items: first
-            ? [{ master_sku_id: first.id, qty: 1, unit_price: first.price }]
+        items: startItem
+            ? [
+                  {
+                      master_sku_id: startItem.master_sku_id,
+                      qty: 1,
+                      unit_price: startItem.price,
+                  },
+              ]
             : [],
     });
 
-    const warehouse = warehouses.find((w) => w.id === form.data.warehouse_id);
-    const skuById = useMemo(() => new Map(skus.map((s) => [s.id, s])), [skus]);
-    const stockOf = (id: number) =>
-        warehouse ? (skuById.get(id)?.stock[warehouse.code] ?? 0) : 0;
+    const event = events.find((e) => e.id === form.data.booth_event_id);
+    const itemById = useMemo(
+        () => new Map((event?.items ?? []).map((i) => [i.master_sku_id, i])),
+        [event],
+    );
+    const remainingOf = (id: number) => itemById.get(id)?.remaining ?? 0;
+    const choices = (event?.items ?? []).filter((i) => i.remaining > 0);
+
+    const pickEvent = (id: number) => {
+        const next = events.find((e) => e.id === id);
+        const item = firstItem(next);
+        form.setData({
+            ...form.data,
+            booth_event_id: id,
+            items: item
+                ? [
+                      {
+                          master_sku_id: item.master_sku_id,
+                          qty: 1,
+                          unit_price: item.price,
+                      },
+                  ]
+                : [],
+        });
+    };
 
     const setItem = (idx: number, patch: Partial<ItemRow>) =>
         form.setData(
@@ -347,7 +397,7 @@ function CreateCheckoutModal({
     );
     const pcs = form.data.items.reduce((sum, it) => sum + it.qty, 0);
     const over = form.data.items.some(
-        (it) => it.qty > stockOf(it.master_sku_id),
+        (it) => it.qty > remainingOf(it.master_sku_id),
     );
     const firstError = Object.values(form.errors)[0];
 
@@ -367,7 +417,7 @@ function CreateCheckoutModal({
             >
                 <div className="flex items-center justify-between border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">
-                        Buat checkout barang
+                        Buat checkout COD
                     </h2>
                     <button
                         type="button"
@@ -377,6 +427,29 @@ function CreateCheckoutModal({
                     >
                         <X className="h-4 w-4" />
                     </button>
+                </div>
+
+                <div>
+                    <p className="mb-1 text-xs font-semibold text-text-primary">
+                        Acara *
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                        {events.map((e) => (
+                            <button
+                                key={e.id}
+                                type="button"
+                                onClick={() => pickEvent(e.id)}
+                                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                                    e.id === form.data.booth_event_id
+                                        ? "border-navy bg-navy text-white"
+                                        : "border-border-subtle text-text-primary hover:bg-surface-muted"
+                                }`}
+                            >
+                                <Tent className="h-3.5 w-3.5" />
+                                {e.name}
+                            </button>
+                        ))}
+                    </div>
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -407,36 +480,16 @@ function CreateCheckoutModal({
                     </label>
                 </div>
 
-                <div>
-                    <p className="mb-1 text-xs font-semibold text-text-primary">
-                        Dari gudang *
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                        {warehouses.map((w) => (
-                            <button
-                                key={w.id}
-                                type="button"
-                                onClick={() =>
-                                    form.setData("warehouse_id", w.id)
-                                }
-                                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                                    w.id === form.data.warehouse_id
-                                        ? "border-navy bg-navy text-white"
-                                        : "border-border-subtle text-text-primary hover:bg-surface-muted"
-                                }`}
-                            >
-                                {w.code === "event" ? (
-                                    <Tent className="h-3.5 w-3.5" />
-                                ) : (
-                                    <Store className="h-3.5 w-3.5" />
-                                )}
-                                {w.name}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-
                 <div className="space-y-2">
+                    <p className="text-xs font-semibold text-text-primary">
+                        List barang *
+                    </p>
+                    {choices.length === 0 && (
+                        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                            Stok acara ini sudah habis. Owner bisa menambah stok
+                            acara di tab Acara event.
+                        </p>
+                    )}
                     <div className="hidden grid-cols-[1fr_5rem_7rem_2rem] gap-2 text-[11px] font-semibold text-text-muted sm:grid">
                         <span>Barang</span>
                         <span>Jumlah</span>
@@ -444,7 +497,7 @@ function CreateCheckoutModal({
                         <span />
                     </div>
                     {form.data.items.map((it, idx) => {
-                        const have = stockOf(it.master_sku_id);
+                        const have = remainingOf(it.master_sku_id);
 
                         return (
                             <div key={idx}>
@@ -452,27 +505,25 @@ function CreateCheckoutModal({
                                     <select
                                         value={it.master_sku_id}
                                         onChange={(e) => {
-                                            const s = skuById.get(
+                                            const item = itemById.get(
                                                 Number(e.target.value),
                                             );
                                             setItem(idx, {
                                                 master_sku_id: Number(
                                                     e.target.value,
                                                 ),
-                                                unit_price: s?.price ?? 0,
+                                                unit_price: item?.price ?? 0,
                                             });
                                         }}
                                         aria-label="Barang"
                                         className={fieldClass}
                                     >
-                                        {skus.map((s) => (
-                                            <option key={s.id} value={s.id}>
-                                                {s.name} · stok{" "}
-                                                {warehouse
-                                                    ? (s.stock[
-                                                          warehouse.code
-                                                      ] ?? 0)
-                                                    : 0}
+                                        {choices.map((i) => (
+                                            <option
+                                                key={i.master_sku_id}
+                                                value={i.master_sku_id}
+                                            >
+                                                {i.name} · sisa {i.remaining}
                                             </option>
                                         ))}
                                     </select>
@@ -525,25 +576,34 @@ function CreateCheckoutModal({
                                 </div>
                                 {it.qty > have && (
                                     <p className="mt-1 text-[11px] text-rose-700">
-                                        Stok di {warehouse?.name} hanya {have}.
+                                        Sisa stok acara hanya {have}.
                                     </p>
                                 )}
                             </div>
                         );
                     })}
-                    {first && (
+                    {choices.length > 0 && (
                         <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
+                                const next =
+                                    choices.find(
+                                        (c) =>
+                                            !form.data.items.some(
+                                                (i) =>
+                                                    i.master_sku_id ===
+                                                    c.master_sku_id,
+                                            ),
+                                    ) ?? choices[0];
                                 form.setData("items", [
                                     ...form.data.items,
                                     {
-                                        master_sku_id: first.id,
+                                        master_sku_id: next.master_sku_id,
                                         qty: 1,
-                                        unit_price: first.price,
+                                        unit_price: next.price,
                                     },
-                                ])
-                            }
+                                ]);
+                            }}
                             className="inline-flex items-center gap-1 text-xs font-semibold text-navy"
                         >
                             <Plus className="h-3.5 w-3.5" />
@@ -558,10 +618,14 @@ function CreateCheckoutModal({
                         value={form.data.note}
                         onChange={(e) => form.setData("note", e.target.value)}
                         maxLength={300}
-                        placeholder="Contoh: diambil langsung di kantor"
                         className={`mt-1 ${fieldClass}`}
                     />
                 </label>
+
+                <p className="rounded-lg bg-sky-50 px-3 py-2 text-[11px] font-medium text-sky-800">
+                    Pembayaran COD. Pesanan baru masuk omzet setelah bagian
+                    gudang menekan Konfirmasi COD.
+                </p>
 
                 {firstError && (
                     <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
@@ -572,7 +636,7 @@ function CreateCheckoutModal({
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-3">
                     <div>
                         <p className="text-[11px] text-text-muted">
-                            Total · {pcs} pcs
+                            Total COD · {pcs} pcs
                         </p>
                         <p className="text-lg font-bold tabular-nums text-navy">
                             {formatRupiah(total)}

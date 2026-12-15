@@ -1,6 +1,14 @@
 import { useForm } from "@inertiajs/react";
-import { CalendarHeart, Minus, Plus, Trash2 } from "lucide-react";
-import { useMemo } from "react";
+import {
+    CalendarHeart,
+    Check,
+    ChevronDown,
+    Minus,
+    Plus,
+    Search,
+    Trash2,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SidePanel } from "@/components/side-panel";
 
 export type EventSkuOption = {
@@ -11,7 +19,7 @@ export type EventSkuOption = {
     unit?: string | null;
     price: number;
     stock_on_hand: number;
-    /** Stok Gudang Event. Penjualan event memotong gudang ini. */
+    /** Stok gudang Acara Event. Penjualan event memotong gudang ini. */
     event_stock?: number;
     is_sellable?: boolean;
 };
@@ -21,7 +29,49 @@ type Row = {
     qty: number;
     unit_price: number;
     discount_amount: number;
+    /** Satuan jual baris ini, bawaannya satuan produk di katalog. */
+    unit: string;
+    /** Isi satu satuan jual dalam satuan dasar produk, misalnya 1 DUS isi 24 PCS. */
+    unit_size: number;
 };
+
+/** Pilihan satuan umum. Satuan lain tetap bisa diketik sendiri. */
+const COMMON_UNITS = [
+    "PCS",
+    "BOTOL",
+    "TUBE",
+    "POT",
+    "SACHET",
+    "PACK",
+    "BOX",
+    "DUS",
+    "LUSIN",
+    "SET",
+    "PAKET",
+];
+
+function baseUnit(sku: EventSkuOption | undefined): string {
+    return (sku?.unit || "PCS").toUpperCase();
+}
+
+function todayJakarta(): string {
+    return new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Jakarta",
+    }).format(new Date());
+}
+
+function daysAgo(iso: string, n: number): string {
+    const d = new Date(`${iso}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - n);
+    return d.toISOString().slice(0, 10);
+}
+
+/** Jumlah dalam satuan dasar produk, dipakai untuk cek stok gudang. */
+function baseQty(row: Row, sku: EventSkuOption | undefined): number {
+    return row.unit.toUpperCase() === baseUnit(sku)
+        ? row.qty
+        : row.qty * Math.max(1, row.unit_size);
+}
 
 const EVENT_NAME_KEY = "junso.event.lastName";
 const PAYMENT_METHODS = [
@@ -60,8 +110,10 @@ export function EventSalePanel({
     );
     const first = options[0];
 
+    const today = useMemo(() => todayJakarta(), []);
     const form = useForm<{
         event_name: string;
+        sale_date: string;
         payment_method: string;
         buyer_name: string;
         buyer_phone: string;
@@ -73,6 +125,7 @@ export function EventSalePanel({
             typeof window !== "undefined"
                 ? (window.localStorage.getItem(EVENT_NAME_KEY) ?? "")
                 : "",
+        sale_date: today,
         payment_method: "Tunai",
         buyer_name: "",
         buyer_phone: "",
@@ -85,6 +138,8 @@ export function EventSalePanel({
                       qty: 1,
                       unit_price: first.price,
                       discount_amount: 0,
+                      unit: baseUnit(first),
+                      unit_size: 1,
                   },
               ]
             : [],
@@ -116,6 +171,8 @@ export function EventSalePanel({
                 qty: 1,
                 unit_price: next.price,
                 discount_amount: 0,
+                unit: baseUnit(next),
+                unit_size: 1,
             },
         ]);
     };
@@ -126,11 +183,20 @@ export function EventSalePanel({
         0,
     );
     const total = Math.max(0, subtotal - (form.data.discount_amount || 0));
-    const pcs = form.data.items.reduce((sum, r) => sum + r.qty, 0);
+    // Ringkasan jumlah per satuan, contoh "3 BOTOL, 2 DUS".
+    const unitSummary = Object.entries(
+        form.data.items.reduce<Record<string, number>>((acc, r) => {
+            const u = r.unit.toUpperCase() || "PCS";
+            acc[u] = (acc[u] ?? 0) + r.qty;
+            return acc;
+        }, {}),
+    )
+        .map(([u, n]) => `${n} ${u}`)
+        .join(", ");
     const shortages = form.data.items.filter((r) => {
         const sku = skuById.get(r.master_sku_id);
 
-        return sku !== undefined && r.qty > eventStock(sku);
+        return sku !== undefined && baseQty(r, sku) > eventStock(sku);
     });
 
     const submit = (e: React.FormEvent) => {
@@ -155,7 +221,7 @@ export function EventSalePanel({
                     Input Penjualan Event
                 </span>
             }
-            description="Kanal Event / Acara Offline. Stok Gudang Event langsung terpotong saat disimpan."
+            description="Kanal Event / Acara Offline. Stok gudang Acara Event langsung terpotong saat disimpan."
             onClose={onClose}
             width="34rem"
         >
@@ -182,6 +248,27 @@ export function EventSalePanel({
                         />
                     </div>
 
+                    <div>
+                        <label className={labelCls} htmlFor="sale_date">
+                            Tanggal acara *
+                        </label>
+                        <input
+                            id="sale_date"
+                            type="date"
+                            required
+                            value={form.data.sale_date}
+                            max={today}
+                            min={daysAgo(today, 90)}
+                            onChange={(e) =>
+                                form.setData("sale_date", e.target.value)
+                            }
+                            className={inputCls}
+                        />
+                        <p className="mt-1 text-[11px] text-text-muted">
+                            Tanggal penjualan terjadi. Bisa diisi mundur sampai
+                            90 hari kalau mencatat acara yang sudah lewat.
+                        </p>
+                    </div>
                     <section className="space-y-2.5 rounded-2xl border border-border-subtle bg-surface-muted/40 p-3">
                         <div className="flex items-center justify-between gap-2">
                             <h3 className="text-xs font-semibold text-text-primary">
@@ -197,10 +284,17 @@ export function EventSalePanel({
                             </button>
                         </div>
 
+                        <datalist id="event-units">
+                            {COMMON_UNITS.map((u) => (
+                                <option key={u} value={u} />
+                            ))}
+                        </datalist>
+
                         {form.data.items.map((row, idx) => {
                             const sku = skuById.get(row.master_sku_id);
                             const short =
-                                sku !== undefined && row.qty > eventStock(sku);
+                                sku !== undefined &&
+                                baseQty(row, sku) > eventStock(sku);
 
                             return (
                                 <div
@@ -208,30 +302,19 @@ export function EventSalePanel({
                                     className="space-y-2 rounded-xl border border-border-subtle bg-surface p-2.5"
                                 >
                                     <div className="flex items-start gap-2">
-                                        <select
-                                            aria-label="Produk"
+                                        <ProductPicker
+                                            options={options}
                                             value={row.master_sku_id}
-                                            onChange={(e) => {
-                                                const picked = skuById.get(
-                                                    Number(e.target.value),
-                                                );
+                                            stockOf={eventStock}
+                                            onChange={(picked) =>
                                                 update(idx, {
-                                                    master_sku_id: Number(
-                                                        e.target.value,
-                                                    ),
-                                                    unit_price:
-                                                        picked?.price ?? 0,
-                                                });
-                                            }}
-                                            className="min-w-0 flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-sm outline-none focus:border-navy"
-                                        >
-                                            {options.map((s) => (
-                                                <option key={s.id} value={s.id}>
-                                                    {s.name} · stok event{" "}
-                                                    {eventStock(s)}
-                                                </option>
-                                            ))}
-                                        </select>
+                                                    master_sku_id: picked.id,
+                                                    unit_price: picked.price,
+                                                    unit: baseUnit(picked),
+                                                    unit_size: 1,
+                                                })
+                                            }
+                                        />
                                         <button
                                             type="button"
                                             disabled={
@@ -254,7 +337,7 @@ export function EventSalePanel({
                                     <div className="grid grid-cols-[auto_1fr_1fr] items-end gap-2">
                                         <div>
                                             <span className="mb-1 block text-[11px] font-semibold text-text-muted">
-                                                Jumlah
+                                                Jumlah ({row.unit || "PCS"})
                                             </span>
                                             <div className="flex items-center rounded-lg border border-border-subtle">
                                                 <button
@@ -311,7 +394,8 @@ export function EventSalePanel({
                                         </div>
                                         <label className="block">
                                             <span className="mb-1 block text-[11px] font-semibold text-text-muted">
-                                                Harga satuan (Rp)
+                                                Harga per {row.unit || "PCS"}{" "}
+                                                (Rp)
                                             </span>
                                             <input
                                                 type="number"
@@ -356,12 +440,87 @@ export function EventSalePanel({
                                             />
                                         </label>
                                     </div>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <label className="block">
+                                            <span className="mb-1 block text-[11px] font-semibold text-text-muted">
+                                                Satuan
+                                            </span>
+                                            <input
+                                                list="event-units"
+                                                value={row.unit}
+                                                maxLength={24}
+                                                onChange={(e) => {
+                                                    const unit =
+                                                        e.target.value.toUpperCase();
+                                                    const same =
+                                                        unit === baseUnit(sku);
+                                                    update(idx, {
+                                                        unit,
+                                                        unit_size: same
+                                                            ? 1
+                                                            : row.unit_size,
+                                                        unit_price:
+                                                            (sku?.price ?? 0) *
+                                                            (same
+                                                                ? 1
+                                                                : row.unit_size),
+                                                    });
+                                                }}
+                                                placeholder="Pilih atau ketik"
+                                                className="h-9 w-full rounded-lg border border-border-subtle px-2 text-sm uppercase outline-none focus:border-navy"
+                                            />
+                                        </label>
+                                        {row.unit.toUpperCase() !==
+                                        baseUnit(sku) ? (
+                                            <label className="block">
+                                                <span className="mb-1 block text-[11px] font-semibold text-text-muted">
+                                                    Isi 1 {row.unit || "?"} (
+                                                    {baseUnit(sku)})
+                                                </span>
+                                                <input
+                                                    type="number"
+                                                    inputMode="numeric"
+                                                    min={1}
+                                                    max={1000}
+                                                    value={row.unit_size}
+                                                    onChange={(e) => {
+                                                        const size = Math.max(
+                                                            1,
+                                                            Number(
+                                                                e.target.value,
+                                                            ) || 1,
+                                                        );
+                                                        update(idx, {
+                                                            unit_size: size,
+                                                            unit_price:
+                                                                (sku?.price ??
+                                                                    0) * size,
+                                                        });
+                                                    }}
+                                                    className="h-9 w-full rounded-lg border border-border-subtle px-2 text-sm tabular-nums outline-none focus:border-navy"
+                                                />
+                                            </label>
+                                        ) : (
+                                            <p className="self-end pb-2 text-[11px] text-text-muted">
+                                                Satuan katalog produk ini.
+                                            </p>
+                                        )}
+                                    </div>
+                                    {row.unit.toUpperCase() !==
+                                        baseUnit(sku) && (
+                                        <p className="text-[11px] text-text-muted">
+                                            {row.qty} {row.unit} ={" "}
+                                            {baseQty(row, sku)} {baseUnit(sku)}{" "}
+                                            dipotong dari gudang.
+                                        </p>
+                                    )}
                                     {short ? (
                                         <p className="text-[11px] font-medium text-amber-700">
-                                            Stok Gudang Event tinggal{" "}
-                                            {sku ? eventStock(sku) : 0}. Minta
-                                            admin memindahkan stok dari Gudang
-                                            Online Shop dulu.
+                                            Stok gudang Acara Event tinggal{" "}
+                                            {sku ? eventStock(sku) : 0}{" "}
+                                            {baseUnit(sku)}. Minta admin
+                                            memindahkan stok dari Gudang Toko
+                                            Online dulu.
                                         </p>
                                     ) : null}
                                 </div>
@@ -476,7 +635,7 @@ export function EventSalePanel({
                         <div className="flex items-center justify-between gap-3">
                             <div>
                                 <p className="text-[11px] text-text-muted">
-                                    Total bayar · {pcs} pcs
+                                    Total bayar · {unitSummary}
                                 </p>
                                 <p className="text-lg font-bold text-navy tabular-nums">
                                     {rupiah(total)}
@@ -512,4 +671,148 @@ export function EventSalePanel({
 
 function eventStock(sku: EventSkuOption): number {
     return sku.event_stock ?? sku.stock_on_hand;
+}
+
+/**
+ * Kotak pilih produk: ketik untuk mencari nama, SKU, atau kode Accurate,
+ * atau buka daftarnya lalu pilih.
+ */
+function ProductPicker({
+    options,
+    value,
+    stockOf,
+    onChange,
+}: {
+    options: EventSkuOption[];
+    value: number;
+    stockOf: (s: EventSkuOption) => number;
+    onChange: (s: EventSkuOption) => void;
+}) {
+    const selected = options.find((s) => s.id === value);
+    const [open, setOpen] = useState(false);
+    const [query, setQuery] = useState("");
+    const [active, setActive] = useState(0);
+    const boxRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!open) return;
+        const close = (e: MouseEvent) => {
+            if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+        };
+        document.addEventListener("mousedown", close);
+        return () => document.removeEventListener("mousedown", close);
+    }, [open]);
+
+    const list = useMemo(() => {
+        const q = query.trim().toLowerCase();
+        const found = q
+            ? options.filter((s) =>
+                  [s.name, s.sku, s.accurate_code ?? ""].some((t) =>
+                      t.toLowerCase().includes(q),
+                  ),
+              )
+            : options;
+        return found.slice(0, 50);
+    }, [options, query]);
+
+    const pick = (s: EventSkuOption) => {
+        onChange(s);
+        setOpen(false);
+        setQuery("");
+    };
+
+    return (
+        <div ref={boxRef} className="relative min-w-0 flex-1">
+            <div className="flex h-10 items-center gap-2 rounded-lg border border-border-subtle bg-surface px-2.5 focus-within:border-navy">
+                <Search className="h-4 w-4 shrink-0 text-text-muted" />
+                <input
+                    role="combobox"
+                    aria-expanded={open}
+                    aria-label="Cari produk"
+                    value={open ? query : (selected?.name ?? "")}
+                    placeholder={selected?.name ?? "Ketik nama produk"}
+                    onFocus={() => {
+                        setOpen(true);
+                        setActive(0);
+                    }}
+                    onChange={(e) => {
+                        setQuery(e.target.value);
+                        setOpen(true);
+                        setActive(0);
+                    }}
+                    onKeyDown={(e) => {
+                        if (e.key === "ArrowDown") {
+                            e.preventDefault();
+                            setActive((a) => Math.min(list.length - 1, a + 1));
+                        } else if (e.key === "ArrowUp") {
+                            e.preventDefault();
+                            setActive((a) => Math.max(0, a - 1));
+                        } else if (e.key === "Enter" && open && list[active]) {
+                            e.preventDefault();
+                            pick(list[active]);
+                        } else if (e.key === "Escape") {
+                            setOpen(false);
+                        }
+                    }}
+                    className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                />
+                <button
+                    type="button"
+                    aria-label="Buka daftar produk"
+                    onClick={() => setOpen((o) => !o)}
+                    className="shrink-0 text-text-muted hover:text-navy"
+                >
+                    <ChevronDown className="h-4 w-4" />
+                </button>
+            </div>
+            {selected && !open && (
+                <p className="mt-1 truncate text-[11px] text-text-muted">
+                    {selected.sku} · stok event {stockOf(selected)}{" "}
+                    {baseUnit(selected)}
+                </p>
+            )}
+            {open && (
+                <ul
+                    role="listbox"
+                    className="absolute top-11 right-0 left-0 z-30 max-h-64 overflow-y-auto rounded-xl border border-border-subtle bg-surface py-1 shadow-lg"
+                >
+                    {list.length === 0 ? (
+                        <li className="px-3 py-2.5 text-xs text-text-muted">
+                            Produk tidak ditemukan. Coba kata lain atau kode
+                            SKU.
+                        </li>
+                    ) : (
+                        list.map((s, i) => (
+                            <li
+                                key={s.id}
+                                role="option"
+                                aria-selected={s.id === value}
+                            >
+                                <button
+                                    type="button"
+                                    onMouseDown={(e) => e.preventDefault()}
+                                    onClick={() => pick(s)}
+                                    onMouseEnter={() => setActive(i)}
+                                    className={`flex w-full items-center gap-2 px-3 py-2 text-left ${i === active ? "bg-surface-muted" : ""}`}
+                                >
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-sm font-medium text-text-primary">
+                                            {s.name}
+                                        </span>
+                                        <span className="block truncate text-[11px] text-text-muted">
+                                            {s.sku} · stok event {stockOf(s)}{" "}
+                                            {baseUnit(s)}
+                                        </span>
+                                    </span>
+                                    {s.id === value && (
+                                        <Check className="h-4 w-4 shrink-0 text-navy" />
+                                    )}
+                                </button>
+                            </li>
+                        ))
+                    )}
+                </ul>
+            )}
+        </div>
+    );
 }

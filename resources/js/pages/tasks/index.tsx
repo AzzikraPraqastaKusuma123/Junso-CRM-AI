@@ -6,6 +6,7 @@ import {
     CalendarRange,
     Camera,
     ChartGantt,
+    Radio,
     CircleHelp,
     MessagesSquare,
     SlidersHorizontal,
@@ -32,6 +33,12 @@ import {
     Send,
     Trash2,
     X,
+    Film,
+    Forward,
+    Eye,
+    EyeOff,
+    Lock,
+    MoreVertical,
 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { LiveCameraModal } from "@/components/live-camera-modal";
@@ -43,12 +50,16 @@ import {
     useNotOnboarding,
 } from "@/components/not/not-onboarding";
 import { RichMessage, VideoCard } from "@/components/not/rich-message";
+import { ForwardModal } from "@/components/not/forward-modal";
+import { RecipientPicker } from "@/components/not/recipient-picker";
 import {
     formatRange,
     ScheduleBoard,
     ScheduleEditModal,
 } from "@/components/not/schedule-board";
 import type { SchedulePayload } from "@/components/not/schedule-board";
+import { HostLiveBoard } from "@/components/not/host-live-board";
+import type { HostLivePayload } from "@/components/not/host-live-board";
 import {
     findUrls,
     isShortTikTok,
@@ -57,7 +68,6 @@ import {
 import { WeeklyRecapModal } from "@/components/weekly-recap";
 import type { WeeklyRecapRow } from "@/components/weekly-recap";
 import {
-    AssigneePicker,
     isStaffNavigablePath,
     RolePersonAvatar,
 } from "@/components/owner-note-widgets";
@@ -78,12 +88,15 @@ type TaskMessageRow = {
     sender_avatar_preset?: string | null;
     is_mine: boolean;
     message: string;
+    /** Asal pesan yang diteruskan, contoh "Budi, dari NOT Promo 12.12". */
+    forwarded_from?: string | null;
     message_type: string;
     attachment_url: string | null;
     attachment_name: string | null;
     attachment_mime: string | null;
     attachment_size: number | null;
     attachment_is_image: boolean;
+    attachment_is_video?: boolean;
     is_proof: boolean;
     is_daily_note: boolean;
     is_decision?: boolean;
@@ -119,6 +132,18 @@ type TaskRow = {
     assignee_name: string;
     assignee_avatar_url?: string | null;
     assignee_avatar_preset?: string | null;
+    /** NOT pribadi hanya terlihat oleh pembuat dan penerima yang dicentang. */
+    is_private?: boolean;
+    recipients?: Array<{
+        id: number;
+        name: string;
+        avatar_url?: string | null;
+        avatar_preset?: string | null;
+    }>;
+    /** Disembunyikan dari daftar orang ini saja. */
+    is_hidden?: boolean;
+    /** Boleh dihapus: Owner atau pembuat NOT. */
+    can_delete?: boolean;
     submitted_at: string | null;
     completed_at: string | null;
     created_at: string | null;
@@ -144,15 +169,17 @@ type TasksPageProps = SharedProps & {
         date: string;
         status: string;
         assignee: string;
-        view?: "active" | "archive" | "notes";
+        view?: "active" | "archive" | "notes" | "hidden";
         category?: string;
-        mode?: "chat" | "week" | "timeline";
+        mode?: "chat" | "week" | "timeline" | "live";
     };
     schedule?: SchedulePayload | null;
+    hostLive?: HostLivePayload | null;
     notes?: NoteRow[];
     notesCount?: number;
     archiveDays?: number;
     archivedCount?: number;
+    hiddenCount?: number;
     weeklyRecaps?: WeeklyRecapRow[];
     selectedRecapId?: number | null;
     stats: {
@@ -182,6 +209,123 @@ function formatClock(iso: string | null): string {
     } catch {
         return "";
     }
+}
+
+/** Jenis file yang bisa dipilih: foto, dokumen, dan video apa pun. */
+const VIDEO_EXTENSIONS = [
+    "mp4",
+    "m4v",
+    "mov",
+    "qt",
+    "webm",
+    "mkv",
+    "avi",
+    "wmv",
+    "asf",
+    "flv",
+    "f4v",
+    "3gp",
+    "3g2",
+    "mpeg",
+    "mpg",
+    "mpe",
+    "m2v",
+    "ts",
+    "mts",
+    "m2ts",
+    "ogv",
+    "ogg",
+    "vob",
+    "hevc",
+    "h264",
+    "h265",
+    "mxf",
+    "dv",
+    "rm",
+    "rmvb",
+    "divx",
+    "xvid",
+    "mod",
+    "tod",
+    "insv",
+    "lrv",
+];
+/** File apa pun boleh dikirim, kecuali program dan skrip yang bisa dijalankan. */
+const BLOCKED_EXTENSIONS = [
+    "exe",
+    "msi",
+    "msp",
+    "bat",
+    "cmd",
+    "com",
+    "scr",
+    "pif",
+    "cpl",
+    "msc",
+    "dll",
+    "sys",
+    "drv",
+    "ps1",
+    "psm1",
+    "vbs",
+    "vbe",
+    "js",
+    "jse",
+    "mjs",
+    "wsf",
+    "wsh",
+    "hta",
+    "jar",
+    "reg",
+    "lnk",
+    "inf",
+    "php",
+    "phtml",
+    "phar",
+    "php3",
+    "php4",
+    "php5",
+    "php7",
+    "php8",
+    "pht",
+    "sh",
+    "bash",
+    "cgi",
+    "pl",
+    "py",
+    "htaccess",
+    "gadget",
+    "application",
+    "appref-ms",
+    "ws",
+    "scf",
+    "url",
+];
+const DOC_MAX_MB = 50;
+const VIDEO_MAX_MB = 200;
+/** Jumlah file paling banyak dalam sekali kirim. */
+const MAX_FILES = 10;
+
+function isVideoFile(file: File): boolean {
+    const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+    return file.type.startsWith("video/") || VIDEO_EXTENSIONS.includes(ext);
+}
+
+/** Cek ukuran sebelum dikirim supaya tidak menunggu lama lalu ditolak server. */
+function attachmentProblem(file: File): string | null {
+    const parts = file.name.toLowerCase().split(".").slice(1);
+    if (parts.some((p) => BLOCKED_EXTENSIONS.includes(p))) {
+        return `${file.name} tidak bisa dikirim. File program atau skrip seperti EXE, BAT, PHP, atau JS ditolak demi keamanan.`;
+    }
+    const mb = file.size / (1024 * 1024);
+    if (isVideoFile(file)) {
+        return mb > VIDEO_MAX_MB
+            ? `Video ${file.name} ${formatBytes(file.size)} terlalu besar. Maksimal ${VIDEO_MAX_MB} MB.`
+            : null;
+    }
+    return mb > DOC_MAX_MB
+        ? `${file.name} ${formatBytes(file.size)} terlalu besar. File maksimal ${DOC_MAX_MB} MB, video maksimal ${VIDEO_MAX_MB} MB.`
+        : null;
 }
 
 function formatBytes(bytes: number | null | undefined): string {
@@ -252,9 +396,11 @@ export default function TasksIndex() {
         categories,
         archiveDays = 7,
         archivedCount = 0,
+        hiddenCount = 0,
         weeklyRecaps = [],
         selectedRecapId = null,
         schedule = null,
+        hostLive = null,
         notes = [],
         notesCount = 0,
         auth,
@@ -269,7 +415,7 @@ export default function TasksIndex() {
         (filters.category && filters.category !== "all" ? 1 : 0) +
         (filters.status !== "all" ? 1 : 0) +
         (filters.assignee !== "all" ? 1 : 0) +
-        (filters.view === "archive" ? 1 : 0);
+        (filters.view === "archive" || filters.view === "hidden" ? 1 : 0);
 
     const isOwner = canAssign;
     const accentBg = isOwner
@@ -295,9 +441,9 @@ export default function TasksIndex() {
     );
     const [cameraOpen, setCameraOpen] = useState(false);
     const [drafts, setDrafts] = useState<Record<number, string>>({});
-    const [draftFiles, setDraftFiles] = useState<Record<number, File | null>>(
-        {},
-    );
+    // Banyak file per NOT, dikirim satu per satu supaya progres dan batal kirim jelas.
+    const [draftFiles, setDraftFiles] = useState<Record<number, File[]>>({});
+    const [forwarding, setForwarding] = useState<TaskMessageRow | null>(null);
     const [markAsProof, setMarkAsProof] = useState<Record<number, boolean>>({});
     const [markAsDailyNote, setMarkAsDailyNote] = useState<
         Record<number, boolean>
@@ -312,6 +458,17 @@ export default function TasksIndex() {
         Record<number, number>
     >({});
     const sendingRef = useRef(false);
+    // Persen unggahan saat mengirim file, dan pegangan untuk membatalkannya.
+    const [uploadPct, setUploadPct] = useState<number | null>(null);
+    const [uploadStep, setUploadStep] = useState<{
+        index: number;
+        total: number;
+        name: string;
+        video: boolean;
+    } | null>(null);
+    const cancelUploadRef = useRef<{ cancel: () => void } | null>(null);
+    const cancelledRef = useRef(false);
+    const [fileNotice, setFileNotice] = useState<string | null>(null);
     const selectNewestRef = useRef(false);
     const leftListRef = useRef<HTMLDivElement | null>(null);
     const chatEndRef = useRef<HTMLDivElement | null>(null);
@@ -373,6 +530,7 @@ export default function TasksIndex() {
         const timer = window.setInterval(() => {
             if (
                 document.visibilityState === "visible" &&
+                mode !== "live" &&
                 !showCreateModal &&
                 !showRecap &&
                 !lightbox &&
@@ -405,23 +563,27 @@ export default function TasksIndex() {
         showRecap,
         guideOpen,
         scheduleEditOpen,
+        mode,
     ]);
 
-    const currentFile = activeTask ? (draftFiles[activeTask.id] ?? null) : null;
-    const currentFilePreviewUrl = useMemo(() => {
-        if (!currentFile || !currentFile.type.startsWith("image/")) {
-            return null;
-        }
-        return URL.createObjectURL(currentFile);
-    }, [currentFile]);
+    const currentFiles = useMemo(
+        () => (activeTask ? (draftFiles[activeTask.id] ?? []) : []),
+        [activeTask, draftFiles],
+    );
+    const currentFile = currentFiles[0] ?? null;
+    const filePreviewUrls = useMemo(
+        () =>
+            currentFiles.map((f) =>
+                f.type.startsWith("image/") ? URL.createObjectURL(f) : null,
+            ),
+        [currentFiles],
+    );
 
     useEffect(() => {
         return () => {
-            if (currentFilePreviewUrl) {
-                URL.revokeObjectURL(currentFilePreviewUrl);
-            }
+            filePreviewUrls.forEach((u) => u && URL.revokeObjectURL(u));
         };
-    }, [currentFilePreviewUrl]);
+    }, [filePreviewUrls]);
 
     const navigateFilter = (patch: Partial<TasksPageProps["filters"]>) => {
         router.get(
@@ -431,7 +593,7 @@ export default function TasksIndex() {
         );
     };
 
-    const switchMode = (next: "chat" | "week" | "timeline") => {
+    const switchMode = (next: "chat" | "week" | "timeline" | "live") => {
         router.get(
             "/tasks",
             next === "chat"
@@ -440,7 +602,9 @@ export default function TasksIndex() {
                       mode: "chat",
                       view: isNotesView ? "notes" : filters.view,
                   }
-                : { mode: next, assignee: filters.assignee },
+                : next === "live"
+                  ? { mode: next }
+                  : { mode: next, assignee: filters.assignee },
             { preserveState: true, replace: true },
         );
     };
@@ -548,58 +712,187 @@ export default function TasksIndex() {
         setDrafts((prev) => ({ ...prev, [activeTask.id]: val }));
     };
 
-    const handlePickedFile = (file: File | null) => {
-        if (!activeTask) return;
-        setDraftFiles((prev) => ({ ...prev, [activeTask.id]: file }));
-        if (file && !isOwner) {
+    /** Tambah file ke antrean kirim. File yang bermasalah dilewati dan disebutkan. */
+    const handlePickedFiles = (picked: File[]) => {
+        if (!activeTask || picked.length === 0) return;
+        const problems: string[] = [];
+        const ok = picked.filter((f) => {
+            const problem = attachmentProblem(f);
+            if (problem) problems.push(problem);
+            return !problem;
+        });
+        const existing = draftFiles[activeTask.id] ?? [];
+        const room = Math.max(0, MAX_FILES - existing.length);
+        if (ok.length > room) {
+            problems.push(
+                `Maksimal ${MAX_FILES} file sekali kirim. ${ok.length - room} file tidak ditambahkan.`,
+            );
+        }
+        const next = [...existing, ...ok.slice(0, room)];
+        setFileNotice(problems.length > 0 ? problems.join(" ") : null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        setDraftFiles((prev) => ({ ...prev, [activeTask.id]: next }));
+        if (next.length > 0 && !isOwner) {
             setMarkAsProof((prev) => ({ ...prev, [activeTask.id]: true }));
         }
     };
+    const handlePickedFile = (file: File | null) =>
+        handlePickedFiles(file ? [file] : []);
 
-    const clearComposerAttachment = () => {
+    const removeDraftFile = (index: number) => {
         if (!activeTask) return;
-        setDraftFiles((prev) => ({ ...prev, [activeTask.id]: null }));
-        setMarkAsProof((prev) => ({ ...prev, [activeTask.id]: false }));
+        setDraftFiles((prev) => ({
+            ...prev,
+            [activeTask.id]: (prev[activeTask.id] ?? []).filter(
+                (_, i) => i !== index,
+            ),
+        }));
+    };
+
+    const clearComposerAttachment = (taskId?: number) => {
+        const id = taskId ?? activeTask?.id;
+        if (!id) return;
+        setDraftFiles((prev) => ({ ...prev, [id]: [] }));
+        setMarkAsProof((prev) => ({ ...prev, [id]: false }));
+        setFileNotice(null);
         if (fileInputRef.current) fileInputRef.current.value = "";
+    };
+
+    /** Progres unggah dan tombol batal, hanya saat ada file yang dikirim. */
+    const uploadCallbacks = (withFile: boolean) =>
+        withFile
+            ? {
+                  onCancelToken: (token: { cancel: () => void }) => {
+                      cancelUploadRef.current = token;
+                  },
+                  onStart: () => {
+                      setUploadPct(0);
+                  },
+                  onProgress: (p?: { percentage?: number }) => {
+                      setUploadPct(
+                          Math.min(100, Math.round(p?.percentage ?? 0)),
+                      );
+                  },
+                  onCancel: () => {
+                      cancelledRef.current = true;
+                  },
+              }
+            : {};
+
+    /** Batal kirim: hentikan file yang sedang terkirim dan sisa antreannya. */
+    const cancelUpload = () => {
+        cancelledRef.current = true;
+        cancelUploadRef.current?.cancel();
+    };
+
+    const endUpload = () => {
+        setSending(false);
+        sendingRef.current = false;
+        setUploadPct(null);
+        setUploadStep(null);
+        cancelUploadRef.current = null;
+    };
+
+    /**
+     * Kirim antrean file satu per satu. Pesan teks ikut file pertama.
+     * File yang sudah terkirim dikeluarkan dari antrean, jadi bila dibatalkan
+     * sisanya tetap terpilih dan bisa dikirim ulang.
+     */
+    const sendQueue = (
+        taskId: number,
+        files: File[],
+        text: string,
+        opts: { proof: boolean; note: boolean },
+        index = 0,
+        total = files.length,
+    ) => {
+        const file = files[0] ?? null;
+        if (file) {
+            setUploadStep({
+                index: index + 1,
+                total,
+                name: file.name,
+                video: isVideoFile(file),
+            });
+        }
+        let failed = false;
+        router.post(
+            `/tasks/${taskId}/messages`,
+            {
+                message: text,
+                attachment: file,
+                is_proof: Boolean(file && opts.proof),
+                is_daily_note: opts.note,
+            },
+            {
+                forceFormData: Boolean(file),
+                preserveScroll: true,
+                preserveState: true,
+                ...uploadCallbacks(Boolean(file)),
+                onError: () => {
+                    failed = true;
+                },
+                onSuccess: () => {
+                    if (index === 0) {
+                        setDrafts((prev) => ({ ...prev, [taskId]: "" }));
+                        setMarkAsDailyNote((prev) => ({
+                            ...prev,
+                            [taskId]: false,
+                        }));
+                    }
+                    setDraftFiles((prev) => ({
+                        ...prev,
+                        [taskId]: (prev[taskId] ?? []).slice(1),
+                    }));
+                },
+                onFinish: () => {
+                    const rest = files.slice(1);
+                    if (!failed && !cancelledRef.current && rest.length > 0) {
+                        sendQueue(
+                            taskId,
+                            rest,
+                            "",
+                            { ...opts, note: false },
+                            index + 1,
+                            total,
+                        );
+                        return;
+                    }
+                    if (cancelledRef.current) {
+                        setFileNotice(
+                            `Pengiriman dibatalkan. ${index} dari ${total} file sudah terkirim, sisanya masih terpilih.`,
+                        );
+                    } else if (!failed) {
+                        setFileNotice(null);
+                        setMarkAsProof((prev) => ({
+                            ...prev,
+                            [taskId]: false,
+                        }));
+                        leftListRef.current?.scrollTo({
+                            top: 0,
+                            behavior: "smooth",
+                        });
+                    }
+                    endUpload();
+                },
+            },
+        );
     };
 
     const sendChatMessage = (e?: React.FormEvent) => {
         if (e) e.preventDefault();
         if (!activeTask || sending) return;
         const msg = currentDraft.trim();
-        if (!msg && !currentFile) return;
+        if (!msg && currentFiles.length === 0) return;
 
         setSending(true);
         sendingRef.current = true;
-        router.post(
-            `/tasks/${activeTask.id}/messages`,
-            {
-                message: msg,
-                attachment: currentFile,
-                is_proof: Boolean(currentFile && isProofChecked),
-                is_daily_note: Boolean(isDailyNoteChecked),
-            },
-            {
-                forceFormData: Boolean(currentFile),
-                preserveScroll: true,
-                onSuccess: () => {
-                    setDrafts((prev) => ({ ...prev, [activeTask.id]: "" }));
-                    setMarkAsDailyNote((prev) => ({
-                        ...prev,
-                        [activeTask.id]: false,
-                    }));
-                    clearComposerAttachment();
-                    leftListRef.current?.scrollTo({
-                        top: 0,
-                        behavior: "smooth",
-                    });
-                },
-                onFinish: () => {
-                    setSending(false);
-                    sendingRef.current = false;
-                },
-            },
-        );
+        cancelledRef.current = false;
+        setFileNotice(null);
+        sendQueue(activeTask.id, currentFiles, msg, {
+            proof: isProofChecked,
+            note: Boolean(isDailyNoteChecked),
+        });
     };
 
     // "Keputusan penting": tandai / batalkan, dan lompat ke pesannya.
@@ -635,19 +928,48 @@ export default function TasksIndex() {
         setSending(true);
         sendingRef.current = true;
 
+        const taskId = activeTask.id;
+        const restFiles = attachedFile ? currentFiles.slice(1) : [];
+        let failed = false;
+        cancelledRef.current = false;
+        if (attachedFile) {
+            setUploadStep({
+                index: 1,
+                total: currentFiles.length,
+                name: attachedFile.name,
+                video: isVideoFile(attachedFile),
+            });
+        }
         const onDone = {
+            preserveState: true,
             preserveScroll: true,
+            onError: () => {
+                failed = true;
+            },
             onSuccess: () => {
                 if (attachedNote) {
-                    setDrafts((prev) => ({ ...prev, [activeTask.id]: "" }));
+                    setDrafts((prev) => ({ ...prev, [taskId]: "" }));
                 }
                 if (attachedFile) {
-                    clearComposerAttachment();
+                    setDraftFiles((prev) => ({
+                        ...prev,
+                        [taskId]: (prev[taskId] ?? []).slice(1),
+                    }));
                 }
             },
             onFinish: () => {
-                setSending(false);
-                sendingRef.current = false;
+                if (!failed && !cancelledRef.current && restFiles.length > 0) {
+                    sendQueue(
+                        taskId,
+                        restFiles,
+                        "",
+                        { proof: true, note: false },
+                        1,
+                        restFiles.length + 1,
+                    );
+                    return;
+                }
+                endUpload();
             },
         };
 
@@ -663,6 +985,7 @@ export default function TasksIndex() {
                 {
                     forceFormData: true,
                     ...onDone,
+                    ...uploadCallbacks(true),
                 },
             );
             return;
@@ -683,12 +1006,8 @@ export default function TasksIndex() {
                 {/* Bar Atas */}
                 <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                        <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-text-primary sm:text-[22px]">
+                        <h1 className="text-xl font-semibold tracking-tight text-text-primary sm:text-[22px]">
                             NOT
-                            <span
-                                title="Pesan baru dimuat otomatis"
-                                className="h-2 w-2 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15"
-                            />
                         </h1>
                         <p className="mt-0.5 truncate text-[13px] text-text-muted">
                             Catatan dan tugas tim, lengkap dengan bukti kerja.
@@ -741,7 +1060,7 @@ export default function TasksIndex() {
                     <div
                         role="tablist"
                         aria-label="Tampilan NOT"
-                        className="inline-flex rounded-xl border border-border-subtle bg-surface p-1 shadow-xs"
+                        className="inline-flex max-w-full min-w-0 overflow-x-auto rounded-xl border border-border-subtle bg-surface p-1 shadow-xs"
                     >
                         {(
                             [
@@ -755,6 +1074,11 @@ export default function TasksIndex() {
                                     v: "timeline",
                                     l: "Timeline",
                                     icon: ChartGantt,
+                                },
+                                {
+                                    v: "live",
+                                    l: "Jadwal Live",
+                                    icon: Radio,
                                 },
                             ] as const
                         ).map((o) => {
@@ -791,7 +1115,11 @@ export default function TasksIndex() {
                     </button>
                 </div>
 
-                {mode !== "chat" && schedule ? (
+                {mode === "live" && hostLive ? (
+                    <div className="flex h-[calc(100dvh-14rem)] min-h-[520px] flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs lg:h-[calc(100vh-14rem)]">
+                        <HostLiveBoard data={hostLive} />
+                    </div>
+                ) : mode !== "chat" && schedule ? (
                     <div className="flex h-[calc(100dvh-14rem)] min-h-[460px] flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs lg:h-[calc(100vh-14rem)]">
                         <ScheduleBoard
                             schedule={schedule}
@@ -999,7 +1327,10 @@ export default function TasksIndex() {
                                                         </option>
                                                     )}
                                                     <option value="team">
-                                                        Semua Karyawan
+                                                        NOT semua tim
+                                                    </option>
+                                                    <option value="private">
+                                                        NOT pribadi saja
                                                     </option>
                                                     {employees.map((emp) => (
                                                         <option
@@ -1036,6 +1367,30 @@ export default function TasksIndex() {
                                                 hari
                                                 {archivedCount > 0
                                                     ? `, ${archivedCount}`
+                                                    : ""}
+                                            </span>
+                                        </label>
+                                        <label className="flex cursor-pointer items-center gap-2 self-end rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs text-text-primary">
+                                            <input
+                                                type="checkbox"
+                                                checked={
+                                                    filters.view === "hidden"
+                                                }
+                                                onChange={(e) =>
+                                                    navigateFilter({
+                                                        view: e.target.checked
+                                                            ? "hidden"
+                                                            : "active",
+                                                        date: "all",
+                                                    })
+                                                }
+                                                className="accent-navy"
+                                            />
+                                            <EyeOff className="h-3.5 w-3.5 text-text-muted" />
+                                            <span>
+                                                Yang saya sembunyikan
+                                                {hiddenCount > 0
+                                                    ? `, ${hiddenCount}`
                                                     : ""}
                                             </span>
                                         </label>
@@ -1077,7 +1432,9 @@ export default function TasksIndex() {
                                 ) : filteredTasks.length === 0 ? (
                                     <div className="flex h-full flex-col items-center justify-center p-8 text-center text-xs text-text-muted">
                                         <MessageSquare className="mb-2 h-6 w-6 text-text-muted/60" />
-                                        Belum ada tugas pada filter ini.
+                                        {filters.view === "hidden"
+                                            ? "Tidak ada NOT yang Anda sembunyikan."
+                                            : "Belum ada NOT pada filter ini."}
                                     </div>
                                 ) : (
                                     groupedTasks.map((group) => (
@@ -1111,7 +1468,8 @@ export default function TasksIndex() {
                                                     | "owner"
                                                     | "karyawan"
                                                     | "team" = isOwner
-                                                    ? t.assigned_to === null
+                                                    ? t.assigned_to === null &&
+                                                      !t.is_private
                                                         ? "team"
                                                         : "karyawan"
                                                     : "owner";
@@ -1121,7 +1479,7 @@ export default function TasksIndex() {
                                                       )
                                                     : t.task_date.slice(5);
                                                 const previewText = lastMsg
-                                                    ? `${lastMsg.is_mine ? "Anda: " : `${lastMsg.sender_name}: `}${lastMsg.message}`
+                                                    ? `${lastMsg.is_mine ? "Anda: " : `${lastMsg.sender_name}: `}${lastMsg.forwarded_from ? "Diteruskan: " : ""}${lastMsg.message}`
                                                     : t.description ||
                                                       "Belum ada pesan";
 
@@ -1165,8 +1523,18 @@ export default function TasksIndex() {
 
                                                         <div className="min-w-0 flex-1">
                                                             <div className="flex items-center justify-between gap-2">
-                                                                <p className="truncate text-[13px] font-semibold text-text-primary">
-                                                                    {t.title}
+                                                                <p className="flex min-w-0 items-center gap-1 text-[13px] font-semibold text-text-primary">
+                                                                    {t.is_private && (
+                                                                        <Lock
+                                                                            aria-label="NOT pribadi"
+                                                                            className="h-3 w-3 shrink-0 text-violet-700"
+                                                                        />
+                                                                    )}
+                                                                    <span className="truncate">
+                                                                        {
+                                                                            t.title
+                                                                        }
+                                                                    </span>
                                                                 </p>
                                                                 <span className="tabular-nums shrink-0 text-[11px] text-text-muted">
                                                                     {lastTime}
@@ -1174,9 +1542,11 @@ export default function TasksIndex() {
                                                             </div>
 
                                                             <p className="mt-0.5 truncate text-[11px] text-text-muted">
-                                                                {isOwner
-                                                                    ? `Untuk ${t.assignee_name}`
-                                                                    : `Dari ${t.creator_name}`}
+                                                                {t.is_private
+                                                                    ? `Pribadi · ${t.creator_name} dengan ${t.assignee_name}`
+                                                                    : isOwner
+                                                                      ? `Untuk ${t.assignee_name}`
+                                                                      : `Dari ${t.creator_name}`}
                                                             </p>
 
                                                             <p className="mt-0.5 truncate text-xs text-text-primary/80">
@@ -1289,10 +1659,11 @@ export default function TasksIndex() {
                             onDrop={(e) => {
                                 e.preventDefault();
                                 setDraggingFile(false);
-                                const dropped =
-                                    e.dataTransfer.files?.[0] ?? null;
-                                if (dropped && activeTask) {
-                                    handlePickedFile(dropped);
+                                const dropped = Array.from(
+                                    e.dataTransfer.files ?? [],
+                                );
+                                if (dropped.length > 0 && activeTask) {
+                                    handlePickedFiles(dropped);
                                 }
                             }}
                             className={`relative flex min-h-0 flex-col bg-[#F3F5F9] lg:col-span-8 lg:flex ${
@@ -1303,11 +1674,13 @@ export default function TasksIndex() {
                                 <div className="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-navy bg-indigo-50/90 text-center">
                                     <Paperclip className="mb-2 h-7 w-7 text-navy" />
                                     <p className="text-sm font-semibold text-navy">
-                                        Lepaskan file atau foto di sini
+                                        Lepaskan file di sini
                                     </p>
                                     <p className="text-xs text-text-muted">
-                                        JPG, PNG, WEBP, PDF, Word, Excel (maks.
-                                        10 MB)
+                                        Boleh banyak sekaligus, sampai{" "}
+                                        {MAX_FILES} file. File maks.{" "}
+                                        {DOC_MAX_MB} MB, video maks.{" "}
+                                        {VIDEO_MAX_MB} MB
                                     </p>
                                 </div>
                             )}
@@ -1325,8 +1698,8 @@ export default function TasksIndex() {
                             ) : (
                                 <>
                                     {/* Header Chat */}
-                                    <header className="flex flex-col gap-2 border-b border-border-subtle bg-surface px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:py-3">
-                                        <div className="flex min-w-0 items-center gap-2.5">
+                                    <header className="flex items-center justify-between gap-2 border-b border-border-subtle bg-surface px-3 py-2.5 sm:px-4">
+                                        <div className="flex min-w-0 flex-1 items-center gap-2.5">
                                             <button
                                                 type="button"
                                                 onClick={() =>
@@ -1342,7 +1715,8 @@ export default function TasksIndex() {
                                                 variant={
                                                     isOwner
                                                         ? activeTask.assigned_to ===
-                                                          null
+                                                              null &&
+                                                          !activeTask.is_private
                                                             ? "team"
                                                             : "karyawan"
                                                         : "owner"
@@ -1360,64 +1734,70 @@ export default function TasksIndex() {
                                                 size="md"
                                             />
 
-                                            <div className="min-w-0">
-                                                <div className="flex flex-wrap items-center gap-1.5">
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex min-w-0 items-center gap-1.5">
                                                     <h2 className="truncate text-sm font-semibold text-text-primary">
                                                         {activeTask.title}
                                                     </h2>
                                                     <span
-                                                        className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${statusPillClass(activeTask.status)}`}
+                                                        className={`hidden shrink-0 rounded border px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap sm:inline ${statusPillClass(activeTask.status)}`}
                                                     >
                                                         {
                                                             activeTask.status_label
                                                         }
                                                     </span>
                                                 </div>
-                                                <p className="truncate text-[11px] text-text-muted">
-                                                    {`Dari ${activeTask.creator_name} untuk ${activeTask.assignee_name}`}
-                                                    {` · ${formatRange(activeTask.start_date, activeTask.end_date)}`}
-                                                    {activeTask.due_time
-                                                        ? `, batas ${activeTask.due_time} WIB`
-                                                        : ""}
-                                                    {activeTask.attachments_count >
-                                                    0
-                                                        ? ` · ${activeTask.attachments_count} lampiran`
-                                                        : ""}
+                                                <p className="flex min-w-0 items-center gap-1 truncate text-[11px] text-text-muted">
+                                                    <span
+                                                        className={`shrink-0 rounded border px-1 py-px font-semibold whitespace-nowrap sm:hidden ${statusPillClass(activeTask.status)}`}
+                                                    >
+                                                        {
+                                                            activeTask.status_label
+                                                        }
+                                                    </span>
+                                                    {activeTask.is_private && (
+                                                        <span
+                                                            title="NOT pribadi: hanya pembuat dan penerima yang bisa melihat"
+                                                            className="inline-flex shrink-0 items-center gap-0.5 rounded bg-violet-50 px-1 py-px font-semibold text-violet-800"
+                                                        >
+                                                            <Lock className="h-2.5 w-2.5" />
+                                                            Pribadi
+                                                        </span>
+                                                    )}
+                                                    <span className="truncate">
+                                                        {`Dari ${activeTask.creator_name} untuk ${activeTask.assignee_name}`}
+                                                        {` ·${formatRange(activeTask.start_date, activeTask.end_date)}`}
+                                                        {activeTask.due_time
+                                                            ? `, batas ${activeTask.due_time} WIB`
+                                                            : ""}
+                                                        {activeTask.attachments_count >
+                                                        0
+                                                            ? ` · ${activeTask.attachments_count} lampiran`
+                                                            : ""}
+                                                    </span>
                                                 </p>
                                             </div>
                                         </div>
 
-                                        {/* Aksi Header */}
-                                        <div className="flex flex-wrap items-center gap-1.5">
-                                            {activeTask.can_schedule && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setScheduleEditOpen(
-                                                            true,
-                                                        )
-                                                    }
-                                                    title="Atur tanggal mulai, selesai, dan jam batas"
-                                                    className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
-                                                >
-                                                    <CalendarDays className="h-3 w-3" />
-                                                    Jadwal
-                                                </button>
-                                            )}
+                                        {/* Aksi Header: tombol utama terlihat, sisanya di menu titik tiga. */}
+                                        <div className="flex shrink-0 items-center gap-1.5">
                                             {activeTask.source_label &&
                                                 (isOwner ||
                                                     isStaffNavigablePath(
                                                         activeTask.source_path,
                                                     )) &&
-                                                activeTask.source_path && (
+                                                activeTask.source_path &&
+                                                activeTask.source_path !==
+                                                    "/tasks" && (
                                                     <Link
                                                         href={
                                                             activeTask.source_path
                                                         }
-                                                        className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2 py-1 text-[11px] font-semibold text-teal-800 hover:bg-teal-100"
+                                                        title={`Buka halaman ${activeTask.source_label}`}
+                                                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2 text-[11px] font-semibold text-teal-800 hover:bg-teal-100"
                                                     >
-                                                        <MapPin className="h-3 w-3" />
-                                                        <span className="hidden sm:inline">
+                                                        <MapPin className="h-3.5 w-3.5" />
+                                                        <span className="hidden xl:inline">
                                                             {
                                                                 activeTask.source_label
                                                             }
@@ -1426,8 +1806,8 @@ export default function TasksIndex() {
                                                 )}
 
                                             {!isOwner && !activeTask.can_act ? (
-                                                <span className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800">
-                                                    <MessageCircle className="h-3 w-3" />
+                                                <span className="inline-flex h-8 items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 text-[11px] font-semibold text-teal-800">
+                                                    <MessageCircle className="h-3.5 w-3.5" />
                                                     Diskusi Tim
                                                 </span>
                                             ) : !isOwner ? (
@@ -1435,7 +1815,9 @@ export default function TasksIndex() {
                                                     {activeTask.status !==
                                                         "in_progress" &&
                                                         activeTask.status !==
-                                                            "completed" && (
+                                                            "completed" &&
+                                                        activeTask.status !==
+                                                            "submitted" && (
                                                             <button
                                                                 type="button"
                                                                 onClick={() =>
@@ -1443,7 +1825,7 @@ export default function TasksIndex() {
                                                                         "in_progress",
                                                                     )
                                                                 }
-                                                                className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
+                                                                className="inline-flex h-8 items-center rounded-lg border border-sky-200 bg-sky-50 px-2.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
                                                             >
                                                                 Kerjakan
                                                             </button>
@@ -1460,9 +1842,9 @@ export default function TasksIndex() {
                                                                         true,
                                                                     )
                                                                 }
-                                                                className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-800"
+                                                                className="inline-flex h-8 items-center gap-1 rounded-lg bg-teal-700 px-2.5 text-[11px] font-semibold text-white hover:bg-teal-800"
                                                             >
-                                                                <CheckCircle2 className="h-3 w-3" />
+                                                                <CheckCircle2 className="h-3.5 w-3.5" />
                                                                 {currentFile
                                                                     ? "Selesai + Bukti"
                                                                     : "Selesai"}
@@ -1471,48 +1853,27 @@ export default function TasksIndex() {
                                                 </>
                                             ) : (
                                                 <>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            router.post(
-                                                                `/tasks/${activeTask.id}/repeat-today`,
-                                                            )
-                                                        }
-                                                        title="Ulangi tugas ini untuk hari ini"
-                                                        className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
-                                                    >
-                                                        <CopyPlus className="h-3 w-3" />
-                                                        Ulangi
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            router.patch(
-                                                                `/tasks/${activeTask.id}/pin`,
-                                                                {},
-                                                                {
-                                                                    preserveScroll: true,
-                                                                },
-                                                            )
-                                                        }
-                                                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold ${
-                                                            activeTask.is_pinned_note
-                                                                ? "border-indigo-200 bg-indigo-50 text-navy"
-                                                                : "border-border-subtle bg-surface text-text-muted hover:text-text-primary"
-                                                        }`}
-                                                    >
-                                                        {activeTask.is_pinned_note ? (
-                                                            <>
-                                                                <PinOff className="h-3 w-3" />
-                                                                Lepas
-                                                            </>
-                                                        ) : (
-                                                            <>
-                                                                <Pin className="h-3 w-3" />
-                                                                Pin
-                                                            </>
+                                                    {activeTask.status !==
+                                                        "revision" &&
+                                                        activeTask.status !==
+                                                            "completed" && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    changeStatus(
+                                                                        "revision",
+                                                                    )
+                                                                }
+                                                                title="Minta revisi"
+                                                                aria-label="Minta revisi"
+                                                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                                                            >
+                                                                <RotateCcw className="h-3.5 w-3.5" />
+                                                                <span className="hidden sm:inline">
+                                                                    Revisi
+                                                                </span>
+                                                            </button>
                                                         )}
-                                                    </button>
                                                     {activeTask.status !==
                                                         "completed" && (
                                                         <button
@@ -1522,50 +1883,114 @@ export default function TasksIndex() {
                                                                     "completed",
                                                                 )
                                                             }
-                                                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                                            title="Setujui selesai"
+                                                            aria-label="Setujui selesai"
+                                                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
                                                         >
-                                                            <CheckCircle2 className="h-3 w-3" />
-                                                            Setujui
+                                                            <CheckCircle2 className="h-3.5 w-3.5" />
+                                                            <span className="hidden sm:inline">
+                                                                Setujui
+                                                            </span>
                                                         </button>
                                                     )}
-                                                    {activeTask.status !==
-                                                        "revision" && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
+                                                </>
+                                            )}
+
+                                            <TaskActionsMenu
+                                                items={[
+                                                    activeTask.can_schedule && {
+                                                        label: "Atur jadwal",
+                                                        icon: CalendarDays,
+                                                        run: () =>
+                                                            setScheduleEditOpen(
+                                                                true,
+                                                            ),
+                                                    },
+                                                    isOwner && {
+                                                        label: "Ulangi untuk hari ini",
+                                                        icon: CopyPlus,
+                                                        run: () =>
+                                                            router.post(
+                                                                `/tasks/${activeTask.id}/repeat-today`,
+                                                            ),
+                                                    },
+                                                    isOwner &&
+                                                        activeTask.status ===
+                                                            "completed" && {
+                                                            label: "Minta revisi",
+                                                            icon: RotateCcw,
+                                                            run: () =>
                                                                 changeStatus(
                                                                     "revision",
-                                                                )
-                                                            }
-                                                            className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
-                                                        >
-                                                            <RotateCcw className="h-3 w-3" />
-                                                            Revisi
-                                                        </button>
-                                                    )}
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
+                                                                ),
+                                                        },
+                                                    isOwner && {
+                                                        label: activeTask.is_pinned_note
+                                                            ? "Lepas dari layar staf"
+                                                            : "Tempel di layar staf",
+                                                        icon: activeTask.is_pinned_note
+                                                            ? PinOff
+                                                            : Pin,
+                                                        run: () =>
+                                                            router.patch(
+                                                                `/tasks/${activeTask.id}/pin`,
+                                                                {},
+                                                                {
+                                                                    preserveScroll: true,
+                                                                },
+                                                            ),
+                                                    },
+                                                    {
+                                                        label: activeTask.is_hidden
+                                                            ? "Tampilkan lagi di daftar saya"
+                                                            : "Sembunyikan dari daftar saya",
+                                                        hint: activeTask.is_hidden
+                                                            ? undefined
+                                                            : "Orang lain tetap melihat",
+                                                        icon: activeTask.is_hidden
+                                                            ? Eye
+                                                            : EyeOff,
+                                                        run: () =>
+                                                            router.patch(
+                                                                `/tasks/${activeTask.id}/hide`,
+                                                                {},
+                                                                {
+                                                                    preserveScroll: true,
+                                                                    onSuccess:
+                                                                        () =>
+                                                                            setMobileChatOpen(
+                                                                                false,
+                                                                            ),
+                                                                },
+                                                            ),
+                                                    },
+                                                    activeTask.can_delete && {
+                                                        label: "Hapus NOT",
+                                                        hint: "Untuk semua orang",
+                                                        icon: Trash2,
+                                                        danger: true,
+                                                        run: () => {
                                                             if (
                                                                 window.confirm(
-                                                                    `Hapus tugas "${activeTask.title}"?`,
+                                                                    `Hapus NOT "${activeTask.title}" untuk semua orang? Chat dan filenya ikut terhapus.`,
                                                                 )
                                                             ) {
                                                                 router.delete(
                                                                     `/tasks/${activeTask.id}`,
                                                                     {
                                                                         preserveScroll: true,
+                                                                        onSuccess:
+                                                                            () =>
+                                                                                setMobileChatOpen(
+                                                                                    false,
+                                                                                ),
                                                                     },
                                                                 );
                                                             }
-                                                        }}
-                                                        aria-label="Hapus tugas"
-                                                        className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
-                                                    >
-                                                        <Trash2 className="h-3.5 w-3.5" />
-                                                    </button>
-                                                </>
-                                            )}
+                                                        },
+                                                    },
+                                                ]}
+                                            />
                                         </div>
                                     </header>
 
@@ -1842,6 +2267,24 @@ export default function TasksIndex() {
                                                                       : ""
                                                             }`}
                                                         >
+                                                            {msg.forwarded_from && (
+                                                                <p
+                                                                    className={`mb-1 flex items-center gap-1 text-[11px] italic ${
+                                                                        msg.is_mine
+                                                                            ? "text-white/80"
+                                                                            : "text-text-muted"
+                                                                    }`}
+                                                                >
+                                                                    <Forward className="h-3 w-3 shrink-0" />
+                                                                    <span className="truncate">
+                                                                        Diteruskan
+                                                                        dari{" "}
+                                                                        {
+                                                                            msg.forwarded_from
+                                                                        }
+                                                                    </span>
+                                                                </p>
+                                                            )}
                                                             {(!msg.is_mine ||
                                                                 msg.is_daily_note ||
                                                                 msg.is_decision ||
@@ -2016,6 +2459,22 @@ export default function TasksIndex() {
                                                                         />
                                                                     </button>
                                                                 )}
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setForwarding(
+                                                                            msg,
+                                                                        )
+                                                                    }
+                                                                    title="Teruskan ke NOT lain atau ke orang"
+                                                                    aria-label="Teruskan pesan"
+                                                                    className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-60 transition-opacity hover:bg-black/10 focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                                                                >
+                                                                    <Forward className="h-3 w-3" />
+                                                                    <span className="hidden sm:inline">
+                                                                        Teruskan
+                                                                    </span>
+                                                                </button>
                                                                 <span className="tabular-nums">
                                                                     {formatClock(
                                                                         msg.created_at,
@@ -2050,92 +2509,179 @@ export default function TasksIndex() {
                                     </div>
 
                                     {/* Pratinjau File Terpilih + Pesan Error */}
-                                    {(errors.attachment || errors.message) && (
+                                    {(fileNotice ||
+                                        errors.attachment ||
+                                        errors.message) && (
                                         <div className="border-t border-rose-200 bg-rose-50 px-3.5 py-2 text-[11px] font-semibold text-rose-700">
-                                            {errors.attachment ||
+                                            {fileNotice ||
+                                                errors.attachment ||
                                                 errors.message}
                                         </div>
                                     )}
 
-                                    {currentFile && (
-                                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-surface-muted/70 px-3.5 py-2">
-                                            <div className="flex min-w-0 items-center gap-2.5">
-                                                {currentFilePreviewUrl ? (
-                                                    <img
-                                                        src={
-                                                            currentFilePreviewUrl
-                                                        }
-                                                        alt={currentFile.name}
-                                                        className="h-10 w-10 shrink-0 rounded-lg border border-border-subtle object-cover"
-                                                    />
-                                                ) : (
-                                                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface text-navy">
-                                                        <FileText className="h-5 w-5" />
+                                    {uploadPct !== null && uploadStep && (
+                                        <div className="flex items-center gap-3 border-t border-border-subtle bg-surface px-3.5 py-2.5">
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center justify-between gap-2 text-[11px]">
+                                                    <span className="truncate font-semibold text-text-primary">
+                                                        {uploadStep.total > 1
+                                                            ? `File ${uploadStep.index} dari ${uploadStep.total} · `
+                                                            : ""}
+                                                        {uploadPct >= 100
+                                                            ? "Menyimpan di server..."
+                                                            : `Mengirim ${uploadStep.video ? "video" : uploadStep.name}...`}
                                                     </span>
-                                                )}
-                                                <div className="min-w-0">
-                                                    <p className="truncate text-xs font-semibold text-text-primary">
-                                                        {currentFile.name}
-                                                    </p>
-                                                    <p className="text-[11px] text-text-muted">
-                                                        {formatBytes(
-                                                            currentFile.size,
-                                                        )}
-                                                    </p>
+                                                    <span className="shrink-0 font-semibold text-text-muted tabular-nums">
+                                                        {uploadPct}%
+                                                    </span>
+                                                </div>
+                                                <div
+                                                    role="progressbar"
+                                                    aria-label="Progres kirim file"
+                                                    aria-valuenow={uploadPct}
+                                                    aria-valuemin={0}
+                                                    aria-valuemax={100}
+                                                    className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-muted"
+                                                >
+                                                    <div
+                                                        className="h-full rounded-full bg-navy transition-[width]"
+                                                        style={{
+                                                            width: `${uploadPct}%`,
+                                                        }}
+                                                    />
                                                 </div>
                                             </div>
+                                            <button
+                                                type="button"
+                                                onClick={cancelUpload}
+                                                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                                            >
+                                                <X className="h-3.5 w-3.5" />
+                                                Batal kirim
+                                            </button>
+                                        </div>
+                                    )}
 
-                                            <div className="flex flex-wrap items-center gap-1.5">
-                                                <label className="flex cursor-pointer items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[11px] font-semibold text-text-primary">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={isProofChecked}
-                                                        onChange={(e) =>
-                                                            setMarkAsProof(
-                                                                (prev) => ({
-                                                                    ...prev,
-                                                                    [activeTask.id]:
-                                                                        e.target
-                                                                            .checked,
-                                                                }),
-                                                            )
-                                                        }
-                                                        className="accent-teal-700"
-                                                    />
-                                                    Bukti
-                                                </label>
-
-                                                {!isOwner &&
-                                                    activeTask.can_act &&
-                                                    activeTask.status !==
-                                                        "completed" && (
-                                                        <button
-                                                            type="button"
-                                                            disabled={sending}
-                                                            onClick={() =>
-                                                                changeStatus(
-                                                                    "submitted",
-                                                                    true,
+                                    {currentFiles.length > 0 && (
+                                        <div className="border-t border-border-subtle bg-surface-muted/70 px-3.5 py-2">
+                                            <div className="mb-1.5 flex items-center justify-between gap-2">
+                                                <span className="text-[11px] font-semibold text-text-muted">
+                                                    {currentFiles.length} file
+                                                    siap dikirim
+                                                    {currentFiles.length > 1
+                                                        ? ", dikirim satu per satu"
+                                                        : ""}
+                                                </span>
+                                                <div className="flex items-center gap-1.5">
+                                                    <label className="flex cursor-pointer items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[11px] font-semibold text-text-primary">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={
+                                                                isProofChecked
+                                                            }
+                                                            onChange={(e) =>
+                                                                setMarkAsProof(
+                                                                    (prev) => ({
+                                                                        ...prev,
+                                                                        [activeTask.id]:
+                                                                            e
+                                                                                .target
+                                                                                .checked,
+                                                                    }),
                                                                 )
                                                             }
-                                                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                                            className="accent-teal-700"
+                                                        />
+                                                        Bukti
+                                                    </label>
+                                                    {!isOwner &&
+                                                        activeTask.can_act &&
+                                                        activeTask.status !==
+                                                            "completed" && (
+                                                            <button
+                                                                type="button"
+                                                                disabled={
+                                                                    sending
+                                                                }
+                                                                onClick={() =>
+                                                                    changeStatus(
+                                                                        "submitted",
+                                                                        true,
+                                                                    )
+                                                                }
+                                                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                                            >
+                                                                <CheckCircle2 className="h-3 w-3" />
+                                                                Kirim Selesai
+                                                            </button>
+                                                        )}
+                                                    {!sending && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                clearComposerAttachment()
+                                                            }
+                                                            className="rounded-lg px-2 py-1 text-[11px] font-semibold text-text-muted hover:bg-surface hover:text-rose-600"
                                                         >
-                                                            <CheckCircle2 className="h-3 w-3" />
-                                                            Kirim Selesai
+                                                            Hapus semua
                                                         </button>
                                                     )}
-
-                                                <button
-                                                    type="button"
-                                                    onClick={
-                                                        clearComposerAttachment
-                                                    }
-                                                    aria-label="Hapus lampiran"
-                                                    className="rounded-lg p-1 text-text-muted hover:bg-surface hover:text-rose-600"
-                                                >
-                                                    <X className="h-4 w-4" />
-                                                </button>
+                                                </div>
                                             </div>
+                                            <ul className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
+                                                {currentFiles.map((f, i) => (
+                                                    <li
+                                                        key={`${f.name}-${f.size}-${i}`}
+                                                        className="relative flex w-44 shrink-0 items-center gap-2 rounded-xl border border-border-subtle bg-surface p-1.5 pr-7"
+                                                    >
+                                                        {filePreviewUrls[i] ? (
+                                                            <img
+                                                                src={
+                                                                    filePreviewUrls[
+                                                                        i
+                                                                    ] ?? ""
+                                                                }
+                                                                alt={f.name}
+                                                                className="h-9 w-9 shrink-0 rounded-lg object-cover"
+                                                            />
+                                                        ) : (
+                                                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-navy">
+                                                                {isVideoFile(
+                                                                    f,
+                                                                ) ? (
+                                                                    <Film className="h-4 w-4" />
+                                                                ) : (
+                                                                    <FileText className="h-4 w-4" />
+                                                                )}
+                                                            </span>
+                                                        )}
+                                                        <span className="min-w-0">
+                                                            <span className="block truncate text-[11px] font-semibold text-text-primary">
+                                                                {f.name}
+                                                            </span>
+                                                            <span className="block text-[11px] text-text-muted">
+                                                                {formatBytes(
+                                                                    f.size,
+                                                                )}
+                                                            </span>
+                                                        </span>
+                                                        {!sending && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    removeDraftFile(
+                                                                        i,
+                                                                    )
+                                                                }
+                                                                aria-label={`Hapus ${f.name}`}
+                                                                className="absolute top-1 right-1 rounded-md p-0.5 text-text-muted hover:bg-surface-muted hover:text-rose-600"
+                                                            >
+                                                                <X className="h-3.5 w-3.5" />
+                                                            </button>
+                                                        )}
+                                                    </li>
+                                                ))}
+                                            </ul>
                                         </div>
                                     )}
 
@@ -2173,11 +2719,13 @@ export default function TasksIndex() {
                                         <input
                                             ref={fileInputRef}
                                             type="file"
-                                            accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,image/jpeg,image/png,image/webp"
+                                            multiple
                                             className="hidden"
                                             onChange={(e) =>
-                                                handlePickedFile(
-                                                    e.target.files?.[0] ?? null,
+                                                handlePickedFiles(
+                                                    Array.from(
+                                                        e.target.files ?? [],
+                                                    ),
                                                 )
                                             }
                                         />
@@ -2201,7 +2749,7 @@ export default function TasksIndex() {
                                                 onClick={() =>
                                                     fileInputRef.current?.click()
                                                 }
-                                                title="Lampirkan PDF, Word, Excel, JPG, atau PNG"
+                                                title="Lampirkan file apa pun, boleh banyak sekaligus"
                                                 aria-label="Lampirkan File"
                                                 className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
                                             >
@@ -2247,17 +2795,15 @@ export default function TasksIndex() {
                                                     )
                                                 }
                                                 onPaste={(e) => {
-                                                    const img = Array.from(
+                                                    const pasted = Array.from(
                                                         e.clipboardData
                                                             ?.files ?? [],
-                                                    ).find((f) =>
-                                                        f.type.startsWith(
-                                                            "image/",
-                                                        ),
                                                     );
-                                                    if (img) {
+                                                    if (pasted.length > 0) {
                                                         e.preventDefault();
-                                                        handlePickedFile(img);
+                                                        handlePickedFiles(
+                                                            pasted,
+                                                        );
                                                     }
                                                 }}
                                                 onKeyDown={(e) => {
@@ -2282,12 +2828,17 @@ export default function TasksIndex() {
                                                 disabled={
                                                     sending ||
                                                     (!currentDraft.trim() &&
-                                                        !currentFile)
+                                                        currentFiles.length ===
+                                                            0)
                                                 }
                                                 className={`inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-2xl px-3.5 text-xs font-semibold text-white disabled:opacity-50 sm:px-4 ${accentBg}`}
                                             >
                                                 <Send className="h-3.5 w-3.5" />
-                                                <span>Kirim</span>
+                                                <span>
+                                                    {sending
+                                                        ? "Mengirim"
+                                                        : "Kirim"}
+                                                </span>
                                             </button>
                                         </div>
                                     </form>
@@ -2356,6 +2907,7 @@ export default function TasksIndex() {
             {(isOwner || canCreateNote) && showCreateModal && (
                 <CreateTaskModal
                     employees={employees}
+                    currentUserId={auth?.user?.id ?? null}
                     categories={categories}
                     priorities={priorities}
                     todayDate={todayDate}
@@ -2369,6 +2921,22 @@ export default function TasksIndex() {
             )}
 
             {guideOpen && <NotOnboarding onClose={closeGuide} />}
+
+            {forwarding && activeTask && (
+                <ForwardModal
+                    taskId={activeTask.id}
+                    messageId={forwarding.id}
+                    preview={
+                        forwarding.message ||
+                        forwarding.attachment_name ||
+                        "Lampiran"
+                    }
+                    targets={tasks}
+                    people={employees}
+                    currentUserId={auth?.user?.id ?? null}
+                    onClose={() => setForwarding(null)}
+                />
+            )}
 
             {scheduleEditOpen && activeTask && (
                 <ScheduleEditModal
@@ -2388,6 +2956,95 @@ export default function TasksIndex() {
                 onCapture={(file) => handlePickedFile(file)}
             />
         </>
+    );
+}
+
+type TaskMenuItem = {
+    label: string;
+    hint?: string;
+    icon: typeof Pin;
+    danger?: boolean;
+    run: () => void;
+};
+
+/** Menu titik tiga untuk aksi yang jarang dipakai, supaya kepala chat tetap rapi. */
+function TaskActionsMenu({
+    items,
+}: {
+    items: Array<TaskMenuItem | false | null | undefined>;
+}) {
+    const [open, setOpen] = useState(false);
+    const boxRef = useRef<HTMLDivElement | null>(null);
+    const list = items.filter(Boolean) as TaskMenuItem[];
+
+    useEffect(() => {
+        if (!open) return;
+        const close = (e: MouseEvent) => {
+            if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+        };
+        const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+        document.addEventListener("mousedown", close);
+        document.addEventListener("keydown", esc);
+        return () => {
+            document.removeEventListener("mousedown", close);
+            document.removeEventListener("keydown", esc);
+        };
+    }, [open]);
+
+    if (list.length === 0) return null;
+
+    return (
+        <div ref={boxRef} className="relative">
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                aria-haspopup="menu"
+                aria-expanded={open}
+                aria-label="Aksi lain"
+                title="Aksi lain"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle bg-surface text-text-muted hover:bg-surface-muted hover:text-text-primary"
+            >
+                <MoreVertical className="h-4 w-4" />
+            </button>
+            {open && (
+                <div
+                    role="menu"
+                    className="absolute top-full right-0 z-30 mt-1.5 w-60 overflow-hidden rounded-xl border border-border-subtle bg-surface py-1 shadow-lg"
+                >
+                    {list.map((it) => {
+                        const Icon = it.icon;
+                        return (
+                            <button
+                                key={it.label}
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                    setOpen(false);
+                                    it.run();
+                                }}
+                                className={`flex w-full items-start gap-2.5 px-3 py-2 text-left text-xs hover:bg-surface-muted ${
+                                    it.danger
+                                        ? "text-rose-700"
+                                        : "text-text-primary"
+                                }`}
+                            >
+                                <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                <span className="min-w-0">
+                                    <span className="block font-semibold">
+                                        {it.label}
+                                    </span>
+                                    {it.hint && (
+                                        <span className="block text-[11px] text-text-muted">
+                                            {it.hint}
+                                        </span>
+                                    )}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
+        </div>
     );
 }
 
@@ -2422,6 +3079,44 @@ function AttachmentBlock({
                     Perbesar
                 </span>
             </button>
+        );
+    }
+
+    if (msg.attachment_is_video) {
+        return (
+            <div className="w-full max-w-[300px] space-y-1">
+                <video
+                    src={msg.attachment_url}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="max-h-80 w-full rounded-xl border border-black/10 bg-black"
+                >
+                    Browser ini tidak bisa memutar video ini.
+                </video>
+                <div
+                    className={`flex items-center justify-between gap-2 text-[11px] ${
+                        mine ? "text-white/80" : "text-text-muted"
+                    }`}
+                >
+                    <span className="flex min-w-0 items-center gap-1">
+                        <Film className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{displayName}</span>
+                        {msg.attachment_size ? (
+                            <span className="shrink-0">
+                                {formatBytes(msg.attachment_size)}
+                            </span>
+                        ) : null}
+                    </span>
+                    <a
+                        href={`${msg.attachment_url}?download=1`}
+                        className="inline-flex shrink-0 items-center gap-1 font-semibold hover:underline"
+                    >
+                        <Download className="h-3 w-3" />
+                        Unduh
+                    </a>
+                </div>
+            </div>
         );
     }
 
@@ -2487,6 +3182,7 @@ function AttachmentBlock({
 
 function CreateTaskModal({
     employees,
+    currentUserId = null,
     categories,
     priorities,
     todayDate,
@@ -2495,6 +3191,7 @@ function CreateTaskModal({
     onClose,
 }: {
     employees: QuickAssigneeOption[];
+    currentUserId?: number | null;
     categories: Array<{ value: string; label: string }>;
     priorities: Array<{ value: TaskPriorityCode; label: string }>;
     todayDate: string;
@@ -2505,7 +3202,7 @@ function CreateTaskModal({
     const form = useForm({
         title: "",
         description: "",
-        assigned_to: "" as string,
+        recipient_ids: [] as number[],
         category: "operasional",
         priority: "normal" as TaskPriorityCode,
         task_date: todayDate,
@@ -2515,34 +3212,33 @@ function CreateTaskModal({
         is_pinned_note: canPin,
         source_path: "/tasks",
         source_label: "Chat",
-        attachment: null as File | null,
+        attachments: [] as File[],
     });
     const [cameraOpen, setCameraOpen] = useState(false);
     const [showOptions, setShowOptions] = useState(false);
     const modalFileRef = useRef<HTMLInputElement | null>(null);
+    const [modalFileNotice, setModalFileNotice] = useState<string | null>(null);
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         if (
             !form.data.description.trim() &&
             !form.data.title.trim() &&
-            !form.data.attachment
+            form.data.attachments.length === 0
         ) {
             return;
         }
         form.transform((data) => ({
             ...data,
-            assigned_to:
-                data.assigned_to === "" ? null : Number(data.assigned_to),
             due_time: showOptions ? data.due_time : "",
             task_date: showOptions ? data.start_date : todayDate,
             start_date: showOptions ? data.start_date : todayDate,
             end_date: showOptions ? data.end_date : todayDate,
         }));
         form.post("/tasks", {
-            forceFormData: Boolean(form.data.attachment),
+            forceFormData: form.data.attachments.length > 0,
             onSuccess: () => {
-                form.reset("title", "description", "attachment");
+                form.reset("title", "description", "attachments");
                 if (modalFileRef.current) modalFileRef.current.value = "";
                 onCreated();
             },
@@ -2550,16 +3246,60 @@ function CreateTaskModal({
     };
 
     const noteError = form.errors.title || form.errors.description;
+    const fileErrors = form.errors as Record<string, string | undefined>;
+    const attachmentError =
+        fileErrors.attachments ??
+        Object.entries(fileErrors).find(([k]) =>
+            k.startsWith("attachments."),
+        )?.[1];
+    const recipientError =
+        fileErrors.recipient_ids ??
+        Object.entries(fileErrors).find(([k]) =>
+            k.startsWith("recipient_ids."),
+        )?.[1];
+
+    const addFiles = (picked: File[]) => {
+        const problems: string[] = [];
+        const ok = picked.filter((f) => {
+            const problem = attachmentProblem(f);
+            if (problem) problems.push(problem);
+            return !problem;
+        });
+        const room = Math.max(0, MAX_FILES - form.data.attachments.length);
+        if (ok.length > room) {
+            problems.push(
+                `Maksimal ${MAX_FILES} file sekali kirim. ${ok.length - room} file tidak ditambahkan.`,
+            );
+        }
+        const next = [...form.data.attachments, ...ok.slice(0, room)];
+        const totalMb =
+            next.reduce((sum, f) => sum + f.size, 0) / (1024 * 1024);
+        if (totalMb > 250) {
+            problems.push(
+                "Total file lebih dari 250 MB. Kirim sebagian dulu, sisanya lewat chat NOT setelah dibuat.",
+            );
+            setModalFileNotice(problems.join(" "));
+            return;
+        }
+        setModalFileNotice(problems.length > 0 ? problems.join(" ") : null);
+        form.setData("attachments", next);
+    };
 
     return (
         <SidePanel title="Buat Catatan Baru" onClose={onClose}>
             <div>
                 <form onSubmit={submit} className="space-y-3.5">
-                    <AssigneePicker
-                        assignees={employees}
-                        value={form.data.assigned_to}
-                        onChange={(val) => form.setData("assigned_to", val)}
+                    <RecipientPicker
+                        people={employees}
+                        value={form.data.recipient_ids}
+                        currentUserId={currentUserId}
+                        onChange={(ids) => form.setData("recipient_ids", ids)}
                     />
+                    {recipientError && (
+                        <p className="-mt-2 text-[11px] text-danger">
+                            {recipientError}
+                        </p>
+                    )}
 
                     <div>
                         <label
@@ -2641,13 +3381,11 @@ function CreateTaskModal({
                         <input
                             ref={modalFileRef}
                             type="file"
-                            accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,image/jpeg,image/png,image/webp"
-                            onChange={(e) =>
-                                form.setData(
-                                    "attachment",
-                                    e.target.files?.[0] ?? null,
-                                )
-                            }
+                            multiple
+                            onChange={(e) => {
+                                addFiles(Array.from(e.target.files ?? []));
+                                e.target.value = "";
+                            }}
                             className="hidden"
                         />
                         <div className="flex flex-wrap items-center gap-2">
@@ -2667,31 +3405,95 @@ function CreateTaskModal({
                                 <Paperclip className="h-3.5 w-3.5" />
                                 Pilih File
                             </button>
-                            {form.data.attachment && (
-                                <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-navy">
-                                    <span className="max-w-[160px] truncate">
-                                        {form.data.attachment.name}
-                                    </span>
+                            <span className="text-[11px] text-text-muted">
+                                Boleh banyak, sampai {MAX_FILES} file
+                            </span>
+                        </div>
+                        {form.data.attachments.length > 0 && (
+                            <ul className="mt-2 flex flex-wrap gap-1.5">
+                                {form.data.attachments.map((f, i) => (
+                                    <li
+                                        key={`${f.name}-${f.size}-${i}`}
+                                        className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-navy"
+                                    >
+                                        {isVideoFile(f) ? (
+                                            <Film className="h-3 w-3 shrink-0" />
+                                        ) : (
+                                            <FileText className="h-3 w-3 shrink-0" />
+                                        )}
+                                        <span className="max-w-[150px] truncate">
+                                            {f.name}
+                                        </span>
+                                        <span className="font-normal text-text-muted">
+                                            {formatBytes(f.size)}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            aria-label={`Hapus ${f.name}`}
+                                            onClick={() =>
+                                                form.setData(
+                                                    "attachments",
+                                                    form.data.attachments.filter(
+                                                        (_, j) => j !== i,
+                                                    ),
+                                                )
+                                            }
+                                            className="text-rose-600 hover:text-rose-800"
+                                        >
+                                            <X className="h-3 w-3" />
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        {(modalFileNotice || attachmentError) && (
+                            <p className="mt-1 text-[11px] text-rose-600">
+                                {modalFileNotice || attachmentError}
+                            </p>
+                        )}
+                        {form.processing &&
+                            form.data.attachments.length > 0 && (
+                                <div className="mt-2 flex items-center gap-2.5 rounded-xl border border-border-subtle p-2.5">
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex justify-between text-[11px] font-semibold text-text-primary">
+                                            <span>
+                                                {(form.progress?.percentage ??
+                                                    0) >= 100
+                                                    ? "Menyimpan di server..."
+                                                    : "Mengirim file..."}
+                                            </span>
+                                            <span className="text-text-muted tabular-nums">
+                                                {Math.round(
+                                                    form.progress?.percentage ??
+                                                        0,
+                                                )}
+                                                %
+                                            </span>
+                                        </div>
+                                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-muted">
+                                            <div
+                                                className="h-full rounded-full bg-navy transition-[width]"
+                                                style={{
+                                                    width: `${form.progress?.percentage ?? 0}%`,
+                                                }}
+                                            />
+                                        </div>
+                                    </div>
                                     <button
                                         type="button"
                                         onClick={() => {
-                                            form.setData("attachment", null);
-                                            if (modalFileRef.current) {
-                                                modalFileRef.current.value = "";
-                                            }
+                                            form.cancel();
+                                            setModalFileNotice(
+                                                "Pengiriman dibatalkan. Semua file masih terpilih, bisa dikirim ulang.",
+                                            );
                                         }}
-                                        className="text-rose-600 hover:text-rose-800"
+                                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100"
                                     >
-                                        <X className="h-3 w-3" />
+                                        <X className="h-3.5 w-3.5" />
+                                        Batal kirim
                                     </button>
-                                </span>
+                                </div>
                             )}
-                        </div>
-                        {form.errors.attachment && (
-                            <p className="mt-1 text-[11px] text-rose-600">
-                                {form.errors.attachment}
-                            </p>
-                        )}
                     </div>
 
                     <div>
@@ -2833,7 +3635,7 @@ function CreateTaskModal({
                                 form.processing ||
                                 (!form.data.description.trim() &&
                                     !form.data.title.trim() &&
-                                    !form.data.attachment)
+                                    form.data.attachments.length === 0)
                             }
                             className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                         >
@@ -2848,7 +3650,7 @@ function CreateTaskModal({
                 open={cameraOpen}
                 onClose={() => setCameraOpen(false)}
                 title="Kamera Lampiran Tugas"
-                onCapture={(file) => form.setData("attachment", file)}
+                onCapture={(file) => addFiles([file])}
             />
         </SidePanel>
     );

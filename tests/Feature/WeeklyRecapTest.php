@@ -42,7 +42,8 @@ class WeeklyRecapTest extends TestCase
         $done->forceFill(['completed_at' => $lastWeek, 'created_at' => $lastWeek])->save();
 
         $open = $this->task('Cek stok serum', TaskStatus::Pending, '2026-12-03');
-        $open->forceFill(['created_at' => $lastWeek])->save();
+        // NOT tim terbuka untuk semua, jadi judul dan keputusannya boleh tampil di ringkasan bersama.
+        $open->forceFill(['created_at' => $lastWeek, 'is_private' => false])->save();
 
         $msg = DailyTaskMessage::query()->create([
             'daily_task_id' => $open->id, 'user_id' => $this->owner->id,
@@ -78,7 +79,9 @@ class WeeklyRecapTest extends TestCase
         $this->assertSame('rules', $recap->engine);
         $this->assertSame(1, $recap->facts['totals']['completed']);
         $this->assertSame(1, $recap->facts['totals']['open']);
-        $this->assertSame('Packing order 12.12', $recap->facts['completed'][0]['title']);
+        // Judul NOT pribadi disamarkan karena ringkasan dibaca seluruh tim.
+        $this->assertSame('NOT pribadi', $recap->facts['completed'][0]['title']);
+        $this->assertSame('Cek stok serum', $recap->facts['open'][0]['title']);
         $this->assertCount(1, $recap->facts['decisions']);
         $this->assertSame('Budi', $recap->facts['people'][0]['name']);
         $this->assertStringContainsString('**1 NOT**', $recap->summary);

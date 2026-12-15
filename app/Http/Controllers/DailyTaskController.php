@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Permission;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\UserRole;
@@ -11,6 +12,7 @@ use App\Models\DailyTaskRead;
 use App\Models\User;
 use App\Models\WeeklyRecap;
 use App\Services\ActivityService;
+use App\Services\HostLiveScheduleService;
 use App\Services\VideoLinkService;
 use App\Services\WeeklyRecapService;
 use Illuminate\Http\RedirectResponse;
@@ -43,7 +45,7 @@ class DailyTaskController extends Controller
         ['value' => 'lainnya', 'label' => 'Lainnya'],
     ];
 
-    public function index(Request $request, WeeklyRecapService $recaps): Response
+    public function index(Request $request, WeeklyRecapService $recaps, HostLiveScheduleService $hostLive): Response
     {
         /** @var User $user */
         $user = $request->user();
@@ -54,13 +56,15 @@ class DailyTaskController extends Controller
         $assignee = (string) $request->query('assignee', 'all');
         // Arsip: NOT selesai > ARCHIVE_DAYS hari otomatis pindah dari daftar aktif (tidak dihapus).
         // Tab "Note" menampilkan kumpulan catatan penting; daftar kiri tetap NOT aktif.
+        // Tab "Disembunyikan" berisi NOT yang disembunyikan orang ini dari daftarnya sendiri.
         $view = match ($request->query('view')) {
             'archive' => 'archive',
             'notes' => 'notes',
+            'hidden' => 'hidden',
             default => 'active',
         };
-        $listView = $view === 'archive' ? 'archive' : 'active';
-        $mode = in_array($request->query('mode'), ['week', 'timeline'], true) ? (string) $request->query('mode') : 'chat';
+        $listView = in_array($view, ['archive', 'hidden'], true) ? $view : 'active';
+        $mode = in_array($request->query('mode'), ['week', 'timeline', 'live'], true) ? (string) $request->query('mode') : 'chat';
         $category = (string) $request->query('category', 'all');
         if ($category !== 'all' && ! in_array($category, array_column(self::CATEGORIES, 'value'), true)) {
             $category = 'all';
@@ -74,35 +78,42 @@ class DailyTaskController extends Controller
 
         $todayWib = now('Asia/Jakarta')->toDateString();
 
-        // Semua NOT & chat terbuka untuk Owner dan setiap Karyawan.
-        // Setiap Karyawan dapat membuat NOT/chat dan membalas di thread mana pun;
-        // perubahan status & tanda keputusan tetap untuk Owner, pembuat, penerima, atau NOT tim.
+        // NOT "Semua tim" terbuka untuk Owner dan setiap Karyawan.
+        // NOT pribadi hanya terlihat oleh pembuat dan penerima yang dicentang, termasuk bagi Owner.
+        // Perubahan status dan tanda keputusan untuk Owner, pembuat, penerima, atau NOT tim.
+        $hiddenByMe = function ($q) use ($user): void {
+            $q->whereHas('reads', fn ($r) => $r->where('user_id', $user->id)->whereNotNull('hidden_at'));
+        };
         $baseQuery = DailyTask::query()
+            ->visibleTo($user)
             ->with([
                 'creator:id,name,role,avatar_path,avatar_preset,updated_at',
                 'assignee:id,name,role,avatar_path,avatar_preset,updated_at',
+                'recipients:id,name,role,avatar_path,avatar_preset,updated_at',
                 'messages.sender:id,name,role,avatar_path,avatar_preset,updated_at',
                 'messages.decisionMarker:id,name',
                 'reads' => fn ($q) => $q->where('user_id', $user->id),
             ]);
         $mine = function ($q) use ($user): void {
             $q->where(function ($sub) use ($user): void {
-                $sub->where('assigned_to', $user->id)
-                    ->orWhere('created_by', $user->id)
-                    ->orWhereNull('assigned_to');
+                $sub->where('created_by', $user->id)
+                    ->orWhere(fn ($team) => $team->whereNull('assigned_to')->where('is_private', false))
+                    ->orWhereHas('recipients', fn ($r) => $r->whereKey($user->id));
             });
         };
 
         $selectedTaskId = $request->filled('task') ? (int) $request->query('task') : null;
         if ($selectedTaskId !== null) {
-            $selectedTask = DailyTask::query()->find($selectedTaskId);
+            $selectedTask = DailyTask::query()->visibleTo($user)->find($selectedTaskId);
             if ($selectedTask !== null) {
                 $this->markTaskReadForUser($selectedTask, $user->id);
+            } else {
+                $selectedTaskId = null;
             }
         }
 
         // Angka ringkasan karyawan tetap menghitung NOT miliknya sendiri.
-        $statsTasks = DailyTask::query()->when(! $canAssign, $mine)->get(['id', 'status', 'task_date', 'start_date', 'end_date']);
+        $statsTasks = DailyTask::query()->visibleTo($user)->when(! $canAssign, $mine)->get(['id', 'status', 'task_date', 'start_date', 'end_date']);
         $todayStats = $statsTasks->filter(fn (DailyTask $t): bool => $this->coversDate($t, $todayWib));
 
         // "Hari Ini" = NOT yang jadwalnya mencakup hari ini, termasuk tugas beberapa hari.
@@ -116,15 +127,17 @@ class DailyTaskController extends Controller
                 $onDate($q, $date);
             })
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
-            ->when($listView === 'archive', $archived)
-            ->when($listView === 'active', fn ($q) => $q->whereNot($archived))
+            ->when($listView === 'archive', fn ($q) => $q->where($archived)->whereNot($hiddenByMe))
+            ->when($listView === 'active', fn ($q) => $q->whereNot($archived)->whereNot($hiddenByMe))
+            ->when($listView === 'hidden', $hiddenByMe)
             ->when($category !== 'all', fn ($q) => $q->where('category', $category))
             ->when($assignee === 'mine', $mine)
-            ->when(! in_array($assignee, ['all', 'mine'], true), function ($q) use ($assignee): void {
+            ->when($assignee === 'private', fn ($q) => $q->where('is_private', true))
+            ->when(! in_array($assignee, ['all', 'mine', 'private'], true), function ($q) use ($assignee): void {
                 if ($assignee === 'team') {
-                    $q->whereNull('assigned_to');
+                    $q->whereNull('assigned_to')->where('is_private', false);
                 } else {
-                    $q->where('assigned_to', (int) $assignee);
+                    $q->whereHas('recipients', fn ($r) => $r->whereKey((int) $assignee));
                 }
             })
             ->orderByLatestActivity()
@@ -165,9 +178,18 @@ class DailyTaskController extends Controller
                     'creator_avatar_url' => $task->creator?->avatarUrl(),
                     'creator_avatar_preset' => $task->creator?->resolvedAvatarPreset() ?? 'owner_female',
                     'assigned_to' => $task->assigned_to,
-                    'assignee_name' => $task->assignee?->name ?? 'Semua Karyawan',
+                    'assignee_name' => $this->audienceLabel($task),
                     'assignee_avatar_url' => $task->assignee?->avatarUrl(),
                     'assignee_avatar_preset' => $task->assignee?->resolvedAvatarPreset() ?? 'staff_casual',
+                    'is_private' => (bool) $task->is_private,
+                    'recipients' => $task->recipients->map(fn (User $r): array => [
+                        'id' => $r->id,
+                        'name' => $r->name,
+                        'avatar_url' => $r->avatarUrl(),
+                        'avatar_preset' => $r->resolvedAvatarPreset(),
+                    ])->values()->all(),
+                    'is_hidden' => $task->reads->first()?->hidden_at !== null,
+                    'can_delete' => $this->canDelete($user, $task),
                     'submitted_at' => $task->submitted_at?->toIso8601String(),
                     'completed_at' => $task->completed_at?->toIso8601String(),
                     'created_at' => $task->created_at?->toIso8601String(),
@@ -187,6 +209,7 @@ class DailyTaskController extends Controller
                         'sender_avatar_preset' => $msg->sender?->resolvedAvatarPreset() ?? 'staff_casual',
                         'is_mine' => $msg->user_id === $user->id,
                         'message' => $msg->message,
+                        'forwarded_from' => $msg->forwarded_from,
                         'message_type' => $msg->message_type,
                         'attachment_url' => $msg->attachment_path !== null
                             ? route('tasks.attachments.show', ['dailyTask' => $task->id, 'message' => $msg->id])
@@ -195,6 +218,7 @@ class DailyTaskController extends Controller
                         'attachment_mime' => $msg->attachment_mime,
                         'attachment_size' => $msg->attachment_size,
                         'attachment_is_image' => $msg->isImageAttachment(),
+                        'attachment_is_video' => $msg->isVideoAttachment(),
                         'is_proof' => (bool) $msg->is_proof,
                         'is_daily_note' => (bool) $msg->is_daily_note,
                         'is_decision' => (bool) $msg->is_decision,
@@ -241,7 +265,7 @@ class DailyTaskController extends Controller
 
         return Inertia::render('tasks/index', [
             'tasks' => $tasks,
-            'selectedTaskId' => $request->filled('task') ? (int) $request->query('task') : null,
+            'selectedTaskId' => $selectedTaskId,
             'canAssign' => $canAssign,
             'canCreateNote' => true,
             'employees' => $employees,
@@ -254,14 +278,18 @@ class DailyTaskController extends Controller
                 'category' => $category,
                 'mode' => $mode,
             ],
-            'schedule' => $mode === 'chat' ? null : $this->schedulePayload($request, $user, $mode, $todayWib),
-            'notes' => $view === 'notes' ? $this->notesFeed() : [],
-            'notesCount' => DailyTaskMessage::query()->where('is_daily_note', true)->count(),
+            'schedule' => in_array($mode, ['week', 'timeline'], true) ? $this->schedulePayload($request, $user, $mode, $todayWib) : null,
+            // Jadwal Host Live: shift bulanan dan jadwal live per jam.
+            'hostLive' => $mode === 'live' ? $hostLive->pageData((string) $request->query('date_live', ''), $user->userRole() === UserRole::Owner || $user->hasPermission(Permission::LiveScheduleManage)) : null,
+            'notes' => $view === 'notes' ? $this->notesFeed($user) : [],
+            'notesCount' => DailyTaskMessage::query()->where('is_daily_note', true)
+                ->whereHas('task', fn ($q) => $q->visibleTo($user))->count(),
             'weeklyRecaps' => WeeklyRecap::query()->orderByDesc('week_start')->limit(12)->get()
                 ->map(fn (WeeklyRecap $r): array => $recaps->present($r))->all(),
             'selectedRecapId' => $request->filled('recap') ? (int) $request->query('recap') : null,
             'archiveDays' => self::ARCHIVE_DAYS,
-            'archivedCount' => DailyTask::query()->where($archived)->count(),
+            'archivedCount' => DailyTask::query()->visibleTo($user)->where($archived)->whereNot($hiddenByMe)->count(),
+            'hiddenCount' => DailyTask::query()->visibleTo($user)->where($hiddenByMe)->count(),
             'stats' => [
                 'total_all' => $statsTasks->count(),
                 'today_total' => $todayStats->count(),
@@ -286,9 +314,16 @@ class DailyTaskController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'title' => ['nullable', 'string', 'max:180', 'required_without_all:description,attachment'],
+            'title' => ['nullable', 'string', 'max:180', 'required_without_all:description,attachment,attachments'],
             'description' => ['nullable', 'string', 'max:3000'],
             'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
+            // Penerima NOT pribadi, boleh lebih dari satu. Kosong berarti untuk semua tim.
+            'recipient_ids' => ['nullable', 'array', 'max:50'],
+            'recipient_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')
+                ->where('is_active', true)
+                ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])],
+            'attachments' => ['nullable', 'array', 'max:'.self::MAX_FILES_PER_SEND],
+            'attachments.*' => $this->attachmentRules(),
             'category' => ['nullable', Rule::in(array_column(self::CATEGORIES, 'value'))],
             'priority' => ['nullable', Rule::enum(TaskPriority::class)],
             'task_date' => ['nullable', 'date'],
@@ -301,8 +336,11 @@ class DailyTaskController extends Controller
             'attachment' => $this->attachmentRules(),
         ], [
             'title.required_without_all' => 'Tulis isi catatan, judul tugas, atau pilih file terlebih dahulu.',
-            'attachment.mimes' => 'Format file harus JPG, PNG, WEBP, PDF, Word, Excel, CSV, atau TXT.',
-            'attachment.max' => 'Ukuran file maksimal 10 MB.',
+            ...self::ATTACHMENT_MESSAGES,
+            'attachments.max' => 'Maksimal '.self::MAX_FILES_PER_SEND.' file sekali kirim.',
+            'attachments.*.uploaded' => self::ATTACHMENT_MESSAGES['attachment.uploaded'],
+            'attachments.*.file' => self::ATTACHMENT_MESSAGES['attachment.file'],
+            'recipient_ids.*.exists' => 'Penerima tidak ditemukan atau sudah tidak aktif.',
             'end_date.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
         ]);
 
@@ -335,9 +373,19 @@ class DailyTaskController extends Controller
             }
         }
 
+        // Penerima yang dicentang, tanpa pembuatnya sendiri. Satu penerima disimpan juga di assigned_to.
+        $recipientIds = collect($validated['recipient_ids'] ?? [])
+            ->when(isset($validated['assigned_to']), fn ($c) => $c->push($validated['assigned_to']))
+            ->map(fn ($id): int => (int) $id)
+            ->reject(fn (int $id): bool => $id === $user->id)
+            ->unique()
+            ->values();
+        $isPrivate = $recipientIds->isNotEmpty();
+
         $task = DailyTask::query()->create([
             'created_by' => $user->id,
-            'assigned_to' => $validated['assigned_to'] ?? null,
+            'assigned_to' => $recipientIds->count() === 1 ? $recipientIds->first() : null,
+            'is_private' => $isPrivate,
             'title' => $rawTitle,
             'description' => $rawDesc !== '' ? $rawDesc : null,
             'category' => $validated['category'] ?? 'operasional',
@@ -352,28 +400,40 @@ class DailyTaskController extends Controller
             'source_label' => $sourceLabel,
         ]);
 
-        $attachment = $this->storeAttachment($request->file('attachment'), $task->id);
-        if ($attachment['attachment_path'] !== null) {
-            $openingMsg = DailyTaskMessage::query()->create([
+        if ($isPrivate) {
+            $task->recipients()->syncWithoutDetaching($recipientIds->all());
+        }
+
+        // Setiap file menjadi satu pesan, pesan pertama membawa isi catatan.
+        $files = array_values(array_filter([$request->file('attachment'), ...((array) $request->file('attachments', []))]));
+        $lastMsgId = null;
+        foreach ($files as $i => $file) {
+            $lastMsgId = DailyTaskMessage::query()->create([
                 'daily_task_id' => $task->id,
                 'user_id' => $user->id,
-                'message' => $rawDesc !== '' ? $rawDesc : $rawTitle,
+                'message' => $i === 0 ? ($rawDesc !== '' ? $rawDesc : $rawTitle) : 'Lampiran: '.$file->getClientOriginalName(),
                 'message_type' => 'reply',
-                'is_daily_note' => $isPinned,
-                ...$attachment,
-            ]);
-            $this->markTaskReadForUser($task, $user->id, $openingMsg->id);
+                'is_daily_note' => $isPinned && $i === 0,
+                ...$this->storeAttachment($file, $task->id),
+            ])->id;
+        }
+        if ($lastMsgId !== null) {
+            $this->markTaskReadForUser($task, $user->id, $lastMsgId);
         }
 
         $title = $rawTitle;
+        $this->notifyPrivate($request, $task, "Mengirim NOT pribadi \"{$title}\" untuk Anda");
+        $to = $isPrivate
+            ? ' untuk '.User::query()->whereIn('id', $recipientIds)->orderBy('name')->pluck('name')->implode(', ')
+            : '';
 
         return back()->with(
             'success',
             $isPinned
-                ? "Note \"{$title}\" berhasil dikirim ke Karyawan."
+                ? "Note \"{$title}\" berhasil dikirim{$to}."
                 : ($isOwner
-                    ? "Tugas \"{$title}\" berhasil dibuat."
-                    : "Note / chat \"{$title}\" berhasil dikirim.")
+                    ? "Tugas \"{$title}\" berhasil dibuat{$to}."
+                    : "Note / chat \"{$title}\" berhasil dikirim{$to}.")
         );
     }
 
@@ -386,8 +446,11 @@ class DailyTaskController extends Controller
         return redirect("/tasks?recap={$recap->id}")->with('success', "Ringkasan mingguan {$recap->label()} sudah diperbarui.");
     }
 
-    public function togglePin(DailyTask $dailyTask): RedirectResponse
+    public function togglePin(Request $request, DailyTask $dailyTask): RedirectResponse
     {
+        /** @var User $user */
+        $user = $request->user();
+        $this->ensureVisible($user, $dailyTask);
         $nextPinned = ! $dailyTask->is_pinned_note;
         $dailyTask->update(['is_pinned_note' => $nextPinned]);
 
@@ -403,6 +466,7 @@ class DailyTaskController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        $this->ensureVisible($user, $dailyTask);
 
         $copy = DailyTask::query()->create([
             'created_by' => $user->id,
@@ -419,7 +483,19 @@ class DailyTaskController extends Controller
             'is_pinned_note' => $dailyTask->is_pinned_note,
             'source_path' => $dailyTask->source_path,
             'source_label' => $dailyTask->source_label,
+            'is_private' => $dailyTask->is_private,
         ]);
+        // Penerima NOT pribadi ikut disalin, pembuat lama ikut menerima bila bukan pembuat baru.
+        if ($dailyTask->is_private) {
+            $copy->recipients()->syncWithoutDetaching(
+                $dailyTask->recipients()->pluck('users.id')
+                    ->push($dailyTask->created_by)
+                    ->filter(fn ($id): bool => $id !== null && (int) $id !== $user->id)
+                    ->unique()->values()->all()
+            );
+        }
+
+        $this->notifyPrivate($request, $copy, "Mengulang NOT pribadi \"{$copy->title}\" untuk hari ini");
 
         return redirect("/tasks?task={$copy->id}")
             ->with('success', "Tugas \"{$copy->title}\" diulang untuk hari ini.");
@@ -429,6 +505,7 @@ class DailyTaskController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        $this->ensureVisible($user, $dailyTask);
         $this->authorizeTaskAccess($user, $dailyTask);
 
         $validated = $request->validate([
@@ -436,8 +513,7 @@ class DailyTaskController extends Controller
             'note' => ['nullable', 'string', 'max:1500'],
             'attachment' => $this->attachmentRules(),
         ], [
-            'attachment.mimes' => 'Format file harus JPG, PNG, WEBP, PDF, Word, Excel, CSV, atau TXT.',
-            'attachment.max' => 'Ukuran file maksimal 10 MB.',
+            ...self::ATTACHMENT_MESSAGES,
         ]);
 
         $nextStatus = TaskStatus::from($validated['status']);
@@ -475,6 +551,8 @@ class DailyTaskController extends Controller
 
         $this->markTaskReadForUser($dailyTask, $user->id);
 
+        $this->notifyPrivate($request, $dailyTask, "Mengubah status NOT pribadi \"{$dailyTask->title}\" menjadi {$nextStatus->label()}");
+
         return back()->with('success', "Status tugas diubah menjadi \"{$nextStatus->label()}\".");
     }
 
@@ -482,6 +560,7 @@ class DailyTaskController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        $this->ensureVisible($user, $dailyTask);
         abort_unless($user->hasAnyRole(UserRole::Owner, UserRole::Karyawan), 403, 'Hanya Owner dan Karyawan yang dapat mengirim chat di NOT.');
 
         $validated = $request->validate([
@@ -491,8 +570,7 @@ class DailyTaskController extends Controller
             'is_daily_note' => ['nullable', 'boolean'],
         ], [
             'message.required_without' => 'Tulis pesan atau pilih file lampiran terlebih dahulu.',
-            'attachment.mimes' => 'Format file harus JPG, PNG, WEBP, PDF, Word, Excel, CSV, atau TXT.',
-            'attachment.max' => 'Ukuran file maksimal 10 MB.',
+            ...self::ATTACHMENT_MESSAGES,
         ]);
 
         $attachment = $this->storeAttachment($request->file('attachment'), $dailyTask->id);
@@ -527,6 +605,7 @@ class DailyTaskController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        $this->ensureVisible($user, $dailyTask);
         abort_unless($this->canSchedule($user, $dailyTask), 403, 'Jadwal hanya bisa diatur oleh Owner atau pembuat NOT.');
 
         $validated = $request->validate([
@@ -552,6 +631,7 @@ class DailyTaskController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        $this->ensureVisible($user, $dailyTask);
         abort_if($message->daily_task_id !== $dailyTask->id, 404);
         abort_unless($user->canViewFinancialReports() || $message->user_id === $user->id, 403);
 
@@ -581,12 +661,16 @@ class DailyTaskController extends Controller
         $assignee = (string) $request->query('assignee', 'all');
 
         $items = DailyTask::query()
-            ->with(['assignee:id,name', 'creator:id,name'])
+            ->visibleTo($user)
+            ->with(['assignee:id,name', 'creator:id,name', 'recipients:id,name'])
             ->whereDate('start_date', '<=', $to->toDateString())
             ->whereDate('end_date', '>=', $from->toDateString())
-            ->when($assignee === 'team', fn ($q) => $q->whereNull('assigned_to'))
-            ->when($assignee === 'mine', fn ($q) => $q->where(fn ($s) => $s->where('assigned_to', $user->id)->orWhereNull('assigned_to')))
-            ->when(ctype_digit($assignee), fn ($q) => $q->where('assigned_to', (int) $assignee))
+            ->when($assignee === 'team', fn ($q) => $q->whereNull('assigned_to')->where('is_private', false))
+            ->when($assignee === 'private', fn ($q) => $q->where('is_private', true))
+            ->when($assignee === 'mine', fn ($q) => $q->where(fn ($s) => $s
+                ->where(fn ($team) => $team->whereNull('assigned_to')->where('is_private', false))
+                ->orWhereHas('recipients', fn ($r) => $r->whereKey($user->id))))
+            ->when(ctype_digit($assignee), fn ($q) => $q->whereHas('recipients', fn ($r) => $r->whereKey((int) $assignee)))
             ->orderBy('start_date')
             ->orderByRaw('CASE WHEN due_time IS NULL THEN 1 ELSE 0 END')
             ->orderBy('due_time')
@@ -603,7 +687,8 @@ class DailyTaskController extends Controller
                 'end_date' => ($t->end_date ?? $t->task_date)->toDateString(),
                 'due_time' => $t->due_time,
                 'assigned_to' => $t->assigned_to,
-                'assignee_name' => $t->assignee?->name ?? 'Semua Karyawan',
+                'assignee_name' => $this->audienceLabel($t),
+                'is_private' => (bool) $t->is_private,
                 'creator_name' => $t->creator?->name ?? 'Owner',
                 'is_overdue' => $this->isOverdue($t, $todayWib),
                 'can_act' => $this->canActOnTask($user, $t),
@@ -627,11 +712,12 @@ class DailyTaskController extends Controller
      *
      * @return list<array<string, mixed>>
      */
-    private function notesFeed(): array
+    private function notesFeed(User $user): array
     {
         $messages = DailyTaskMessage::query()
             ->with(['sender:id,name,role,avatar_path,avatar_preset,updated_at', 'task:id,title,status'])
             ->where('is_daily_note', true)
+            ->whereHas('task', fn ($q) => $q->visibleTo($user))
             ->latest('id')
             ->limit(200)
             ->get()
@@ -655,6 +741,7 @@ class DailyTaskController extends Controller
 
         $pinned = DailyTask::query()
             ->with('creator:id,name,role,avatar_path,avatar_preset,updated_at')
+            ->visibleTo($user)
             ->where('is_pinned_note', true)
             ->latest('id')
             ->limit(50)
@@ -716,6 +803,7 @@ class DailyTaskController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        $this->ensureVisible($user, $dailyTask);
         $this->authorizeTaskAccess($user, $dailyTask);
         abort_if($message->daily_task_id !== $dailyTask->id, 404);
         abort_if($message->message_type === 'status_update' && trim((string) $message->message) === '', 422);
@@ -731,7 +819,9 @@ class DailyTaskController extends Controller
 
         $snippet = Str::limit((string) ($message->message ?: $message->attachment_name ?: 'lampiran'), 80);
         $request->attributes->set('activity_skip', true);
-        if ($on) {
+        if ($on && $dailyTask->is_private) {
+            $this->notifyPrivate($request, $dailyTask, "Menandai keputusan penting di NOT pribadi \"{$dailyTask->title}\": {$snippet}");
+        } elseif ($on) {
             $activity->record(
                 actor: $user,
                 module: 'NOT',
@@ -748,7 +838,8 @@ class DailyTaskController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        // Semua Owner & karyawan boleh membuka (melihat) NOT mana pun.
+        $this->ensureVisible($user, $dailyTask);
+        // NOT tim bisa dibuka semua orang, NOT pribadi hanya pembuat dan penerimanya.
         $this->markTaskReadForUser($dailyTask, $user->id);
 
         return back();
@@ -776,7 +867,8 @@ class DailyTaskController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        // Lampiran NOT bisa dilihat semua Owner & karyawan (rute sudah dibatasi peran).
+        $this->ensureVisible($user, $dailyTask);
+        // Lampiran NOT pribadi hanya untuk pembuat dan penerimanya.
 
         if ($message->daily_task_id !== $dailyTask->id || $message->attachment_path === null) {
             abort(404);
@@ -790,7 +882,7 @@ class DailyTaskController extends Controller
         $safeName = $message->attachment_name ?: basename($fullPath);
         $headers = ['X-Content-Type-Options' => 'nosniff'];
 
-        $canInline = $message->isImageAttachment() || $message->attachment_mime === 'application/pdf';
+        $canInline = $message->isImageAttachment() || $message->isVideoAttachment() || $message->attachment_mime === 'application/pdf';
         if ($request->boolean('download') || ! $canInline) {
             return response()->download($fullPath, $safeName, $headers);
         }
@@ -802,8 +894,118 @@ class DailyTaskController extends Controller
         ]);
     }
 
-    public function destroy(DailyTask $dailyTask): RedirectResponse
+    /** Sembunyikan NOT dari daftar orang ini saja, atau tampilkan lagi. NOT tetap ada untuk orang lain. */
+    public function toggleHidden(Request $request, DailyTask $dailyTask): RedirectResponse
     {
+        /** @var User $user */
+        $user = $request->user();
+        $this->ensureVisible($user, $dailyTask);
+
+        $record = DailyTaskRead::query()->firstOrNew(['daily_task_id' => $dailyTask->id, 'user_id' => $user->id]);
+        $hide = $record->hidden_at === null;
+        $record->last_read_message_id ??= (int) ($dailyTask->messages()->max('id') ?? 0);
+        $record->hidden_at = $hide ? now() : null;
+        $record->save();
+
+        $request->attributes->set('activity_skip', true);
+
+        return back()->with('success', $hide
+            ? "\"{$dailyTask->title}\" disembunyikan dari daftar Anda. Buka tab Disembunyikan untuk menampilkannya lagi."
+            : "\"{$dailyTask->title}\" tampil lagi di daftar Anda.");
+    }
+
+    /**
+     * Teruskan pesan ke NOT lain seperti di WhatsApp. Teks dan file lampiran ikut disalin,
+     * dan setiap tujuan harus NOT yang boleh dilihat pengirim.
+     */
+    public function forwardMessage(Request $request, DailyTask $dailyTask, DailyTaskMessage $message): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $this->ensureVisible($user, $dailyTask);
+        abort_if($message->daily_task_id !== $dailyTask->id, 404);
+
+        // Tujuan: NOT yang sudah ada, dan atau orang tertentu lewat satu NOT pribadi baru.
+        $validated = $request->validate([
+            'task_ids' => ['nullable', 'array', 'max:20', 'required_without:user_ids'],
+            'task_ids.*' => ['integer', 'distinct'],
+            'user_ids' => ['nullable', 'array', 'max:50'],
+            'user_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')
+                ->where('is_active', true)
+                ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])],
+        ], [
+            'task_ids.required_without' => 'Pilih minimal satu NOT atau orang tujuan.',
+            'task_ids.max' => 'Maksimal 20 NOT tujuan sekali teruskan.',
+            'user_ids.*.exists' => 'Penerima tidak ditemukan atau sudah tidak aktif.',
+        ]);
+
+        $taskIds = array_map('intval', $validated['task_ids'] ?? []);
+        $targets = DailyTask::query()->visibleTo($user)->whereIn('id', $taskIds)->get();
+        if ($targets->count() !== count($taskIds)) {
+            return back()->withErrors(['task_ids' => 'Sebagian NOT tujuan tidak ditemukan atau bukan untuk Anda.']);
+        }
+
+        $origin = $message->forwarded_from
+            ?? Str::limit(($message->sender?->name ?? 'Pengguna').', dari NOT '.$dailyTask->title, 200, '');
+
+        $people = collect($validated['user_ids'] ?? [])->map(fn ($id): int => (int) $id)
+            ->reject(fn (int $id): bool => $id === $user->id)->unique()->values();
+        if ($people->isNotEmpty()) {
+            $today = now(self::TZ)->toDateString();
+            $private = DailyTask::query()->create([
+                'created_by' => $user->id,
+                'assigned_to' => $people->count() === 1 ? $people->first() : null,
+                'is_private' => true,
+                'title' => Str::limit('Diteruskan: '.trim(preg_replace('/\s+/', ' ', (string) ($message->message ?: $message->attachment_name ?: $dailyTask->title))), 75, '...'),
+                'category' => $dailyTask->category,
+                'priority' => TaskPriority::Normal->value,
+                'status' => TaskStatus::Pending,
+                'task_date' => $today,
+                'start_date' => $today,
+                'end_date' => $today,
+            ]);
+            $private->recipients()->syncWithoutDetaching($people->all());
+            $targets->push($private);
+        }
+        $hasFile = $message->attachment_path !== null && Storage::disk('local')->exists($message->attachment_path);
+
+        foreach ($targets as $target) {
+            $copy = [];
+            if ($hasFile) {
+                $ext = pathinfo((string) $message->attachment_path, PATHINFO_EXTENSION);
+                $newPath = "task-attachments/{$target->id}/".Str::random(40).($ext !== '' ? '.'.$ext : '');
+                Storage::disk('local')->copy($message->attachment_path, $newPath);
+                $copy = [
+                    'attachment_path' => $newPath,
+                    'attachment_name' => $message->attachment_name,
+                    'attachment_mime' => $message->attachment_mime,
+                    'attachment_size' => $message->attachment_size,
+                ];
+            }
+
+            $msg = DailyTaskMessage::query()->create([
+                'daily_task_id' => $target->id,
+                'user_id' => $user->id,
+                'message' => (string) ($message->message ?: ($message->attachment_name ? 'Lampiran: '.$message->attachment_name : '')),
+                'forwarded_from' => $origin,
+                'message_type' => $user->userRole() === UserRole::Karyawan ? 'feedback' : 'reply',
+                ...$copy,
+            ]);
+            $this->markTaskReadForUser($target, $user->id, $msg->id);
+        }
+
+        $names = $targets->pluck('title')->map(fn ($t): string => '"'.Str::limit((string) $t, 40).'"')->implode(', ');
+
+        return back()->with('success', "Pesan diteruskan ke {$names}.");
+    }
+
+    public function destroy(Request $request, DailyTask $dailyTask): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $this->ensureVisible($user, $dailyTask);
+        abort_unless($this->canDelete($user, $dailyTask), 403, 'NOT hanya bisa dihapus oleh pembuatnya atau Owner. Anda bisa menyembunyikannya dari daftar Anda.');
+
         $title = $dailyTask->title;
         $paths = $dailyTask->messages()
             ->whereNotNull('attachment_path')
@@ -815,17 +1017,139 @@ class DailyTaskController extends Controller
             Storage::disk('local')->delete($paths);
         }
 
+        $participants = $dailyTask->recipients()->pluck('users.id')->push($dailyTask->created_by)->all();
         $dailyTask->delete();
+        $this->notifyPrivate($request, $dailyTask, "Menghapus NOT pribadi \"{$title}\"", $participants);
 
-        return back()->with('success', "Tugas \"{$title}\" telah dihapus.");
+        return back()->with('success', "NOT \"{$title}\" telah dihapus.");
     }
 
     /**
-     * @return list<string>
+     * Notifikasi lonceng untuk NOT pribadi hanya dikirim ke pembuat dan penerimanya,
+     * bukan ke semua pengguna seperti NOT tim.
+     *
+     * @param  list<int>|null  $participants  Diisi bila NOT sudah dihapus dan relasinya tidak bisa dibaca lagi.
+     */
+    private function notifyPrivate(Request $request, DailyTask $task, string $message, ?array $participants = null): void
+    {
+        if (! $task->is_private) {
+            return;
+        }
+        $request->attributes->set('activity_skip', true);
+        /** @var User $actor */
+        $actor = $request->user();
+        $ids = collect($participants ?? $task->recipients()->pluck('users.id')->push($task->created_by)->all())
+            ->filter()->map(fn ($id): int => (int) $id)->reject(fn (int $id): bool => $id === $actor->id)->unique();
+
+        $activity = app(ActivityService::class);
+        User::query()->whereIn('id', $ids)->get()->each(fn (User $to) => $activity->record(
+            actor: $actor,
+            module: 'NOT',
+            message: $message,
+            link: $task->exists ? "/tasks?task={$task->id}" : '/tasks',
+            targetUser: $to,
+            action: 'tasks.private',
+        ));
+    }
+
+    /** NOT pribadi yang bukan untuknya dianggap tidak ada. */
+    private function ensureVisible(User $user, DailyTask $task): void
+    {
+        abort_unless($task->isVisibleTo($user), 404);
+    }
+
+    /** Hapus NOT: Owner atau pembuatnya. Orang lain cukup menyembunyikan dari daftarnya. */
+    private function canDelete(User $user, DailyTask $task): bool
+    {
+        return $user->canViewFinancialReports() || $task->created_by === $user->id;
+    }
+
+    /** Siapa yang menerima NOT: "Semua Karyawan" atau nama penerima yang dicentang. */
+    private function audienceLabel(DailyTask $task): string
+    {
+        if (! $task->is_private) {
+            return $task->assignee?->name ?? 'Semua Karyawan';
+        }
+        $names = $task->relationLoaded('recipients')
+            ? $task->recipients->pluck('name')
+            : $task->recipients()->pluck('name');
+
+        return $names->isEmpty() ? ($task->assignee?->name ?? 'Pribadi') : $names->implode(', ');
+    }
+
+    /**
+     * File apa pun boleh dikirim kecuali program dan skrip yang bisa dijalankan,
+     * karena file seperti itu berbahaya bila dibuka orang lain.
+     */
+    private const BLOCKED_EXTENSIONS = [
+        'exe', 'msi', 'msp', 'bat', 'cmd', 'com', 'scr', 'pif', 'cpl', 'msc', 'dll', 'sys', 'drv',
+        'ps1', 'psm1', 'vbs', 'vbe', 'js', 'jse', 'mjs', 'wsf', 'wsh', 'hta', 'jar', 'reg', 'lnk', 'inf',
+        'php', 'phtml', 'phar', 'php3', 'php4', 'php5', 'php7', 'php8', 'pht', 'sh', 'bash', 'cgi', 'pl', 'py',
+        'htaccess', 'gadget', 'application', 'appref-ms', 'ws', 'scf', 'url',
+    ];
+
+    /** Batas file selain video. */
+    private const DOC_MAX_KB = 50 * 1024;
+
+    /** Batas jumlah file dalam satu kali kirim saat membuat NOT. */
+    private const MAX_FILES_PER_SEND = 10;
+
+    /** Video apa pun, maksimal 200 MB. Sebagian format tidak terbaca jenisnya oleh server, jadi dikenali dari ekstensi. */
+    private const VIDEO_EXTENSIONS = [
+        'mp4', 'm4v', 'mov', 'qt', 'webm', 'mkv', 'avi', 'wmv', 'asf', 'flv', 'f4v', '3gp', '3g2',
+        'mpeg', 'mpg', 'mpe', 'm2v', 'ts', 'mts', 'm2ts', 'ogv', 'ogg', 'vob', 'hevc', 'h264', 'h265',
+        'mxf', 'dv', 'rm', 'rmvb', 'divx', 'xvid', 'mod', 'tod', 'insv', 'lrv',
+    ];
+
+    /** Jenis isi file yang masih diterima bila ekstensinya video, karena server tidak selalu mengenali format video. */
+    private const VIDEO_FALLBACK_MIMES = ['application/octet-stream', 'application/vnd.rn-realmedia', 'application/mxf', 'application/ogg'];
+
+    private const VIDEO_MAX_KB = 200 * 1024;
+
+    /** Pesan yang sama untuk semua formulir lampiran NOT. */
+    private const ATTACHMENT_MESSAGES = [
+        'attachment.uploaded' => 'File gagal terunggah. Ukurannya kemungkinan melebihi batas server, coba file yang lebih kecil.',
+        'attachment.file' => 'File gagal terunggah. Coba pilih ulang filenya.',
+    ];
+
+    /**
+     * @return list<mixed>
      */
     private function attachmentRules(): array
     {
-        return ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,csv,txt', 'max:10240'];
+        return ['bail', 'nullable', 'file', function (string $attribute, mixed $file, \Closure $fail): void {
+            if (! $file instanceof UploadedFile) {
+                return;
+            }
+            $kb = (int) ceil(($file->getSize() ?: 0) / 1024);
+            $mime = strtolower((string) $file->getMimeType());
+            $ext = strtolower($file->getClientOriginalExtension());
+            $name = strtolower($file->getClientOriginalName());
+
+            // Nama seperti "foto.php.jpg" juga ditolak agar server tidak pernah menyimpan skrip.
+            $parts = array_slice(explode('.', $name), 1);
+            if (array_intersect($parts, self::BLOCKED_EXTENSIONS) !== []
+                || in_array(strtolower((string) $file->guessExtension()), self::BLOCKED_EXTENSIONS, true)
+                || in_array($mime, ['application/x-dosexec', 'application/x-msdownload', 'application/x-executable', 'text/x-php', 'application/x-php', 'application/x-httpd-php'], true)) {
+                $fail('File program atau skrip seperti EXE, BAT, PHP, atau JS tidak boleh dikirim demi keamanan.');
+
+                return;
+            }
+
+            $isVideo = str_starts_with($mime, 'video/')
+                || (in_array($ext, self::VIDEO_EXTENSIONS, true) && in_array($mime, self::VIDEO_FALLBACK_MIMES, true));
+            if ($isVideo) {
+                if ($kb > self::VIDEO_MAX_KB) {
+                    $fail('Ukuran video maksimal 200 MB.');
+                }
+
+                return;
+            }
+
+            if ($kb > self::DOC_MAX_KB) {
+                $fail('Ukuran file maksimal 50 MB. Video boleh sampai 200 MB.');
+            }
+        }];
     }
 
     /**
@@ -857,6 +1181,13 @@ class DailyTaskController extends Controller
     /** Mengubah status / menandai keputusan: Owner, pembuat NOT, penerima NOT, atau NOT untuk semua karyawan. */
     private function canActOnTask(User $user, DailyTask $task): bool
     {
+        if ($task->is_private) {
+            return $task->created_by === $user->id
+                || ($task->relationLoaded('recipients')
+                    ? $task->recipients->contains('id', $user->id)
+                    : $task->recipients()->whereKey($user->id)->exists());
+        }
+
         return $user->canViewFinancialReports()
             || $task->created_by === $user->id
             || $task->assigned_to === null

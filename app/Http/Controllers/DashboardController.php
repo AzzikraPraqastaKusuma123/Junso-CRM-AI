@@ -197,6 +197,7 @@ class DashboardController extends Controller
                 'messages as attachments_count' => fn ($q) => $q->whereNotNull('attachment_path'),
                 'messages as proof_count' => fn ($q) => $q->where('is_proof', true),
             ])
+            ->when($user !== null, fn (Builder $q) => $q->visibleTo($user))
             ->when(! $canAssign && $user !== null, function (Builder $q) use ($user): void {
                 $q->where(function (Builder $sub) use ($user): void {
                     $sub->where('assigned_to', $user->id)

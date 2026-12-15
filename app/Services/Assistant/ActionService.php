@@ -159,7 +159,7 @@ class ActionService
     {
         $this->requireOwner($owner, 'Hanya Owner yang bisa meng-ACC tugas.');
 
-        $task = DailyTask::query()->with('assignee:id,name')->find($taskId);
+        $task = DailyTask::query()->visibleTo($owner)->with('assignee:id,name')->find($taskId);
         if ($task === null) {
             throw new InvalidArgumentException("Tugas #{$taskId} tidak ditemukan.");
         }
@@ -397,7 +397,7 @@ class ActionService
     {
         $this->requireOwner($owner, 'Hanya Owner yang bisa meng-ACC tugas.');
 
-        $task = DailyTask::query()->find($p['task_id']);
+        $task = DailyTask::query()->visibleTo($owner)->find($p['task_id']);
         if ($task === null) {
             throw new InvalidArgumentException('Tugas sudah dihapus.');
         }

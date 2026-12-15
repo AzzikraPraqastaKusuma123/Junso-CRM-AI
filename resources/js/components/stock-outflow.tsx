@@ -1,5 +1,5 @@
 import { Link } from "@inertiajs/react";
-import { CalendarHeart, PackageCheck, Truck } from "lucide-react";
+import { CalendarHeart, KeyRound, PackageCheck, Truck } from "lucide-react";
 import { useState } from "react";
 import { channelBadgeClass, formatDateTime } from "@/lib/format";
 
@@ -99,8 +99,14 @@ export function StockOutflowSection({
                             }
                             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white hover:bg-navy-hover"
                         >
-                            <CalendarHeart className="h-3.5 w-3.5" />
-                            Input Penjualan Event
+                            {eventLocked ? (
+                                <KeyRound className="h-3.5 w-3.5" />
+                            ) : (
+                                <CalendarHeart className="h-3.5 w-3.5" />
+                            )}
+                            {eventLocked
+                                ? "Minta akses Input Event"
+                                : "Input Penjualan Event"}
                         </button>
                     ) : null}
                     <Link

@@ -896,14 +896,15 @@ class OmnichannelHubTest extends TestCase
         $task = DailyTask::query()->firstOrFail();
         $this->assertSame(TaskStatus::Pending, $task->status);
 
-        // Karyawan B tidak boleh mengubah status tugas milik Karyawan A,
-        // namun boleh ikut berdiskusi/chat di thread NOT mana pun seperti Owner.
+        // Tugas untuk Karyawan A bersifat pribadi: Karyawan B tidak bisa melihat, mengubah, atau ikut chat.
         $this->actingAs($karyawanB)
             ->patch("/tasks/{$task->id}/status", ['status' => 'in_progress'])
-            ->assertForbidden();
+            ->assertNotFound();
         $this->actingAs($karyawanB)
             ->post("/tasks/{$task->id}/messages", ['message' => 'Siap bantu cek stok bubble wrap juga'])
-            ->assertRedirect();
+            ->assertNotFound();
+        $this->actingAs($karyawanB)->get('/tasks')
+            ->assertInertia(fn ($page) => $page->has('tasks', 0));
 
         // Karyawan A melihat tugas (termasuk deep-link ?task=id untuk UI chat) & mengirim feedback
         $this->actingAs($karyawanA)
@@ -949,7 +950,7 @@ class OmnichannelHubTest extends TestCase
         $task->refresh();
         $this->assertSame(TaskStatus::Completed, $task->status);
         $this->assertNotNull($task->completed_at);
-        $this->assertSame(4, DailyTaskMessage::query()->where('daily_task_id', $task->id)->count());
+        $this->assertSame(3, DailyTaskMessage::query()->where('daily_task_id', $task->id)->count());
     }
 
     public function test_owner_pins_page_note_with_source_context_visible_across_karyawan_pages(): void
@@ -1103,10 +1104,10 @@ class OmnichannelHubTest extends TestCase
             'is_pinned_note' => true,
         ]);
 
-        // Format berbahaya (mis. SVG / script) harus ditolak
-        $badFile = UploadedFile::fake()->create('xss.svg', 10, 'image/svg+xml');
+        // Program dan skrip berbahaya harus ditolak
+        $badFile = UploadedFile::fake()->create('backdoor.php', 10, 'text/x-php');
         $this->actingAs($karyawanA)->post("/tasks/{$task->id}/messages", [
-            'message' => 'Coba upload svg',
+            'message' => 'Coba upload skrip',
             'attachment' => $badFile,
         ])->assertSessionHasErrors('attachment');
 
@@ -1143,20 +1144,20 @@ class OmnichannelHubTest extends TestCase
         $this->assertNotNull($proofMsg->attachment_path);
         Storage::disk('local')->assertExists($proofMsg->attachment_path);
 
-        // Hak akses lampiran: semua Owner & karyawan boleh melihat; Admin ditolak 403
+        // Hak akses lampiran NOT pribadi: hanya pembuat dan penerima. Karyawan lain 404, Admin ditolak 403.
         $attachUrl = "/tasks/{$task->id}/messages/{$proofMsg->id}/attachment";
         $this->actingAs($owner)->get($attachUrl)->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->actingAs($karyawanA)->get($attachUrl)->assertOk();
-        $this->actingAs($karyawanB)->get($attachUrl)->assertOk();
+        $this->actingAs($karyawanB)->get($attachUrl)->assertNotFound();
         $this->actingAs($admin)->get($attachUrl)->assertForbidden();
 
-        // Karyawan B melihat NOT milik A (can_act=false untuk status, tapi can_chat=true untuk berdiskusi)
+        // Karyawan B tidak melihat NOT pribadi milik A sama sekali.
         $this->actingAs($karyawanB)
             ->get('/tasks')
             ->assertInertia(fn ($page) => $page
-                ->where('tasks', fn ($tasks) => collect($tasks)->contains(fn ($t) => $t['id'] === $task->id && $t['can_act'] === false && $t['can_chat'] === true && $t['unread_count'] === 0)));
-        $this->actingAs($karyawanB)->post("/tasks/{$task->id}/messages", ['message' => 'ikut balas'])->assertRedirect();
-        $this->actingAs($karyawanB)->patch("/tasks/{$task->id}/status", ['status' => 'in_progress'])->assertForbidden();
+                ->where('tasks', fn ($tasks) => ! collect($tasks)->contains(fn ($t) => $t['id'] === $task->id)));
+        $this->actingAs($karyawanB)->post("/tasks/{$task->id}/messages", ['message' => 'ikut balas'])->assertNotFound();
+        $this->actingAs($karyawanB)->patch("/tasks/{$task->id}/status", ['status' => 'in_progress'])->assertNotFound();
         $this->actingAs($karyawanA)
             ->get('/tasks?assignee=mine')
             ->assertInertia(fn ($page) => $page->where('tasks', fn ($tasks) => collect($tasks)->contains(fn ($t) => $t['id'] === $task->id && $t['can_act'] === true)));

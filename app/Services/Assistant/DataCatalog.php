@@ -504,8 +504,16 @@ class DataCatalog
     {
         $q = DB::table($table);
 
-        if ((self::TABLES[$table]['scope'] ?? null) === 'own_tasks' && $user->userRole() === UserRole::Karyawan) {
-            $q->where(fn (Builder $w) => $w->where("{$table}.assigned_to", $user->id)->orWhere("{$table}.created_by", $user->id));
+        if ((self::TABLES[$table]['scope'] ?? null) === 'own_tasks') {
+            // NOT pribadi hanya untuk pembuat dan penerimanya, juga bagi Owner.
+            $q->where(fn (Builder $w) => $w->where("{$table}.is_private", false)
+                ->orWhere("{$table}.created_by", $user->id)
+                ->orWhereExists(fn ($r) => $r->selectRaw('1')->from('daily_task_recipients')
+                    ->whereColumn('daily_task_recipients.daily_task_id', "{$table}.id")
+                    ->where('daily_task_recipients.user_id', $user->id)));
+            if ($user->userRole() === UserRole::Karyawan) {
+                $q->where(fn (Builder $w) => $w->where("{$table}.assigned_to", $user->id)->orWhere("{$table}.created_by", $user->id));
+            }
         }
 
         return $q;

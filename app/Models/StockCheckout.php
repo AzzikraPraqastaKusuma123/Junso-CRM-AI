@@ -15,7 +15,7 @@ class StockCheckout extends Model
     public const CANCELLED = 'batal';
 
     public const STATUS_LABELS = [
-        self::WAITING => 'Menunggu gudang',
+        self::WAITING => 'Menunggu konfirmasi',
         self::DONE => 'Selesai',
         self::CANCELLED => 'Dibatalkan',
     ];
@@ -25,6 +25,8 @@ class StockCheckout extends Model
         'buyer_name',
         'buyer_phone',
         'warehouse_id',
+        'booth_event_id',
+        'payment_method',
         'omnichannel_order_id',
         'status',
         'note',
@@ -57,6 +59,12 @@ class StockCheckout extends Model
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class);
+    }
+
+    /** @return BelongsTo<BoothEvent, $this> */
+    public function boothEvent(): BelongsTo
+    {
+        return $this->belongsTo(BoothEvent::class);
     }
 
     /** @return BelongsTo<OmnichannelOrder, $this> */

@@ -14,6 +14,7 @@ class DailyTaskMessage extends Model
         'daily_task_id',
         'user_id',
         'message',
+        'forwarded_from',
         'message_type',
         'attachment_path',
         'attachment_name',
@@ -55,12 +56,19 @@ class DailyTaskMessage extends Model
         return $this->belongsTo(User::class, 'decision_marked_by');
     }
 
+    /** Semua jenis video, dikenali dari isi file, bisa diputar langsung di chat bila browser mendukung. */
+    public function isVideoAttachment(): bool
+    {
+        return str_starts_with((string) $this->attachment_mime, 'video/');
+    }
+
     public function isImageAttachment(): bool
     {
         return in_array($this->attachment_mime, [
             'image/jpeg',
             'image/png',
             'image/webp',
+            'image/gif',
         ], true);
     }
 }

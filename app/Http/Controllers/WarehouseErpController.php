@@ -10,6 +10,7 @@ use App\Models\PurchaseOrderItem;
 use App\Models\StockBatch;
 use App\Models\StockOpname;
 use App\Models\StockOpnameItem;
+use App\Services\BoothEventService;
 use App\Services\InventoryService;
 use App\Services\OmnichannelSyncService;
 use App\Services\RestockForecastService;
@@ -29,6 +30,7 @@ class WarehouseErpController extends Controller
         RestockForecastService $forecast,
         WarehouseService $warehouseService,
         StockCheckoutService $checkoutService,
+        BoothEventService $eventService,
     ): Response {
         $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
 
@@ -162,6 +164,8 @@ class WarehouseErpController extends Controller
             'canManageStock' => $request->user()?->hasPermission(Permission::StockManage) ?? false,
             'canInputStock' => $request->user()?->userRole() === UserRole::Owner,
             'checkoutData' => $checkoutService->pageData(),
+            'eventData' => $eventService->pageData(),
+            'canManageEvents' => $request->user()?->userRole() === UserRole::Owner,
             'canCheckout' => $request->user() !== null
                 && ($request->user()->userRole() === UserRole::Owner || $request->user()->hasPermission(Permission::WarehouseManage)),
         ]);

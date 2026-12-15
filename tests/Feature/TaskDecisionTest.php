@@ -72,7 +72,8 @@ class TaskDecisionTest extends TestCase
 
     public function test_view_only_karyawan_and_admin_cannot_mark(): void
     {
-        $this->actingAs($this->sari)->patch("/tasks/{$this->task->id}/messages/{$this->msg->id}/decision")->assertForbidden();
+        // Sari bukan peserta NOT pribadi ini, jadi NOT dianggap tidak ada.
+        $this->actingAs($this->sari)->patch("/tasks/{$this->task->id}/messages/{$this->msg->id}/decision")->assertNotFound();
 
         $admin = User::query()->create(['name' => 'Admin', 'email' => 'a@example.test', 'role' => UserRole::Administrator, 'password' => 'Rahasia1234']);
         $this->actingAs($admin)->patch("/tasks/{$this->task->id}/messages/{$this->msg->id}/decision")->assertForbidden();

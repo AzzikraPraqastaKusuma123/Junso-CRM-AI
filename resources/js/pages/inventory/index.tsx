@@ -533,8 +533,8 @@ export default function InventoryIndex() {
                                     Harga Jual
                                 </th>
                                 <th className="px-4 py-3 text-right">
-                                    Stok Online Shop
-                                    <InfoTip text="Stok Gudang Online Shop, yang dipakai Shopee, TikTok dan website. Stok Gudang Event ditulis di bawahnya dan tidak dikirim ke marketplace." />
+                                    Stok Toko Online
+                                    <InfoTip text="Stok gudang Toko Online, yang dipakai Shopee, TikTok dan website. Stok gudang Acara Event ditulis di bawahnya dan tidak dikirim ke marketplace." />
                                 </th>
                                 <th className="px-4 py-3 text-right">
                                     Siap Jual / Aman
@@ -638,7 +638,8 @@ export default function InventoryIndex() {
                                             </span>
                                             {(sku.event_stock ?? 0) > 0 && (
                                                 <span className="block text-[11px] font-medium text-violet-700">
-                                                    Event: {sku.event_stock}
+                                                    Acara Event:{" "}
+                                                    {sku.event_stock}
                                                 </span>
                                             )}
                                             {sku.is_bundle && (
@@ -892,7 +893,7 @@ export default function InventoryIndex() {
                                         </p>
                                         {(sku.event_stock ?? 0) > 0 && (
                                             <p className="text-[11px] font-medium text-violet-700">
-                                                Event: {sku.event_stock}
+                                                Acara Event: {sku.event_stock}
                                             </p>
                                         )}
                                         {sku.forecast &&

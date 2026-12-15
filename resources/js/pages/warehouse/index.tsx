@@ -14,6 +14,8 @@ import { PageHeader, SectionCard, Tabs } from "@/components/ui";
 import { WarehouseStockPanel } from "@/components/warehouse/warehouse-stock-panel";
 import type { WarehouseStockData } from "@/components/warehouse/warehouse-stock-panel";
 import { CheckoutPanel } from "@/components/warehouse/checkout-panel";
+import { EventPanel } from "@/components/warehouse/event-panel";
+import type { EventData } from "@/components/warehouse/event-panel";
 import type { CheckoutData } from "@/components/warehouse/checkout-panel";
 import { formatDateTime, formatRupiah } from "@/lib/format";
 import type { SharedProps } from "@/types";
@@ -129,6 +131,8 @@ type WarehouseProps = SharedProps & {
     canInputStock?: boolean;
     checkoutData?: CheckoutData;
     canCheckout?: boolean;
+    eventData?: EventData;
+    canManageEvents?: boolean;
 };
 
 export default function WarehouseErpIndex() {
@@ -145,10 +149,12 @@ export default function WarehouseErpIndex() {
         canInputStock = false,
         checkoutData,
         canCheckout = false,
+        eventData,
+        canManageEvents = false,
     } = usePage<WarehouseProps>().props;
 
     const [activeTab, setActiveTab] = useState<
-        "gudang" | "checkout" | "po" | "batches" | "opname"
+        "gudang" | "acara" | "checkout" | "po" | "batches" | "opname"
     >(warehouseStock ? "gudang" : "po");
     const [showCreatePo, setShowCreatePo] = useState(false);
     const [poPreset, setPoPreset] = useState<{
@@ -453,11 +459,22 @@ export default function WarehouseErpIndex() {
                                   },
                               ]
                             : []),
+                        ...(eventData
+                            ? [
+                                  {
+                                      key: "acara" as const,
+                                      label: "Acara event",
+                                      count: eventData.events.filter(
+                                          (e) => e.status !== "selesai",
+                                      ).length,
+                                  },
+                              ]
+                            : []),
                         ...(checkoutData
                             ? [
                                   {
                                       key: "checkout" as const,
-                                      label: "Checkout barang",
+                                      label: "Checkout COD",
                                       count: checkoutData.counts.menunggu ?? 0,
                                   },
                               ]
@@ -488,10 +505,14 @@ export default function WarehouseErpIndex() {
                     />
                 )}
 
+                {activeTab === "acara" && eventData && (
+                    <EventPanel data={eventData} canManage={canManageEvents} />
+                )}
+
                 {activeTab === "checkout" && checkoutData && (
                     <CheckoutPanel
                         data={checkoutData}
-                        warehouses={warehouseStock?.warehouses ?? []}
+                        events={eventData?.events ?? []}
                         canCheckout={canCheckout}
                     />
                 )}

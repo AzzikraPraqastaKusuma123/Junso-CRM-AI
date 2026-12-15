@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Stok per gudang: Gudang Online Shop dan Gudang Event.
+ * Stok per gudang: Toko Online dan Acara Event.
  * Semua perubahan lewat InventoryService supaya tercatat di riwayat mutasi.
  */
 class WarehouseService
@@ -87,7 +87,7 @@ class WarehouseService
                 'id' => $m->id,
                 'sku' => $m->masterSku?->sku,
                 'name' => $m->masterSku?->name ?? 'SKU',
-                'warehouse' => $m->warehouse?->name ?? 'Gudang Online Shop',
+                'warehouse' => $m->warehouse?->name ?? 'Toko Online',
                 'source' => $m->source,
                 'delta' => $m->delta,
                 'stock_after' => $m->stock_after,
@@ -131,15 +131,17 @@ class WarehouseService
         $moved = [];
 
         DB::transaction(function () use ($from, $to, $items, $reference, $label, &$moved): void {
+            $reserved = $this->eventReserved($from);
             foreach ($items as $i => $item) {
                 /** @var MasterSku $sku */
                 $sku = MasterSku::query()->whereKey($item['master_sku_id'])->lockForUpdate()->firstOrFail();
                 $qty = (int) $item['qty'];
-                $available = $from->qtyFor($sku);
+                $held = $reserved[$sku->id] ?? 0;
+                $available = max(0, $from->qtyFor($sku) - $held);
 
                 if ($qty > $available) {
                     throw ValidationException::withMessages([
-                        "items.{$i}.qty" => "Stok {$sku->name} di {$from->name} tinggal {$available}.",
+                        "items.{$i}.qty" => "Stok {$sku->name} di {$from->name} tinggal {$available}".($held > 0 ? ", {$held} lagi sedang dipakai acara." : '.'),
                     ]);
                 }
 
@@ -244,19 +246,32 @@ class WarehouseService
      *
      * @param  list<array{master_sku_id: int, qty: int}>  $items
      */
-    public function shortage(Warehouse $warehouse, array $items): ?string
+    public function shortage(Warehouse $warehouse, array $items, bool $excludeEventReserved = false): ?string
     {
         $map = $warehouse->qtyMap();
+        $reserved = $excludeEventReserved ? $this->eventReserved($warehouse) : [];
         $short = [];
 
         foreach ($this->physicalNeeds($items) as $id => $row) {
             $have = $warehouse->is_primary ? (int) $row['sku']->stock_on_hand : (int) ($map[$id] ?? 0);
+            $have = max(0, $have - ($reserved[$id] ?? 0));
             if ($row['qty'] > $have) {
                 $short[] = "{$row['sku']->name} butuh {$row['qty']}, ada {$have}";
             }
         }
 
         return $short === [] ? null : "Stok {$warehouse->name} kurang: ".implode('; ', $short).'.';
+    }
+
+    /**
+     * Stok gudang Acara Event yang sedang ditahan acara berjalan atau persiapan.
+     * Stok ini tidak boleh dipindah atau dijual di luar acaranya.
+     *
+     * @return array<int, int>
+     */
+    public function eventReserved(Warehouse $warehouse): array
+    {
+        return $warehouse->code === Warehouse::EVENT ? app(BoothEventService::class)->reserved() : [];
     }
 
     /**

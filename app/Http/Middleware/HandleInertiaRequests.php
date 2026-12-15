@@ -179,6 +179,7 @@ class HandleInertiaRequests extends Middleware
 
                 if ($role === UserRole::Owner) {
                     $pendingTasks = DailyTask::query()
+                        ->visibleTo($user)
                         ->where(function ($q) use ($hasUnreadIncoming): void {
                             $q->where('status', TaskStatus::Submitted->value)
                                 ->orWhere($hasUnreadIncoming);
@@ -198,6 +199,7 @@ class HandleInertiaRequests extends Middleware
                 }
 
                 $pendingTasks = DailyTask::query()
+                    ->visibleTo($user)
                     ->where(function ($q) use ($user): void {
                         $q->where('assigned_to', $user->id)
                             ->orWhere('created_by', $user->id)
@@ -279,6 +281,7 @@ class HandleInertiaRequests extends Middleware
                         'messages as attachments_count' => fn ($q) => $q->whereNotNull('attachment_path'),
                         'messages as proof_count' => fn ($q) => $q->where('is_proof', true),
                     ])
+                    ->visibleTo($user)
                     ->where('is_pinned_note', true)
                     ->where('status', '!=', TaskStatus::Completed->value)
                     ->when($role === UserRole::Karyawan, function ($query) use ($user): void {

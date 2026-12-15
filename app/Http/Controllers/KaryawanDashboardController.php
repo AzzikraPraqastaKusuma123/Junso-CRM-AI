@@ -89,6 +89,7 @@ class KaryawanDashboardController extends Controller
                 'messages as attachments_count' => fn ($q) => $q->whereNotNull('attachment_path'),
                 'messages as proof_count' => fn ($q) => $q->where('is_proof', true),
             ])
+            ->visibleTo($user)
             ->where(function (Builder $q) use ($user): void {
                 $q->where('assigned_to', $user->id)
                     ->orWhere('created_by', $user->id)

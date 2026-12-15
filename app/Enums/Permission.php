@@ -17,6 +17,7 @@ enum Permission: string
     case AffiliateFormsEdit = 'affiliate_forms.edit';
     case OrdersEventInput = 'orders.event_input';
     case AiMarketingRun = 'ai_marketing.run';
+    case LiveScheduleManage = 'live_schedule.manage';
 
     public function label(): string
     {
@@ -30,6 +31,7 @@ enum Permission: string
             self::AffiliateFormsEdit => 'Ubah formulir affiliate',
             self::OrdersEventInput => 'Input penjualan event',
             self::AiMarketingRun => 'Jalankan Tim AI Marketing',
+            self::LiveScheduleManage => 'Buat jadwal host live',
         };
     }
 
@@ -44,6 +46,7 @@ enum Permission: string
             self::FinanceManage => 'Catat/hapus biaya operasional dan ubah HPP produk.',
             self::AffiliateFormsEdit => 'Buat, ubah pertanyaan/isi, dan aktif/nonaktifkan formulir pendaftaran affiliate. Hapus formulir tetap khusus Owner/Admin.',
             self::OrdersEventInput => 'Catat penjualan Event / Acara Offline dari HP atau laptop. Stok gudang langsung terpotong. Hanya kanal Event, kanal lain tetap lewat izin Proses pesanan.',
+            self::LiveScheduleManage => 'Membuat dan mengubah Jadwal Host Live di NOT: jadwal per jam, shift bulanan, dan daftar crew. Nama penginput tercatat di setiap jadwal.',
             self::AiMarketingRun => 'Mulai pekerjaan Tim AI Marketing dan melihat hasil pekerjaan sendiri. Hasil yang lolos pemeriksaan langsung dikirim ke NOT untuk orang yang dipilih.',
         };
     }
@@ -60,6 +63,8 @@ enum Permission: string
             self::OrdersEventInput => [UserRole::Karyawan],
             // Owner dan Administrator sudah bisa lewat perannya; izin ini untuk Karyawan.
             self::AiMarketingRun => [UserRole::Karyawan],
+            // Owner sudah bisa lewat perannya; izin ini untuk Karyawan yang ditunjuk membuat jadwal.
+            self::LiveScheduleManage => [UserRole::Karyawan],
             default => [UserRole::Owner, UserRole::Karyawan],
         };
     }
@@ -99,6 +104,7 @@ enum Permission: string
             (bool) preg_match('/\b(formulir|form)\b.*\baffiliat|\baffiliat\w*\b.*\b(formulir|form)\b/u', $t) => self::AffiliateFormsEdit,
             (bool) preg_match('/\b(event|acara|booth|bazar|bazaar)\b/u', $t) => self::OrdersEventInput,
             (bool) preg_match('/\b(tim ai|ai marketing|agent ai|agen ai)\b/u', $t) => self::AiMarketingRun,
+            (bool) preg_match('/\bjadwal\b.*\b(live|host)\b|\b(host|live)\b.*\bjadwal\b|\bshift\b/u', $t) => self::LiveScheduleManage,
             (bool) preg_match('/\b(harga|produk|sku|katalog)\b/u', $t) => self::ProductsEdit,
             (bool) preg_match('/\b(keuangan|biaya|hpp|modal)\b/u', $t) => self::FinanceManage,
             (bool) preg_match('/\b(po|opname|gudang|purchase)\b/u', $t) => self::WarehouseManage,

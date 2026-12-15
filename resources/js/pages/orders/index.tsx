@@ -16,6 +16,7 @@ import {
     Upload,
     X,
     CalendarHeart,
+    KeyRound,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useAccess } from "@/components/activity-feed";
@@ -226,8 +227,14 @@ export default function OrdersIndex() {
                                     }
                                     className={btn.secondary}
                                 >
-                                    <CalendarHeart />
-                                    Input Penjualan Event
+                                    {canEventInput ? (
+                                        <CalendarHeart />
+                                    ) : (
+                                        <KeyRound />
+                                    )}
+                                    {canEventInput
+                                        ? "Input Penjualan Event"
+                                        : "Minta akses Input Event"}
                                 </button>
                             ) : null}
                             <button

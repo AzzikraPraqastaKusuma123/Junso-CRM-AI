@@ -163,7 +163,8 @@ export type PermissionCode =
     | "finance.manage"
     | "affiliate_forms.edit"
     | "orders.event_input"
-    | "ai_marketing.run";
+    | "ai_marketing.run"
+    | "live_schedule.manage";
 
 export type PermissionOption = {
     value: PermissionCode;

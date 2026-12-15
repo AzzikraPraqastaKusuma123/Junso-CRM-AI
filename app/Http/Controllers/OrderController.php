@@ -447,11 +447,15 @@ class OrderController extends Controller
         MarketplaceOrderImportService $importer,
         OmnichannelSyncService $sync,
     ): RedirectResponse {
+        $today = now('Asia/Jakarta')->toDateString();
         $validated = $request->validate([
             'event_name' => ['required', 'string', 'max:120'],
+            'sale_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$today, 'after_or_equal:'.now('Asia/Jakarta')->subDays(90)->toDateString()],
             'items' => ['required', 'array', 'min:1', 'max:30'],
             'items.*.master_sku_id' => ['required', 'integer', 'distinct', Rule::exists('master_skus', 'id')->where('is_active', true)],
             'items.*.qty' => ['required', 'integer', 'min:1', 'max:999'],
+            'items.*.unit' => ['nullable', 'string', 'max:24'],
+            'items.*.unit_size' => ['nullable', 'integer', 'min:1', 'max:1000'],
             'items.*.unit_price' => ['required', 'integer', 'min:0'],
             'items.*.discount_amount' => ['nullable', 'integer', 'min:0'],
             'discount_amount' => ['nullable', 'integer', 'min:0'],
@@ -464,6 +468,11 @@ class OrderController extends Controller
             'items.required' => 'Pilih minimal satu produk yang terjual.',
             'items.*.master_sku_id.distinct' => 'Produk yang sama dipilih dua kali. Gabungkan jumlahnya di satu baris.',
             'event_name.required' => 'Isi nama acara atau booth.',
+            'sale_date.required' => 'Isi tanggal acara.',
+            'sale_date.date_format' => 'Tanggal acara tidak valid.',
+            'sale_date.before_or_equal' => 'Tanggal acara tidak boleh setelah hari ini.',
+            'sale_date.after_or_equal' => 'Tanggal acara paling lama 90 hari ke belakang.',
+            'items.*.unit_size.min' => 'Isi per satuan minimal 1.',
             'payment_method.required' => 'Pilih metode bayar.',
         ]);
 
@@ -472,6 +481,8 @@ class OrderController extends Controller
         if ($channel === null) {
             return back()->with('error', 'Kanal Event / Acara Offline belum ada. Minta Owner menambahkannya di Pengaturan kanal.');
         }
+
+        [$validated['items'], $unitNotes] = $this->eventUnits($validated['items']);
 
         // Penjualan event memotong Gudang Event. Tolak kalau stoknya kurang,
         // supaya angka gudang tetap sama dengan barang yang benar-benar ada.
@@ -482,18 +493,56 @@ class OrderController extends Controller
 
         $buyer = trim((string) ($validated['buyer_name'] ?? ''));
         $staff = $request->user()?->name;
-        $notes = trim((string) ($validated['notes'] ?? ''));
+        $notes = trim(implode(' · ', array_filter([trim((string) ($validated['notes'] ?? '')), $unitNotes])));
 
         $order = $importer->createManualOrder($channel, [
             ...$validated,
             'channel_id' => $channel->id,
             'status' => UnifiedOrderStatus::Completed->value,
-            'ordered_at' => now('Asia/Jakarta')->toDateString(),
+            'ordered_at' => $validated['sale_date'],
             'buyer_name' => $buyer !== '' ? $buyer : 'Pembeli booth',
             'notes' => trim($notes.($staff ? ($notes !== '' ? ' · ' : '').'Dicatat oleh '.$staff : '')),
         ], $sync);
 
         return back()->with('success', "Penjualan event {$order->order_number} tersimpan. Stok gudang sudah terpotong.");
+    }
+
+    /**
+     * Ubah jumlah per satuan jual, misalnya 2 DUS isi 24, menjadi jumlah satuan dasar produk.
+     * Harga per satuan jual dibagi rata. Sisa pembulatan menjadi potongan supaya total tetap sama persis.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @return array{0: list<array<string, mixed>>, 1: string}
+     */
+    private function eventUnits(array $items): array
+    {
+        $skus = MasterSku::query()->whereIn('id', array_column($items, 'master_sku_id'))->get(['id', 'name', 'unit', 'is_bundle'])->keyBy('id');
+        $notes = [];
+        $out = [];
+
+        foreach ($items as $item) {
+            $sku = $skus->get((int) $item['master_sku_id']);
+            $base = strtoupper(trim((string) ($sku?->unit ?: ($sku?->is_bundle ? 'Paket' : 'PCS'))));
+            $unit = strtoupper(trim((string) ($item['unit'] ?? ''))) ?: $base;
+            $size = $unit === $base ? 1 : max(1, (int) ($item['unit_size'] ?? 1));
+            $qty = (int) $item['qty'];
+            $price = (int) $item['unit_price'];
+            $discount = (int) ($item['discount_amount'] ?? 0);
+
+            if ($size > 1) {
+                $basePrice = (int) ceil($price / $size);
+                $discount += $basePrice * $qty * $size - $price * $qty;
+                $notes[] = "{$sku?->name} {$qty} {$unit} isi {$size} {$base}";
+                $price = $basePrice;
+                $qty *= $size;
+            } elseif ($unit !== $base) {
+                $notes[] = "{$sku?->name} {$qty} {$unit}";
+            }
+
+            $out[] = [...$item, 'qty' => $qty, 'unit_price' => $price, 'discount_amount' => $discount];
+        }
+
+        return [$out, $notes === [] ? '' : 'Satuan: '.implode(', ', $notes)];
     }
 
     /**
@@ -506,9 +555,9 @@ class OrderController extends Controller
             return null;
         }
 
-        $short = app(WarehouseService::class)->shortage($event, $items);
+        $short = app(WarehouseService::class)->shortage($event, $items, excludeEventReserved: true);
 
-        return $short === null ? null : $short.' Pindahkan stok dari Gudang Online Shop dulu di menu Gudang.';
+        return $short === null ? null : $short.' Stok yang sedang dipakai acara tidak dihitung. Pindahkan stok dari Toko Online dulu di menu Gudang.';
     }
 
     public function update(

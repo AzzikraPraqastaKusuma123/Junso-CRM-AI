@@ -122,7 +122,7 @@ export function WarehouseStockPanel({
 
             <SectionCard
                 title="Kuantitas Barang per Gudang"
-                subtitle="Format sama dengan laporan Accurate. Penjualan marketplace memotong Gudang Online Shop, penjualan event memotong Gudang Event."
+                subtitle="Format sama dengan laporan Accurate. Penjualan marketplace memotong Toko Online, penjualan dan checkout acara memotong Acara Event."
                 action={
                     canManage || canInput ? (
                         <div className="flex flex-wrap gap-2">
