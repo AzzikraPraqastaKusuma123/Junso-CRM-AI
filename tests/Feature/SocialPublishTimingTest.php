@@ -25,6 +25,12 @@ class SocialPublishTimingTest extends TestCase
     /** @var list<string> */
     private array $calls = [];
 
+    private bool $faked = false;
+
+    private int $igQuotaUsage = 0;
+
+    private bool $deleteFails = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -99,7 +105,17 @@ class SocialPublishTimingTest extends TestCase
     private function fakeMeta(int $igQuotaUsage = 0, bool $deleteFails = false): void
     {
         $this->calls = [];
-        Http::fake(function (Request $request) use ($igQuotaUsage, $deleteFails) {
+        $this->igQuotaUsage = $igQuotaUsage;
+        $this->deleteFails = $deleteFails;
+        // Laravel menjalankan semua respons palsu yang terdaftar, jadi cukup didaftarkan sekali.
+        if ($this->faked) {
+            return;
+        }
+        $this->faked = true;
+
+        Http::fake(function (Request $request) {
+            $igQuotaUsage = $this->igQuotaUsage;
+            $deleteFails = $this->deleteFails;
             $url = $request->url();
             $this->calls[] = $request->method().' '.$url.' '.$request->body();
 
@@ -246,7 +262,6 @@ class SocialPublishTimingTest extends TestCase
 
         $this->actingAs($owner)->postJson("/tasks/content-planner/items/{$item->id}/social/posts/{$fb->id}/cancel")
             ->assertOk()->assertJsonPath('post.status', SocialPost::CANCELLED);
-        fwrite(STDERR, implode("\n", $this->calls));
         $this->assertSame(1, $this->callsContaining('DELETE'));
     }
 
