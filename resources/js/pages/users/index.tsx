@@ -1,4 +1,4 @@
-﻿import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
+import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import {
     KeyRound,
     ShieldAlert,

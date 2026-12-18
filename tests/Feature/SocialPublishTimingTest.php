@@ -246,6 +246,7 @@ class SocialPublishTimingTest extends TestCase
 
         $this->actingAs($owner)->postJson("/tasks/content-planner/items/{$item->id}/social/posts/{$fb->id}/cancel")
             ->assertOk()->assertJsonPath('post.status', SocialPost::CANCELLED);
+        fwrite(STDERR, implode("\n", $this->calls));
         $this->assertSame(1, $this->callsContaining('DELETE'));
     }
 
@@ -278,7 +279,7 @@ class SocialPublishTimingTest extends TestCase
             SocialPost::query()->create([
                 'content_planner_item_id' => $other->id,
                 'platform' => SocialPost::FACEBOOK,
-                'scheduled_at' => Carbon::parse('2026-12-18 05:00:00', 'UTC')->addMinutes($i * 10),
+                'scheduled_at' => Carbon::parse('2026-12-18 08:10:00', 'UTC')->addMinutes($i * 10),
                 'status' => SocialPost::SCHEDULED,
             ]);
         }
