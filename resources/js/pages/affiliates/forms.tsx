@@ -164,14 +164,10 @@ export default function AffiliateFormsPage() {
                     }
                     actions={
                         <>
-                            <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-800">
+                            <span className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-800">
                                 <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
                                 {totalSubmissions} pendaftar · {lastLiveClock}
                             </span>
-                            <Link href="/affiliates" className={btn.secondary}>
-                                <ArrowLeft />
-                                Kembali ke Data Affiliate
-                            </Link>
                             {canManage && (
                                 <button
                                     type="button"
@@ -182,6 +178,10 @@ export default function AffiliateFormsPage() {
                                     Buat Link Form Baru
                                 </button>
                             )}
+                            <Link href="/affiliates" className={btn.secondary}>
+                                <ArrowLeft />
+                                Kembali ke Data Affiliate
+                            </Link>
                         </>
                     }
                 />
@@ -312,6 +312,7 @@ export default function AffiliateFormsPage() {
                                                 }}
                                                 className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
                                                 title="Hapus formulir ini"
+                                                aria-label="Hapus formulir ini"
                                             >
                                                 <Trash2 className="h-3 w-3" />
                                             </button>
@@ -630,6 +631,7 @@ function FormBuilderEditor({
                                         disabled={form.data.fields.length <= 1}
                                         className="rounded border border-border-subtle bg-white p-1 text-text-muted hover:text-rose-600 disabled:opacity-30"
                                         title="Hapus pertanyaan"
+                                        aria-label="Hapus pertanyaan"
                                     >
                                         <Trash2 className="h-3 w-3" />
                                     </button>

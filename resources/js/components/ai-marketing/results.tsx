@@ -449,7 +449,7 @@ export function CleoResult({ step, raka }: { step: Step; raka: Step | null }) {
                                         {c.sumber &&
                                         c.sumber.toLowerCase() !==
                                             "tidak ada" ? (
-                                            <p className="text-[11px] text-text-muted">
+                                            <p className="text-[11px] break-words text-text-muted">
                                                 Sumber: {c.sumber}
                                             </p>
                                         ) : null}
@@ -499,10 +499,10 @@ export function CleoResult({ step, raka }: { step: Step; raka: Step | null }) {
                                             href={s.uri}
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            className="inline-flex items-center gap-1 text-xs font-medium text-navy hover:underline"
+                                            className="inline-flex max-w-full items-start gap-1 text-xs font-medium break-all text-navy hover:underline"
                                         >
-                                            <ExternalLink className="h-3 w-3" />
-                                            {s.title || s.uri}
+                                            <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" />
+                                            <span>{s.title || s.uri}</span>
                                         </a>
                                     </li>
                                 ))}

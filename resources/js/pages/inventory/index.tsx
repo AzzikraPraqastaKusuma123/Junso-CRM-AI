@@ -298,7 +298,7 @@ export default function InventoryIndex() {
                     description="Kelola stok fisik 7 gudang (Junso Lt.2–Lt.5, Gudang Pusat / Kemasan, Gudang Online Shop, Gudang Acara) serta Persediaan Awal terpisah total dari stok e-commerce Website, TikTok Shop, dan Shopee."
                     actions={
                         showProductTools && inventoryTab === "ecommerce" ? (
-                            <div className="flex flex-wrap items-center gap-2">
+                            <>
                                 {canViewReports && (
                                     <a
                                         href="/inventory/export-accurate"
@@ -334,7 +334,7 @@ export default function InventoryIndex() {
                                     <Plus className="h-3.5 w-3.5" />
                                     Tambah Produk
                                 </button>
-                            </div>
+                            </>
                         ) : undefined
                     }
                 />
@@ -577,7 +577,7 @@ export default function InventoryIndex() {
 
                 {/* Tabel Desktop */}
                 <div className="hidden overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-xs md:block">
-                    <table className="w-full text-left text-xs">
+                    <table className="w-full min-w-[780px] text-left text-xs">
                         <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11px] font-semibold text-text-muted">
                             <tr>
                                 <th className="px-4 py-3">Produk</th>
@@ -902,9 +902,19 @@ export default function InventoryIndex() {
                                             <span className="font-mono text-xs text-text-muted">
                                                 {sku.sku}
                                             </span>
+                                            {sku.accurate_code && (
+                                                <span className="rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] text-text-muted">
+                                                    ACC: {sku.accurate_code}
+                                                </span>
+                                            )}
                                             {sku.is_bundle && (
                                                 <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-navy">
                                                     Paket
+                                                </span>
+                                            )}
+                                            {sku.is_sellable === false && (
+                                                <span className="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                                                    Gudang Internal
                                                 </span>
                                             )}
                                             {!sku.is_active && (
@@ -913,6 +923,16 @@ export default function InventoryIndex() {
                                                 </span>
                                             )}
                                         </div>
+                                        {(sku.category_name || sku.unit) && (
+                                            <p className="mt-0.5 text-[11px] text-text-muted">
+                                                {[
+                                                    sku.category_name,
+                                                    sku.unit,
+                                                ]
+                                                    .filter(Boolean)
+                                                    .join(" · ")}
+                                            </p>
+                                        )}
                                         {sku.price !== null && (
                                             <p className="tabular-nums mt-0.5 text-xs text-text-muted">
                                                 {formatRupiah(sku.price)}
@@ -1042,7 +1062,7 @@ export default function InventoryIndex() {
                                         )}
                                     </div>
                                 )}
-                                <div className="mt-3.5 flex gap-2 border-t border-border-subtle pt-3">
+                                <div className="mt-3.5 flex flex-wrap gap-2 border-t border-border-subtle pt-3">
                                     {showProductTools && (
                                         <>
                                             <button
@@ -1929,7 +1949,7 @@ function AccurateSkuFormModal({
                                     className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                                 />
                                 <p className="mt-1 text-[10px] text-text-muted">
-                                    Biarkan 0 bila barang khusus stok 6 gudang fisik di tab 1.
+                                    Biarkan 0 bila barang khusus stok 7 gudang fisik di tab 1.
                                 </p>
                             </div>
                         ) : (

@@ -25,7 +25,7 @@ class SocialPublishCommand extends Command
 
         @set_time_limit(0);
         $stats = $publisher->run();
-        $this->info("[social.publish] mulai={$stats['started']} tayang={$stats['published']} gagal={$stats['failed']} menunggu={$stats['waiting']}");
+        $this->info("[social.publish] mulai={$stats['started']} tayang={$stats['published']} gagal={$stats['failed']} menunggu={$stats['waiting']} disiapkan={$stats['prepared']}");
 
         return self::SUCCESS;
     }

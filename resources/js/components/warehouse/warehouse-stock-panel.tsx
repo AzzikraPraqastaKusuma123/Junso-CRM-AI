@@ -275,40 +275,48 @@ export function WarehouseStockPanel({
                 }
                 action={
                     canManage || canInput ? (
-                        <div className="flex flex-wrap gap-2">
+                        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                             {canInput && (
                                 <>
                                     <button
                                         type="button"
                                         onClick={() => setMode("new_item")}
-                                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
+                                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
                                     >
-                                        <PackagePlus className="h-3.5 w-3.5 text-navy" />
-                                        Input barang baru
+                                        <PackagePlus className="h-3.5 w-3.5 shrink-0 text-navy" />
+                                        <span className="truncate">
+                                            Input barang baru
+                                        </span>
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => setMode("opening")}
-                                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
+                                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
                                     >
-                                        <CalendarPlus className="h-3.5 w-3.5 text-indigo-700" />
-                                        Persediaan awal
+                                        <CalendarPlus className="h-3.5 w-3.5 shrink-0 text-indigo-700" />
+                                        <span className="truncate">
+                                            Persediaan awal
+                                        </span>
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => setMode("import")}
-                                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
+                                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
                                     >
-                                        <FileSpreadsheet className="h-3.5 w-3.5 text-teal-700" />
-                                        Impor Excel Accurate
+                                        <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-teal-700" />
+                                        <span className="truncate">
+                                            Impor Excel Accurate
+                                        </span>
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => setMode("input")}
-                                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
+                                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
                                     >
-                                        <ClipboardPen className="h-3.5 w-3.5" />
-                                        Input stok gudang
+                                        <ClipboardPen className="h-3.5 w-3.5 shrink-0" />
+                                        <span className="truncate">
+                                            Input stok gudang
+                                        </span>
                                     </button>
                                 </>
                             )}
@@ -316,9 +324,9 @@ export function WarehouseStockPanel({
                                 <button
                                     type="button"
                                     onClick={() => setMode("transfer")}
-                                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3 text-[13px] font-medium text-white hover:bg-navy-hover"
+                                    className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-navy px-3 text-[13px] font-medium text-white hover:bg-navy-hover ${canInput ? "col-span-2 sm:col-auto" : "col-span-2 sm:col-auto"}`}
                                 >
-                                    <ArrowRightLeft className="h-3.5 w-3.5" />
+                                    <ArrowRightLeft className="h-3.5 w-3.5 shrink-0" />
                                     Pindah stok
                                 </button>
                             )}
@@ -439,18 +447,20 @@ export function WarehouseStockPanel({
 
                 {viewMode === "valuation" && valuationReport ? (
                     <div className="overflow-x-auto rounded-xl border border-border-subtle">
-                        <table className="w-full min-w-[780px] text-xs">
+                        <table
+                            className={`w-full text-xs ${showCost ? "min-w-[1060px]" : "min-w-[720px]"}`}
+                        >
                             <thead className="bg-surface-muted text-text-muted">
                                 <tr>
                                     <th
                                         rowSpan={2}
-                                        className="px-3 py-2 text-left font-semibold"
+                                        className="sticky left-0 z-10 min-w-[180px] border-r border-border-subtle bg-surface-muted px-3 py-2 text-left font-semibold shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)] whitespace-nowrap"
                                     >
                                         Nama Barang
                                     </th>
                                     <th
                                         rowSpan={2}
-                                        className="border-l border-border-subtle px-3 py-2 text-left font-semibold"
+                                        className="px-3 py-2 text-left font-semibold whitespace-nowrap"
                                     >
                                         Kode Barang
                                     </th>
@@ -497,10 +507,10 @@ export function WarehouseStockPanel({
                                         key={r.id}
                                         className="hover:bg-surface-muted/60"
                                     >
-                                        <td className="px-3 py-2 font-medium text-text-primary">
+                                        <td className="sticky left-0 z-10 border-r border-border-subtle bg-surface px-3 py-2 font-medium text-text-primary shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                                             {r.name}
                                         </td>
-                                        <td className="border-l border-border-subtle px-3 py-2 font-mono text-[11px] text-text-muted">
+                                        <td className="px-3 py-2 font-mono text-[11px] whitespace-nowrap text-text-muted">
                                             {r.accurate_code}
                                         </td>
                                         <TotalCells
@@ -539,9 +549,10 @@ export function WarehouseStockPanel({
                             </tbody>
                             <tfoot className="bg-surface-muted font-semibold text-text-primary">
                                 <tr>
-                                    <td colSpan={2} className="px-3 py-2">
+                                    <td className="sticky left-0 z-10 border-r border-border-subtle bg-surface-muted px-3 py-2 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]">
                                         Total Nama Barang
                                     </td>
+                                    <td className="px-3 py-2" />
                                     <TotalCells
                                         qty={
                                             valuationReport.totals.opening_qty
@@ -576,12 +587,14 @@ export function WarehouseStockPanel({
                     </div>
                 ) : (
                 <div className="overflow-x-auto rounded-xl border border-border-subtle">
-                    <table className="w-full min-w-[780px] text-xs">
+                    <table
+                        className={`w-full text-xs ${showCost ? "min-w-[1180px]" : "min-w-[820px]"}`}
+                    >
                         <thead className="bg-surface-muted text-text-muted">
                             <tr>
                                 <th
                                     rowSpan={2}
-                                    className="px-3 py-2 text-left font-semibold"
+                                    className="sticky left-0 z-10 min-w-[180px] border-r border-border-subtle bg-surface-muted px-3 py-2 text-left font-semibold shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)] whitespace-nowrap"
                                 >
                                     Nama Barang
                                 </th>
@@ -589,7 +602,7 @@ export function WarehouseStockPanel({
                                     <th
                                         key={w.id}
                                         colSpan={showCost ? 2 : 1}
-                                        className="border-l border-border-subtle px-3 py-2 text-center font-semibold text-text-primary"
+                                        className="border-l border-border-subtle px-3 py-2 text-center font-semibold text-text-primary whitespace-nowrap"
                                     >
                                         {w.name}
                                     </th>
@@ -616,7 +629,7 @@ export function WarehouseStockPanel({
                                     key={r.id}
                                     className="hover:bg-surface-muted/60"
                                 >
-                                    <td className="px-3 py-2">
+                                    <td className="sticky left-0 z-10 border-r border-border-subtle bg-surface px-3 py-2 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                                         <p className="font-medium text-text-primary">
                                             {r.name}
                                         </p>
@@ -656,7 +669,9 @@ export function WarehouseStockPanel({
                         </tbody>
                         <tfoot className="bg-surface-muted font-semibold text-text-primary">
                             <tr>
-                                <td className="px-3 py-2">Total Nama Barang</td>
+                                <td className="sticky left-0 z-10 border-r border-border-subtle bg-surface-muted px-3 py-2 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]">
+                                    Total Nama Barang
+                                </td>
                                 {data.warehouses.map((w) => (
                                     <TotalCells
                                         key={w.id}
@@ -763,11 +778,11 @@ function SubHeads({
 }) {
     return (
         <>
-            <th className="border-l border-border-subtle px-3 py-1.5 text-right font-medium">
+            <th className="border-l border-border-subtle px-3 py-1.5 text-right font-medium whitespace-nowrap">
                 Kuantitas
             </th>
             {showCost && (
-                <th className="px-3 py-1.5 text-right font-medium">
+                <th className="px-3 py-1.5 text-right font-medium whitespace-nowrap">
                     {costLabel}
                 </th>
             )}
@@ -791,12 +806,14 @@ function Cells({
     return (
         <>
             <td
-                className={`border-l border-border-subtle px-3 py-2 text-right tabular-nums ${tone} ${strong ? "font-semibold" : ""}`}
+                className={`border-l border-border-subtle px-3 py-2 text-right tabular-nums whitespace-nowrap ${tone} ${strong ? "font-semibold" : ""}`}
             >
                 {qtyFmt(qty)}
             </td>
             {showCost && (
-                <td className={`px-3 py-2 text-right tabular-nums ${tone}`}>
+                <td
+                    className={`px-3 py-2 text-right tabular-nums whitespace-nowrap ${tone}`}
+                >
                     {formatRupiah(qty * (cost ?? 0))}
                 </td>
             )}
@@ -820,12 +837,14 @@ function TotalCells({
     return (
         <>
             <td
-                className={`border-l border-border-subtle px-3 py-2 text-right tabular-nums ${tone} ${strong ? "font-semibold" : ""}`}
+                className={`border-l border-border-subtle px-3 py-2 text-right tabular-nums whitespace-nowrap ${tone} ${strong ? "font-semibold" : ""}`}
             >
                 {qtyFmt(qty)}
             </td>
             {showCost && (
-                <td className={`px-3 py-2 text-right tabular-nums ${tone}`}>
+                <td
+                    className={`px-3 py-2 text-right tabular-nums whitespace-nowrap ${tone}`}
+                >
                     {formatRupiah(value ?? 0)}
                 </td>
             )}
@@ -1003,7 +1022,7 @@ function TransferModal({
                     return (
                         <div
                             key={idx}
-                            className="grid grid-cols-[1fr_auto] items-start gap-2 sm:flex"
+                            className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 sm:flex"
                         >
                             <div className="col-span-2 min-w-0 sm:flex-1">
                                 <select
@@ -1044,7 +1063,7 @@ function TransferModal({
                                     })
                                 }
                                 aria-label="Jumlah"
-                                className="h-9 w-24 shrink-0 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs tabular-nums outline-none focus:border-navy"
+                                className="h-9 w-28 shrink-0 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs tabular-nums outline-none focus:border-navy sm:w-24"
                             />
                             <button
                                 type="button"
@@ -1260,17 +1279,17 @@ function InputModal({
                 <table className="w-full min-w-[540px] text-xs">
                     <thead className="bg-surface-muted text-text-muted">
                         <tr>
-                            <th className="px-3 py-2 text-left font-semibold">
+                            <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">
                                 Nama Barang
                             </th>
-                            <th className="px-3 py-2 text-right font-semibold">
+                            <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">
                                 Sekarang
                             </th>
-                            <th className="w-28 px-3 py-2 text-right font-semibold">
+                            <th className="w-28 px-3 py-2 text-right font-semibold whitespace-nowrap">
                                 Kuantitas
                             </th>
                             {showCost && (
-                                <th className="w-40 px-3 py-2 text-right font-semibold">
+                                <th className="w-40 px-3 py-2 text-right font-semibold whitespace-nowrap">
                                     Total Biaya
                                 </th>
                             )}
@@ -1582,17 +1601,17 @@ function OpeningStockModal({
                 <table className="w-full min-w-[520px] text-xs">
                     <thead className="bg-surface-muted text-text-muted">
                         <tr>
-                            <th className="px-3 py-2 text-left font-semibold">
+                            <th className="px-3 py-2 text-left font-semibold whitespace-nowrap">
                                 Nama Barang
                             </th>
-                            <th className="px-3 py-2 text-right font-semibold">
+                            <th className="px-3 py-2 text-right font-semibold whitespace-nowrap">
                                 Saat Ini
                             </th>
-                            <th className="w-28 px-3 py-2 text-right font-semibold">
+                            <th className="w-28 px-3 py-2 text-right font-semibold whitespace-nowrap">
                                 Kts. Awal
                             </th>
                             {showCost && (
-                                <th className="w-40 px-3 py-2 text-right font-semibold">
+                                <th className="w-40 px-3 py-2 text-right font-semibold whitespace-nowrap">
                                     Total Nilai (Rp)
                                 </th>
                             )}

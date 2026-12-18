@@ -491,7 +491,7 @@ export default function AdminDashboard() {
                         </Link>
                     }
                 >
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         {channels.map((ch) => (
                             <div
                                 key={ch.id}
@@ -525,7 +525,7 @@ export default function AdminDashboard() {
                                     </p>
                                 </div>
 
-                                <div className="mt-3 flex gap-2">
+                                <div className="mt-3 flex flex-wrap gap-2">
                                     <button
                                         type="button"
                                         onClick={() =>
@@ -578,13 +578,13 @@ export default function AdminDashboard() {
                             </Link>
                         }
                     >
-                        <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                             {tokenMonitor.channel_tokens.map((tk) => (
                                 <div
                                     key={tk.id}
                                     className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs"
                                 >
-                                    <div className="flex items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-1.5">
                                         <span className="font-semibold text-text-primary">
                                             {tk.name}
                                         </span>

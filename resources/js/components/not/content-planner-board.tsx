@@ -293,7 +293,7 @@ function ModalShell({
                         <X className="h-4 w-4" />
                     </button>
                 </div>
-                <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+                <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
                     {children}
                 </div>
             </div>
@@ -1317,6 +1317,8 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                 <div className="ml-auto flex flex-wrap items-center gap-1.5">
                     <a
                         href="/tasks/content-planner/export"
+                        aria-label="Unduh Excel"
+                        title="Unduh Excel"
                         className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle px-2.5 text-xs font-semibold text-text-primary hover:bg-surface-muted"
                     >
                         <Download className="h-3.5 w-3.5" />
@@ -1348,6 +1350,8 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                             <button
                                 type="button"
                                 onClick={() => setImportOpen(true)}
+                                aria-label="Impor Excel"
+                                title="Impor Excel"
                                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle px-2.5 text-xs font-semibold text-text-primary hover:bg-surface-muted"
                             >
                                 <Upload className="h-3.5 w-3.5" />
@@ -1373,20 +1377,29 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
             {/* Filter & ringkasan */}
             <div className="space-y-2 border-b border-border-subtle bg-surface-muted/30 px-3 py-2 sm:px-4">
                 <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative min-w-[180px] flex-1 sm:max-w-xs">
-                        <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
-                        <input
-                            type="search"
-                            value={searchText}
-                            onChange={(e) => setSearchText(e.target.value)}
-                            onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                    applyFilter({ cp_search: searchText });
-                                }
-                            }}
-                            placeholder="Cari konten, hook, creator..."
-                            className="h-8 w-full rounded-lg border border-border-subtle bg-surface pr-2.5 pl-8 text-xs outline-none focus:border-navy"
-                        />
+                    <div className="flex w-full min-w-[200px] items-center gap-1.5 sm:w-auto sm:flex-1 sm:max-w-xs">
+                        <div className="relative flex-1">
+                            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+                            <input
+                                type="search"
+                                value={searchText}
+                                onChange={(e) => setSearchText(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                        applyFilter({ cp_search: searchText });
+                                    }
+                                }}
+                                placeholder="Cari konten, hook, creator..."
+                                className="h-8 w-full rounded-lg border border-border-subtle bg-surface pr-2.5 pl-8 text-xs outline-none focus:border-navy"
+                            />
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => applyFilter({ cp_search: searchText })}
+                            className="h-8 shrink-0 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-semibold text-text-primary hover:bg-surface-muted sm:hidden"
+                        >
+                            Cari
+                        </button>
                     </div>
                     <select
                         value={data.filters.month}
@@ -1396,7 +1409,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                             applyFilter({ cp_month: val });
                         }}
                         aria-label="Filter bulan"
-                        className="h-8 rounded-lg border border-border-subtle bg-surface px-2 text-xs font-medium text-text-primary outline-none focus:border-navy"
+                        className="h-8 min-w-[130px] flex-1 rounded-lg border border-border-subtle bg-surface px-2 text-xs font-medium text-text-primary outline-none focus:border-navy sm:flex-none"
                     >
                         <option value="all">
                             Semua Bulan ({data.summary.total})
@@ -1621,8 +1634,109 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                             </div>
                         </div>
 
+                        {/* Kartu Mobile Kalender Posting (< md) */}
+                        <div className="space-y-2.5 md:hidden">
+                            {data.items.length === 0 ? (
+                                <div className="rounded-xl border border-border-subtle bg-surface p-6 text-center text-xs text-text-muted">
+                                    Belum ada jadwal konten yang cocok.
+                                    {data.can_edit
+                                        ? ' Klik "+ Buat Jadwal" atau "Impor Excel" untuk mengisi.'
+                                        : ""}
+                                </div>
+                            ) : (
+                                data.items.map((it) => (
+                                    <div
+                                        key={it.id}
+                                        onClick={() => setSelectedItem(it)}
+                                        role="button"
+                                        tabIndex={0}
+                                        onKeyDown={(e) => {
+                                            if (
+                                                e.key === "Enter" ||
+                                                e.key === " "
+                                            ) {
+                                                e.preventDefault();
+                                                setSelectedItem(it);
+                                            }
+                                        }}
+                                        className="cursor-pointer rounded-xl border border-border-subtle bg-surface p-3 text-xs transition hover:border-navy/40"
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <p className="text-[11px] font-semibold text-navy">
+                                                    {formatDateId(it.post_date)}{" "}
+                                                    · {it.hari} ·{" "}
+                                                    {it.creator_name ?? "-"}
+                                                </p>
+                                                <p className="mt-0.5 line-clamp-2 font-semibold text-text-primary">
+                                                    {it.title}
+                                                </p>
+                                            </div>
+                                            <span
+                                                className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                                    STATUS_STYLE[it.status] ??
+                                                    "border-border-subtle bg-surface-muted text-text-primary"
+                                                }`}
+                                            >
+                                                {it.status}
+                                            </span>
+                                        </div>
+                                        {it.products.length > 0 && (
+                                            <div className="mt-1.5 flex flex-wrap gap-1">
+                                                {it.products.map((p) => (
+                                                    <span
+                                                        key={p}
+                                                        className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800"
+                                                    >
+                                                        {p}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-muted">
+                                            <span>
+                                                {it.platforms.join(", ") || "-"}
+                                            </span>
+                                            <div
+                                                className="flex items-center gap-2.5"
+                                                onClick={(e) =>
+                                                    e.stopPropagation()
+                                                }
+                                            >
+                                                {it.video_link ? (
+                                                    <a
+                                                        href={it.video_link}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="font-semibold text-navy underline"
+                                                    >
+                                                        Video
+                                                    </a>
+                                                ) : null}
+                                                {it.post_link ? (
+                                                    <a
+                                                        href={it.post_link}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="font-semibold text-emerald-700 underline"
+                                                    >
+                                                        Post
+                                                    </a>
+                                                ) : null}
+                                            </div>
+                                        </div>
+                                        {it.note ? (
+                                            <p className="mt-1.5 line-clamp-2 text-[11px] text-text-muted">
+                                                {it.note}
+                                            </p>
+                                        ) : null}
+                                    </div>
+                                ))
+                            )}
+                        </div>
+
                         {/* Tabel Kalender Posting (Format Sheet1) */}
-                        <div className="overflow-x-auto rounded-xl border border-border-subtle bg-surface">
+                        <div className="hidden overflow-x-auto rounded-xl border border-border-subtle bg-surface md:block">
                             <table className="w-full min-w-[780px] border-collapse text-left text-xs">
                                 <thead className="bg-surface-muted/70 text-[11px] font-bold text-text-muted uppercase">
                                     <tr>
@@ -1893,13 +2007,42 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                     </div>
                 ) : tab === "recap" ? (
                     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                        <div className="overflow-x-auto rounded-xl border border-border-subtle bg-surface lg:col-span-2">
+                        <div className="rounded-xl border border-border-subtle bg-surface lg:col-span-2">
                             <div className="border-b border-border-subtle px-3.5 py-2.5">
                                 <p className="flex items-center gap-1.5 text-xs font-bold text-text-primary uppercase">
                                     <Sparkles className="h-3.5 w-3.5 text-navy" />
                                     Postingan Konten Creator (Rekap Otomatis)
                                 </p>
                             </div>
+                            <div className="divide-y divide-border-subtle md:hidden">
+                                {data.creator_recap.map((r) => (
+                                    <div key={r.creator} className="p-3 text-xs">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="font-bold text-text-primary">
+                                                {r.creator}
+                                            </span>
+                                            <span className="font-bold text-text-primary tabular-nums">
+                                                Total {r.total}
+                                            </span>
+                                        </div>
+                                        <div className="mt-1.5 grid grid-cols-4 gap-1.5 text-[11px] tabular-nums">
+                                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-center font-semibold text-emerald-700">
+                                                Done {r.done_post}
+                                            </span>
+                                            <span className="rounded bg-sky-50 px-1.5 py-0.5 text-center font-semibold text-sky-700">
+                                                Draft {r.draft_post}
+                                            </span>
+                                            <span className="rounded bg-surface-muted px-1.5 py-0.5 text-center text-text-primary">
+                                                Appr {r.approved}
+                                            </span>
+                                            <span className="rounded bg-amber-50 px-1.5 py-0.5 text-center font-semibold text-amber-700">
+                                                Rev {r.need_revision}
+                                            </span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="hidden overflow-x-auto md:block">
                             <table className="w-full border-collapse text-left text-xs">
                                 <thead className="bg-surface-muted/70 text-[11px] font-bold text-text-muted uppercase">
                                     <tr>
@@ -1946,6 +2089,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                     ))}
                                 </tbody>
                             </table>
+                            </div>
                         </div>
 
                         <div className="rounded-xl border border-border-subtle bg-surface p-3.5">

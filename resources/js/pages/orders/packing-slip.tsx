@@ -205,44 +205,46 @@ export default function PackingSlipPage() {
                                 </p>
                             </div>
 
-                            <table className="mt-2.5 w-full border-t border-slate-200 text-[11px] tabular-nums">
-                                <thead>
-                                    <tr className="border-b border-slate-200 text-slate-500">
-                                        <th className="w-6 py-1 text-center">
-                                            ✓
-                                        </th>
-                                        <th className="py-1 text-left">
-                                            SKU / Produk
-                                        </th>
-                                        <th className="py-1 text-right">Qty</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                    {ord.items.map((it) => (
-                                        <tr key={it.id}>
-                                            <td className="py-1.5 text-center">
-                                                <span className="inline-block h-3 w-3 rounded border border-slate-400" />
-                                            </td>
-                                            <td className="py-1.5 pr-2">
-                                                <span className="font-mono font-semibold text-[#0B1739]">
-                                                    {it.sku}
-                                                </span>
-                                                <p className="text-slate-700">
-                                                    {it.product_name}
-                                                    {it.variant_name
-                                                        ? ` (${it.variant_name})`
-                                                        : ""}
-                                                </p>
-                                            </td>
-                                            <td className="py-1.5 text-right text-xs font-bold">
-                                                x{it.qty}
-                                            </td>
+                            <div className="mt-2.5 overflow-x-auto">
+                                <table className="w-full min-w-[280px] border-t border-slate-200 text-[11px] tabular-nums">
+                                    <thead>
+                                        <tr className="border-b border-slate-200 text-slate-500">
+                                            <th className="w-6 py-1 text-center">
+                                                ✓
+                                            </th>
+                                            <th className="py-1 text-left">
+                                                SKU / Produk
+                                            </th>
+                                            <th className="py-1 text-right">Qty</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {ord.items.map((it) => (
+                                            <tr key={it.id}>
+                                                <td className="py-1.5 text-center">
+                                                    <span className="inline-block h-3 w-3 rounded border border-slate-400" />
+                                                </td>
+                                                <td className="py-1.5 pr-2">
+                                                    <span className="break-all font-mono font-semibold text-[#0B1739]">
+                                                        {it.sku}
+                                                    </span>
+                                                    <p className="text-slate-700">
+                                                        {it.product_name}
+                                                        {it.variant_name
+                                                            ? ` (${it.variant_name})`
+                                                            : ""}
+                                                    </p>
+                                                </td>
+                                                <td className="py-1.5 text-right text-xs font-bold whitespace-nowrap">
+                                                    x{it.qty}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
 
-                            <div className="mt-3 flex items-center justify-between border-t border-dashed border-slate-200 pt-2 text-[10px] text-slate-500">
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-slate-200 pt-2 text-[10px] text-slate-500">
                                 <span>Petugas Packing: _______________</span>
                                 <span>QC: [ ]</span>
                             </div>

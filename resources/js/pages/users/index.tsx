@@ -195,7 +195,7 @@ export default function UsersIndex() {
                     >
                         <form
                             onSubmit={submitCreate}
-                            className="grid grid-cols-1 gap-3 md:grid-cols-5"
+                            className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5"
                         >
                             <div>
                                 <label className="mb-1 block text-xs font-semibold">

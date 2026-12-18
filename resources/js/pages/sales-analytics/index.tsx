@@ -549,18 +549,18 @@ export default function SalesAnalyticsIndex(props: Props) {
                         stretch
                     />
                     <div
-                        className={`flex h-9 items-center gap-1 rounded-lg border bg-surface pr-0.5 pl-2 shadow-xs ${
+                        className={`flex flex-wrap items-center gap-1 rounded-lg border bg-surface p-1 shadow-xs sm:h-9 sm:flex-nowrap sm:py-0 sm:pr-0.5 sm:pl-2 ${
                             filters.period === "custom"
                                 ? "border-navy ring-1 ring-navy"
                                 : "border-border-subtle"
                         }`}
                     >
-                        <CalendarRange className="h-4 w-4 shrink-0 text-text-muted" />
+                        <CalendarRange className="hidden h-4 w-4 shrink-0 text-text-muted sm:block" />
                         <input
                             type="date"
                             value={customFrom}
                             onChange={(e) => setCustomFrom(e.target.value)}
-                            className="h-8 min-w-0 flex-1 bg-transparent px-1 text-[13px] text-text-primary outline-none sm:w-[8.5rem] sm:flex-none"
+                            className="h-8 min-w-[7.5rem] flex-1 bg-transparent px-1 text-[13px] text-text-primary outline-none sm:w-[8.5rem] sm:flex-none"
                             aria-label="Dari tanggal"
                         />
                         <span className="text-xs text-text-muted">–</span>
@@ -568,7 +568,7 @@ export default function SalesAnalyticsIndex(props: Props) {
                             type="date"
                             value={customTo}
                             onChange={(e) => setCustomTo(e.target.value)}
-                            className="h-8 min-w-0 flex-1 bg-transparent px-1 text-[13px] text-text-primary outline-none sm:w-[8.5rem] sm:flex-none"
+                            className="h-8 min-w-[7.5rem] flex-1 bg-transparent px-1 text-[13px] text-text-primary outline-none sm:w-[8.5rem] sm:flex-none"
                             aria-label="Sampai tanggal"
                         />
                         <button
@@ -580,7 +580,7 @@ export default function SalesAnalyticsIndex(props: Props) {
                                     to: customTo,
                                 })
                             }
-                            className="h-8 shrink-0 rounded-md bg-surface-muted px-2.5 text-xs font-medium text-text-primary hover:bg-border-subtle"
+                            className="h-8 w-full shrink-0 rounded-md bg-surface-muted px-2.5 text-xs font-medium text-text-primary hover:bg-border-subtle sm:w-auto"
                         >
                             Terapkan
                         </button>
@@ -1364,7 +1364,7 @@ function TrendBars({ rows }: { rows: TrendRow[] }) {
                 {data.map((r, i) => (
                     <div
                         key={r.date}
-                        className="min-w-0 flex-1 text-center text-[11px] text-text-muted"
+                        className="min-w-0 flex-1 text-center text-[10px] whitespace-nowrap text-text-muted sm:text-[11px]"
                     >
                         {i % labelEvery === 0 ? r.label : ""}
                     </div>
@@ -1977,7 +1977,110 @@ function ContentTable({
             {rows.length === 0 ? (
                 <Empty>Tidak ada konten yang cocok dengan filter ini.</Empty>
             ) : (
-                <div className="-mx-1 overflow-x-auto">
+                <>
+                    <div className="space-y-2.5 md:hidden">
+                        {rows.map((p) => {
+                            const cls = p.classification
+                                ? CLASS_BADGE[p.classification]
+                                : null;
+                            const src = sourceBadge(p);
+                            return (
+                                <div
+                                    key={p.id}
+                                    className="rounded-xl border border-border-subtle bg-surface p-3 text-xs"
+                                >
+                                    <div className="flex items-start gap-2.5">
+                                        {p.cover_url ? (
+                                            <img
+                                                src={p.cover_url}
+                                                alt=""
+                                                loading="lazy"
+                                                referrerPolicy="no-referrer"
+                                                className="h-14 w-10 shrink-0 rounded-md bg-surface-muted object-cover"
+                                            />
+                                        ) : null}
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <span
+                                                    className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${src.cls}`}
+                                                >
+                                                    {src.label}
+                                                </span>
+                                                {cls ? (
+                                                    <span
+                                                        className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${cls.cls}`}
+                                                    >
+                                                        {cls.label}
+                                                    </span>
+                                                ) : null}
+                                            </div>
+                                            <p className="mt-1 line-clamp-2 font-semibold text-text-primary">
+                                                {p.title}
+                                                {p.url && (
+                                                    <a
+                                                        href={p.url}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="ml-1 inline-flex align-middle text-navy"
+                                                        aria-label="Buka video"
+                                                    >
+                                                        <ExternalLink className="h-3 w-3" />
+                                                    </a>
+                                                )}
+                                            </p>
+                                            <p className="mt-0.5 text-[11px] text-text-muted">
+                                                {fmtDate(p.posted_at)} ·{" "}
+                                                {p.pillar_label}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="mt-2.5 grid grid-cols-3 gap-1.5 rounded-lg bg-surface-muted/50 px-2.5 py-2 text-[11px] tabular-nums">
+                                        <div>
+                                            <span className="block text-[10px] text-text-muted">
+                                                Views
+                                            </span>
+                                            <span className="font-semibold text-text-primary">
+                                                {nf(p.views)}
+                                            </span>
+                                        </div>
+                                        <div>
+                                            <span className="block text-[10px] text-text-muted">
+                                                Eng.
+                                            </span>
+                                            <span className="font-semibold text-text-primary">
+                                                {p.engagement_rate}%
+                                            </span>
+                                        </div>
+                                        <div>
+                                            <span className="block text-[10px] text-text-muted">
+                                                Order / Pcs
+                                            </span>
+                                            <span className="font-semibold text-text-primary">
+                                                {nf(p.orders_count)} /{" "}
+                                                {nf(p.units_sold)}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
+                                        <span className="text-text-muted tabular-nums">
+                                            Klik {nf(p.product_clicks)} (
+                                            {p.ctr}%)
+                                            {canViewFinancials && p.gmv
+                                                ? ` · ${formatRupiah(p.gmv)}`
+                                                : ""}
+                                        </span>
+                                        <RowActions
+                                            canEdit={p.can_edit}
+                                            onEdit={() => onEdit(p)}
+                                            deleteUrl={`/sales-analytics/content/${p.id}`}
+                                            label="konten ini"
+                                        />
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                    <div className="-mx-1 hidden overflow-x-auto md:block">
                     <table className="w-full min-w-[1100px] text-left text-xs">
                         <thead>
                             <tr className="border-b border-border-subtle text-[11px] uppercase tracking-wide text-text-muted">
@@ -2112,7 +2215,8 @@ function ContentTable({
                             })}
                         </tbody>
                     </table>
-                </div>
+                    </div>
+                </>
             )}
         </SectionCard>
     );
@@ -2169,29 +2273,31 @@ function InsightsTab({
                         return (
                             <li
                                 key={idx}
-                                className="flex items-start gap-3 rounded-xl border border-border-subtle p-3"
+                                className="flex flex-col gap-3 rounded-xl border border-border-subtle p-3 sm:flex-row sm:items-start"
                             >
-                                <span
-                                    className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${tone.cls}`}
-                                >
-                                    <Icon className="h-4 w-4" />
-                                </span>
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-[13px] font-semibold text-text-primary">
-                                        {i.title}
-                                        <span className="ml-2 rounded bg-surface-muted px-1.5 py-0.5 text-[11px] font-semibold text-text-muted">
-                                            {AREA_LABEL[i.area]}
-                                        </span>
-                                    </p>
-                                    <p className="mt-0.5 text-xs text-text-muted">
-                                        {i.detail}
-                                    </p>
+                                <div className="flex min-w-0 flex-1 items-start gap-3">
+                                    <span
+                                        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${tone.cls}`}
+                                    >
+                                        <Icon className="h-4 w-4" />
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-[13px] font-semibold text-text-primary">
+                                            {i.title}
+                                            <span className="ml-2 inline-block rounded bg-surface-muted px-1.5 py-0.5 text-[11px] font-semibold text-text-muted">
+                                                {AREA_LABEL[i.area]}
+                                            </span>
+                                        </p>
+                                        <p className="mt-0.5 text-xs text-text-muted">
+                                            {i.detail}
+                                        </p>
+                                    </div>
                                 </div>
                                 {canCreateTask && (
                                     <button
                                         type="button"
                                         onClick={() => onCreateTask(i)}
-                                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy"
+                                        className="inline-flex shrink-0 items-center justify-center gap-1 self-start rounded-lg border border-border-subtle px-2.5 py-1.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:py-1"
                                     >
                                         <ClipboardCheck className="h-3.5 w-3.5" />
                                         Jadikan Tugas

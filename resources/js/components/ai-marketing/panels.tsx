@@ -723,7 +723,7 @@ export function BriefPanel({
 
                 <div>
                     <p className={labelCls}>Tim bekerja sampai</p>
-                    <div className="grid grid-cols-5 gap-1.5">
+                    <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
                         {agents.map((a, i) => {
                             const on = i <= targetIdx;
 
@@ -996,7 +996,7 @@ export function BriefPanel({
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-4 gap-1.5 rounded-xl border border-border-subtle bg-surface p-2 text-center">
+                            <div className="grid grid-cols-2 gap-2 rounded-xl border border-border-subtle bg-surface p-2 text-center sm:grid-cols-4 sm:gap-1.5">
                                 <div>
                                     <p className="text-[10px] font-semibold text-text-muted">
                                         CVR

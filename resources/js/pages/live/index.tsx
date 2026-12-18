@@ -647,7 +647,7 @@ export default function LivePage() {
                                         )
                                     }
                                     placeholder="Masukkan angka Session ID Shopee Live"
-                                    className="h-7 w-56 rounded-lg border border-orange-200 bg-white px-2.5 text-xs outline-none focus:border-navy"
+                                    className="h-8 w-full rounded-lg border border-orange-200 bg-white px-2.5 text-xs outline-none focus:border-navy sm:h-7 sm:w-56"
                                 />
                                 <button
                                     type="submit"
@@ -798,13 +798,13 @@ function FilterBar({
 
     return (
         <form
-            className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end"
+            className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-end"
             onSubmit={(e) => {
                 e.preventDefault();
                 apply({ q, from, to });
             }}
         >
-            <label className="relative col-span-2 sm:min-w-56 sm:flex-1">
+            <label className="relative sm:min-w-56 sm:flex-1">
                 <span className="sr-only">Cari</span>
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
                 <input
@@ -833,7 +833,7 @@ function FilterBar({
                     className={`${inputCls} h-9`}
                 />
             </label>
-            <div className="col-span-2 flex gap-2 sm:col-span-1">
+            <div className="flex gap-2">
                 <button
                     type="submit"
                     className="h-9 flex-1 rounded-lg bg-navy px-3 text-xs font-medium text-white hover:bg-navy-hover sm:flex-none"
@@ -970,10 +970,10 @@ function HistoryTab({
 
                     {/* iPad dan desktop: tabel */}
                     <div className="hidden overflow-x-auto rounded-xl border border-border-subtle md:block">
-                        <table className="w-full text-[13px] tabular-nums lg:min-w-[760px]">
+                        <table className="w-full text-[13px] tabular-nums md:min-w-[760px]">
                             <thead className="bg-surface-muted text-[11px] text-text-muted">
                                 <tr>
-                                    <th className="sticky left-0 bg-surface-muted px-3 py-2 text-left font-medium">
+                                    <th className="sticky left-0 z-10 border-r border-border-subtle bg-surface-muted px-3 py-2 text-left font-medium shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                                         LIVE
                                     </th>
                                     <th className="px-3 py-2 text-left font-medium">
@@ -1017,7 +1017,7 @@ function HistoryTab({
                                         onClick={() => onOpen(s.id)}
                                         className="group cursor-pointer hover:bg-surface-muted/60"
                                     >
-                                        <td className="sticky left-0 max-w-56 bg-surface px-3 py-2 group-hover:bg-surface-muted/60">
+                                        <td className="sticky left-0 z-10 max-w-56 border-r border-border-subtle bg-surface px-3 py-2 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] group-hover:bg-surface-muted">
                                             <div className="flex items-center gap-1.5">
                                                 <p className="truncate font-medium text-text-primary">
                                                     {s.host_name}
@@ -1287,10 +1287,10 @@ function ContentTab({
                     </ul>
 
                     <div className="hidden overflow-x-auto rounded-xl border border-border-subtle md:block">
-                        <table className="w-full text-[13px] tabular-nums lg:min-w-[820px]">
+                        <table className="w-full text-[13px] tabular-nums md:min-w-[820px]">
                             <thead className="bg-surface-muted text-[11px] text-text-muted">
                                 <tr>
-                                    <th className="sticky left-0 bg-surface-muted px-3 py-2 text-left font-medium">
+                                    <th className="sticky left-0 z-10 border-r border-border-subtle bg-surface-muted px-3 py-2 text-left font-medium shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                                         Konten Asli
                                     </th>
                                     <th className="px-3 py-2 text-left font-medium">
@@ -1331,7 +1331,7 @@ function ContentTab({
                                         onClick={() => onSelect(c)}
                                         className="group cursor-pointer hover:bg-surface-muted/60"
                                     >
-                                        <td className="sticky left-0 max-w-64 bg-surface px-3 py-2 group-hover:bg-surface-muted/60">
+                                        <td className="sticky left-0 z-10 max-w-64 border-r border-border-subtle bg-surface px-3 py-2 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)] group-hover:bg-surface-muted">
                                             <p className="truncate font-medium text-text-primary">
                                                 {c.title}
                                             </p>

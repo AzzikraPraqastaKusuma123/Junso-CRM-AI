@@ -2146,16 +2146,52 @@ export default function AffiliatesIndex() {
                                         </a>
                                     )}
                                     {canEdit && (
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                setEditingSubmission(sub)
-                                            }
-                                            className="ml-auto inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1.5 text-[11px] font-semibold text-text-primary"
-                                        >
-                                            <Pencil className="h-3 w-3" />
-                                            Edit
-                                        </button>
+                                        <div className="ml-auto flex items-center gap-1.5">
+                                            {canManage &&
+                                                sub.tiktok_username && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            handleVerifyOne(sub)
+                                                        }
+                                                        disabled={
+                                                            verifyingId ===
+                                                            sub.id
+                                                        }
+                                                        className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1.5 text-[11px] font-semibold text-teal-700 hover:border-teal-400 hover:bg-teal-50 disabled:opacity-50"
+                                                        title="Cek ulang akun, followers dan viewers TikTok"
+                                                        aria-label="Verifikasi TikTok"
+                                                    >
+                                                        <ShieldCheck
+                                                            className={`h-3.5 w-3.5 ${verifyingId === sub.id ? "animate-pulse" : ""}`}
+                                                        />
+                                                        Cek TikTok
+                                                    </button>
+                                                )}
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setEditingSubmission(sub)
+                                                }
+                                                className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1.5 text-[11px] font-semibold text-text-primary"
+                                            >
+                                                <Pencil className="h-3 w-3" />
+                                                Edit
+                                            </button>
+                                            {canManage && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        deleteSubmission(sub)
+                                                    }
+                                                    className="inline-flex items-center justify-center rounded-lg border border-border-subtle p-1.5 text-text-muted hover:border-rose-300 hover:text-rose-600"
+                                                    title="Hapus data affiliate"
+                                                    aria-label="Hapus data affiliate"
+                                                >
+                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                </button>
+                                            )}
+                                        </div>
                                     )}
                                 </div>
                             </div>
@@ -2165,12 +2201,12 @@ export default function AffiliatesIndex() {
 
                 {/* Pagination */}
                 {submissions.last_page > 1 && (
-                    <div className="flex items-center justify-between text-xs text-text-muted">
+                    <div className="flex flex-col gap-2 text-xs text-text-muted sm:flex-row sm:items-center sm:justify-between">
                         <span>
                             Halaman {submissions.current_page} dari{" "}
                             {submissions.last_page} ({submissions.total} akun)
                         </span>
-                        <div className="flex gap-1.5">
+                        <div className="flex flex-wrap gap-1.5">
                             {submissions.links
                                 .filter((l) => l.url)
                                 .map((l, idx) => (
@@ -2276,8 +2312,71 @@ export default function AffiliatesIndex() {
                             </p>
                         </div>
                     ) : (
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left text-xs">
+                        <>
+                            <ul className="divide-y divide-border-subtle md:hidden">
+                                {tiktokPerformance.recent_orders.map((ord) => (
+                                    <li
+                                        key={ord.id}
+                                        className={`space-y-1 py-2.5 text-xs ${
+                                            ord.is_cancelled ? "opacity-60" : ""
+                                        }`}
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <p className="font-mono text-[11px] font-semibold break-all text-text-primary">
+                                                    {ord.external_order_id}
+                                                </p>
+                                                <p className="text-[11px] font-semibold text-navy">
+                                                    {ord.creator_username}{" "}
+                                                    <span className="font-normal text-text-muted">
+                                                        ·{" "}
+                                                        {ord.matched_affiliate_name ||
+                                                            "Belum isi form"}
+                                                    </span>
+                                                </p>
+                                            </div>
+                                            <span className="shrink-0 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-800">
+                                                {ord.content_type_label}
+                                            </span>
+                                        </div>
+                                        <p className="font-medium text-text-primary">
+                                            {ord.product_name}
+                                            {ord.sku ? (
+                                                <span className="ml-1 font-mono text-[10px] text-text-muted">
+                                                    ({ord.sku})
+                                                </span>
+                                            ) : null}
+                                        </p>
+                                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
+                                            <span className="text-text-muted">
+                                                {formatDateTime(ord.ordered_at)}{" "}
+                                                · {ord.order_status} ·{" "}
+                                                <strong className="text-text-primary">
+                                                    {ord.quantity} pcs
+                                                </strong>
+                                            </span>
+                                            {canViewFinancials && (
+                                                <span className="font-semibold text-navy">
+                                                    {formatRupiah(
+                                                        ord.gross_amount ?? 0,
+                                                    )}
+                                                    <span className="text-indigo-700">
+                                                        {" "}
+                                                        · Komisi{" "}
+                                                        {formatRupiah(
+                                                            ord.commission_amount ??
+                                                                0,
+                                                        )}
+                                                    </span>
+                                                </span>
+                                            )}
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+
+                            <div className="hidden overflow-x-auto md:block">
+                                <table className="w-full min-w-[680px] text-left text-xs">
                                 <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
                                     <tr>
                                         <th className="py-2 pr-3">
@@ -2391,7 +2490,8 @@ export default function AffiliatesIndex() {
                                     )}
                                 </tbody>
                             </table>
-                        </div>
+                            </div>
+                        </>
                     )}
                 </SectionCard>
 

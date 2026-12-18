@@ -168,11 +168,11 @@ function JobRow({ job }: { job: JobSummary }) {
             >
                 <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                        <p className="flex items-center gap-1.5 line-clamp-2 text-[13.5px] leading-snug font-semibold text-text-primary">
+                        <p className="flex items-start gap-1.5 text-[13.5px] leading-snug font-semibold text-text-primary">
                             {job.mode === "video" ? (
-                                <Film className="h-3.5 w-3.5 shrink-0 text-navy" />
+                                <Film className="mt-0.5 h-3.5 w-3.5 shrink-0 text-navy" />
                             ) : null}
-                            <span className="truncate">{job.title}</span>
+                            <span className="line-clamp-2">{job.title}</span>
                         </p>
                         <p className="mt-0.5 truncate text-xs text-text-muted">
                             {[

@@ -10,6 +10,7 @@ import {
     RefreshCw,
     ShoppingBag,
     Users,
+    X,
 } from "lucide-react";
 import { useState } from "react";
 import { PageHeader, WorkflowStepsBar } from "@/components/ui";
@@ -222,7 +223,7 @@ export default function ChannelsIndex() {
                     ]}
                 />
 
-                <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
                     {channels.map((ch) => (
                         <div
                             key={ch.id}
@@ -318,7 +319,7 @@ export default function ChannelsIndex() {
                                             </div>
                                             <div className="col-span-2 text-[11px] text-text-muted">
                                                 Sumber:{" "}
-                                                <span className="font-mono font-semibold text-navy">
+                                                <span className="break-all font-mono font-semibold text-navy">
                                                     {webOverview.source_url}
                                                 </span>{" "}
                                                 · {webOverview.units_sold} pcs
@@ -612,10 +613,18 @@ function EditChannelModal({
                 onSubmit={submit}
                 className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
-                <div className="border-b border-border-subtle pb-3">
+                <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">
                         Pengaturan {channel.name}
                     </h2>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Tutup"
+                        className="rounded-lg p-1 text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                    >
+                        <X className="h-4 w-4" />
+                    </button>
                 </div>
 
                 <div>

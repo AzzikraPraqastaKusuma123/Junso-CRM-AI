@@ -291,41 +291,43 @@ export default function ExecutivePrintReport() {
                                 Belum ada penjualan pada periode ini.
                             </p>
                         ) : (
-                            <table className="mt-2 w-full text-xs tabular-nums">
-                                <thead>
-                                    <tr className="border-b border-slate-300 bg-slate-50 text-[11px] text-slate-600">
-                                        <th className="px-2 py-1.5 text-left font-semibold">
-                                            Produk
-                                        </th>
-                                        <th className="px-2 py-1.5 text-right font-semibold">
-                                            Qty
-                                        </th>
-                                        <th className="px-2 py-1.5 text-right font-semibold">
-                                            Omzet
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-200">
-                                    {bestSellers.map((b) => (
-                                        <tr key={b.sku}>
-                                            <td className="px-2 py-1.5">
-                                                <span className="font-mono text-[11px] font-semibold text-[#0B1739]">
-                                                    {b.sku}
-                                                </span>
-                                                <p className="truncate text-[11px] text-slate-600">
-                                                    {b.product_name}
-                                                </p>
-                                            </td>
-                                            <td className="px-2 py-1.5 text-right font-semibold">
-                                                {b.qty}
-                                            </td>
-                                            <td className="px-2 py-1.5 text-right font-semibold">
-                                                {formatRupiah(b.revenue)}
-                                            </td>
+                            <div className="overflow-x-auto">
+                                <table className="mt-2 w-full min-w-[440px] text-xs tabular-nums">
+                                    <thead>
+                                        <tr className="border-b border-slate-300 bg-slate-50 text-[11px] text-slate-600">
+                                            <th className="px-2 py-1.5 text-left font-semibold">
+                                                Produk
+                                            </th>
+                                            <th className="px-2 py-1.5 text-right font-semibold whitespace-nowrap">
+                                                Qty
+                                            </th>
+                                            <th className="px-2 py-1.5 text-right font-semibold whitespace-nowrap">
+                                                Omzet
+                                            </th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-200">
+                                        {bestSellers.map((b) => (
+                                            <tr key={b.sku}>
+                                                <td className="px-2 py-1.5">
+                                                    <span className="font-mono text-[11px] font-semibold text-[#0B1739]">
+                                                        {b.sku}
+                                                    </span>
+                                                    <p className="line-clamp-2 text-[11px] text-slate-600">
+                                                        {b.product_name}
+                                                    </p>
+                                                </td>
+                                                <td className="px-2 py-1.5 text-right font-semibold whitespace-nowrap">
+                                                    {b.qty}
+                                                </td>
+                                                <td className="px-2 py-1.5 text-right font-semibold whitespace-nowrap">
+                                                    {formatRupiah(b.revenue)}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
                         )}
                     </div>
 

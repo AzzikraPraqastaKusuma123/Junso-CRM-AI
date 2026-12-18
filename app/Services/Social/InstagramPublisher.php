@@ -7,14 +7,22 @@ use App\Models\SocialPost;
 use GuzzleHttp\Psr7\Utils;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
+use Throwable;
 
 /**
  * Reels Instagram lewat Instagram API dengan Facebook Login.
- * Instagram tidak punya jadwal bawaan di API, jadi CRM yang memanggil ini tepat pada jamnya:
- * buat container resumable, unggah file ke rupload.facebook.com, tunggu FINISHED, lalu media_publish.
+ * Instagram tidak punya jadwal bawaan di API. Agar tayang tepat jamnya, CRM membuat container
+ * dan mengunggah video 30 menit sebelumnya (container berlaku 24 jam), lalu memanggil
+ * media_publish tepat pada menit jadwal.
  */
-class InstagramPublisher implements SocialPublisher
+class InstagramPublisher implements PreparablePublisher
 {
+    /** Batas resmi Instagram untuk posting lewat API dalam 24 jam, dipakai bila Meta tidak mengirim angkanya. */
+    public const DAILY_LIMIT = 50;
+
+    /** Lebar maksimal video Reels menurut spesifikasi Instagram. */
+    public const MAX_WIDTH = 1920;
+
     public function __construct(private readonly MetaConnectionService $meta) {}
 
     public function ready(): bool
@@ -22,9 +30,28 @@ class InstagramPublisher implements SocialPublisher
         return $this->meta->canPublishInstagram();
     }
 
+    public function prepareWindowMinutes(): int
+    {
+        return 30;
+    }
+
+    public function prepareMinLeadMinutes(): int
+    {
+        return 3;
+    }
+
+    public function prepare(SocialPost $post, ContentPlannerVideo $video): void
+    {
+        $this->start($post, $video);
+    }
+
+    /** Container yang tidak diterbitkan kedaluwarsa sendiri setelah 24 jam, jadi cukup dilepas. */
+    public function release(SocialPost $post): void {}
+
     public function start(SocialPost $post, ContentPlannerVideo $video): void
     {
         $page = $this->page();
+        $this->assertQuota($page);
 
         $container = $this->meta->json(Http::timeout(30)->asForm()->post($this->meta->graphUrl($page['ig_id'].'/media'), array_filter([
             'media_type' => 'REELS',
@@ -116,6 +143,31 @@ class InstagramPublisher implements SocialPublisher
         ])->save();
 
         return true;
+    }
+
+    /**
+     * Baca sisa kuota posting Instagram 24 jam terakhir langsung dari Meta.
+     * Bila Meta tidak bisa dibaca, posting tetap dicoba agar jadwal tidak terhambat.
+     *
+     * @param  array{ig_id: string, token: string}  $page
+     */
+    private function assertQuota(array $page): void
+    {
+        try {
+            $info = $this->meta->json(Http::timeout(20)->get($this->meta->graphUrl($page['ig_id'].'/content_publishing_limit'), [
+                'fields' => 'quota_usage,config',
+                'access_token' => $page['token'],
+            ]));
+        } catch (Throwable) {
+            return;
+        }
+
+        $row = (array) (($info['data'][0] ?? null) ?? $info);
+        $usage = (int) ($row['quota_usage'] ?? 0);
+        $total = (int) ($row['config']['quota_total'] ?? self::DAILY_LIMIT);
+        if ($total > 0 && $usage >= $total) {
+            throw new RuntimeException("Batas posting Instagram lewat API sudah habis: {$usage} dari {$total} dalam 24 jam terakhir. Ubah jadwal ke jam lain lalu coba lagi.");
+        }
     }
 
     /** @return array{id: string, name: string, token: string, ig_id: string, ig_username: string|null} */

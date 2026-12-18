@@ -342,7 +342,7 @@ export default function AdminTokensPage() {
                     title="Monitor Kunci Login Toko dan Pemakaian Token AI"
                     description="Pantau masa aktif kunci login API toko online (100% gratis dan auto-perpanjang) serta jumlah pemakaian token AI riil langsung dari respons resmi Gemini / OpenAI."
                     actions={
-                        <div className="flex flex-wrap items-center gap-2">
+                        <>
                             <button
                                 type="button"
                                 disabled={busyKey !== null}
@@ -386,7 +386,7 @@ export default function AdminTokensPage() {
                                 <Settings className="h-3.5 w-3.5" />
                                 Setelan API
                             </Link>
-                        </div>
+                        </>
                     }
                 />
 
@@ -403,7 +403,7 @@ export default function AdminTokensPage() {
                         </Link>
                     }
                 >
-                    <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
                         {data.channel_tokens.map((tk) => {
                             const pill = statusPill(tk.status);
                             const liveCountdown = tk.is_configured
@@ -593,11 +593,11 @@ export default function AdminTokensPage() {
                                         {aiConfig.provider_label}
                                     </dd>
                                 </div>
-                                <div>
+                                <div className="min-w-0">
                                     <dt className="text-[11px] text-text-muted">
                                         Model Aktif
                                     </dt>
-                                    <dd className="font-mono font-semibold text-text-primary">
+                                    <dd className="break-all font-mono font-semibold text-text-primary">
                                         {aiConfig.model}
                                     </dd>
                                 </div>
@@ -868,7 +868,7 @@ export default function AdminTokensPage() {
                             </p>
                         ) : (
                             <div className="overflow-x-auto">
-                                <table className="w-full text-xs tabular-nums">
+                                <table className="w-full min-w-[460px] text-xs tabular-nums">
                                     <thead className="border-b border-border-subtle text-[11px] text-text-muted">
                                         <tr>
                                             <th className="py-2 text-left font-medium">
@@ -923,7 +923,7 @@ export default function AdminTokensPage() {
                             </p>
                         ) : (
                             <div className="overflow-x-auto">
-                                <table className="w-full text-xs tabular-nums">
+                                <table className="w-full min-w-[460px] text-xs tabular-nums">
                                     <thead className="border-b border-border-subtle text-[11px] text-text-muted">
                                         <tr>
                                             <th className="py-2 text-left font-medium">

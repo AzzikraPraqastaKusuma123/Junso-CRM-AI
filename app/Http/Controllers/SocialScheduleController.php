@@ -10,6 +10,7 @@ use App\Models\ContentPlannerVideo;
 use App\Models\SocialPost;
 use App\Models\User;
 use App\Services\Social\FacebookPublisher;
+use App\Services\Social\InstagramPublisher;
 use App\Services\Social\MetaConnectionService;
 use App\Services\Social\PostingTimeAdvisor;
 use App\Services\Social\SocialPublishService;
@@ -52,6 +53,7 @@ class SocialScheduleController extends Controller
     public const STATUS_LABELS = [
         SocialPost::SCHEDULED => 'Terjadwal',
         SocialPost::PUBLISHING => 'Sedang diunggah',
+        SocialPost::PREPARED => 'Disiapkan, tayang tepat jam',
         SocialPost::PROCESSING => 'Diproses platform',
         SocialPost::PUBLISHED => 'Tayang',
         SocialPost::FAILED => 'Gagal',
@@ -151,6 +153,10 @@ class SocialScheduleController extends Controller
                 'facebook_min_seconds' => FacebookPublisher::MIN_SECONDS,
                 'facebook_max_seconds' => FacebookPublisher::MAX_SECONDS,
                 'instagram_max_seconds' => self::INSTAGRAM_MAX_SECONDS,
+                'instagram_max_width' => InstagramPublisher::MAX_WIDTH,
+                'facebook_min_short_side' => FacebookPublisher::MIN_SHORT_SIDE,
+                'facebook_min_long_side' => FacebookPublisher::MIN_LONG_SIDE,
+                'daily_limit' => [SocialPost::INSTAGRAM => InstagramPublisher::DAILY_LIMIT, SocialPost::FACEBOOK => FacebookPublisher::DAILY_LIMIT],
                 'caption_max' => self::CAPTION_MAX,
             ],
         ]);
@@ -308,7 +314,7 @@ class SocialScheduleController extends Controller
     public function destroyVideo(Request $request, ContentPlannerItem $contentPlannerItem): JsonResponse
     {
         $item = $contentPlannerItem;
-        if (SocialPost::query()->where('content_planner_item_id', $item->id)->whereIn('status', [SocialPost::SCHEDULED, SocialPost::PUBLISHING, SocialPost::PROCESSING])->exists()) {
+        if (SocialPost::query()->where('content_planner_item_id', $item->id)->whereIn('status', SocialPost::PENDING)->exists()) {
             return response()->json(['message' => 'Masih ada jadwal posting yang berjalan. Batalkan jadwalnya dulu sebelum menghapus video.'], 422);
         }
 
@@ -346,7 +352,7 @@ class SocialScheduleController extends Controller
         return response()->json(['post' => $this->presentPost($post)], 201);
     }
 
-    public function update(Request $request, ContentPlannerItem $contentPlannerItem, SocialPost $socialPost, TikTokPublisher $tiktok): JsonResponse
+    public function update(Request $request, ContentPlannerItem $contentPlannerItem, SocialPost $socialPost, TikTokPublisher $tiktok, SocialPublishService $publisher): JsonResponse
     {
         $this->assertBelongs($contentPlannerItem, $socialPost);
         if (! $socialPost->isEditable()) {
@@ -360,10 +366,17 @@ class SocialScheduleController extends Controller
             return response()->json(['message' => 'Sudah ada jadwal lain yang aktif untuk '.$socialPost->label().' pada konten ini.'], 422);
         }
 
-        $socialPost->forceFill($data + [
+        // Video yang sudah disiapkan di Meta dilepas dulu, lalu disiapkan ulang sesuai jam baru.
+        // Selama dilepas statusnya tetap terkunci agar mesin posting tidak menyiapkannya lagi.
+        if ($socialPost->status === SocialPost::PREPARED && ($error = $publisher->releasePrepared($socialPost, SocialPost::PUBLISHING)) !== null) {
+            return response()->json(['message' => $error], 422);
+        }
+
+        $socialPost->refresh()->forceFill($data + [
             'status' => SocialPost::SCHEDULED,
             'last_error' => null,
             'external_id' => null,
+            'started_at' => null,
             'updated_by' => $request->user()->id,
         ])->save();
 
@@ -372,13 +385,23 @@ class SocialScheduleController extends Controller
         return response()->json(['post' => $this->presentPost($socialPost)]);
     }
 
-    public function cancel(Request $request, ContentPlannerItem $contentPlannerItem, SocialPost $socialPost): JsonResponse
+    public function cancel(Request $request, ContentPlannerItem $contentPlannerItem, SocialPost $socialPost, SocialPublishService $publisher): JsonResponse
     {
         $this->assertBelongs($contentPlannerItem, $socialPost);
-        $cancelled = SocialPost::query()
-            ->whereKey($socialPost->id)
-            ->whereIn('status', [SocialPost::SCHEDULED, SocialPost::FAILED])
-            ->update(['status' => SocialPost::CANCELLED, 'updated_by' => $request->user()->id]);
+
+        // Video yang sudah disiapkan di Meta dibatalkan juga di Meta agar tidak ikut tayang.
+        if ($socialPost->status === SocialPost::PREPARED) {
+            if (($error = $publisher->releasePrepared($socialPost, SocialPost::CANCELLED)) !== null) {
+                return response()->json(['message' => $error], 422);
+            }
+            $socialPost->forceFill(['updated_by' => $request->user()->id])->save();
+            $cancelled = 1;
+        } else {
+            $cancelled = SocialPost::query()
+                ->whereKey($socialPost->id)
+                ->whereIn('status', [SocialPost::SCHEDULED, SocialPost::FAILED])
+                ->update(['status' => SocialPost::CANCELLED, 'updated_by' => $request->user()->id]);
+        }
         if ($cancelled !== 1) {
             return response()->json(['message' => 'Jadwal ini sudah mulai diunggah atau sudah tayang, jadi tidak bisa dibatalkan dari CRM.'], 422);
         }
@@ -459,10 +482,19 @@ class SocialScheduleController extends Controller
         if ($platform === SocialPost::INSTAGRAM && $video->duration_seconds !== null && ($video->duration_seconds < 3 || $video->duration_seconds > self::INSTAGRAM_MAX_SECONDS)) {
             throw ValidationException::withMessages(['platform' => 'Reels Instagram hanya untuk video 3 detik sampai 15 menit.']);
         }
+        if ($platform === SocialPost::FACEBOOK && ($problem = $this->facebookSizeProblem($video->width, $video->height)) !== null) {
+            throw ValidationException::withMessages(['platform' => $problem]);
+        }
+        if ($platform === SocialPost::INSTAGRAM && $video->width !== null && $video->width > InstagramPublisher::MAX_WIDTH) {
+            throw ValidationException::withMessages(['platform' => 'Lebar video Reels Instagram maksimal '.InstagramPublisher::MAX_WIDTH.' piksel. Video ini '.$video->width.' piksel.']);
+        }
 
         $at = CarbonImmutable::createFromFormat('Y-m-d H:i', $data['date'].' '.$data['time'], self::TZ);
         if ($at === false || $at->lt(now(self::TZ)->addMinutes(5))) {
             throw ValidationException::withMessages(['time' => 'Jam posting minimal 5 menit dari sekarang.']);
+        }
+        if (($problem = $this->dailyLimitProblem($platform, $at->utc(), $existing?->id)) !== null) {
+            throw ValidationException::withMessages(['time' => $problem]);
         }
 
         $out = [
@@ -514,6 +546,57 @@ class SocialScheduleController extends Controller
         }
         if ($duration < FacebookPublisher::MIN_SECONDS || $duration > FacebookPublisher::MAX_SECONDS) {
             return 'Reels Facebook hanya untuk video '.FacebookPublisher::MIN_SECONDS.' sampai '.FacebookPublisher::MAX_SECONDS.' detik. Video ini '.(int) round($duration).' detik.';
+        }
+
+        return null;
+    }
+
+    /** Syarat Reels Facebook: resolusi minimal 540x960 dan rasio antara 16:9 dan 9:16. */
+    private function facebookSizeProblem(?int $width, ?int $height): ?string
+    {
+        if ($width === null || $height === null || $width <= 0 || $height <= 0) {
+            return null;
+        }
+        $short = min($width, $height);
+        $long = max($width, $height);
+        if ($short < FacebookPublisher::MIN_SHORT_SIDE || $long < FacebookPublisher::MIN_LONG_SIDE) {
+            return "Resolusi video terlalu kecil untuk Reels Facebook: {$width}x{$height}. Minimal 540x960, disarankan 1080x1920.";
+        }
+        if ($long / $short > 16 / 9 + 0.01) {
+            return "Rasio video {$width}x{$height} tidak diterima Reels Facebook. Rasio harus antara 16:9 dan 9:16, disarankan tegak 9:16.";
+        }
+
+        return null;
+    }
+
+    /**
+     * Batas resmi posting lewat API dalam 24 jam: Facebook 30 Reels per Halaman, Instagram 50.
+     * Dicek di 24 jam sebelum dan sesudah jam yang dipilih. Instagram juga dicek ulang
+     * langsung ke Meta sesaat sebelum diunggah.
+     */
+    private function dailyLimitProblem(string $platform, CarbonImmutable $atUtc, ?int $exceptId): ?string
+    {
+        $limit = match ($platform) {
+            SocialPost::FACEBOOK => FacebookPublisher::DAILY_LIMIT,
+            SocialPost::INSTAGRAM => InstagramPublisher::DAILY_LIMIT,
+            default => null,
+        };
+        if ($limit === null) {
+            return null;
+        }
+
+        $count = fn (CarbonImmutable $from, CarbonImmutable $to): int => SocialPost::query()
+            ->where('platform', $platform)
+            ->whereIn('status', SocialPost::ACTIVE)
+            ->when($exceptId !== null, fn ($q) => $q->where('id', '!=', $exceptId))
+            ->where('scheduled_at', '>', $from)
+            ->where('scheduled_at', '<', $to)
+            ->count();
+
+        $before = $count($atUtc->subDay(), $atUtc->addSecond());
+        $after = $count($atUtc->subSecond(), $atUtc->addDay());
+        if (max($before, $after) + 1 > $limit) {
+            return 'Batas '.SocialPost::PLATFORM_LABELS[$platform]." lewat API adalah {$limit} posting dalam 24 jam, dan sudah ada ".max($before, $after).' jadwal di sekitar jam ini. Pilih tanggal lain.';
         }
 
         return null;

@@ -118,7 +118,7 @@ export function AccessRequestsCard({
                                                 })
                                             }
                                             placeholder="Catatan (opsional)"
-                                            className="h-8 w-44 rounded-lg border border-border-subtle bg-surface px-2 text-xs outline-none focus:border-navy"
+                                            className="h-8 w-full rounded-lg border border-border-subtle bg-surface px-2 text-xs outline-none focus:border-navy sm:w-44"
                                         />
                                         <button
                                             type="button"
@@ -186,14 +186,14 @@ export function PermissionMatrixCard({
             subtitle="Semua peran bisa melihat data, tapi hanya akun yang dicentang yang boleh mengubah. Tanpa izin, pengguna akan diminta mengajukan akses."
         >
             <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="w-full min-w-[680px] text-left text-xs">
                     <thead className="border-b border-border-subtle text-[11px] font-semibold text-text-muted">
                         <tr>
-                            <th className="py-2.5 pr-3">Akun</th>
+                            <th className="py-2.5 pr-3 whitespace-nowrap">Akun</th>
                             {options.map((o) => (
                                 <th
                                     key={o.value}
-                                    className="px-2 py-2.5 text-center"
+                                    className="px-2 py-2.5 text-center whitespace-nowrap"
                                     title={o.description}
                                 >
                                     {o.label}

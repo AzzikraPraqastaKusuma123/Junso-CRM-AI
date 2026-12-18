@@ -862,36 +862,36 @@ export function DailyTable({
 }) {
     return (
         <div className="max-h-64 overflow-auto rounded-lg border border-border-subtle">
-            <table className="w-full text-xs tabular-nums">
+            <table className="w-full min-w-[680px] text-xs tabular-nums">
                 <thead className="sticky top-0 bg-surface-muted text-[11px] text-text-muted">
                     <tr>
-                        <th className="px-2 py-1.5 text-left font-medium">
+                        <th className="px-2 py-1.5 text-left font-medium whitespace-nowrap">
                             Tanggal
                         </th>
-                        <th className="px-2 py-1.5 text-right font-medium">
+                        <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
                             LIVE
                         </th>
-                        <th className="px-2 py-1.5 text-right font-medium">
+                        <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
                             Durasi
                         </th>
-                        <th className="px-2 py-1.5 text-right font-medium">
+                        <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
                             View LIVE
                         </th>
-                        <th className="px-2 py-1.5 text-right font-medium">
+                        <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
                             Puncak
                         </th>
-                        <th className="px-2 py-1.5 text-right font-medium">
+                        <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
                             Pesanan
                         </th>
                         {financial && (
-                            <th className="px-2 py-1.5 text-right font-medium">
+                            <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
                                 Omzet LIVE
                             </th>
                         )}
-                        <th className="px-2 py-1.5 text-right font-medium">
+                        <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
                             View Konten
                         </th>
-                        <th className="px-2 py-1.5 text-right font-medium">
+                        <th className="px-2 py-1.5 text-right font-medium whitespace-nowrap">
                             Konten Baru
                         </th>
                     </tr>
@@ -983,7 +983,7 @@ export function ScheduleLiveForm({ onDone }: { onDone: () => void }) {
 
     return (
         <form
-            className="grid grid-cols-2 gap-2 border-b border-border-subtle bg-surface-muted/50 px-4 py-3 sm:grid-cols-6"
+            className="grid grid-cols-1 gap-2 border-b border-border-subtle bg-surface-muted/50 px-4 py-3 sm:grid-cols-6"
             onSubmit={(e) => {
                 e.preventDefault();
                 setBusy(true);
@@ -998,7 +998,7 @@ export function ScheduleLiveForm({ onDone }: { onDone: () => void }) {
                 });
             }}
         >
-            <Field label="Tanggal dan jam (WIB)" className="col-span-2">
+            <Field label="Tanggal dan jam (WIB)" className="sm:col-span-2">
                 <input
                     type="datetime-local"
                     required
@@ -1007,7 +1007,7 @@ export function ScheduleLiveForm({ onDone }: { onDone: () => void }) {
                     className={inputCls}
                 />
             </Field>
-            <Field label="Host" className="col-span-1 sm:col-span-2">
+            <Field label="Host" className="sm:col-span-2">
                 <input
                     required
                     maxLength={120}
@@ -1017,7 +1017,7 @@ export function ScheduleLiveForm({ onDone }: { onDone: () => void }) {
                     className={inputCls}
                 />
             </Field>
-            <Field label="Durasi (menit)" className="col-span-1 sm:col-span-2">
+            <Field label="Durasi (menit)" className="sm:col-span-2">
                 <input
                     type="number"
                     min={10}
@@ -1027,7 +1027,7 @@ export function ScheduleLiveForm({ onDone }: { onDone: () => void }) {
                     className={inputCls}
                 />
             </Field>
-            <Field label="Judul / tema" className="col-span-2 sm:col-span-3">
+            <Field label="Judul / tema" className="sm:col-span-3">
                 <input
                     maxLength={180}
                     value={form.title}
@@ -1036,7 +1036,7 @@ export function ScheduleLiveForm({ onDone }: { onDone: () => void }) {
                     className={inputCls}
                 />
             </Field>
-            <Field label="Link LIVE" className="col-span-2 sm:col-span-3">
+            <Field label="Link LIVE" className="sm:col-span-3">
                 <input
                     type="url"
                     maxLength={500}
@@ -1046,7 +1046,7 @@ export function ScheduleLiveForm({ onDone }: { onDone: () => void }) {
                     className={inputCls}
                 />
             </Field>
-            <div className="col-span-2 flex items-center justify-between gap-2 sm:col-span-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-6">
                 <p className="text-[11px] text-text-muted">
                     Owner dan karyawan diberi tahu sekarang dan 15 menit sebelum
                     LIVE.
@@ -1054,13 +1054,13 @@ export function ScheduleLiveForm({ onDone }: { onDone: () => void }) {
                 <button
                     type="submit"
                     disabled={busy || form.host_name.trim() === ""}
-                    className="h-8 shrink-0 rounded-lg bg-navy px-3 text-xs font-medium text-white hover:bg-navy-hover disabled:opacity-60"
+                    className="h-8 w-full shrink-0 rounded-lg bg-navy px-3 text-xs font-medium text-white hover:bg-navy-hover disabled:opacity-60 sm:w-auto"
                 >
                     {busy ? "Menyimpan..." : "Simpan jadwal"}
                 </button>
             </div>
             {error && (
-                <p className="col-span-2 text-xs text-rose-700 sm:col-span-6">
+                <p className="text-xs text-rose-700 sm:col-span-6">
                     {error}
                 </p>
             )}
@@ -1136,7 +1136,7 @@ export function LiveNowPanel({
                 )}
             </div>
 
-            <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
                 {stats.map((k) => (
                     <div
                         key={k.label}

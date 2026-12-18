@@ -27,6 +27,9 @@ class SocialPublishService
 
     private const BATCH = 5;
 
+    /** Persiapan video dibatasi per putaran agar unggahan besar tidak menunda jadwal yang sudah tiba. */
+    private const PREPARE_BATCH = 2;
+
     public function __construct(
         private readonly InstagramPublisher $instagram,
         private readonly FacebookPublisher $facebook,
@@ -50,11 +53,13 @@ class SocialPublishService
     }
 
     /**
-     * @return array{started: int, published: int, failed: int, waiting: int}
+     * Urutan tiap menit: yang sudah tiba jamnya didahulukan, baru menyiapkan video untuk jam berikutnya.
+     *
+     * @return array{started: int, published: int, failed: int, waiting: int, prepared: int}
      */
     public function run(): array
     {
-        $stats = ['started' => 0, 'published' => 0, 'failed' => 0, 'waiting' => 0];
+        $stats = ['started' => 0, 'published' => 0, 'failed' => 0, 'waiting' => 0, 'prepared' => 0];
 
         // 1. Unggahan yang terputus di tengah jalan.
         SocialPost::query()
@@ -76,7 +81,31 @@ class SocialPublishService
                 $stats[$this->checkOne($post)]++;
             });
 
-        // 3. Mulai jadwal yang sudah tiba jamnya.
+        // 3. Video yang sudah disiapkan dan tiba jamnya: Instagram diterbitkan sekarang,
+        //    Facebook dicek karena Facebook sendiri yang menayangkannya.
+        $ready = SocialPost::query()
+            ->where('status', SocialPost::PREPARED)
+            ->where('scheduled_at', '<=', now())
+            ->orderBy('scheduled_at')
+            ->limit(20)
+            ->pluck('id');
+
+        foreach ($ready as $id) {
+            $claimed = SocialPost::query()
+                ->whereKey($id)
+                ->where('status', SocialPost::PREPARED)
+                ->update(['status' => SocialPost::PROCESSING, 'started_at' => now()]);
+            if ($claimed !== 1) {
+                continue;
+            }
+
+            /** @var SocialPost $post */
+            $post = SocialPost::query()->with('item')->findOrFail($id);
+            $stats[$this->checkOne($post)]++;
+        }
+
+        // 4. Mulai jadwal yang sudah tiba jamnya tapi belum disiapkan, misalnya TikTok
+        //    atau jadwal yang dibuat terlalu dekat dengan jam tayang.
         $due = SocialPost::query()
             ->where('status', SocialPost::SCHEDULED)
             ->where('scheduled_at', '<=', now())
@@ -107,7 +136,116 @@ class SocialPublishService
             }
         }
 
+        // 5. Siapkan video untuk jadwal berikutnya agar tayang tepat jamnya.
+        $stats['prepared'] = $this->prepareUpcoming($stats);
+
         return $stats;
+    }
+
+    /**
+     * Unggah lebih awal video Instagram dan Facebook yang jamnya sudah dekat.
+     *
+     * @param  array<string, int>  $stats
+     */
+    private function prepareUpcoming(array &$stats): int
+    {
+        $candidates = collect();
+        foreach ([SocialPost::INSTAGRAM, SocialPost::FACEBOOK] as $platform) {
+            $publisher = $this->publisher($platform);
+            if (! $publisher instanceof PreparablePublisher) {
+                continue;
+            }
+            $candidates = $candidates->merge(SocialPost::query()
+                ->where('status', SocialPost::SCHEDULED)
+                ->where('platform', $platform)
+                ->where('scheduled_at', '>', now()->addMinutes($publisher->prepareMinLeadMinutes()))
+                ->where('scheduled_at', '<=', now()->addMinutes($publisher->prepareWindowMinutes()))
+                ->get(['id', 'scheduled_at']));
+        }
+
+        $prepared = 0;
+        foreach ($candidates->sortBy('scheduled_at')->take(self::PREPARE_BATCH) as $candidate) {
+            $claimed = SocialPost::query()
+                ->whereKey($candidate->id)
+                ->where('status', SocialPost::SCHEDULED)
+                ->update([
+                    'status' => SocialPost::PUBLISHING,
+                    'started_at' => now(),
+                    'last_error' => null,
+                    'attempts' => DB::raw('attempts + 1'),
+                ]);
+            if ($claimed !== 1) {
+                continue;
+            }
+
+            /** @var SocialPost $post */
+            $post = SocialPost::query()->with('item')->findOrFail($candidate->id);
+            /** @var PreparablePublisher $publisher */
+            $publisher = $this->publisher($post->platform);
+
+            $video = ContentPlannerVideo::query()->where('content_planner_item_id', $post->content_planner_item_id)->first();
+            if ($video === null || ! is_file($video->fullPath())) {
+                $this->fail($post, 'File video konten ini tidak ditemukan. Unggah ulang videonya lalu tekan Coba lagi.');
+                $stats['failed']++;
+
+                continue;
+            }
+            if (! $publisher->ready()) {
+                $this->fail($post, $post->label().' belum tersambung untuk posting. Administrator perlu menyambungkannya di Setelan API.');
+                $stats['failed']++;
+
+                continue;
+            }
+
+            try {
+                $publisher->prepare($post, $video);
+                $post->forceFill(['status' => SocialPost::PREPARED])->save();
+                $prepared++;
+            } catch (Throwable $e) {
+                $this->fail($post, $e->getMessage());
+                $stats['failed']++;
+            }
+        }
+
+        return $prepared;
+    }
+
+    /**
+     * Lepas video yang sudah disiapkan agar jadwalnya bisa diubah atau dibatalkan.
+     * Mengembalikan pesan error bila platform menolak, atau null bila berhasil.
+     */
+    public function releasePrepared(SocialPost $post, string $nextStatus = SocialPost::SCHEDULED): ?string
+    {
+        if ($post->scheduled_at->lte(now()->addMinute())) {
+            return 'Video '.$post->label().' akan tayang kurang dari 1 menit lagi, jadi sudah tidak bisa diubah atau dibatalkan.';
+        }
+
+        $locked = SocialPost::query()
+            ->whereKey($post->id)
+            ->where('status', SocialPost::PREPARED)
+            ->update(['status' => SocialPost::PUBLISHING]);
+        if ($locked !== 1) {
+            return 'Status jadwal ini baru saja berubah. Muat ulang lalu coba lagi.';
+        }
+
+        $publisher = $this->publisher($post->platform);
+        try {
+            if ($publisher instanceof PreparablePublisher) {
+                $publisher->release($post);
+            }
+        } catch (Throwable $e) {
+            SocialPost::query()->whereKey($post->id)->update(['status' => SocialPost::PREPARED]);
+
+            return 'Video yang sudah disiapkan di '.$post->label().' gagal dibatalkan: '.mb_substr($e->getMessage(), 0, 200).' Coba lagi sebentar lagi.';
+        }
+
+        $post->forceFill([
+            'status' => $nextStatus,
+            'external_id' => null,
+            'started_at' => null,
+        ])->save();
+
+        return null;
     }
 
     /** @return 'published'|'failed'|'waiting' */
@@ -183,7 +321,7 @@ class SocialPublishService
 
         $remaining = SocialPost::query()
             ->where('content_planner_item_id', $item->id)
-            ->whereIn('status', [SocialPost::SCHEDULED, SocialPost::PUBLISHING, SocialPost::PROCESSING])
+            ->whereIn('status', SocialPost::PENDING)
             ->exists();
 
         $changes = [];

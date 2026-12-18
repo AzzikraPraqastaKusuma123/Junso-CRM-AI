@@ -379,7 +379,7 @@ export function ScheduleBoard({
 
 function Legend() {
     return (
-        <div className="hidden flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-muted md:flex">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-text-muted">
             {LEGEND.map((l) => (
                 <span
                     key={l.status}
@@ -621,7 +621,7 @@ function WeekView({
                                                             }
                                                             aria-label="Atur jadwal & jam"
                                                             title="Edit jadwal & jam"
-                                                            className="rounded p-0.5 opacity-60 hover:bg-black/5 hover:opacity-100 sm:opacity-0 sm:group-hover:opacity-70"
+                                                            className="rounded p-0.5 opacity-75 hover:bg-black/5 hover:opacity-100 lg:opacity-0 lg:group-hover:opacity-70"
                                                         >
                                                             <Pencil className="h-3 w-3" />
                                                         </button>
@@ -667,9 +667,15 @@ function TimelineView({
         [schedule.from, schedule.span],
     );
     const dayWidth = DAY_WIDTH[schedule.span] ?? 48;
-    const [nameWidth] = useState(() =>
+    const [nameWidth, setNameWidth] = useState(() =>
         typeof window !== "undefined" && window.innerWidth < 640 ? 116 : 168,
     );
+    useEffect(() => {
+        const onResize = () =>
+            setNameWidth(window.innerWidth < 640 ? 116 : 168);
+        window.addEventListener("resize", onResize);
+        return () => window.removeEventListener("resize", onResize);
+    }, []);
 
     const groups = useMemo(() => {
         const map = new Map<string, ScheduleItem[]>();
@@ -911,9 +917,15 @@ function TimelineView({
                                                 onClick={() => onEdit(it)}
                                                 aria-label="Atur jadwal & jam"
                                                 title="Edit jadwal & jam"
-                                                className="absolute z-[6] rounded p-1 text-text-muted hover:bg-surface hover:text-navy"
+                                                className="absolute z-[6] rounded bg-surface/85 p-1 text-text-muted backdrop-blur-2xs hover:bg-surface hover:text-navy"
                                                 style={{
-                                                    left: left + width + 2,
+                                                    left: Math.min(
+                                                        left + width + 2,
+                                                        nameWidth +
+                                                            dayWidth *
+                                                                schedule.span -
+                                                            24,
+                                                    ),
                                                 }}
                                             >
                                                 <Pencil className="h-3 w-3" />
@@ -1163,7 +1175,7 @@ function ScheduleFormModal(props: ScheduleFormModalProps) {
                     </>
                 )}
 
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <label className="block">
                         <span className="mb-1 block text-[11px] font-semibold text-text-muted">
                             Tanggal mulai

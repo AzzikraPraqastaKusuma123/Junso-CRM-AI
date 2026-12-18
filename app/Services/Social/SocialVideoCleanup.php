@@ -33,7 +33,7 @@ class SocialVideoCleanup
 
     private function finishedVideos(): int
     {
-        $pending = [SocialPost::SCHEDULED, SocialPost::PUBLISHING, SocialPost::PROCESSING];
+        $pending = SocialPost::PENDING;
         $cutoff = now()->subDays(self::RETENTION_DAYS);
 
         $videos = ContentPlannerVideo::query()

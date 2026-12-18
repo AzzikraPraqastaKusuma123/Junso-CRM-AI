@@ -153,6 +153,19 @@ export default function KaryawanDashboard() {
                     description="Pesanan yang perlu dikemas, tugas dari Owner, dan stok yang perlu dicek."
                     actions={
                         <>
+                            <button
+                                type="button"
+                                disabled={syncingAll}
+                                onClick={handleSyncAll}
+                                className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
+                            >
+                                <RefreshCw
+                                    className={`h-3.5 w-3.5 ${syncingAll ? "animate-spin" : ""}`}
+                                />
+                                {syncingAll
+                                    ? "Menyinkronkan…"
+                                    : "Sinkron pesanan"}
+                            </button>
                             <Link
                                 href="/orders?open=manual"
                                 className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
@@ -188,19 +201,6 @@ export default function KaryawanDashboard() {
                                 <ClipboardCheck className="h-4 w-4" />
                                 Tugas
                             </Link>
-                            <button
-                                type="button"
-                                disabled={syncingAll}
-                                onClick={handleSyncAll}
-                                className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
-                            >
-                                <RefreshCw
-                                    className={`h-3.5 w-3.5 ${syncingAll ? "animate-spin" : ""}`}
-                                />
-                                {syncingAll
-                                    ? "Menyinkronkan…"
-                                    : "Sinkron pesanan"}
-                            </button>
                         </>
                     }
                 />
@@ -653,7 +653,9 @@ export default function KaryawanDashboard() {
                     </SectionCard>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+                <div
+                    className={`grid grid-cols-1 gap-3.5 ${salesSnapshot ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}
+                >
                     <SectionCard
                         title="Stok Hampir Habis"
                         action={
@@ -679,7 +681,7 @@ export default function KaryawanDashboard() {
                                         <span className="truncate pr-2 font-semibold">
                                             {item.sku} — {item.name}
                                         </span>
-                                        <span className="tabular-nums font-semibold text-rose-700">
+                                        <span className="shrink-0 tabular-nums font-semibold whitespace-nowrap text-rose-700">
                                             Sisa {item.effective_stock} pcs
                                         </span>
                                     </div>
@@ -712,7 +714,7 @@ export default function KaryawanDashboard() {
                                         <span className="truncate pr-2 font-semibold text-text-primary">
                                             {m.product_name} ({m.sku})
                                         </span>
-                                        <span className="tabular-nums font-semibold text-navy">
+                                        <span className="shrink-0 tabular-nums font-semibold whitespace-nowrap text-navy">
                                             {m.qty} pcs keluar
                                         </span>
                                     </div>

@@ -295,7 +295,7 @@ export default function CustomersIndex() {
 
                 {/* Tabel Desktop */}
                 <div className="hidden overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-xs md:block">
-                    <table className="w-full text-left text-xs">
+                    <table className="w-full min-w-[780px] text-left text-xs">
                         <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11px] font-semibold text-text-muted">
                             <tr>
                                 <th className="px-4 py-3">Pembeli</th>
@@ -421,56 +421,86 @@ export default function CustomersIndex() {
 
                 {/* Kartu Mobile (< md) */}
                 <div className="space-y-3 md:hidden">
-                    {customers.data.map((c) => (
-                        <div
-                            key={c.id}
-                            className="rounded-2xl border border-border-subtle bg-surface p-4"
-                        >
-                            <div className="flex items-start justify-between gap-2">
-                                <div>
-                                    <Link
-                                        href={`/customers/${c.id}`}
-                                        className="text-sm font-semibold text-navy hover:underline"
-                                    >
-                                        {c.name}
-                                    </Link>
-                                    <p className="text-[11px] text-text-muted">
-                                        {c.phone_normalized || "—"} ·{" "}
-                                        {c.city || "—"}
-                                    </p>
-                                </div>
-                                <span
-                                    className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${rfmBadgeClass(c.rfm_segment)}`}
-                                >
-                                    {c.rfm_label}
-                                </span>
-                            </div>
-                            <div className="mt-2.5 flex items-center justify-between gap-2 text-xs">
-                                <span className="text-text-muted">
-                                    {c.orders_count} pesanan
-                                </span>
-                                <div className="flex items-center gap-2">
-                                    {c.wa_url && (
-                                        <a
-                                            href={c.wa_url}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white"
-                                        >
-                                            <MessageCircle className="h-3 w-3" />
-                                            Chat WA
-                                        </a>
-                                    )}
-                                    <Link
-                                        href={`/customers/${c.id}`}
-                                        className="font-semibold text-navy hover:underline"
-                                    >
-                                        Lihat Profil →
-                                    </Link>
-                                </div>
-                            </div>
+                    {customers.data.length === 0 ? (
+                        <div className="rounded-2xl border border-border-subtle bg-surface p-8 text-center text-xs text-text-muted">
+                            Belum ada data pembeli pada filter ini.
                         </div>
-                    ))}
+                    ) : (
+                        customers.data.map((c) => (
+                            <div
+                                key={c.id}
+                                className="rounded-2xl border border-border-subtle bg-surface p-4"
+                            >
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                        <Link
+                                            href={`/customers/${c.id}`}
+                                            className="text-sm font-semibold text-navy hover:underline"
+                                        >
+                                            {c.name}
+                                        </Link>
+                                        <p className="text-[11px] text-text-muted">
+                                            {c.phone_normalized || "—"} ·{" "}
+                                            {c.city || "—"}
+                                        </p>
+                                        {(c.member_no || c.skin_type) && (
+                                            <p className="mt-0.5 text-[11px] text-text-muted">
+                                                {c.member_no
+                                                    ? `VIP #${c.member_no} (${c.points_balance} poin)`
+                                                    : ""}
+                                                {c.member_no && c.skin_type
+                                                    ? " · "
+                                                    : ""}
+                                                {c.skin_type || ""}
+                                            </p>
+                                        )}
+                                    </div>
+                                    <span
+                                        className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${rfmBadgeClass(c.rfm_segment)}`}
+                                    >
+                                        {c.rfm_label}
+                                    </span>
+                                </div>
+                                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    <div className="text-text-muted">
+                                        <span>{c.orders_count} pesanan</span>
+                                        {canViewReports &&
+                                        c.total_spent !== null ? (
+                                            <span className="font-semibold text-text-primary">
+                                                {" "}
+                                                · {formatRupiah(c.total_spent)}
+                                            </span>
+                                        ) : null}
+                                        {c.last_order_at ? (
+                                            <span className="block text-[11px] text-text-muted">
+                                                Terakhir:{" "}
+                                                {formatDateTime(c.last_order_at)}
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        {c.wa_url && (
+                                            <a
+                                                href={c.wa_url}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white"
+                                            >
+                                                <MessageCircle className="h-3 w-3" />
+                                                Chat WA
+                                            </a>
+                                        )}
+                                        <Link
+                                            href={`/customers/${c.id}`}
+                                            className="font-semibold text-navy hover:underline"
+                                        >
+                                            Lihat Profil →
+                                        </Link>
+                                    </div>
+                                </div>
+                            </div>
+                        ))
+                    )}
                 </div>
 
                 <Pagination

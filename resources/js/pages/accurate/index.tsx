@@ -141,7 +141,7 @@ export default function AccurateIndex() {
                     title="Accurate dan Analisis AI"
                     description="Impor file Excel dari Accurate Online, lalu minta AI membaca omzet, produk, pelanggan, dan biaya."
                     actions={
-                        <div className="flex flex-wrap gap-2">
+                        <>
                             <button
                                 type="button"
                                 onClick={() =>
@@ -149,7 +149,7 @@ export default function AccurateIndex() {
                                         setShowImport(true),
                                     )
                                 }
-                                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary hover:border-navy hover:text-navy"
+                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary hover:border-navy hover:text-navy"
                             >
                                 <Upload className="h-3.5 w-3.5" />
                                 Impor file Accurate
@@ -165,7 +165,7 @@ export default function AccurateIndex() {
                                           ? "Belum ada data Accurate di periode ini"
                                           : undefined
                                 }
-                                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-50"
+                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-50"
                             >
                                 <Sparkles
                                     className={`h-3.5 w-3.5 ${analyzing ? "animate-pulse" : ""}`}
@@ -174,12 +174,12 @@ export default function AccurateIndex() {
                                     ? "AI sedang membaca data..."
                                     : "Analisis dengan AI"}
                             </button>
-                        </div>
+                        </>
                     }
                 />
 
                 <div
-                    className="flex flex-wrap gap-1.5"
+                    className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3 sm:mx-0 sm:flex-wrap sm:px-0 *:shrink-0"
                     role="tablist"
                     aria-label="Periode"
                 >
@@ -201,7 +201,7 @@ export default function AccurateIndex() {
                     ))}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-5">
+                <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-5 [&>*:last-child]:col-span-2 md:[&>*:last-child]:col-span-1">
                     <Kpi label="Faktur" value={num(facts.jumlah_faktur)} />
                     <Kpi
                         label="Omzet faktur"

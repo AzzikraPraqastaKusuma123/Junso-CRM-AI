@@ -7,16 +7,32 @@ use App\Models\SocialPost;
 use GuzzleHttp\Psr7\Utils;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
+use Throwable;
 
 /**
- * Reels Halaman Facebook: start, unggah ke rupload.facebook.com, finish dengan video_state=PUBLISHED,
- * lalu cek status sampai tayang. Reels Facebook hanya untuk video 3 sampai 90 detik.
+ * Reels Halaman Facebook: start, unggah ke rupload.facebook.com, lalu finish.
+ * Agar tayang tepat jamnya, video diunggah lebih awal dengan jadwal bawaan Facebook
+ * (video_state=SCHEDULED dan scheduled_publish_time), sehingga Facebook sendiri yang
+ * menayangkannya walau server CRM sedang sibuk. Facebook mensyaratkan jadwal lebih dari
+ * 10 menit dari sekarang; bila kurang, video diposting biasa saat jamnya tiba.
+ * Reels Facebook: 3 sampai 90 detik, resolusi minimal 540x960, rasio antara 16:9 dan 9:16.
  */
-class FacebookPublisher implements SocialPublisher
+class FacebookPublisher implements PreparablePublisher
 {
     public const MIN_SECONDS = 3;
 
     public const MAX_SECONDS = 90;
+
+    /** Sisi pendek dan sisi panjang minimal video, setara 540x960. */
+    public const MIN_SHORT_SIDE = 540;
+
+    public const MIN_LONG_SIDE = 960;
+
+    /** Batas resmi Reels lewat API per Halaman dalam 24 jam. */
+    public const DAILY_LIMIT = 30;
+
+    /** Facebook menolak jadwal yang kurang dari 10 menit dari sekarang; diberi cadangan 1 menit. */
+    private const SCHEDULE_MIN_SECONDS = 11 * 60;
 
     public function __construct(private readonly MetaConnectionService $meta) {}
 
@@ -25,9 +41,75 @@ class FacebookPublisher implements SocialPublisher
         return $this->meta->canPublishFacebook();
     }
 
+    public function prepareWindowMinutes(): int
+    {
+        return 60;
+    }
+
+    /** Sisa waktu untuk mengunggah sebelum batas 10 menit Facebook. */
+    public function prepareMinLeadMinutes(): int
+    {
+        return 20;
+    }
+
+    public function prepare(SocialPost $post, ContentPlannerVideo $video): void
+    {
+        $page = $this->page();
+        $videoId = $this->upload($post, $video, $page);
+
+        $publishAt = $post->scheduled_at->getTimestamp();
+        if ($publishAt - now()->getTimestamp() < self::SCHEDULE_MIN_SECONDS) {
+            $this->deleteQuietly($videoId, $page);
+            $post->forceFill(['external_id' => null])->save();
+
+            throw new RuntimeException('Unggahan ke Facebook terlalu lama sehingga jadwal bawaan Facebook tidak sempat dipasang. Ubah jam tayang minimal 20 menit dari sekarang lalu simpan lagi.');
+        }
+
+        $this->meta->json(Http::timeout(30)->asForm()->post($this->meta->graphUrl($page['id'].'/video_reels'), array_filter([
+            'upload_phase' => 'finish',
+            'video_id' => $videoId,
+            'video_state' => 'SCHEDULED',
+            'scheduled_publish_time' => $publishAt,
+            'description' => $post->caption !== null && $post->caption !== '' ? $post->caption : null,
+            'access_token' => $page['token'],
+        ], fn ($v) => $v !== null)));
+    }
+
+    /** Hapus video terjadwal di Facebook agar tidak ikut tayang. */
+    public function release(SocialPost $post): void
+    {
+        $videoId = (string) ($post->external_id ?? '');
+        if ($videoId === '') {
+            return;
+        }
+        $page = $this->page();
+
+        $this->meta->json(Http::timeout(20)->delete($this->meta->graphUrl($videoId).'?'.http_build_query([
+            'access_token' => $page['token'],
+        ])));
+    }
+
     public function start(SocialPost $post, ContentPlannerVideo $video): void
     {
         $page = $this->page();
+        $videoId = $this->upload($post, $video, $page);
+
+        $this->meta->json(Http::timeout(30)->asForm()->post($this->meta->graphUrl($page['id'].'/video_reels'), array_filter([
+            'upload_phase' => 'finish',
+            'video_id' => $videoId,
+            'video_state' => 'PUBLISHED',
+            'description' => $post->caption !== null && $post->caption !== '' ? $post->caption : null,
+            'access_token' => $page['token'],
+        ], fn ($v) => $v !== null)));
+    }
+
+    /**
+     * Langkah start dan unggah file. Mengisi external_id.
+     *
+     * @param  array{id: string, token: string}  $page
+     */
+    private function upload(SocialPost $post, ContentPlannerVideo $video, array $page): string
+    {
 
         $started = $this->meta->json(Http::timeout(30)->asJson()->post($this->meta->graphUrl($page['id'].'/video_reels'), [
             'upload_phase' => 'start',
@@ -67,13 +149,17 @@ class FacebookPublisher implements SocialPublisher
 
         $post->forceFill(['external_id' => $videoId])->save();
 
-        $this->meta->json(Http::timeout(30)->asForm()->post($this->meta->graphUrl($page['id'].'/video_reels'), array_filter([
-            'upload_phase' => 'finish',
-            'video_id' => $videoId,
-            'video_state' => 'PUBLISHED',
-            'description' => $post->caption !== null && $post->caption !== '' ? $post->caption : null,
-            'access_token' => $page['token'],
-        ], fn ($v) => $v !== null)));
+        return $videoId;
+    }
+
+    /** @param  array{token: string}  $page */
+    private function deleteQuietly(string $videoId, array $page): void
+    {
+        try {
+            Http::timeout(20)->delete($this->meta->graphUrl($videoId).'?'.http_build_query(['access_token' => $page['token']]));
+        } catch (Throwable) {
+            // Video yang tidak pernah di-finish tidak tayang; cukup dicoba dihapus.
+        }
     }
 
     public function check(SocialPost $post): bool

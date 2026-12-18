@@ -91,7 +91,7 @@ export default function SyncLogsIndex() {
                             </p>
                         </div>
                         <div className="rounded-2xl border border-border-subtle bg-surface p-3.5">
-                            <p className="text-[11px] font-semibold text-text-muted">
+                            <p className="break-all text-[11px] font-semibold text-text-muted">
                                 Bridge Web ({syncSummary.web_source_url})
                             </p>
                             <p className="mt-1 text-sm font-semibold text-text-primary">
@@ -107,7 +107,7 @@ export default function SyncLogsIndex() {
                         onChange={(e) =>
                             navigate({ channel_id: e.target.value })
                         }
-                        className="rounded-xl border border-border-subtle bg-surface px-3 py-1.5 font-semibold outline-none focus:border-navy"
+                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 font-semibold outline-none focus:border-navy sm:w-auto"
                     >
                         <option value="all">Semua Toko</option>
                         {channels.map((c) => (
@@ -122,7 +122,7 @@ export default function SyncLogsIndex() {
                         onChange={(e) =>
                             navigate({ direction: e.target.value })
                         }
-                        className="rounded-xl border border-border-subtle bg-surface px-3 py-1.5 font-semibold outline-none focus:border-navy"
+                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 font-semibold outline-none focus:border-navy sm:w-auto"
                     >
                         <option value="all">Semua Arah</option>
                         <option value="inbound">Data Masuk (Inbound)</option>
@@ -134,7 +134,7 @@ export default function SyncLogsIndex() {
                     <select
                         value={filters.status}
                         onChange={(e) => navigate({ status: e.target.value })}
-                        className="rounded-xl border border-border-subtle bg-surface px-3 py-1.5 font-semibold outline-none focus:border-navy"
+                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 font-semibold outline-none focus:border-navy sm:w-auto"
                     >
                         <option value="all">Semua Status</option>
                         <option value="success">Berhasil</option>
@@ -150,7 +150,7 @@ export default function SyncLogsIndex() {
                         className="flex flex-1 gap-2 sm:max-w-xs sm:ml-auto"
                     >
                         <div className="relative flex-1">
-                            <Search className="absolute top-2 left-3 h-3.5 w-3.5 text-text-muted" />
+                            <Search className="absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
                             <input
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
@@ -230,32 +230,40 @@ export default function SyncLogsIndex() {
 
                 {/* Kartu Mobile (< md) */}
                 <div className="space-y-3 md:hidden">
-                    {logs.data.map((log) => (
-                        <div
-                            key={log.id}
-                            className="rounded-2xl border border-border-subtle bg-surface p-4 text-xs"
-                        >
-                            <div className="flex items-center justify-between gap-2">
-                                <span className="font-semibold text-text-primary">
-                                    {log.channel_name} ·{" "}
-                                    {humanDirection(log.direction)}
-                                </span>
-                                <span
-                                    className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(log.status)}`}
-                                >
-                                    {humanStatus(log.status)}
-                                </span>
-                            </div>
-                            <p className="mt-1 font-mono text-[11px] text-navy">
-                                {log.topic}
-                                {log.external_id ? ` (${log.external_id})` : ""}
-                            </p>
-                            <p className="mt-1 text-[11px] text-text-muted">
-                                {log.message || "—"} ·{" "}
-                                {formatDateTime(log.created_at)}
-                            </p>
+                    {logs.data.length === 0 ? (
+                        <div className="rounded-2xl border border-border-subtle bg-surface p-8 text-center text-xs text-text-muted">
+                            Belum ada log sinkronisasi untuk filter ini.
                         </div>
-                    ))}
+                    ) : (
+                        logs.data.map((log) => (
+                            <div
+                                key={log.id}
+                                className="rounded-2xl border border-border-subtle bg-surface p-4 text-xs"
+                            >
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="font-semibold text-text-primary">
+                                        {log.channel_name} ·{" "}
+                                        {humanDirection(log.direction)}
+                                    </span>
+                                    <span
+                                        className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(log.status)}`}
+                                    >
+                                        {humanStatus(log.status)}
+                                    </span>
+                                </div>
+                                <p className="mt-1 break-all font-mono text-[11px] text-navy">
+                                    {log.topic}
+                                    {log.external_id
+                                        ? ` (${log.external_id})`
+                                        : ""}
+                                </p>
+                                <p className="mt-1 break-words text-[11px] text-text-muted">
+                                    {log.message || "—"} ·{" "}
+                                    {formatDateTime(log.created_at)}
+                                </p>
+                            </div>
+                        ))
+                    )}
                 </div>
 
                 <Pagination links={logs.links} lastPage={logs.last_page} />

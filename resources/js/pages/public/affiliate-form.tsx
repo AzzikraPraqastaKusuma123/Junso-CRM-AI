@@ -1,12 +1,27 @@
 import { Head, useForm, usePage } from "@inertiajs/react";
-import { CheckCircle2, Lock, Send, ShieldCheck, Sparkles } from "lucide-react";
+import {
+    CheckCircle2,
+    ImagePlus,
+    Lock,
+    Send,
+    ShieldCheck,
+    Sparkles,
+    X,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
 
 type FormField = {
     key: string;
     label: string;
-    type: "text" | "textarea" | "number" | "phone" | "select" | "checkbox";
+    type:
+        | "text"
+        | "textarea"
+        | "number"
+        | "phone"
+        | "select"
+        | "checkbox"
+        | "image";
     placeholder?: string;
     helper?: string;
     required?: boolean;
@@ -40,7 +55,9 @@ export default function PublicAffiliateForm() {
     const initialAnswers = useMemo(() => {
         const obj: Record<string, string | boolean> = {};
         cfg.fields.forEach((f) => {
-            obj[f.key] = f.type === "checkbox" ? false : "";
+            if (f.type !== "image") {
+                obj[f.key] = f.type === "checkbox" ? false : "";
+            }
         });
         return obj;
     }, [cfg.fields]);
@@ -49,14 +66,19 @@ export default function PublicAffiliateForm() {
         access_code: string;
         website_url: string;
         answers: Record<string, string | boolean>;
+        files: Record<string, File[]>;
     }>({
         access_code: "",
         website_url: "",
         answers: initialAnswers,
+        files: {},
     });
 
     const requiredFields = cfg.fields.filter((f) => f.required);
     const completedRequired = requiredFields.filter((f) => {
+        if (f.type === "image") {
+            return (form.data.files[f.key]?.length ?? 0) > 0;
+        }
         const val = form.data.answers[f.key];
         if (f.type === "checkbox") return val === true;
         return String(val ?? "").trim() !== "";
@@ -73,16 +95,27 @@ export default function PublicAffiliateForm() {
         });
     };
 
+    const setFieldFiles = (key: string, nextFiles: File[]) => {
+        form.setData("files", {
+            ...form.data.files,
+            [key]: nextFiles.slice(0, 3),
+        });
+    };
+
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         form.post(`/f/${cfg.slug}`, {
             preserveScroll: true,
+            forceFormData: true,
         });
     };
 
     const fieldError = (key: string): string | undefined => {
         const errs = form.errors as Record<string, string | undefined>;
-        return errs[`answers.${key}`];
+        const nestedFileErr = Object.entries(errs).find(([k]) =>
+            k.startsWith(`files.${key}.`),
+        )?.[1];
+        return errs[`answers.${key}`] ?? errs[`files.${key}`] ?? nestedFileErr;
     };
 
     const submittedSuccess = Boolean(flash?.success);
@@ -332,6 +365,99 @@ export default function PublicAffiliateForm() {
                                                     ),
                                                 )}
                                             </select>
+                                        ) : field.type === "image" ? (
+                                            <div className="space-y-2.5">
+                                                <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-4 py-4 text-center transition-colors hover:border-[#09103A]/50 hover:bg-slate-50">
+                                                    <ImagePlus className="h-5 w-5 text-[#09103A]" />
+                                                    <span className="text-xs font-semibold text-[#09103A]">
+                                                        {(form.data.files[
+                                                            field.key
+                                                        ]?.length ?? 0) > 0
+                                                            ? `${form.data.files[field.key].length} gambar dipilih (maks 3)`
+                                                            : "Pilih gambar dari galeri (maks 3)"}
+                                                    </span>
+                                                    <span className="text-[11px] text-slate-500">
+                                                        JPG, PNG, WEBP, atau HEIC
+                                                    </span>
+                                                    <input
+                                                        type="file"
+                                                        multiple
+                                                        accept="image/*,.heic,.heif"
+                                                        required={
+                                                            field.required &&
+                                                            (form.data.files[
+                                                                field.key
+                                                            ]?.length ?? 0) ===
+                                                                0
+                                                        }
+                                                        onChange={(e) => {
+                                                            const picked =
+                                                                Array.from(
+                                                                    e.target
+                                                                        .files ??
+                                                                        [],
+                                                                );
+                                                            const merged = [
+                                                                ...(form.data
+                                                                    .files[
+                                                                    field.key
+                                                                ] ?? []),
+                                                                ...picked,
+                                                            ];
+                                                            setFieldFiles(
+                                                                field.key,
+                                                                merged,
+                                                            );
+                                                        }}
+                                                        className="sr-only"
+                                                    />
+                                                </label>
+                                                {(form.data.files[field.key]
+                                                    ?.length ?? 0) > 0 && (
+                                                    <div className="flex flex-wrap gap-2">
+                                                        {form.data.files[
+                                                            field.key
+                                                        ].map((f, idx) => (
+                                                            <span
+                                                                key={`${f.name}-${idx}`}
+                                                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700"
+                                                            >
+                                                                <span className="max-w-[160px] truncate">
+                                                                    {f.name}
+                                                                </span>
+                                                                <button
+                                                                    type="button"
+                                                                    aria-label={`Hapus ${f.name}`}
+                                                                    onClick={() =>
+                                                                        setFieldFiles(
+                                                                            field.key,
+                                                                            (
+                                                                                form
+                                                                                    .data
+                                                                                    .files[
+                                                                                    field
+                                                                                        .key
+                                                                                ] ??
+                                                                                []
+                                                                            ).filter(
+                                                                                (
+                                                                                    _,
+                                                                                    i,
+                                                                                ) =>
+                                                                                    i !==
+                                                                                    idx,
+                                                                            ),
+                                                                        )
+                                                                    }
+                                                                    className="text-slate-400 hover:text-rose-600"
+                                                                >
+                                                                    <X className="h-3.5 w-3.5" />
+                                                                </button>
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
                                         ) : field.type === "checkbox" ? (
                                             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 transition-colors hover:border-[#09103A]/30">
                                                 <input

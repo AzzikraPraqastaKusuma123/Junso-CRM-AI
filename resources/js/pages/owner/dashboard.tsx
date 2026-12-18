@@ -350,31 +350,33 @@ export default function OwnerDashboard() {
                             label="Periode"
                             stretch
                         />
-                        <a
-                            href={`/reports/export?mode=${granularity}&period=${period}`}
-                            className={`${btnSecondary} flex-1 justify-center sm:flex-none`}
-                        >
-                            <Download className="h-4 w-4" />
-                            Ekspor
-                        </a>
-                        <Link
-                            href={`/reports/executive-print?period=${period}`}
-                            className={`${btnSecondary} flex-1 justify-center sm:flex-none`}
-                        >
-                            <Printer className="h-4 w-4" />
-                            Cetak PDF
-                        </Link>
-                        <button
-                            type="button"
-                            onClick={syncOrders}
-                            disabled={syncing}
-                            className={`${btnPrimary} flex-[2] justify-center sm:flex-none`}
-                        >
-                            <RefreshCw
-                                className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`}
-                            />
-                            {syncing ? "Menyinkronkan" : "Sinkron pesanan"}
-                        </button>
+                        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+                            <a
+                                href={`/reports/export?mode=${granularity}&period=${period}`}
+                                className={`${btnSecondary} justify-center`}
+                            >
+                                <Download className="h-4 w-4" />
+                                Ekspor
+                            </a>
+                            <Link
+                                href={`/reports/executive-print?period=${period}`}
+                                className={`${btnSecondary} justify-center`}
+                            >
+                                <Printer className="h-4 w-4" />
+                                Cetak PDF
+                            </Link>
+                            <button
+                                type="button"
+                                onClick={syncOrders}
+                                disabled={syncing}
+                                className={`${btnPrimary} col-span-2 justify-center sm:col-span-1`}
+                            >
+                                <RefreshCw
+                                    className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`}
+                                />
+                                {syncing ? "Menyinkronkan" : "Sinkron pesanan"}
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -1222,9 +1224,9 @@ export default function OwnerDashboard() {
 /* ------------------------------------------------------------------ */
 
 const btnPrimary =
-    "inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-3.5 text-[13px] font-medium text-white shadow-xs transition-all duration-150 hover:bg-navy-hover hover:shadow-sm active:scale-[0.98] disabled:opacity-60";
+    "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-navy px-3.5 text-[13px] font-medium whitespace-nowrap text-white shadow-xs transition-all duration-150 hover:bg-navy-hover hover:shadow-sm active:scale-[0.98] disabled:opacity-60";
 const btnSecondary =
-    "inline-flex h-9 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary shadow-xs transition-all duration-150 hover:border-navy/30 hover:bg-surface-muted/60 active:scale-[0.98]";
+    "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-[13px] font-medium whitespace-nowrap text-text-primary shadow-xs transition-all duration-150 hover:border-navy/30 hover:bg-surface-muted/60 active:scale-[0.98]";
 
 function Segmented<T extends string>({
     options,
@@ -1246,9 +1248,9 @@ function Segmented<T extends string>({
         <div
             role="radiogroup"
             aria-label={label}
-            className={`rounded-lg border border-border-subtle bg-surface-muted/70 p-0.5 ${
+            className={`no-scrollbar max-w-full overflow-x-auto rounded-lg border border-border-subtle bg-surface-muted/70 p-0.5 ${
                 size === "sm" ? "h-8" : "h-9"
-            } ${stretch ? "flex w-full *:flex-1 *:px-1.5 sm:inline-flex sm:w-auto sm:*:flex-none sm:*:px-2.5" : "inline-flex"}`}
+            } ${stretch ? "flex w-full *:shrink-0 sm:inline-flex sm:w-auto sm:*:flex-none" : "inline-flex *:shrink-0"}`}
         >
             {options.map((opt) => {
                 const active = opt.key === value;

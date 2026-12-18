@@ -997,7 +997,7 @@ function AssistantIdentity({
         Array.from(e.dataTransfer.types).includes("Files");
 
     return (
-        <div className="flex flex-row items-center gap-4 lg:flex-col lg:items-start">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center lg:flex-col lg:items-start">
             <div
                 onDragOver={(e) => {
                     if (!hasFiles(e)) return;

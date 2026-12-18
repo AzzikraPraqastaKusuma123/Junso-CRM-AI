@@ -163,7 +163,7 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
     return (
         <div className="min-w-0">
             <dt className="text-[11px] text-text-muted">{label}</dt>
-            <dd className="truncate text-[13px] font-medium text-text-primary">
+            <dd className="text-[13px] font-medium break-words text-text-primary">
                 {value}
             </dd>
         </div>

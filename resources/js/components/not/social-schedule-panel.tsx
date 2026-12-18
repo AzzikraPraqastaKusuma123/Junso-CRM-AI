@@ -32,6 +32,7 @@ const PLATFORM_DOT: Record<Platform, string> = {
 const STATUS_STYLE: Record<string, string> = {
     scheduled: "border-sky-200 bg-sky-50 text-sky-800",
     publishing: "border-amber-200 bg-amber-50 text-amber-800",
+    prepared: "border-indigo-200 bg-indigo-50 text-indigo-800",
     processing: "border-amber-200 bg-amber-50 text-amber-800",
     published: "border-emerald-200 bg-emerald-50 text-emerald-800",
     failed: "border-rose-200 bg-rose-50 text-rose-700",
@@ -104,6 +105,10 @@ type SocialPayload = {
         facebook_min_seconds: number;
         facebook_max_seconds: number;
         instagram_max_seconds: number;
+        instagram_max_width: number;
+        facebook_min_short_side: number;
+        facebook_min_long_side: number;
+        daily_limit: Partial<Record<Platform, number>>;
         caption_max: Record<Platform, number>;
     };
 };
@@ -131,7 +136,13 @@ type Draft = {
     tiktok: TikTokSettings & { promo: boolean; consent: boolean };
 };
 
-const ACTIVE = ["scheduled", "publishing", "processing", "published"];
+const ACTIVE = [
+    "scheduled",
+    "publishing",
+    "prepared",
+    "processing",
+    "published",
+];
 
 const SOCIAL_CHANGED_EVENT = "social-schedule-changed";
 
@@ -280,6 +291,24 @@ function videoProblem(
     if (platform !== "tiktok" && !["mp4", "mov"].includes(video.extension)) {
         return `${PLATFORM_LABEL[platform]} hanya menerima video MP4 atau MOV.`;
     }
+    const w = video.width;
+    const h = video.height;
+    if (platform === "facebook" && w && h) {
+        const short = Math.min(w, h);
+        const long = Math.max(w, h);
+        if (
+            short < limits.facebook_min_short_side ||
+            long < limits.facebook_min_long_side
+        ) {
+            return `Resolusi video terlalu kecil untuk Reels Facebook: ${w}x${h}. Minimal 540x960, disarankan 1080x1920.`;
+        }
+        if (long / short > 16 / 9 + 0.01) {
+            return `Rasio video ${w}x${h} tidak diterima Reels Facebook. Rasio harus antara 16:9 dan 9:16, disarankan tegak 9:16.`;
+        }
+    }
+    if (platform === "instagram" && w && w > limits.instagram_max_width) {
+        return `Lebar video Reels Instagram maksimal ${limits.instagram_max_width} piksel. Video ini ${w} piksel.`;
+    }
     const d = video.duration;
     if (d === null) return null;
     if (
@@ -344,7 +373,7 @@ export function SocialSchedulePanel({
 
     // Selama ada video yang diproses platform, segarkan status tiap 20 detik.
     const hasRunning = !!data?.posts.some((p) =>
-        ["publishing", "processing"].includes(p.status),
+        ["publishing", "prepared", "processing"].includes(p.status),
     );
     useEffect(() => {
         if (!hasRunning) return;
@@ -540,9 +569,11 @@ export function SocialSchedulePanel({
                                         </button>
                                     )}
                                     {editable &&
-                                        ["scheduled", "failed"].includes(
-                                            p.status,
-                                        ) && (
+                                        [
+                                            "scheduled",
+                                            "prepared",
+                                            "failed",
+                                        ].includes(p.status) && (
                                             <button
                                                 type="button"
                                                 onClick={() =>
@@ -550,7 +581,9 @@ export function SocialSchedulePanel({
                                                         "POST",
                                                         `${base}/posts/${p.id}/cancel`,
                                                         `Jadwal ${p.label} dibatalkan.`,
-                                                        `Batalkan jadwal posting ${p.label}?`,
+                                                        p.status === "prepared"
+                                                            ? `Video sudah disiapkan di ${p.label}. Batalkan jadwalnya? CRM juga akan menghapus video yang sudah disiapkan di ${p.label} agar tidak ikut tayang.`
+                                                            : `Batalkan jadwal posting ${p.label}?`,
                                                     )
                                                 }
                                                 className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] font-semibold text-rose-700"
@@ -1174,6 +1207,26 @@ function ScheduleForm({
                 )}
             </div>
 
+            {selected.some((p) => p !== "tiktok") && (
+                <div className="rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] text-indigo-900">
+                    <p>
+                        Agar tayang tepat jamnya, CRM menyiapkan video lebih
+                        awal: Instagram 30 menit dan Facebook sampai 60 menit
+                        sebelum jam tayang. Jadwal yang sudah disiapkan masih
+                        bisa diubah atau dibatalkan sampai 1 menit sebelum
+                        tayang.
+                    </p>
+                    <p className="mt-0.5 text-indigo-800/80">
+                        Jadwal Facebook kurang dari 20 menit dari sekarang
+                        diunggah saat jamnya tiba, jadi bisa tayang beberapa
+                        menit terlambat. Batas Meta lewat API: Instagram{" "}
+                        {data.limits.daily_limit.instagram ?? 50} dan Facebook{" "}
+                        {data.limits.daily_limit.facebook ?? 30} posting per 24
+                        jam.
+                    </p>
+                </div>
+            )}
+
             {selected.length > 0 && (
                 <button
                     type="button"
@@ -1600,6 +1653,7 @@ export function useSocialSummary(
 const MARK_STYLE: Record<string, string> = {
     scheduled: "border-sky-200 bg-sky-50 text-sky-800",
     publishing: "border-amber-200 bg-amber-50 text-amber-800",
+    prepared: "border-indigo-200 bg-indigo-50 text-indigo-800",
     processing: "border-amber-200 bg-amber-50 text-amber-800",
     published: "border-emerald-200 bg-emerald-50 text-emerald-800",
     failed: "border-rose-200 bg-rose-50 text-rose-700",

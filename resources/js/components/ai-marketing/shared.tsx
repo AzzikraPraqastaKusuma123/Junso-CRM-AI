@@ -454,7 +454,7 @@ export function TeamTimeline({
     onSelect?: (key: NodeKey) => void;
 }) {
     return (
-        <ol className="grid grid-cols-3 gap-2 @2xl:grid-cols-6">
+        <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 @2xl:grid-cols-6">
             {nodes.map((n) => {
                 const clickable =
                     onSelect !== undefined &&
@@ -756,7 +756,45 @@ export function ConversionEvaluationCard({
                 </div>
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-border-subtle">
+            <div className="space-y-2 md:hidden">
+                {data.rows.map((row) => (
+                    <div
+                        key={row.key}
+                        className="rounded-xl border border-border-subtle bg-surface p-3 text-xs"
+                    >
+                        <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                                <p className="font-semibold text-text-primary">
+                                    {row.kpi}
+                                </p>
+                                <p className="text-[10px] text-text-muted">
+                                    {row.rumus}
+                                </p>
+                            </div>
+                            <span
+                                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${EVAL_TONE[row.tone]}`}
+                            >
+                                {row.tone === "ok" ? (
+                                    <CheckCircle2 className="h-3 w-3" />
+                                ) : row.tone === "warn" ? (
+                                    <AlertTriangle className="h-3 w-3" />
+                                ) : null}
+                                {row.evaluasi}
+                            </span>
+                        </div>
+                        <div className="mt-2 flex items-center justify-between gap-2 border-t border-border-subtle/70 pt-2 tabular-nums">
+                            <span className="font-semibold text-text-primary">
+                                Hasil: {row.hasil}
+                            </span>
+                            <span className="text-text-muted">
+                                Target: {row.target}
+                            </span>
+                        </div>
+                    </div>
+                ))}
+            </div>
+
+            <div className="hidden overflow-x-auto rounded-xl border border-border-subtle md:block">
                 <table className="w-full min-w-[520px] border-collapse text-left text-xs">
                     <thead className="bg-surface-muted/70 text-[11px] font-semibold tracking-wide text-text-muted uppercase">
                         <tr>

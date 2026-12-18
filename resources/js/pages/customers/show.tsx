@@ -215,7 +215,9 @@ export default function CustomerShow() {
                                 </div>
                                 <div>
                                     <dt className="text-text-muted">Email</dt>
-                                    <dd>{customer.email || "—"}</dd>
+                                    <dd className="break-all">
+                                        {customer.email || "—"}
+                                    </dd>
                                 </div>
                                 <div>
                                     <dt className="text-text-muted">
@@ -336,7 +338,7 @@ export default function CustomerShow() {
                                                 )}
                                             </p>
                                         </div>
-                                        <div className="text-right">
+                                        <div className="sm:text-right">
                                             <p className="tabular-nums text-xs font-semibold text-text-primary">
                                                 {canViewReports &&
                                                 order.gross_amount !== null

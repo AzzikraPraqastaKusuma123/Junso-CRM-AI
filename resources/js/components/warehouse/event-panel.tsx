@@ -696,7 +696,7 @@ function EventStockModal({
 
                     return (
                         <div key={idx}>
-                            <div className="grid grid-cols-[1fr_6rem_2rem] items-center gap-2">
+                            <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_2rem] items-center gap-2">
                                 <select
                                     value={it.master_sku_id}
                                     onChange={(e) =>
@@ -707,7 +707,7 @@ function EventStockModal({
                                         })
                                     }
                                     aria-label="Produk"
-                                    className={fieldClass}
+                                    className={`${fieldClass} min-w-0`}
                                 >
                                     {choices.map((s) => (
                                         <option key={s.id} value={s.id}>

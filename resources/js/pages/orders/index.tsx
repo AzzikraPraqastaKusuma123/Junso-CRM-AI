@@ -499,7 +499,7 @@ export default function OrdersIndex() {
 
                 {/* Tabel Desktop */}
                 <div className="hidden overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-xs md:block">
-                    <table className="w-full text-left text-xs">
+                    <table className="w-full min-w-[760px] text-left text-xs">
                         <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11px] font-semibold text-text-muted">
                             <tr>
                                 <th className="px-4 py-3">Pesanan</th>
@@ -696,10 +696,10 @@ export default function OrdersIndex() {
                                 className="rounded-2xl border border-border-subtle bg-surface p-4"
                             >
                                 <div className="flex items-start justify-between gap-2">
-                                    <div>
+                                    <div className="min-w-0">
                                         <Link
                                             href={`/orders/${order.id}`}
-                                            className="font-mono text-xs font-semibold text-navy hover:underline"
+                                            className="break-all font-mono text-xs font-semibold text-navy hover:underline"
                                         >
                                             {order.order_number}
                                         </Link>
@@ -707,9 +707,14 @@ export default function OrdersIndex() {
                                             {order.buyer_name} ·{" "}
                                             {order.items_count} barang
                                         </p>
+                                        {order.event_name && (
+                                            <p className="mt-0.5 text-[11px] font-medium text-violet-700">
+                                                Acara: {order.event_name}
+                                            </p>
+                                        )}
                                     </div>
                                     <span
-                                        className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(order.status_unified)}`}
+                                        className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(order.status_unified)}`}
                                     >
                                         {order.status_label}
                                     </span>
@@ -718,6 +723,9 @@ export default function OrdersIndex() {
                                     <span>
                                         {order.channel_name} ·{" "}
                                         {order.shipping_city || "—"}
+                                        {order.ordered_at
+                                            ? ` · ${formatDateTime(order.ordered_at)}`
+                                            : ""}
                                     </span>
                                     {canViewReports &&
                                         order.gross_amount !== null && (
@@ -728,6 +736,11 @@ export default function OrdersIndex() {
                                             </span>
                                         )}
                                 </div>
+                                {order.airwaybill_number && (
+                                    <p className="mt-1 break-all font-mono text-[11px] text-text-muted">
+                                        Resi: {order.airwaybill_number}
+                                    </p>
+                                )}
                                 <div className="mt-3 flex flex-wrap gap-2">
                                     {order.status_unified ===
                                         "ready_to_ship" && (
@@ -772,6 +785,15 @@ export default function OrdersIndex() {
                                                 Buka di Web
                                             </a>
                                         )}
+                                    {order.can_edit && (
+                                        <Link
+                                            href={`/orders/${order.id}?edit=1`}
+                                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-purple-200 bg-purple-50/70 px-3 py-1.5 text-xs font-semibold text-purple-800"
+                                        >
+                                            <Pencil className="h-3.5 w-3.5" />
+                                            Edit Data
+                                        </Link>
+                                    )}
                                     <Link
                                         href={`/orders/${order.id}`}
                                         className="inline-flex flex-1 items-center justify-center rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-text-primary"

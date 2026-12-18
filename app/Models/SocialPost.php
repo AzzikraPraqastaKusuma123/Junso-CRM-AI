@@ -36,6 +36,9 @@ class SocialPost extends Model
 
     public const PUBLISHING = 'publishing';
 
+    /** Video sudah diunggah ke Meta lebih awal dan menunggu jam tayang. */
+    public const PREPARED = 'prepared';
+
     public const PROCESSING = 'processing';
 
     public const PUBLISHED = 'published';
@@ -45,7 +48,10 @@ class SocialPost extends Model
     public const CANCELLED = 'cancelled';
 
     /** Jadwal yang masih berjalan atau sudah tayang: tidak boleh dobel per platform. */
-    public const ACTIVE = [self::SCHEDULED, self::PUBLISHING, self::PROCESSING, self::PUBLISHED];
+    public const ACTIVE = [self::SCHEDULED, self::PUBLISHING, self::PREPARED, self::PROCESSING, self::PUBLISHED];
+
+    /** Jadwal yang belum selesai: video masih dibutuhkan. */
+    public const PENDING = [self::SCHEDULED, self::PUBLISHING, self::PREPARED, self::PROCESSING];
 
     protected $fillable = [
         'content_planner_item_id',
@@ -95,6 +101,6 @@ class SocialPost extends Model
 
     public function isEditable(): bool
     {
-        return in_array($this->status, [self::SCHEDULED, self::FAILED, self::CANCELLED], true);
+        return in_array($this->status, [self::SCHEDULED, self::PREPARED, self::FAILED, self::CANCELLED], true);
     }
 }

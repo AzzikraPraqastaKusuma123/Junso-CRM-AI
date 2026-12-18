@@ -237,7 +237,7 @@ export function AffiliateTrackingLinksSection({
     return (
         <div id="tracking-links-section">
             <SectionCard
-                title="Manage Affiliate Tracking Links"
+                title="Kelola Tracking Link Affiliate"
                 subtitle="Buat link pelacak khusus untuk tiap anggota affiliate dan produk. Setiap klik, total maupun unik, langsung tercatat dan bisa dipakai bersama TikTok Affiliate Tracking Link."
                 action={
                     canManage ? (
@@ -680,6 +680,18 @@ export function AffiliateTrackingLinksSection({
                                             )}
 
                                         <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                            <a
+                                                href={
+                                                    link.tiktok_share_link ||
+                                                    link.tracking_url
+                                                }
+                                                target="_blank"
+                                                rel="noreferrer noopener"
+                                                className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2 py-1 text-[11px] font-semibold text-navy"
+                                            >
+                                                <ExternalLink className="h-3 w-3" />
+                                                Buka
+                                            </a>
                                             {link.wa_share_url && (
                                                 <a
                                                     href={link.wa_share_url}
@@ -691,6 +703,27 @@ export function AffiliateTrackingLinksSection({
                                                     Kirim WA
                                                 </a>
                                             )}
+                                            {canManage &&
+                                                tiktokConnected &&
+                                                !link.tiktok_share_link && (
+                                                    <button
+                                                        type="button"
+                                                        disabled={
+                                                            busyId === link.id
+                                                        }
+                                                        onClick={() =>
+                                                            handleRegenerateTikTok(
+                                                                link,
+                                                            )
+                                                        }
+                                                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-navy disabled:opacity-50"
+                                                    >
+                                                        <RefreshCw
+                                                            className={`h-3 w-3 ${busyId === link.id ? "animate-spin" : ""}`}
+                                                        />
+                                                        TikTok API
+                                                    </button>
+                                                )}
                                             {canManage && (
                                                 <>
                                                     <button

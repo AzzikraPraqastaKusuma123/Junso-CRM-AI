@@ -8,6 +8,7 @@ import {
     RefreshCw,
     ShieldCheck,
     TrendingDown,
+    X,
 } from "lucide-react";
 import { useState } from "react";
 import { PageHeader, SectionCard, Tabs } from "@/components/ui";
@@ -229,12 +230,12 @@ export default function WarehouseErpIndex() {
                     }
                     actions={
                         canManageErp ? (
-                            <div className="flex gap-2">
+                            <>
                                 <button
                                     type="button"
                                     disabled={busyId !== null}
                                     onClick={startOpname}
-                                    className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle px-3.5 h-9 text-[13px] font-medium bg-surface text-text-primary shadow-xs hover:bg-surface-muted disabled:opacity-60"
+                                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted disabled:opacity-60"
                                 >
                                     <ClipboardList className="h-3.5 w-3.5" />
                                     {busyId === "create-opname"
@@ -247,12 +248,12 @@ export default function WarehouseErpIndex() {
                                         setPoPreset(null);
                                         setShowCreatePo(true);
                                     }}
-                                    className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover"
+                                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white hover:bg-navy-hover"
                                 >
                                     <Plus className="h-3.5 w-3.5" />
                                     Buat PO Maklon
                                 </button>
-                            </div>
+                            </>
                         ) : undefined
                     }
                 />
@@ -943,9 +944,19 @@ function CreatePoModal({
                 onSubmit={submit}
                 className="max-h-[90dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
-                <h2 className="border-b border-border-subtle pb-3 text-base font-semibold text-text-primary">
-                    Buat Purchase Order
-                </h2>
+                <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-3">
+                    <h2 className="text-base font-semibold text-text-primary">
+                        Buat Purchase Order
+                    </h2>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Tutup"
+                        className="rounded-lg p-1 text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                    >
+                        <X className="h-4 w-4" />
+                    </button>
+                </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
@@ -1006,7 +1017,7 @@ function CreatePoModal({
                                     };
                                     form.setData("items", next);
                                 }}
-                                className="col-span-6 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs"
+                                className="col-span-12 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs sm:col-span-6"
                             >
                                 {skuOptions.map((opt) => (
                                     <option key={opt.id} value={opt.id}>
@@ -1027,7 +1038,7 @@ function CreatePoModal({
                                     form.setData("items", next);
                                 }}
                                 placeholder="Qty"
-                                className="col-span-3 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs"
+                                className="col-span-5 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs sm:col-span-3"
                             />
                             <input
                                 type="number"
@@ -1042,7 +1053,7 @@ function CreatePoModal({
                                     form.setData("items", next);
                                 }}
                                 placeholder="HPP/pcs"
-                                className="col-span-3 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs"
+                                className="col-span-7 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs sm:col-span-3"
                             />
                         </div>
                     ))}
@@ -1108,14 +1119,24 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
                 onSubmit={submit}
                 className="max-h-[90dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
-                <div className="border-b border-border-subtle pb-3">
-                    <h2 className="text-base font-semibold text-text-primary">
-                        Terima PO {po.po_number}
-                    </h2>
-                    <p className="mt-0.5 text-xs text-text-muted">
-                        Stok masuk akan otomatis dicatat ke batch BPOM dan
-                        disinkronkan ke Website, Shopee, serta TikTok Shop.
-                    </p>
+                <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
+                    <div>
+                        <h2 className="text-base font-semibold text-text-primary">
+                            Terima PO {po.po_number}
+                        </h2>
+                        <p className="mt-0.5 text-xs text-text-muted">
+                            Stok masuk akan otomatis dicatat ke batch BPOM dan
+                            disinkronkan ke Website, Shopee, serta TikTok Shop.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Tutup"
+                        className="shrink-0 rounded-lg p-1 text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                    >
+                        <X className="h-4 w-4" />
+                    </button>
                 </div>
 
                 <div className="space-y-3">
@@ -1248,14 +1269,24 @@ function CountOpnameModal({
                 onSubmit={submit}
                 className="max-h-[90dvh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
-                <div className="border-b border-border-subtle pb-3">
-                    <h2 className="text-base font-semibold text-text-primary">
-                        Hitung Fisik {opname.opname_number}
-                    </h2>
-                    <p className="mt-0.5 text-[11px] text-text-muted">
-                        Masukkan jumlah botol/pcs riil di rak gudang. Owner akan
-                        meninjau selisih sebelum diterapkan ke 3 toko.
-                    </p>
+                <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
+                    <div>
+                        <h2 className="text-base font-semibold text-text-primary">
+                            Hitung Fisik {opname.opname_number}
+                        </h2>
+                        <p className="mt-0.5 text-[11px] text-text-muted">
+                            Masukkan jumlah botol/pcs riil di rak gudang. Owner akan
+                            meninjau selisih sebelum diterapkan ke semua toko.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Tutup"
+                        className="shrink-0 rounded-lg p-1 text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                    >
+                        <X className="h-4 w-4" />
+                    </button>
                 </div>
 
                 <div className="space-y-2.5">
