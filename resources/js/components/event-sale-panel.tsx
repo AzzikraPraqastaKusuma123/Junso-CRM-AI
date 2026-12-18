@@ -221,7 +221,7 @@ export function EventSalePanel({
                     Input Penjualan Event
                 </span>
             }
-            description="Kanal Event / Acara Offline. Stok gudang Acara Event langsung terpotong saat disimpan."
+            description="Kanal Event / Acara Offline. Stok Gudang Acara langsung terpotong saat disimpan."
             onClose={onClose}
             width="34rem"
         >
@@ -516,11 +516,11 @@ export function EventSalePanel({
                                     )}
                                     {short ? (
                                         <p className="text-[11px] font-medium text-amber-700">
-                                            Stok gudang Acara Event tinggal{" "}
+                                            Stok Gudang Acara tinggal{" "}
                                             {sku ? eventStock(sku) : 0}{" "}
-                                            {baseUnit(sku)}. Minta admin
-                                            memindahkan stok dari Gudang Toko
-                                            Online dulu.
+                                            {baseUnit(sku)}. Minta admin / staf
+                                            gudang memindahkan stok ke Gudang
+                                            Acara dulu.
                                         </p>
                                     ) : null}
                                 </div>
@@ -629,7 +629,7 @@ export function EventSalePanel({
                         {shortages.length > 0 ? (
                             <p className="text-[11px] text-amber-700">
                                 {shortages.length} produk melebihi stok Gudang
-                                Event.
+                                Acara.
                             </p>
                         ) : null}
                         <div className="flex items-center justify-between gap-3">

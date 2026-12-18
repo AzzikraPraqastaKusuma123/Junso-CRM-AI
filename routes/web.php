@@ -12,6 +12,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\BoothEventController;
 use App\Http\Controllers\ChannelController;
+use App\Http\Controllers\ContentPlannerController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DailyTaskController;
 use App\Http\Controllers\DashboardController;
@@ -103,6 +104,15 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     Route::get('/live', [LivePageController::class, 'index'])->name('live.index');
     Route::get('/live/insight', [LivePageController::class, 'insight'])->middleware('throttle:20,1')->name('live.insight');
     Route::get('/live/sessions/{liveSession}', [LivePageController::class, 'show'])->middleware('throttle:120,1')->name('live.show');
+
+    // 1 ruang chat permanen "Semua Orang" untuk Admin, Owner, dan Karyawan: ruangnya permanen, pesan bisa dihapus pengirimnya dan bisa dijadikan NOT.
+    Route::get('/update-tim', [DailyTaskController::class, 'teamChat'])->name('team-chat.index');
+    Route::get('/update-tim/live-pulse', [DailyTaskController::class, 'livePulse'])->middleware('throttle:180,1')->name('team-chat.live-pulse');
+    Route::post('/update-tim/messages', [DailyTaskController::class, 'storeTeamMessage'])->middleware('throttle:60,1')->name('team-chat.messages.store');
+    Route::delete('/update-tim/messages/{message}', [DailyTaskController::class, 'destroyTeamMessage'])->middleware('throttle:60,1')->name('team-chat.messages.destroy');
+    Route::post('/update-tim/messages/{message}/promote', [DailyTaskController::class, 'promoteTeamMessage'])->middleware('throttle:60,1')->name('team-chat.messages.promote');
+    Route::post('/update-tim/read', [DailyTaskController::class, 'markTeamRead'])->name('team-chat.read');
+    Route::get('/update-tim/messages/{message}/attachment', [DailyTaskController::class, 'showTeamAttachment'])->name('team-chat.attachments.show');
     Route::post('/access-requests', [AccessController::class, 'store'])->middleware('throttle:10,1')->name('access-requests.store');
     Route::get('/activity', [AccessController::class, 'feed'])->name('activity.feed');
     Route::post('/activity/read', [AccessController::class, 'markRead'])->name('activity.read');
@@ -185,9 +195,6 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/reports/export', [DashboardController::class, 'exportCsv'])->name('reports.export');
         Route::get('/reports/executive-print', [DashboardController::class, 'executivePrint'])->name('reports.executive-print');
         Route::get('/owner/audit', [UserManagementController::class, 'ownerAudit'])->name('owner.audit');
-        // Input stok gudang hanya oleh Owner.
-        Route::post('/warehouse/stock/input', [WarehouseStockController::class, 'input'])->middleware('throttle:30,1')->name('warehouse.stock.input');
-        Route::post('/warehouse/stock/items', [WarehouseStockController::class, 'storeItem'])->middleware('throttle:30,1')->name('warehouse.stock.items.store');
         // Acara event: buat acara, input stok acara, mulai dan tutup acara hanya oleh Owner.
         Route::middleware('throttle:30,1')->group(function (): void {
             Route::post('/warehouse/events', [BoothEventController::class, 'store'])->name('warehouse.events.store');
@@ -243,6 +250,8 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/ai-marketing', [AiMarketingController::class, 'index'])->name('ai-marketing.index');
         Route::get('/ai-marketing/demo', [AiMarketingController::class, 'demo'])->name('ai-marketing.demo');
         Route::get('/ai-marketing/jobs/{aiMarketingJob}', [AiMarketingController::class, 'show'])->name('ai-marketing.show');
+        Route::get('/ai-marketing/jobs/{aiMarketingJob}/video', [AiMarketingController::class, 'video'])->name('ai-marketing.video');
+        Route::post('/ai-marketing/videos/chunk', [AiMarketingController::class, 'uploadVideoChunk'])->middleware('throttle:240,1')->name('ai-marketing.videos.chunk');
         Route::post('/ai-marketing/jobs', [AiMarketingController::class, 'store'])->middleware('throttle:10,1')->name('ai-marketing.store');
         Route::post('/ai-marketing/jobs/{aiMarketingJob}/advance', [AiMarketingController::class, 'advance'])->middleware('throttle:60,1')->name('ai-marketing.advance');
         Route::post('/ai-marketing/jobs/{aiMarketingJob}/continue', [AiMarketingController::class, 'continue'])->name('ai-marketing.continue');
@@ -260,12 +269,14 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/affiliates/live', [AffiliateHubController::class, 'live'])->middleware('throttle:120,1')->name('affiliates.live');
         Route::get('/affiliates/export', [AffiliateHubController::class, 'exportCsv'])->name('affiliates.export');
 
-        // Formulir affiliate: Owner & Admin selalu boleh; Karyawan butuh izin "Ubah formulir affiliate".
-        Route::middleware('permission:affiliate_forms.edit,owner,administrator')->group(function (): void {
-            Route::post('/affiliates/forms', [AffiliateHubController::class, 'storeForm'])->name('affiliates.forms.store');
-            Route::put('/affiliates/forms/{affiliateForm}', [AffiliateHubController::class, 'updateForm'])->name('affiliates.forms.update');
-            Route::patch('/affiliates/forms/{affiliateForm}/toggle', [AffiliateHubController::class, 'toggleForm'])->name('affiliates.forms.toggle');
-        });
+        // Formulir dan data affiliate: Owner, Admin, dan semua Karyawan boleh mengubah. Hapus tetap Owner dan Admin.
+        Route::post('/affiliates/forms', [AffiliateHubController::class, 'storeForm'])->name('affiliates.forms.store');
+        Route::put('/affiliates/forms/{affiliateForm}', [AffiliateHubController::class, 'updateForm'])->name('affiliates.forms.update');
+        Route::patch('/affiliates/forms/{affiliateForm}/toggle', [AffiliateHubController::class, 'toggleForm'])->name('affiliates.forms.toggle');
+        Route::put('/affiliates/submissions/{submission}', [AffiliateHubController::class, 'updateSubmission'])->middleware('throttle:60,1')->name('affiliates.submissions.update');
+        Route::get('/affiliates/submissions/{submission}/screenshots/{shot}', [AffiliateHubController::class, 'showScreenshot'])
+            ->where('shot', '[a-z0-9]{6,40}')
+            ->name('affiliates.submissions.screenshot');
 
         Route::middleware('permission:products.edit')->group(function (): void {
             Route::post('/inventory/skus', [InventoryController::class, 'storeSku'])->name('inventory.skus.store');
@@ -290,7 +301,6 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/affiliates/import-all-detected', [AffiliateHubController::class, 'importAllDetected'])->name('affiliates.import-all-detected');
         Route::post('/affiliates/submissions/{submission}/verify-tiktok', [AffiliateHubController::class, 'verifySubmission'])->middleware('throttle:20,1')->name('affiliates.submissions.verify-tiktok');
         Route::delete('/affiliates/forms/{affiliateForm}', [AffiliateHubController::class, 'destroyForm'])->name('affiliates.forms.destroy');
-        Route::put('/affiliates/submissions/{submission}', [AffiliateHubController::class, 'updateSubmission'])->name('affiliates.submissions.update');
         Route::delete('/affiliates/submissions/{submission}', [AffiliateHubController::class, 'destroySubmission'])->name('affiliates.submissions.destroy');
 
         // Manage Affiliate Tracking Links (Buat, Aktif/Nonaktif, Generate TikTok API Link, Hapus).
@@ -307,11 +317,17 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::patch('/tasks/{dailyTask}/status', [DailyTaskController::class, 'updateStatus'])->name('tasks.status');
         Route::post('/tasks/{dailyTask}/messages', [DailyTaskController::class, 'storeMessage'])->name('tasks.messages.store');
         Route::post('/tasks/{dailyTask}/read', [DailyTaskController::class, 'markRead'])->name('tasks.read');
+        Route::post('/tasks/schedule', [DailyTaskController::class, 'storeSchedule'])->middleware(['permission:schedule.manage,owner', 'throttle:60,1'])->name('tasks.schedule.store');
         Route::patch('/tasks/{dailyTask}/schedule', [DailyTaskController::class, 'updateSchedule'])->name('tasks.schedule');
         Route::patch('/tasks/{dailyTask}/messages/{message}/note', [DailyTaskController::class, 'toggleNote'])->name('tasks.messages.note');
         Route::patch('/tasks/{dailyTask}/messages/{message}/decision', [DailyTaskController::class, 'toggleDecision'])->name('tasks.messages.decision');
         Route::get('/tasks/{dailyTask}/messages/{message}/attachment', [DailyTaskController::class, 'showAttachment'])->name('tasks.attachments.show');
         Route::post('/tasks/{dailyTask}/messages/{message}/forward', [DailyTaskController::class, 'forwardMessage'])->middleware('throttle:60,1')->name('tasks.messages.forward');
+        Route::post('/tasks/{dailyTask}/messages/{message}/reply-private', [DailyTaskController::class, 'replyPrivate'])->middleware('throttle:60,1')->name('tasks.messages.reply-private');
+        Route::post('/tasks/{dailyTask}/messages/{message}/promote', [DailyTaskController::class, 'promoteMessage'])->middleware('throttle:60,1')->name('tasks.messages.promote');
+        Route::delete('/tasks/{dailyTask}/messages/{message}', [DailyTaskController::class, 'destroyMessage'])->middleware('throttle:60,1')->name('tasks.messages.destroy');
+        Route::post('/tasks/{dailyTask}/messages/bulk-delete', [DailyTaskController::class, 'destroyMessagesBulk'])->middleware('throttle:30,1')->name('tasks.messages.bulk-destroy');
+        Route::post('/tasks/bulk-delete', [DailyTaskController::class, 'destroyBulk'])->middleware('throttle:30,1')->name('tasks.bulk-destroy');
         Route::patch('/tasks/{dailyTask}/hide', [DailyTaskController::class, 'toggleHidden'])->name('tasks.hide');
         // Hapus NOT: pembuatnya atau Owner.
         Route::delete('/tasks/{dailyTask}', [DailyTaskController::class, 'destroy'])->name('tasks.destroy');
@@ -325,6 +341,16 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             Route::put('/shifts', [HostLiveScheduleController::class, 'setShifts'])->name('shifts');
             Route::post('/crews', [HostLiveScheduleController::class, 'storeCrew'])->name('crews.store');
             Route::put('/crews/{crew}', [HostLiveScheduleController::class, 'updateCrew'])->name('crews.update');
+        });
+
+        // Jadwal Konten & Content Planner di NOT: semua bisa melihat, ubah hanya Owner atau orang yang diberi izin Buat jadwal konten.
+        Route::get('/tasks/content-planner/export', [ContentPlannerController::class, 'export'])->name('tasks.content-planner.export');
+        Route::middleware(['permission:content_planner.manage,owner', 'throttle:60,1'])->prefix('/tasks/content-planner')->name('tasks.content-planner.')->group(function (): void {
+            Route::post('/items', [ContentPlannerController::class, 'store'])->name('items.store');
+            Route::put('/items/{contentPlannerItem}', [ContentPlannerController::class, 'update'])->name('items.update');
+            Route::patch('/items/{contentPlannerItem}/status', [ContentPlannerController::class, 'updateStatus'])->name('items.status');
+            Route::delete('/items/{contentPlannerItem}', [ContentPlannerController::class, 'destroy'])->name('items.destroy');
+            Route::post('/import', [ContentPlannerController::class, 'import'])->name('import');
         });
 
         Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
@@ -343,10 +369,15 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             ->middleware(['permission:orders.event_input,owner', 'throttle:60,1'])
             ->name('orders.event.store');
 
-        Route::middleware('permission:stock.manage')->group(function (): void {
+        Route::middleware('permission:stock.manage,owner')->group(function (): void {
             Route::post('/inventory/skus/{masterSku}/adjust', [InventoryController::class, 'adjustStock'])->name('inventory.skus.adjust');
             Route::post('/inventory/skus/{masterSku}/push', [InventoryController::class, 'pushStock'])->name('inventory.skus.push');
             Route::post('/warehouse/stock/transfer', [WarehouseStockController::class, 'transfer'])->middleware('throttle:30,1')->name('warehouse.stock.transfer');
+            Route::post('/warehouse/stock/input', [WarehouseStockController::class, 'input'])->middleware('throttle:30,1')->name('warehouse.stock.input');
+            Route::post('/warehouse/stock/opening', [WarehouseStockController::class, 'opening'])->middleware('throttle:30,1')->name('warehouse.stock.opening');
+            Route::post('/warehouse/stock/items', [WarehouseStockController::class, 'storeItem'])->middleware('throttle:30,1')->name('warehouse.stock.items.store');
+            Route::post('/warehouse/stock/import-accurate', [WarehouseStockController::class, 'importAccurate'])->middleware('throttle:15,1')->name('warehouse.stock.import-accurate');
+            Route::get('/warehouse/stock/template', [WarehouseStockController::class, 'template'])->name('warehouse.stock.template');
         });
 
         Route::get('/warehouse', [WarehouseErpController::class, 'index'])->name('warehouse.index');

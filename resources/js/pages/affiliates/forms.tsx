@@ -20,7 +20,14 @@ import type { SharedProps } from "@/types";
 type FormField = {
     key: string;
     label: string;
-    type: "text" | "textarea" | "number" | "phone" | "select" | "checkbox";
+    type:
+        | "text"
+        | "textarea"
+        | "number"
+        | "phone"
+        | "select"
+        | "checkbox"
+        | "image";
     placeholder?: string;
     helper?: string;
     required?: boolean;
@@ -60,6 +67,7 @@ const FIELD_TYPE_LABELS: Record<FormField["type"], string> = {
     phone: "Nomor WhatsApp / HP",
     select: "Dropdown Pilihan",
     checkbox: "Kotak Centang (Persetujuan)",
+    image: "Gambar / SS, maks 3",
 };
 
 export default function AffiliateFormsPage() {
@@ -714,6 +722,15 @@ function FormBuilderEditor({
                                     />
                                 </div>
                             </div>
+
+                            {field.type === "image" && (
+                                <p className="mt-2 rounded-lg border border-teal-200 bg-teal-50/70 px-2.5 py-1.5 text-[11px] text-teal-900">
+                                    Pendaftar bisa mengunggah sampai 3 gambar.
+                                    Gambarnya masuk ke SS Profil TikTok di data
+                                    affiliate, dan tim bisa menambah, mengganti,
+                                    atau menghapusnya lewat tombol Edit.
+                                </p>
+                            )}
 
                             {field.type === "checkbox" && (
                                 <div className="mt-2">

@@ -15,12 +15,14 @@ export function LiveCameraModal({
     open,
     onClose,
     onCapture,
+    onCaptureMany,
     initialFacingMode = "environment",
     title = "Kamera Live",
 }: {
     open: boolean;
     onClose: () => void;
     onCapture: (file: File) => void;
+    onCaptureMany?: (files: File[]) => void;
     initialFacingMode?: CameraFacingMode;
     title?: string;
 }) {
@@ -240,24 +242,34 @@ export function LiveCameraModal({
         );
     };
 
-    const handleFallbackFile = (file: File | null) => {
-        if (!file) {
+    const handleFallbackFile = (files: File[] | File | null) => {
+        const list = Array.isArray(files) ? files : files ? [files] : [];
+        if (list.length === 0) {
             return;
         }
         stopStream();
         clearPreview();
-        onCapture(file);
+        if (onCaptureMany) {
+            onCaptureMany(list);
+        } else {
+            list.forEach((f) => onCapture(f));
+        }
         onClose();
     };
 
-    const handleUseCapturedPhoto = () => {
+    const handleUseCapturedPhoto = (keepOpen = false) => {
         if (!capturedFile) {
             return;
         }
         const fileToSend = capturedFile;
         clearPreview();
         onCapture(fileToSend);
-        onClose();
+        if (keepOpen) {
+            setStatus("starting");
+            setRetryTick((t) => t + 1);
+        } else {
+            onClose();
+        }
     };
 
     return (
@@ -281,10 +293,11 @@ export function LiveCameraModal({
             <input
                 ref={galleryRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/*,video/*"
+                multiple
                 className="hidden"
                 onChange={(e) => {
-                    handleFallbackFile(e.target.files?.[0] ?? null);
+                    handleFallbackFile(Array.from(e.target.files ?? []));
                     e.target.value = "";
                 }}
             />
@@ -453,11 +466,18 @@ export function LiveCameraModal({
                             </button>
                             <button
                                 type="button"
-                                onClick={handleUseCapturedPhoto}
-                                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-500"
+                                onClick={() => handleUseCapturedPhoto(true)}
+                                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-teal-400/50 bg-teal-600/25 px-3 py-2.5 text-xs font-semibold text-teal-100 hover:bg-teal-600/40"
+                            >
+                                + Foto Lagi
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleUseCapturedPhoto(false)}
+                                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-3 py-2.5 text-xs font-semibold text-white hover:bg-teal-500"
                             >
                                 <Check className="h-4 w-4" />
-                                Pakai Foto Ini
+                                Pakai &amp; Tutup
                             </button>
                         </div>
                     ) : (

@@ -295,7 +295,7 @@ export default function OrdersIndex() {
 
                 {/* Kartu Ringkasan Jumlah Per Toko dan Event Offline */}
                 {channelSummary.length > 0 && (
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+                    <div className="junso-channel-grid grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
                         <button
                             type="button"
                             onClick={() => navigate({ channel: "all" })}

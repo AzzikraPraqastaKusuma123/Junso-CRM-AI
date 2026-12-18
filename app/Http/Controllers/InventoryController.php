@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ChannelCode;
+use App\Enums\Permission;
+use App\Enums\UserRole;
 use App\Models\Channel;
 use App\Models\ChannelListing;
 use App\Models\InventoryMovement;
@@ -18,6 +20,7 @@ use App\Services\InventoryService;
 use App\Services\OmnichannelSyncService;
 use App\Services\RestockForecastService;
 use App\Services\StockOutflowService;
+use App\Services\WarehouseService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +35,7 @@ class InventoryController extends Controller
         OmnichannelSyncService $sync,
         RestockForecastService $forecast,
         StockOutflowService $outflow,
+        WarehouseService $warehouseService,
     ): Response {
         $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
         $search = trim((string) $request->query('search', ''));
@@ -203,6 +207,16 @@ class InventoryController extends Controller
                 ])->all(),
             'movements' => $movements,
             'filters' => ['search' => $search, 'filter' => $filter],
+            'warehouseStock' => fn (): array => $warehouseService->overview($canViewFinancials),
+            'valuationReport' => fn (): array => $warehouseService->valuationReport(
+                ((int) $request->query('val_wh', 0)) ?: null,
+                (string) $request->query('val_from', now('Asia/Jakarta')->startOfYear()->toDateString()),
+                (string) $request->query('val_to', now('Asia/Jakarta')->toDateString()),
+                $canViewFinancials,
+            ),
+            'canManageStock' => $request->user()?->hasPermission(Permission::StockManage) ?? false,
+            'canInputStock' => $request->user() !== null
+                && ($request->user()->userRole() === UserRole::Owner || $request->user()->hasPermission(Permission::StockManage)),
             // Pesanan menunggu dikemas dan stok keluar per kanal (hanya baca).
             'outflow' => fn (): array => $outflow->summary(),
             'eventSkus' => fn (): array => (function (): array {
@@ -229,7 +243,7 @@ class InventoryController extends Controller
         ]);
     }
 
-    public function storeSku(Request $request): RedirectResponse
+    public function storeSku(Request $request, WarehouseService $warehouseService): RedirectResponse
     {
         $validated = $request->validate([
             'sku' => ['required', 'string', 'max:64', 'unique:master_skus,sku'],
@@ -252,12 +266,16 @@ class InventoryController extends Controller
             'bundle_items' => ['array'],
             'bundle_items.*.component_sku_id' => ['required_with:bundle_items', 'integer', 'exists:master_skus,id'],
             'bundle_items.*.qty' => ['required_with:bundle_items', 'integer', 'min:1'],
+            'warehouse_stocks' => ['nullable', 'array'],
+            'warehouse_stocks.*' => ['nullable', 'integer', 'min:0', 'max:1000000'],
         ]);
 
         // Modal & biaya kemasan hanya boleh diisi Owner.
         $canCost = $request->user()?->canViewFinancialReports() ?? false;
+        /** @var MasterSku|null $createdSku */
+        $createdSku = null;
 
-        DB::transaction(function () use ($validated, $canCost): void {
+        DB::transaction(function () use ($validated, $canCost, &$createdSku): void {
             $skuCode = strtoupper(trim($validated['sku']));
             $accurateCode = isset($validated['accurate_code']) && trim($validated['accurate_code']) !== ''
                 ? trim($validated['accurate_code'])
@@ -312,7 +330,18 @@ class InventoryController extends Controller
                     'created_at' => now(),
                 ]);
             }
+            $createdSku = $sku;
         });
+
+        if ($createdSku !== null && ! $createdSku->is_bundle && is_array($validated['warehouse_stocks'] ?? null)) {
+            $this->syncPhysicalWarehouseStocks(
+                $createdSku,
+                $validated['warehouse_stocks'],
+                $warehouseService,
+                $request->user(),
+                onlyPositive: true,
+            );
+        }
 
         return back()->with('success', 'Master SKU baru berhasil ditambahkan.');
     }
@@ -322,6 +351,7 @@ class InventoryController extends Controller
         MasterSku $masterSku,
         CrmSettingsService $settings,
         InventoryService $inventory,
+        WarehouseService $warehouseService,
     ): RedirectResponse {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:150'],
@@ -341,6 +371,8 @@ class InventoryController extends Controller
             'bundle_items' => ['nullable', 'array'],
             'bundle_items.*.component_sku_id' => ['required_with:bundle_items', 'integer', 'exists:master_skus,id'],
             'bundle_items.*.qty' => ['required_with:bundle_items', 'integer', 'min:1'],
+            'warehouse_stocks' => ['nullable', 'array'],
+            'warehouse_stocks.*' => ['nullable', 'integer', 'min:0', 'max:1000000'],
         ]);
 
         $originalBuffer = $masterSku->safety_buffer;
@@ -415,6 +447,16 @@ class InventoryController extends Controller
         });
 
         $masterSku->refresh();
+
+        if (! $isBundle && is_array($validated['warehouse_stocks'] ?? null) && $request->user() !== null) {
+            $this->syncPhysicalWarehouseStocks(
+                $masterSku,
+                $validated['warehouse_stocks'],
+                $warehouseService,
+                $request->user(),
+                onlyPositive: false,
+            );
+        }
 
         if (($originalBuffer !== $masterSku->safety_buffer || $isBundle) && $settings->get('auto_sync_stock')) {
             $inventory->pushSkuAndParentBundles($masterSku);
@@ -624,6 +666,42 @@ class InventoryController extends Controller
             'success',
             (string) ($res['summary_message'] ?? "Impor Accurate selesai: {$res['updated']} diperbarui, {$res['created']} item baru, {$res['skipped_duplicates']} baris duplikat dilewati.")
         );
+    }
+
+    /**
+     * Simpan stok fisik 6 gudang tanpa pernah mengubah stock_on_hand e-commerce.
+     *
+     * @param  array<int|string, mixed>  $stocksByWarehouseId
+     */
+    private function syncPhysicalWarehouseStocks(
+        MasterSku $sku,
+        array $stocksByWarehouseId,
+        WarehouseService $warehouseService,
+        \App\Models\User $actor,
+        bool $onlyPositive,
+    ): void {
+        if (! ($actor->userRole() === UserRole::Owner || $actor->hasPermission(Permission::StockManage))) {
+            return;
+        }
+
+        $warehouses = Warehouse::query()->orderBy('sort_order')->orderBy('id')->get()->keyBy('id');
+        foreach ($stocksByWarehouseId as $whId => $qtyRaw) {
+            $wh = $warehouses->get((int) $whId);
+            if ($wh === null || $qtyRaw === null || $qtyRaw === '') {
+                continue;
+            }
+            $qty = max(0, (int) $qtyRaw);
+            if ($onlyPositive && $qty === 0) {
+                continue;
+            }
+            $warehouseService->setCounts(
+                warehouse: $wh,
+                items: [['master_sku_id' => $sku->id, 'qty' => $qty]],
+                user: $actor,
+                note: 'Input dari form Barang & Jasa',
+                allowCostUpdate: false,
+            );
+        }
     }
 
     /**

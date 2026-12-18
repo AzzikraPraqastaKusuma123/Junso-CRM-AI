@@ -7,6 +7,7 @@ import {
     ClipboardList,
     ExternalLink,
     FastForward,
+    Film,
     Hourglass,
     Loader2,
     Play,
@@ -30,6 +31,7 @@ import {
     AGENT_ORDER,
     AgentAvatar,
     Callout,
+    ConversionEvaluationCard,
     RecipientAvatar,
     StatusBadge,
     stepSummary,
@@ -168,7 +170,13 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
     );
 }
 
-function WorkingState({ agent }: { agent: AgentKey }) {
+function WorkingState({
+    agent,
+    isVideo = false,
+}: {
+    agent: AgentKey;
+    isVideo?: boolean;
+}) {
     return (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-navy/30 bg-navy/[0.02] px-4 py-10 text-center">
             <span className="relative">
@@ -176,7 +184,9 @@ function WorkingState({ agent }: { agent: AgentKey }) {
                 <Loader2 className="absolute -right-1.5 -bottom-1.5 h-5 w-5 animate-spin rounded-full bg-surface text-navy" />
             </span>
             <p className="max-w-sm text-[13px] text-text-primary">
-                {WORKING_TEXT[agent]}
+                {isVideo && agent === "raka"
+                    ? "Raka sedang menonton dan membedah video yang Anda upload."
+                    : WORKING_TEXT[agent]}
             </p>
             <p className="text-[11px] text-text-muted">
                 Biasanya 10 sampai 60 detik. Hasilnya muncul di sini begitu
@@ -652,6 +662,12 @@ export default function AiMarketingShow() {
                                     tone={statusTone}
                                     pulse={running !== null}
                                 />
+                                {job.mode === "video" ? (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-navy">
+                                        <Film className="h-3 w-3" />
+                                        Analisis Video
+                                    </span>
+                                ) : null}
                                 <span className="text-[11px] text-text-muted">
                                     {demo ? "Contoh" : `Pekerjaan #${job.id}`} ·{" "}
                                     {job.creator ?? "-"} ·{" "}
@@ -793,6 +809,28 @@ export default function AiMarketingShow() {
                     />
                 </SectionCard>
 
+                {job.mode === "video" && job.video_url ? (
+                    <SectionCard
+                        title="Video yang dianalisis"
+                        subtitle={
+                            job.video_name ??
+                            "Putar video sambil membaca hasil bedah tim di bawah."
+                        }
+                    >
+                        <video
+                            src={job.video_url}
+                            controls
+                            playsInline
+                            preload="metadata"
+                            className="max-h-80 w-full max-w-lg rounded-xl border border-border-subtle bg-black"
+                        />
+                    </SectionCard>
+                ) : null}
+
+                {job.brief.kpi_conversion ? (
+                    <ConversionEvaluationCard data={job.brief.kpi_conversion} />
+                ) : null}
+
                 <div
                     className={`grid grid-cols-1 items-start gap-3.5 ${
                         hasAside ? "@5xl:grid-cols-[minmax(0,1fr)_21rem]" : ""
@@ -894,7 +932,10 @@ export default function AiMarketingShow() {
                                 ) : null}
                             </>
                         ) : running === tab ? (
-                            <WorkingState agent={tab} />
+                            <WorkingState
+                                agent={tab}
+                                isVideo={job.mode === "video"}
+                            />
                         ) : (
                             <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border-subtle px-4 py-8 text-center">
                                 <AgentAvatar agent={tab} />

@@ -60,6 +60,6 @@ class BoothEventController extends Controller
     {
         $events->close($boothEvent, $request->user());
 
-        return back()->with('success', "Acara {$boothEvent->name} selesai. Sisa stok kembali ke gudang Acara Event.");
+        return back()->with('success', "Acara {$boothEvent->name} selesai. Sisa stok kembali ke Gudang Acara.");
     }
 }

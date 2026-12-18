@@ -240,10 +240,20 @@ class EventOrderAndAffiliateFormTest extends TestCase
             );
 
         $this->actingAs($staff)->get('/affiliates/export')->assertOk();
-        $this->actingAs($staff)->put("/affiliates/submissions/{$sub->id}", ['full_name' => 'Hack', 'status' => 'vip'])->assertForbidden();
-        // Karyawan tanpa izin "Ubah formulir affiliate" ditawari Minta Akses (bukan diproses).
-        $this->actingAs($staff)->post('/affiliates/forms', ['title' => 'Ilegal'])->assertSessionHas('access_required', 'affiliate_forms.edit');
-        $this->assertDatabaseMissing('affiliate_forms', ['title' => 'Ilegal']);
+        // Karyawan boleh mengedit data affiliate, tetapi tidak boleh menghapusnya.
+        $this->actingAs($staff)->put("/affiliates/submissions/{$sub->id}", [
+            'full_name' => 'Salsa Creator',
+            'age' => 25,
+            'tiktok_username' => '@salsabeauty',
+            'status' => 'aktif',
+            'internal_notes' => 'Dicek staf',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('Dicek staf', $sub->fresh()->internal_notes);
+        $this->assertSame($staff->id, $sub->fresh()->updated_by);
+        $this->actingAs($staff)->delete("/affiliates/submissions/{$sub->id}")->assertForbidden();
+        // Semua Karyawan boleh membuat formulir affiliate baru tanpa izin tambahan.
+        $this->actingAs($staff)->post('/affiliates/forms', ['title' => 'Form Staf'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('affiliate_forms', ['title' => 'Form Staf', 'created_by' => $staff->id]);
 
         // Owner bisa edit pertanyaan form (menambah pertanyaan domisili) & edit data affiliate.
         $updatedFields = [...$form->fields, [
@@ -272,7 +282,7 @@ class EventOrderAndAffiliateFormTest extends TestCase
             ->assertSessionHas('success');
 
         $form->refresh();
-        $this->assertCount(7, $form->fields);
+        $this->assertCount(8, $form->fields);
 
         $this->actingAs($owner)
             ->put("/affiliates/submissions/{$sub->id}", [

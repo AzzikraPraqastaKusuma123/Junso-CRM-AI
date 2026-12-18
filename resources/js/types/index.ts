@@ -164,7 +164,9 @@ export type PermissionCode =
     | "affiliate_forms.edit"
     | "orders.event_input"
     | "ai_marketing.run"
-    | "live_schedule.manage";
+    | "live_schedule.manage"
+    | "content_planner.manage"
+    | "schedule.manage";
 
 export type PermissionOption = {
     value: PermissionCode;
@@ -213,6 +215,7 @@ export type SharedProps = {
         error: string | null;
         /** Perubahan ditolak karena belum punya izin ini. */
         access_required?: PermissionCode | null;
+        created_task_id?: number | null;
     };
     /** Identitas asisten chat, diatur Administrator di Setelan API. */
     assistant?: {
@@ -227,6 +230,7 @@ export type SharedProps = {
         lowStock?: number;
         pendingVips?: number;
         pendingTasks?: number;
+        unreadTeamUpdates?: number;
         failedSyncs24h?: number;
         failedLogins24h?: number;
         assistantReports?: number;

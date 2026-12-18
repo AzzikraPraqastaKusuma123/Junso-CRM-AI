@@ -40,6 +40,12 @@ final class JobPresenter
         return [
             'id' => $job->id,
             'title' => $this->headline($job),
+            'mode' => $job->mode ?? AiMarketingJob::MODE_IDE,
+            'video_name' => $job->video_name,
+            'video_size' => $job->video_size,
+            'video_url' => $job->isVideoMode() && $job->video_path !== null
+                ? route('ai-marketing.video', $job)
+                : null,
             'status' => $job->status,
             'status_label' => $label,
             'status_tone' => $tone,
@@ -81,6 +87,7 @@ final class JobPresenter
                 'platform' => PipelineService::PLATFORMS[$brief['platform'] ?? ''] ?? '-',
                 'jumlah_konten' => (int) ($brief['jumlah_konten'] ?? 1),
                 'catatan' => (string) ($brief['catatan'] ?? ''),
+                'kpi_conversion' => is_array($brief['kpi_conversion'] ?? null) ? $brief['kpi_conversion'] : null,
             ],
             'revision_count' => (int) $job->revision_count,
             'max_revisions' => $settings['max_revisions'],
@@ -203,6 +210,10 @@ final class JobPresenter
             return $title;
         }
 
+        if ($job->isVideoMode()) {
+            return 'Analisis Video: '.($job->video_name ?: ($job->brief['produk'] ?? 'Konten'));
+        }
+
         $brief = (array) $job->brief;
 
         return ($brief['produk'] ?? 'Semua produk').' · '.(PipelineService::GOALS[$brief['tujuan'] ?? ''] ?? 'Konten');
@@ -213,7 +224,9 @@ final class JobPresenter
         $out = (array) ($step->output ?? []);
 
         return match ($agent) {
-            'raka' => count((array) ($out['ide'] ?? [])).' ide',
+            'raka' => isset($out['analisis_video']['skor_awal'])
+                ? 'Skor video '.((int) $out['analisis_video']['skor_awal']).' · '.count((array) ($out['ide'] ?? [])).' ide perbaikan'
+                : count((array) ($out['ide'] ?? [])).' ide',
             'cleo' => collect([
                 'valid' => 'valid',
                 'perlu_cek' => 'perlu cek',

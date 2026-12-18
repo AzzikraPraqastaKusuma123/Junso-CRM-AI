@@ -675,13 +675,13 @@ export function AssistantWidget({
                     onClick={() => setOpen(true)}
                     aria-label="Buka asisten"
                     title="Asisten Junso · Ctrl + J"
-                    className={`group fixed right-3 ${currentUrl.startsWith("/tasks") ? "bottom-[11.5rem] md:bottom-24" : "bottom-[5.25rem] md:bottom-6"} z-40 inline-flex items-center gap-2.5 rounded-full bg-gradient-to-r from-[#09103a] via-[#13205e] to-[#1b2b73] p-1 text-white shadow-[0_10px_28px_-6px_rgb(9_16_58/0.45)] ring-1 ring-white/15 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_-6px_rgb(9_16_58/0.55)] active:scale-95 md:right-6 md:py-1.5 md:pr-4.5 md:pl-1.5`}
+                    className={`group fixed right-3 ${currentUrl.startsWith("/tasks") ? "bottom-[11.5rem] md:bottom-24" : "bottom-[5.25rem] md:bottom-6"} z-40 inline-flex items-center justify-center rounded-full bg-gradient-to-r from-[#09103a] via-[#13205e] to-[#1b2b73] p-1 text-white shadow-[0_10px_28px_-6px_rgb(9_16_58/0.45)] ring-1 ring-white/15 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_-6px_rgb(9_16_58/0.55)] active:scale-95 md:right-6 md:p-1.5`}
                 >
                     <span className="relative">
                         <AssistantAvatar
                             url={avatarUrl}
                             size={42}
-                            className="ring-2 ring-white/20 md:h-9 md:w-9"
+                            className="ring-2 ring-white/20 md:h-10 md:w-10"
                         />
                         {(!briefingSeen || unreadAdmin) && (
                             <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5">
@@ -689,22 +689,6 @@ export function AssistantWidget({
                                 <span className="relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-[#09103a] bg-accent" />
                             </span>
                         )}
-                    </span>
-                    <span className="hidden text-left leading-tight md:block">
-                        <span className="block text-[13px] font-semibold tracking-tight text-white">
-                            {unreadAdmin
-                                ? "Balasan Admin"
-                                : !briefingSeen
-                                  ? "Laporan Hari Ini"
-                                  : assistantName}
-                        </span>
-                        <span className="block text-[10.5px] text-white/75">
-                            {unreadAdmin
-                                ? "Ada tanggapan baru"
-                                : !briefingSeen
-                                  ? "Analisis dan strategi siap"
-                                  : "Tanya data dan strategi · Ctrl+J"}
-                        </span>
                     </span>
                 </button>
             )}

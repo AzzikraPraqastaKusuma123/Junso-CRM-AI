@@ -204,4 +204,18 @@
         max-width: none;
         transition: padding-right 0.2s ease;
     }
+
+    body[data-side-panel="open"] main .junso-page-header {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    body[data-side-panel="open"] main .junso-page-actions {
+        justify-content: flex-start;
+    }
+
+    body[data-side-panel="open"] main .junso-steps-4,
+    body[data-side-panel="open"] main .junso-channel-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }

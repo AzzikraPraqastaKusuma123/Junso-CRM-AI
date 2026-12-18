@@ -161,8 +161,15 @@ class WarehouseErpController extends Controller
             'skuOptions' => $skuOptions,
             'restockRecommendations' => $forecast->restockRecommendations($canViewFinancials, 12),
             'warehouseStock' => $warehouseService->overview($canViewFinancials),
+            'valuationReport' => $warehouseService->valuationReport(
+                ((int) $request->query('val_wh', 0)) ?: null,
+                (string) $request->query('val_from', now('Asia/Jakarta')->startOfYear()->toDateString()),
+                (string) $request->query('val_to', now('Asia/Jakarta')->toDateString()),
+                $canViewFinancials,
+            ),
             'canManageStock' => $request->user()?->hasPermission(Permission::StockManage) ?? false,
-            'canInputStock' => $request->user()?->userRole() === UserRole::Owner,
+            'canInputStock' => $request->user() !== null
+                && ($request->user()->userRole() === UserRole::Owner || $request->user()->hasPermission(Permission::StockManage)),
             'checkoutData' => $checkoutService->pageData(),
             'eventData' => $eventService->pageData(),
             'canManageEvents' => $request->user()?->userRole() === UserRole::Owner,

@@ -15,9 +15,15 @@ import {
     InfoTip,
     PageHeader,
     SectionCard,
+    Tabs,
     WorkflowStepsBar,
 } from "@/components/ui";
 import { useAccess } from "@/components/activity-feed";
+import { WarehouseStockPanel } from "@/components/warehouse/warehouse-stock-panel";
+import type {
+    ValuationReportData,
+    WarehouseStockData,
+} from "@/components/warehouse/warehouse-stock-panel";
 import { EventSalePanel } from "@/components/event-sale-panel";
 import type { EventSkuOption } from "@/components/event-sale-panel";
 import { SidePanel } from "@/components/side-panel";
@@ -137,6 +143,10 @@ type InventoryProps = SharedProps & {
     }>;
     movements: MovementRow[];
     filters: { search: string; filter: string };
+    warehouseStock?: WarehouseStockData;
+    valuationReport?: ValuationReportData;
+    canManageStock?: boolean;
+    canInputStock?: boolean;
     outflow?: StockOutflow;
     eventSkus?: EventSkuOption[];
 };
@@ -153,9 +163,18 @@ export default function InventoryIndex() {
         channelOptions = [],
         movements,
         filters,
+        warehouseStock,
+        valuationReport,
+        canManageStock = false,
+        canInputStock = false,
         outflow,
         eventSkus = [],
     } = usePage<InventoryProps>().props;
+    const [inventoryTab, setInventoryTab] = useState<"gudang" | "ecommerce">(
+        filters.search !== "" || filters.filter !== "all" || !warehouseStock
+            ? "ecommerce"
+            : "gudang",
+    );
     const canViewReports = Boolean(auth.user?.can_view_reports);
     // Semua peran yang membuka halaman ini melihat tombol ubah; tanpa izin,
     // tombol membuka dialog "Minta akses" ke Administrator.
@@ -249,6 +268,7 @@ export default function InventoryIndex() {
     };
 
     const applyFilter = (nextFilter: string, nextSearch = search) => {
+        setInventoryTab("ecommerce");
         router.get(
             "/inventory",
             { filter: nextFilter, search: nextSearch },
@@ -275,8 +295,9 @@ export default function InventoryIndex() {
             <div className="space-y-3.5">
                 <PageHeader
                     title="Stok Gudang"
+                    description="Kelola stok fisik 7 gudang (Junso Lt.2–Lt.5, Gudang Pusat / Kemasan, Gudang Online Shop, Gudang Acara) serta Persediaan Awal terpisah total dari stok e-commerce Website, TikTok Shop, dan Shopee."
                     actions={
-                        showProductTools ? (
+                        showProductTools && inventoryTab === "ecommerce" ? (
                             <div className="flex flex-wrap items-center gap-2">
                                 {canViewReports && (
                                     <a
@@ -317,6 +338,37 @@ export default function InventoryIndex() {
                         ) : undefined
                     }
                 />
+
+                {warehouseStock && (
+                    <Tabs
+                        label="Tampilan stok"
+                        value={inventoryTab}
+                        onChange={setInventoryTab}
+                        tabs={[
+                            {
+                                key: "gudang",
+                                label: "7 Gudang Fisik & Input Data",
+                                count: warehouseStock.warehouses.length,
+                            },
+                            {
+                                key: "ecommerce",
+                                label: "Stok E-Commerce (Web / TikTok / Shopee)",
+                                count: allCount,
+                            },
+                        ]}
+                    />
+                )}
+
+                {inventoryTab === "gudang" && warehouseStock ? (
+                    <WarehouseStockPanel
+                        data={warehouseStock}
+                        canManage={canManageStock}
+                        canInput={canInputStock}
+                        valuationReport={valuationReport}
+                        valuationBasePath="/inventory"
+                    />
+                ) : (
+                    <>
 
                 <WorkflowStepsBar
                     steps={[
@@ -1151,12 +1203,15 @@ export default function InventoryIndex() {
                         </>
                     )}
                 </SectionCard>
+                    </>
+                )}
 
                 {showCreate && (
                     <AccurateSkuFormModal
                         mode="create"
                         componentOptions={componentOptions}
                         categoryOptions={categoryOptions}
+                        warehouses={warehouseStock?.warehouses ?? []}
                         canViewReports={canViewReports}
                         onClose={() => setShowCreate(false)}
                     />
@@ -1168,6 +1223,10 @@ export default function InventoryIndex() {
                         sku={editing}
                         componentOptions={componentOptions}
                         categoryOptions={categoryOptions}
+                        warehouses={warehouseStock?.warehouses ?? []}
+                        warehouseStockRow={warehouseStock?.rows.find(
+                            (r) => r.id === editing.id,
+                        )}
                         canViewReports={canViewReports}
                         onClose={() => setEditing(null)}
                     />
@@ -1336,6 +1395,8 @@ function AccurateSkuFormModal({
     sku,
     componentOptions,
     categoryOptions,
+    warehouses,
+    warehouseStockRow,
     canViewReports,
     onClose,
 }: {
@@ -1348,11 +1409,22 @@ function AccurateSkuFormModal({
         stock_on_hand: number;
     }>;
     categoryOptions: string[];
+    warehouses: WarehouseStockData["warehouses"];
+    warehouseStockRow?: WarehouseStockData["rows"][number];
     canViewReports: boolean;
     onClose: () => void;
 }) {
     const [tab, setTab] = useState<"umum" | "penjualan" | "akun">("umum");
     const [skuTouched, setSkuTouched] = useState(mode === "edit");
+
+    const initialWarehouseStocks = warehouses.reduce<Record<number, number>>(
+        (acc, w) => {
+            acc[w.id] = warehouseStockRow?.qty[w.code] ?? 0;
+
+            return acc;
+        },
+        {},
+    );
 
     const form = useForm<{
         sku: string;
@@ -1371,6 +1443,7 @@ function AccurateSkuFormModal({
         is_bundle: boolean;
         accounting_codes: AccurateAccounts;
         bundle_items: Array<{ component_sku_id: number; qty: number }>;
+        warehouse_stocks: Record<number, number>;
     }>({
         sku: sku?.sku ?? "",
         accurate_code: sku?.accurate_code ?? sku?.sku ?? "",
@@ -1395,7 +1468,20 @@ function AccurateSkuFormModal({
                 component_sku_id: b.component_sku_id,
                 qty: b.qty,
             })) ?? [],
+        warehouse_stocks: initialWarehouseStocks,
     });
+
+    const totalWarehouseQty = Object.values(form.data.warehouse_stocks).reduce(
+        (sum, q) => sum + Math.max(0, Number(q) || 0),
+        0,
+    );
+
+    const setWarehouseQty = (warehouseId: number, qty: number) => {
+        form.setData("warehouse_stocks", {
+            ...form.data.warehouse_stocks,
+            [warehouseId]: Math.max(0, Math.floor(qty || 0)),
+        });
+    };
 
     const addComponent = () => {
         const candidates = componentOptions.filter((c) => c.id !== sku?.id);
@@ -1447,7 +1533,7 @@ function AccurateSkuFormModal({
                 </div>
 
                 {/* Tab persis Barang & Jasa Accurate */}
-                <div className="flex gap-1.5 rounded-xl border border-border-subtle bg-surface-muted/50 p-1 text-xs font-semibold">
+                <div className="no-scrollbar flex gap-1.5 overflow-x-auto rounded-xl border border-border-subtle bg-surface-muted/50 p-1 text-xs font-semibold">
                     {[
                         { id: "umum" as const, label: "1. Umum & Jenis" },
                         {
@@ -1460,7 +1546,7 @@ function AccurateSkuFormModal({
                             key={t.id}
                             type="button"
                             onClick={() => setTab(t.id)}
-                            className={`flex-1 rounded-lg px-2.5 py-1.5 transition ${
+                            className={`flex-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 transition ${
                                 tab === t.id
                                     ? "bg-navy text-white shadow-xs"
                                     : "text-text-muted hover:text-text-primary"
@@ -1670,6 +1756,52 @@ function AccurateSkuFormModal({
                             </label>
                         </div>
 
+                        {!form.data.is_bundle && warehouses.length > 0 && (
+                            <div className="space-y-2 rounded-xl border border-teal-200 bg-teal-50/40 p-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <p className="text-xs font-semibold text-navy">
+                                            Nama Gudang &amp; Stok Fisik ({warehouses.length} Gudang)
+                                        </p>
+                                        <p className="text-[11px] text-text-muted">
+                                            Terpisah dari data e-commerce Website junso.id, TikTok Shop, dan Shopee.
+                                        </p>
+                                    </div>
+                                    <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold text-navy shadow-2xs tabular-nums">
+                                        Total {totalWarehouseQty.toLocaleString("id-ID")} {form.data.unit || "PCS"}
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                                    {warehouses.map((w) => (
+                                        <label
+                                            key={w.id}
+                                            className="rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-[11px]"
+                                        >
+                                            <span className="block font-semibold text-text-primary">
+                                                {w.name}
+                                            </span>
+                                            <input
+                                                type="number"
+                                                min={0}
+                                                value={
+                                                    form.data.warehouse_stocks[
+                                                        w.id
+                                                    ] ?? 0
+                                                }
+                                                onChange={(e) =>
+                                                    setWarehouseQty(
+                                                        w.id,
+                                                        Number(e.target.value),
+                                                    )
+                                                }
+                                                className="mt-1 h-8 w-full rounded-md border border-border-subtle px-2 text-right text-xs font-semibold tabular-nums outline-none focus:border-navy"
+                                            />
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
                         {form.data.is_bundle && (
                             <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
                                 <div className="flex items-center justify-between">
@@ -1782,7 +1914,7 @@ function AccurateSkuFormModal({
                         {mode === "create" && !form.data.is_bundle ? (
                             <div>
                                 <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                    Kts. Awal / Stok Gudang
+                                    Stok E-Commerce (Website / TikTok / Shopee)
                                 </label>
                                 <input
                                     type="number"
@@ -1796,11 +1928,14 @@ function AccurateSkuFormModal({
                                     }
                                     className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                                 />
+                                <p className="mt-1 text-[10px] text-text-muted">
+                                    Biarkan 0 bila barang khusus stok 6 gudang fisik di tab 1.
+                                </p>
                             </div>
                         ) : (
                             <div>
                                 <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                    Stok Gudang Saat Ini
+                                    Stok E-Commerce Saat Ini (Web/TikTok/Shopee)
                                 </label>
                                 <input
                                     disabled

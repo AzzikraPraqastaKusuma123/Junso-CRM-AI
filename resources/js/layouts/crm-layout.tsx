@@ -18,6 +18,7 @@ import {
     LayoutGrid,
     LogOut,
     Menu,
+    MessageSquare,
     PanelLeftClose,
     PanelLeftOpen,
     Plus,
@@ -426,7 +427,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             alert: true,
         };
         const gudang: NavItem = {
-            label: "Gudang Maklon",
+            label: "Gudang & Acara",
             shortLabel: "Gudang",
             href: "/warehouse",
             icon: ClipboardList,
@@ -452,6 +453,13 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 shortLabel: "Backup",
                 href: "/admin/backups",
                 icon: DatabaseBackup,
+            };
+            const updateTim: NavItem = {
+                label: "Update Tim",
+                shortLabel: "Update",
+                href: "/update-tim",
+                icon: MessageSquare,
+                badge: stats?.unreadTeamUpdates,
             };
             const toko: NavItem = {
                 label: "Toko Online",
@@ -501,7 +509,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
 
             return {
                 groups: [
-                    { items: [beranda("/admin"), alertsItem, laporanAi] },
+                    { items: [beranda("/admin"), updateTim, alertsItem, laporanAi] },
                     {
                         title: "Koneksi dan Sinkron",
                         items: [toko, tokensItem, log],
@@ -521,7 +529,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         ],
                     },
                 ],
-                mobileSlots: [beranda("/admin"), alertsItem, tokensItem, toko],
+                mobileSlots: [beranda("/admin"), updateTim, alertsItem, tokensItem],
             };
         }
 
@@ -571,7 +579,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 { items: [beranda("/karyawan"), not] },
                 {
                     title: "Kerja Harian",
-                    items: [pesanan, acaraOffline, stok],
+                    items: [pesanan, acaraOffline, stok, gudang],
                 },
                 {
                     title: "Konten dan Affiliate",
@@ -579,7 +587,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 },
                 {
                     title: "Data Lainnya",
-                    items: [pelanggan, analisis, gudang],
+                    items: [pelanggan, analisis],
                 },
             ],
             mobileSlots: [beranda("/karyawan"), not, pesanan, stok],
@@ -617,6 +625,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
         activity.feed.unread +
         (role === "administrator"
             ? openSystemAlertsCount +
+              (props.navStats?.unreadTeamUpdates ?? 0) +
               (props.navStats?.failedSyncs24h ?? 0) +
               (props.navStats?.failedLogins24h ?? 0) +
               (props.navStats?.assistantReports ?? 0) +
@@ -894,13 +903,20 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
 
     return (
         <div className="flex min-h-screen overflow-x-clip bg-surface-muted text-text-primary">
+            {tabletExpanded && (
+                <div
+                    aria-hidden
+                    onClick={() => setTabletExpanded(false)}
+                    className="fixed inset-0 z-40 hidden bg-slate-950/35 backdrop-blur-[1px] md:block lg:hidden"
+                />
+            )}
             <aside
-                className={`relative z-40 hidden shrink-0 bg-navy transition-[width] duration-200 md:block ${
+                className={`z-40 hidden shrink-0 bg-navy transition-[width] duration-200 md:block ${
                     tabletExpanded
-                        ? "md:w-[248px]"
+                        ? "md:fixed md:inset-y-0 md:left-0 md:z-50 md:w-[248px] md:shadow-2xl lg:relative lg:z-40 lg:shadow-none"
                         : collapsed
-                          ? "md:w-[72px]"
-                          : "md:w-[72px] lg:w-[248px]"
+                          ? "relative md:w-[72px]"
+                          : "relative md:w-[72px] lg:w-[248px]"
                 }`}
             >
                 <div className="sticky top-0 h-screen">
@@ -1004,11 +1020,11 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             </form>
                         </div>
 
-                        <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2">
+                        <div className="relative flex shrink-0 items-center gap-0.5 sm:gap-2">
                             <button
                                 type="button"
                                 onClick={() => setPaletteOpen(true)}
-                                className="rounded-lg p-2 text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary md:hidden"
+                                className="rounded-lg p-1.5 text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary sm:p-2 md:hidden"
                                 aria-label="Cari dan loncat menu cepat"
                             >
                                 <Search className="h-[18px] w-[18px]" />
@@ -1058,7 +1074,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         ? "Bisukan suara notifikasi"
                                         : "Aktifkan suara notifikasi"
                                 }
-                                className="rounded-lg p-2 text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary"
+                                className="rounded-lg p-1.5 text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary sm:p-2"
                             >
                                 {soundEnabled ? (
                                     <Volume2 className="h-[18px] w-[18px]" />
@@ -1097,7 +1113,13 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             </button>
 
                             {notifOpen && (
-                                <div className="fixed inset-x-3 top-[4.25rem] z-50 rounded-xl border border-border-subtle bg-surface p-2 shadow-xl sm:absolute sm:inset-x-auto sm:top-12 sm:right-0 sm:w-80">
+                                <>
+                                    <div
+                                        aria-hidden
+                                        onClick={() => setNotifOpen(false)}
+                                        className="fixed inset-0 z-40"
+                                    />
+                                    <div className="fixed inset-x-3 top-[4.25rem] z-50 max-h-[calc(100dvh-6.25rem)] overflow-y-auto rounded-xl border border-border-subtle bg-surface p-2 shadow-xl sm:absolute sm:inset-x-auto sm:top-12 sm:right-0 sm:max-h-[80vh] sm:w-80">
                                     <div className="mb-1 flex items-center justify-between px-2 py-1.5">
                                         <p className="text-[13px] font-semibold text-text-primary">
                                             Notifikasi
@@ -1152,6 +1174,23 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                                             </p>
                                                         </Link>
                                                     ))}
+                                                <Link
+                                                    href="/update-tim"
+                                                    onClick={() =>
+                                                        setNotifOpen(false)
+                                                    }
+                                                    className="flex items-center justify-between rounded-lg bg-indigo-50/70 px-2.5 py-2 text-[13px] font-semibold text-navy transition-colors hover:bg-indigo-100/80"
+                                                >
+                                                    <span>
+                                                        Update Tim (Chat Semua
+                                                        Orang)
+                                                    </span>
+                                                    <span className="tabular-nums font-bold text-navy">
+                                                        {props.navStats
+                                                            ?.unreadTeamUpdates ??
+                                                            0}
+                                                    </span>
+                                                </Link>
                                                 <Link
                                                     href="/sync-logs?status=failed"
                                                     onClick={() =>
@@ -1303,7 +1342,8 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         feed={activity.feed}
                                         onNavigate={() => setNotifOpen(false)}
                                     />
-                                </div>
+                                    </div>
+                                </>
                             )}
 
                             <Link
@@ -1388,7 +1428,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     }
 
                     return (
-                        <div className="fixed inset-x-3 bottom-20 z-50 md:bottom-auto sm:inset-x-auto sm:top-20 sm:right-6 sm:bottom-auto sm:w-full sm:max-w-md">
+                        <div className="fixed inset-x-3 top-[4.25rem] z-50 sm:inset-x-auto sm:top-20 sm:right-6 sm:w-full sm:max-w-md">
                             <div
                                 role="status"
                                 className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-[13px] font-medium shadow-xl backdrop-blur-md ${
@@ -1579,7 +1619,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 <Icon className="h-5 w-5" />
                                 {typeof item.badge === "number" &&
                                     item.badge > 0 && (
-                                        <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-semibold text-white">
+                                        <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-semibold text-white">
                                             {item.badge}
                                         </span>
                                     )}
@@ -1635,7 +1675,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         className="fixed inset-0"
                         onClick={() => setQuickSheetOpen(false)}
                     />
-                    <div className="pb-safe relative z-10 w-full rounded-t-3xl bg-surface p-5 shadow-2xl">
+                    <div className="pb-safe relative z-10 max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl bg-surface p-5 shadow-2xl">
                         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-slate-200" />
                         <div className="mb-3 flex items-center justify-between">
                             <h3 className="text-sm font-semibold text-text-primary">
@@ -1650,7 +1690,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             </button>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2.5 text-xs font-semibold">
+                        <div className="grid grid-cols-2 gap-2.5 text-xs font-semibold [&_a]:min-w-0 [&_a]:truncate [&_button]:min-w-0 [&_button]:truncate">
                             {role === "administrator" ? (
                                 <>
                                     <Link
@@ -1813,6 +1853,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     onClose={() => setQuickNoteModalOpen(false)}
                     currentUrl={url}
                     assignees={props.quickTaskAssignees ?? []}
+                    currentUserId={user?.id ?? null}
                     canPin={role === "owner"}
                 />
             )}

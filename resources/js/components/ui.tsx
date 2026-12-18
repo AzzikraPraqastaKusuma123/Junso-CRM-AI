@@ -60,8 +60,8 @@ export function PageHeader({
     backLabel?: string;
 }) {
     return (
-        <div className="flex flex-col justify-between gap-3 pb-1 lg:flex-row lg:items-end">
-            <div className="min-w-0">
+        <div className="junso-page-header flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pb-1">
+            <div className="min-w-[min(100%,18rem)] flex-1">
                 {backHref && (
                     <Link
                         href={backHref}
@@ -86,8 +86,8 @@ export function PageHeader({
                 )}
             </div>
             {actions && (
-                // HP: satu baris geser (tidak bertumpuk); desktop: rata kanan.
-                <div className="no-scrollbar -mx-3 flex shrink-0 items-center gap-2 overflow-x-auto px-3 pb-0.5 *:shrink-0 sm:mx-0 sm:flex-wrap sm:overflow-visible lg:justify-end sm:px-0 sm:pb-0">
+                // HP: satu baris geser (tidak bertumpuk); desktop: rata kanan dan otomatis turun ke baris bawah bila ruang sempit.
+                <div className="junso-page-actions no-scrollbar scroll-fade -mx-3 flex w-[calc(100%+1.5rem)] items-center gap-2 overflow-x-auto px-3 pb-0.5 *:shrink-0 [&>div]:contents sm:mx-0 sm:w-auto sm:max-w-full sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 sm:[&>div]:flex">
                     {actions}
                 </div>
             )}
@@ -115,7 +115,7 @@ export function WorkflowStepsBar({
 }) {
     const gridCols =
         steps.length >= 4
-            ? "grid-cols-2 lg:grid-cols-4"
+            ? "grid-cols-2 lg:grid-cols-4 junso-steps-4"
             : "grid-cols-1 sm:grid-cols-3";
 
     const toneBadge: Record<string, string> = {
@@ -158,7 +158,7 @@ export function WorkflowStepsBar({
                                     {item.step}
                                 </span>
                                 <div className="min-w-0">
-                                    <p className="truncate text-[13px] font-semibold text-text-primary group-hover:text-navy">
+                                    <p className="line-clamp-2 text-[12.5px] leading-snug font-semibold text-text-primary group-hover:text-navy sm:text-[13px]">
                                         {item.title}
                                     </p>
                                     {hasCount && item.countLabel && (
@@ -247,7 +247,7 @@ export function SectionCard({
                         </p>
                     )}
                 </div>
-                {action && <div className="shrink-0">{action}</div>}
+                {action && <div className="max-w-full shrink-0">{action}</div>}
             </div>
             {children}
         </section>
@@ -428,7 +428,7 @@ export function InfoTip({
             {open && (
                 <span
                     role="tooltip"
-                    className="fixed inset-x-4 bottom-20 z-50 rounded-xl border border-border-subtle bg-slate-900 px-3.5 py-2.5 text-left text-xs leading-relaxed font-normal text-white shadow-xl sm:absolute sm:inset-x-auto sm:bottom-full sm:left-1/2 sm:mb-2 sm:w-64 sm:-translate-x-1/2 sm:px-3 sm:py-2 sm:text-[11px]"
+                    className="fixed inset-x-4 bottom-24 z-[65] rounded-xl border border-border-subtle bg-slate-900 px-3.5 py-2.5 text-left text-xs leading-relaxed font-normal text-white shadow-xl sm:absolute sm:inset-x-auto sm:bottom-full sm:left-1/2 sm:mb-2 sm:w-64 sm:max-w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:px-3 sm:py-2 sm:text-[11px]"
                 >
                     {text}
                 </span>

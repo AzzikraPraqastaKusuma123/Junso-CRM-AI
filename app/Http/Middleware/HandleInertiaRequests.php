@@ -12,6 +12,7 @@ use App\Models\AssistantReport;
 use App\Models\Channel;
 use App\Models\CrmCustomer;
 use App\Models\DailyTask;
+use App\Models\DailyTaskMessage;
 use App\Models\LoginAuditLog;
 use App\Models\OmnichannelOrder;
 use App\Models\PasswordHelpRequest;
@@ -99,6 +100,8 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
                 'access_required' => fn () => $request->session()->get('access_required'),
+                // ID NOT yang baru dibuat, dipakai jendela Kirim Note untuk mengirim file berikutnya satu per satu.
+                'created_task_id' => fn () => $request->session()->get('created_task_id'),
             ],
             'navStats' => function () use ($user, $role): array {
                 $empty = [
@@ -107,6 +110,7 @@ class HandleInertiaRequests extends Middleware
                     'lowStock' => 0,
                     'pendingVips' => 0,
                     'pendingTasks' => 0,
+                    'unreadTeamUpdates' => 0,
                     'failedSyncs24h' => 0,
                     'failedLogins24h' => 0,
                     'assistantReports' => 0,
@@ -130,9 +134,28 @@ class HandleInertiaRequests extends Middleware
                         ->count()
                     : 0;
 
+                $hasReadsTable = Schema::hasTable('daily_task_reads');
+                $hasSystemRoom = Schema::hasColumn('daily_tasks', 'is_system_room');
+
+                $unreadTeamUpdates = $hasSystemRoom && Schema::hasTable('daily_task_messages')
+                    ? DailyTaskMessage::query()
+                        ->whereHas('task', fn ($tq) => $tq->where('is_system_room', true))
+                        ->where('user_id', '!=', $user->id)
+                        ->whereRaw(
+                            'daily_task_messages.id > COALESCE((SELECT MAX(m2.id) FROM daily_task_messages AS m2 WHERE m2.daily_task_id = daily_task_messages.daily_task_id AND m2.user_id = ?), 0)',
+                            [$user->id]
+                        )
+                        ->when($hasReadsTable, fn ($mq) => $mq->whereRaw(
+                            'daily_task_messages.id > COALESCE((SELECT MAX(r.last_read_message_id) FROM daily_task_reads AS r WHERE r.daily_task_id = daily_task_messages.daily_task_id AND r.user_id = ?), 0)',
+                            [$user->id]
+                        ))
+                        ->count()
+                    : 0;
+
                 if ($role === UserRole::Administrator) {
                     return [
                         ...$empty,
+                        'unreadTeamUpdates' => $unreadTeamUpdates,
                         'connectedChannels' => Channel::query()->where('is_active', true)->count(),
                         'failedSyncs24h' => SyncLog::query()->where('created_at', '>=', $since24h)->where('status', 'failed')->count(),
                         'failedLogins24h' => LoginAuditLog::query()->where('created_at', '>=', $since24h)->whereIn('event', ['captcha_failed', 'login_failed', 'locked_out'])->count(),
@@ -158,8 +181,6 @@ class HandleInertiaRequests extends Middleware
                     ->where('status_unified', UnifiedOrderStatus::ReadyToShip->value)
                     ->count();
 
-                $hasReadsTable = Schema::hasTable('daily_task_reads');
-
                 $hasUnreadIncoming = function ($q) use ($user, $hasReadsTable): void {
                     $q->whereHas('messages', function ($mq) use ($user, $hasReadsTable): void {
                         $mq->where('user_id', '!=', $user->id)
@@ -180,9 +201,11 @@ class HandleInertiaRequests extends Middleware
                 if ($role === UserRole::Owner) {
                     $pendingTasks = DailyTask::query()
                         ->visibleTo($user)
-                        ->where(function ($q) use ($hasUnreadIncoming): void {
-                            $q->where('status', TaskStatus::Submitted->value)
-                                ->orWhere($hasUnreadIncoming);
+                        ->where(function ($q) use ($hasUnreadIncoming, $hasSystemRoom): void {
+                            $q->where(function ($st) use ($hasSystemRoom): void {
+                                $st->when($hasSystemRoom, fn ($r) => $r->where('is_system_room', false))
+                                    ->where('status', TaskStatus::Submitted->value);
+                            })->orWhere($hasUnreadIncoming);
                         })
                         ->count();
 
@@ -194,6 +217,7 @@ class HandleInertiaRequests extends Middleware
                         'lowStock' => $lowStock,
                         'pendingVips' => $pendingVips,
                         'pendingTasks' => $pendingTasks,
+                        'unreadTeamUpdates' => $unreadTeamUpdates,
                         'aiAttention' => $aiAttention(),
                     ];
                 }
@@ -206,9 +230,10 @@ class HandleInertiaRequests extends Middleware
                             ->orWhereNull('assigned_to')
                             ->orWhereHas('messages', fn ($mq) => $mq->where('user_id', $user->id));
                     })
-                    ->where(function ($q) use ($hasUnreadIncoming, $user): void {
-                        $q->where(function ($sub) use ($user): void {
-                            $sub->where(fn ($inner) => $inner->where('assigned_to', $user->id)->orWhereNull('assigned_to'))
+                    ->where(function ($q) use ($hasUnreadIncoming, $user, $hasSystemRoom): void {
+                        $q->where(function ($sub) use ($user, $hasSystemRoom): void {
+                            $sub->when($hasSystemRoom, fn ($r) => $r->where('is_system_room', false))
+                                ->where(fn ($inner) => $inner->where('assigned_to', $user->id)->orWhereNull('assigned_to'))
                                 ->whereIn('status', [
                                     TaskStatus::Pending->value,
                                     TaskStatus::Revision->value,
@@ -222,6 +247,7 @@ class HandleInertiaRequests extends Middleware
                     'readyToShip' => $readyToShip,
                     'lowStock' => $lowStock,
                     'pendingTasks' => $pendingTasks,
+                    'unreadTeamUpdates' => $unreadTeamUpdates,
                     'aiAttention' => $aiAttention(),
                 ];
             },
@@ -282,6 +308,7 @@ class HandleInertiaRequests extends Middleware
                         'messages as proof_count' => fn ($q) => $q->where('is_proof', true),
                     ])
                     ->visibleTo($user)
+                    ->regular()
                     ->where('is_pinned_note', true)
                     ->where('status', '!=', TaskStatus::Completed->value)
                     ->when($role === UserRole::Karyawan, function ($query) use ($user): void {

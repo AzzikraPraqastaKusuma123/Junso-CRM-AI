@@ -96,6 +96,32 @@ class NotPrivateForwardTest extends TestCase
         $this->actingAs($this->dika)->get('/tasks')->assertInertia(fn (Assert $page) => $page->has('tasks', 1));
     }
 
+    public function test_quick_note_sends_first_file_then_rest_one_by_one_into_same_note(): void
+    {
+        // Jendela Kirim Note: permintaan pertama membuat NOT dengan file pertama, lalu memberi ID-nya.
+        $response = $this->actingAs($this->budi)->post('/tasks', [
+            'description' => 'Bukti belanja',
+            'recipient_ids' => [$this->sari->id],
+            'attachments' => [UploadedFile::fake()->create('nota-1.pdf', 80, 'application/pdf')],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $task = DailyTask::query()->firstOrFail();
+        $response->assertSessionHas('created_task_id', $task->id);
+
+        // File berikutnya dikirim satu per satu ke NOT yang sama.
+        foreach (['nota-2.docx', 'video.mp4'] as $name) {
+            $this->actingAs($this->budi)->post("/tasks/{$task->id}/messages", [
+                'message' => '',
+                'attachment' => UploadedFile::fake()->create($name, 120),
+            ])->assertRedirect()->assertSessionHasNoErrors();
+        }
+
+        $this->assertSame(1, DailyTask::query()->count());
+        $this->assertSame(
+            ['nota-1.pdf', 'nota-2.docx', 'video.mp4'],
+            $task->messages()->orderBy('id')->pluck('attachment_name')->all(),
+        );
+    }
+
     public function test_forward_message_to_other_note_and_to_people_copies_text_and_file(): void
     {
         $source = $this->teamTask('Promo 12.12');
@@ -155,5 +181,179 @@ class NotPrivateForwardTest extends TestCase
         $this->assertModelMissing($mine);
         $this->actingAs($this->owner)->delete("/tasks/{$task->id}")->assertRedirect();
         $this->assertModelMissing($task);
+    }
+
+    public function test_quote_reply_and_one_on_one_private_reply(): void
+    {
+        $team = $this->teamTask('Koordinasi Konten');
+        $this->actingAs($this->budi)->post("/tasks/{$team->id}/messages", [
+            'message' => 'Hook video 1 sudah siap',
+            'attachment' => UploadedFile::fake()->create('script.pdf', 40, 'application/pdf'),
+        ])->assertRedirect();
+        $first = DailyTaskMessage::query()->firstOrFail();
+
+        // Quote-reply di thread yang sama.
+        $this->actingAs($this->sari)->post("/tasks/{$team->id}/messages", [
+            'message' => 'Bagian intro dipercepat ya',
+            'reply_to_message_id' => $first->id,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $reply = DailyTaskMessage::query()->latest('id')->firstOrFail();
+        $this->assertSame($first->id, $reply->reply_to_message_id);
+
+        $this->actingAs($this->sari)->get("/tasks?task={$team->id}")->assertInertia(fn (Assert $page) => $page
+            ->where('tasks.0.messages.1.reply_to.id', $first->id)
+            ->where('tasks.0.messages.1.reply_to.sender_name', 'Budi'));
+
+        // Tidak boleh mengutip pesan dari NOT lain.
+        $other = $this->teamTask('Lain');
+        $this->actingAs($this->sari)->post("/tasks/{$other->id}/messages", [
+            'message' => 'Salah referensi',
+            'reply_to_message_id' => $first->id,
+        ])->assertSessionHasErrors('reply_to_message_id');
+
+        // Balas pribadi 1-ke-1 ke Budi dari pesan pertamanya -> langsung buka thread pribadi hanya Sari & Budi.
+        $res = $this->actingAs($this->sari)->post("/tasks/{$team->id}/messages/{$first->id}/reply-private")
+            ->assertRedirect();
+        $private = DailyTask::query()->where('is_private', true)->latest('id')->firstOrFail();
+        $res->assertRedirect("/tasks?task={$private->id}&view=active&mode=chat");
+        $this->assertSame([$this->budi->id], $private->recipients()->pluck('users.id')->all());
+        $this->assertSame(1, $private->messages()->count());
+        Storage::disk('local')->assertExists($private->messages()->firstOrFail()->attachment_path);
+
+        // Owner & Dika tidak melihat chat pribadi 1-ke-1 Sari dan Budi.
+        $this->actingAs($this->owner)->get("/tasks?task={$private->id}")
+            ->assertInertia(fn (Assert $page) => $page->where('selectedTaskId', null));
+        $this->actingAs($this->dika)->get("/tasks?task={$private->id}")
+            ->assertInertia(fn (Assert $page) => $page->where('selectedTaskId', null));
+    }
+
+    public function test_delete_single_message_bulk_messages_and_bulk_tasks(): void
+    {
+        $task = $this->teamTask('Thread Hapus');
+        $this->actingAs($this->budi)->post("/tasks/{$task->id}/messages", [
+            'message' => 'Pesan Budi dengan file',
+            'attachment' => UploadedFile::fake()->create('lampiran.pdf', 30, 'application/pdf'),
+        ])->assertRedirect();
+        $budiMsg = DailyTaskMessage::query()->latest('id')->firstOrFail();
+
+        $this->actingAs($this->sari)->post("/tasks/{$task->id}/messages", [
+            'message' => 'Balasan Sari',
+            'reply_to_message_id' => $budiMsg->id,
+        ])->assertRedirect();
+        $sariMsg = DailyTaskMessage::query()->latest('id')->firstOrFail();
+
+        // Dika tidak boleh menghapus pesan Budi atau pesan Sari.
+        $this->actingAs($this->dika)->delete("/tasks/{$task->id}/messages/{$budiMsg->id}")->assertForbidden();
+        $this->actingAs($this->dika)->post("/tasks/{$task->id}/messages/bulk-delete", [
+            'message_ids' => [$budiMsg->id],
+        ])->assertForbidden();
+
+        // Budi bisa menghapus pesannya sendiri, file fisik ikut terhapus, balasan Sari tetap utuh (reply_to null).
+        $budiPath = $budiMsg->attachment_path;
+        $this->actingAs($this->budi)->delete("/tasks/{$task->id}/messages/{$budiMsg->id}")->assertRedirect();
+        $this->assertModelMissing($budiMsg);
+        Storage::disk('local')->assertMissing($budiPath);
+        $this->assertNull($sariMsg->fresh()->reply_to_message_id);
+
+        // Owner bisa hapus gabung / banyak pesan sekaligus.
+        $this->actingAs($this->budi)->post("/tasks/{$task->id}/messages", ['message' => 'Pesan extra'])->assertRedirect();
+        $extra = DailyTaskMessage::query()->latest('id')->firstOrFail();
+        $this->actingAs($this->owner)->post("/tasks/{$task->id}/messages/bulk-delete", [
+            'message_ids' => [$sariMsg->id, $extra->id],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(0, $task->messages()->count());
+
+        // Owner bisa hapus banyak NOT sekaligus (bulk-delete).
+        $task2 = $this->teamTask('Thread Hapus 2');
+        $this->actingAs($this->dika)->post('/tasks/bulk-delete', ['task_ids' => [$task->id, $task2->id]])->assertForbidden();
+        $this->actingAs($this->owner)->post('/tasks/bulk-delete', ['task_ids' => [$task->id, $task2->id]])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+        $this->assertModelMissing($task);
+        $this->assertModelMissing($task2);
+    }
+
+    public function test_permanent_global_room_for_all_roles_is_append_only_and_undeletable(): void
+    {
+        $admin = User::query()->create([
+            'name' => 'Admin Sistem',
+            'email' => 'admin-room@junso.id',
+            'role' => UserRole::Administrator,
+            'password' => 'Pass1234',
+        ]);
+
+        // Admin tetap dilarang membuka NOT tugas reguler, hanya boleh mengakses ruang Update Tim.
+        $this->actingAs($admin)->get('/tasks')->assertForbidden();
+        $this->actingAs($admin)->get('/update-tim')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('tasks/team-chat')
+                ->where('room.is_system_room', true)
+                ->where('room.can_delete', false));
+
+        // Owner & Karyawan melihat globalRoom di /tasks dan /update-tim.
+        $this->actingAs($this->owner)->get('/tasks')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('globalRoom.is_system_room', true)
+                ->where('globalRoom.can_delete', false)
+                ->has('tasks', 0));
+
+        $room = DailyTask::query()->where('is_system_room', true)->firstOrFail();
+
+        // Owner, Karyawan, dan Admin semua bisa menambahkan update terbaru (termasuk lampiran & balas kutipan).
+        $this->actingAs($this->budi)->post("/tasks/{$room->id}/messages", [
+            'message' => 'Stok gudang batch pagi aman.',
+            'attachment' => UploadedFile::fake()->create('rekapan.pdf', 25, 'application/pdf'),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $budiMsg = DailyTaskMessage::query()->where('daily_task_id', $room->id)->firstOrFail();
+
+        $this->actingAs($admin)->post('/update-tim/messages', [
+            'message' => 'Token TikTok & sinkron website sudah sehat.',
+            'reply_to_message_id' => $budiMsg->id,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $adminMsg = DailyTaskMessage::query()->where('daily_task_id', $room->id)->latest('id')->firstOrFail();
+        $this->assertSame($budiMsg->id, $adminMsg->reply_to_message_id);
+
+        $this->actingAs($this->owner)->post('/update-tim/messages', [
+            'message' => 'Mantap, lanjutkan sesuai SOP.',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame(3, $room->messages()->count());
+
+        // Lampiran di ruang permanen bisa diakses oleh Admin, Owner, dan Karyawan.
+        $this->actingAs($admin)->get("/update-tim/messages/{$budiMsg->id}/attachment")->assertOk();
+        $this->actingAs($this->owner)->get("/update-tim/messages/{$budiMsg->id}/attachment")->assertOk();
+
+        // Search Admin dapat menemukan chat dari ruang Semua Orang (tautan ke /update-tim).
+        $this->actingAs($admin)->getJson('/search?q=batch')->assertOk()
+            ->assertJsonPath('groups.0.items.0.href', '/update-tim');
+
+        // Ruang permanen TIDAK bisa dihapus, disembunyikan, diubah status, atau dipin oleh siapa pun (termasuk Owner).
+        // Chat di ruang permanen juga tidak bisa dihapus oleh orang lain (hanya pengirimnya sendiri yang boleh hapus).
+        foreach ([$this->owner, $this->budi] as $actor) {
+            $this->actingAs($actor)->delete("/tasks/{$room->id}")->assertForbidden();
+            $this->actingAs($actor)->post('/tasks/bulk-delete', ['task_ids' => [$room->id]])->assertForbidden();
+            $this->actingAs($actor)->delete("/tasks/{$room->id}/messages/{$adminMsg->id}")->assertForbidden();
+            $this->actingAs($actor)->patch("/tasks/{$room->id}/hide")->assertForbidden();
+            $this->actingAs($actor)->patch("/tasks/{$room->id}/status", ['status' => 'completed'])->assertForbidden();
+            $this->actingAs($actor)->post("/tasks/{$room->id}/repeat-today")->assertForbidden();
+            $this->actingAs($actor)->patch("/tasks/{$room->id}/pin")->assertForbidden();
+        }
+
+        // Owner & Admin tetap dilarang menghapus chat milik orang lain di grup permanen.
+        $this->actingAs($this->owner)->delete("/tasks/{$room->id}/messages/{$budiMsg->id}")->assertForbidden();
+        $this->actingAs($this->owner)->post("/tasks/{$room->id}/messages/bulk-delete", ['message_ids' => [$budiMsg->id]])->assertForbidden();
+        $this->actingAs($admin)->delete("/tasks/{$room->id}")->assertForbidden();
+        $this->actingAs($admin)->delete("/tasks/{$room->id}/messages/{$budiMsg->id}")->assertForbidden();
+
+        // Pengirim asli dapat menghapus chat miliknya sendiri di grup permanen tanpa menghapus ruangnya.
+        $this->actingAs($this->budi)->delete("/tasks/{$room->id}/messages/{$budiMsg->id}")->assertRedirect();
+        $this->actingAs($admin)->delete("/update-tim/messages/{$adminMsg->id}")->assertRedirect();
+
+        // Pastikan ruang & update dari pengguna lain (Owner) tetap utuh di database.
+        $this->assertModelExists($room);
+        $this->assertSame(1, $room->messages()->count());
     }
 }

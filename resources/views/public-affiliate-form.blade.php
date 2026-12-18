@@ -132,6 +132,7 @@
                         id="junso-affiliate-form"
                         method="POST"
                         action="{{ url('/f/'.$form->slug) }}"
+                        enctype="multipart/form-data"
                         class="space-y-3.5"
                         novalidate
                     >
@@ -190,6 +191,9 @@
                                 $options = is_array($field['options'] ?? null) ? $field['options'] : [];
                                 $oldVal = old("answers.{$key}");
                                 $errKey = "answers.{$key}";
+                                if ($type === 'image') {
+                                    $errKey = $errors->has("files.{$key}") ? "files.{$key}" : collect($errors->keys())->first(fn ($k) => str_starts_with($k, "files.{$key}."), "files.{$key}");
+                                }
                             @endphp
                             @if ($key !== '')
                                 <div class="rounded-2xl border {{ $errors->has($errKey) ? 'border-rose-300 ring-1 ring-rose-200' : 'border-slate-200/90' }} bg-white p-4 shadow-xs transition-colors sm:p-5">
@@ -199,7 +203,7 @@
                                             <span class="ml-1 text-rose-600">*</span>
                                         @endif
                                     </label>
-                                    @if ($helper !== '' && $type !== 'checkbox')
+                                    @if ($helper !== '' && $type !== 'checkbox' && $type !== 'image')
                                         <p class="mt-1 text-xs text-slate-500">{{ $helper }}</p>
                                     @endif
 
@@ -225,6 +229,39 @@
                                                     <option value="{{ $opt }}" @selected((string) $oldVal === (string) $opt)>{{ $opt }}</option>
                                                 @endforeach
                                             </select>
+                                        @elseif ($type === 'image')
+                                            @if ($helper !== '')
+                                                <p class="-mt-1 mb-2.5 text-xs text-slate-500">{{ $helper }}</p>
+                                            @endif
+                                            <label
+                                                for="field_{{ $key }}"
+                                                data-image-drop="{{ $key }}"
+                                                class="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/60 px-4 py-5 text-center transition-colors hover:border-[#09103A] hover:bg-white"
+                                            >
+                                                <svg class="h-7 w-7 text-[#09103A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <rect x="3" y="3" width="18" height="18" rx="3" />
+                                                    <circle cx="9" cy="9" r="2" />
+                                                    <path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" />
+                                                </svg>
+                                                <span class="text-sm font-semibold text-[#09103A]" data-image-label="{{ $key }}">Pilih gambar dari galeri</span>
+                                                <span class="text-xs text-slate-500">JPG, PNG, WEBP, atau HEIC. Maksimal 3 gambar, 10 MB per gambar.</span>
+                                            </label>
+                                            <input
+                                                id="field_{{ $key }}"
+                                                name="files[{{ $key }}][]"
+                                                type="file"
+                                                accept="image/*,.heic,.heif"
+                                                multiple
+                                                data-image-input="{{ $key }}"
+                                                data-max="3"
+                                                @if ($required) required data-required-field="1" @endif
+                                                class="sr-only"
+                                            />
+                                            <div class="mt-2.5 grid grid-cols-3 gap-2 empty:hidden" data-image-preview="{{ $key }}"></div>
+                                            <p class="mt-1.5 hidden text-xs font-medium text-amber-700" data-image-note="{{ $key }}"></p>
+                                            @if ($errors->any())
+                                                <p class="mt-1.5 text-xs text-amber-700">Gambar perlu dipilih ulang karena ada isian lain yang perlu diperbaiki.</p>
+                                            @endif
                                         @elseif ($type === 'checkbox')
                                             <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 hover:bg-slate-50">
                                                 <input
@@ -316,9 +353,100 @@
 
                 form.addEventListener('input', updateProgress);
                 form.addEventListener('change', updateProgress);
+                // Pertanyaan Gambar: pratinjau, hapus per gambar, tarik dan lepas, batas jumlah dan ukuran.
+                var MAX_MB = 10;
+                Array.prototype.slice.call(form.querySelectorAll('[data-image-input]')).forEach(function (input) {
+                    var key = input.getAttribute('data-image-input');
+                    var max = parseInt(input.getAttribute('data-max') || '3', 10);
+                    var preview = form.querySelector('[data-image-preview="' + key + '"]');
+                    var note = form.querySelector('[data-image-note="' + key + '"]');
+                    var drop = form.querySelector('[data-image-drop="' + key + '"]');
+                    var label = form.querySelector('[data-image-label="' + key + '"]');
+                    var chosen = [];
+                    var canSet = true;
+                    try { new DataTransfer(); } catch (e) { canSet = false; }
+
+                    function isImage(f) {
+                        return /^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name);
+                    }
+                    function showNote(msg) {
+                        if (!note) return;
+                        note.textContent = msg || '';
+                        note.classList.toggle('hidden', !msg);
+                    }
+                    function sync() {
+                        if (canSet) {
+                            var dt = new DataTransfer();
+                            chosen.forEach(function (f) { dt.items.add(f); });
+                            input.files = dt.files;
+                        }
+                        if (label) label.textContent = chosen.length ? (chosen.length + ' gambar dipilih, ketuk untuk tambah') : 'Pilih gambar dari galeri';
+                        if (preview) {
+                            preview.innerHTML = '';
+                            chosen.forEach(function (f, i) {
+                                var box = document.createElement('div');
+                                box.className = 'relative aspect-[3/4] overflow-hidden rounded-lg border border-slate-200 bg-slate-100';
+                                var img = document.createElement('img');
+                                img.alt = f.name;
+                                img.className = 'h-full w-full object-cover';
+                                img.src = URL.createObjectURL(f);
+                                img.onload = function () { URL.revokeObjectURL(img.src); };
+                                box.appendChild(img);
+                                if (canSet) {
+                                    var rm = document.createElement('button');
+                                    rm.type = 'button';
+                                    rm.setAttribute('aria-label', 'Hapus ' + f.name);
+                                    rm.className = 'absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/70 text-sm font-bold text-white';
+                                    rm.textContent = '×';
+                                    rm.addEventListener('click', function () {
+                                        chosen.splice(i, 1);
+                                        showNote('');
+                                        sync();
+                                        updateProgress();
+                                    });
+                                    box.appendChild(rm);
+                                }
+                                preview.appendChild(box);
+                            });
+                        }
+                    }
+                    function add(list) {
+                        var problems = [];
+                        Array.prototype.slice.call(list || []).forEach(function (f) {
+                            if (!isImage(f)) { problems.push(f.name + ' bukan gambar.'); return; }
+                            if (f.size > MAX_MB * 1024 * 1024) { problems.push(f.name + ' lebih dari ' + MAX_MB + ' MB.'); return; }
+                            if (chosen.length >= max) { problems.push('Maksimal ' + max + ' gambar.'); return; }
+                            chosen.push(f);
+                        });
+                        showNote(problems.filter(function (p, i, a) { return a.indexOf(p) === i; }).join(' '));
+                        sync();
+                        updateProgress();
+                    }
+
+                    input.addEventListener('change', function () {
+                        if (!canSet) {
+                            chosen = Array.prototype.slice.call(input.files || []).slice(0, max);
+                            sync();
+                            return;
+                        }
+                        var picked = input.files;
+                        add(picked);
+                    });
+                    if (drop && canSet) {
+                        drop.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('border-[#09103A]', 'bg-white'); });
+                        drop.addEventListener('dragleave', function () { drop.classList.remove('border-[#09103A]', 'bg-white'); });
+                        drop.addEventListener('drop', function (e) {
+                            e.preventDefault();
+                            drop.classList.remove('border-[#09103A]', 'bg-white');
+                            add(e.dataTransfer && e.dataTransfer.files);
+                        });
+                    }
+                });
+
                 form.addEventListener('submit', function () {
                     if (btn) btn.disabled = true;
-                    if (lbl) lbl.textContent = 'Mengirim Data...';
+                    var hasImages = Array.prototype.slice.call(form.querySelectorAll('[data-image-input]')).some(function (el) { return el.files && el.files.length > 0; });
+                    if (lbl) lbl.textContent = hasImages ? 'Mengunggah gambar dan data...' : 'Mengirim Data...';
                 });
                 updateProgress();
             })();

@@ -19,7 +19,9 @@ use App\Services\CrmSettingsService;
 use App\Services\OmnichannelSyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -686,5 +688,373 @@ class AiMarketingTeamTest extends TestCase
         $this->artisan('crm:ai-marketing-run', ['--seconds' => 30])->assertSuccessful();
 
         $this->assertSame(AiMarketingJob::SENT, $job->refresh()->status);
+    }
+
+    public function test_uploaded_video_analysis_chunks_gemini_upload_and_catches_spoken_claims(): void
+    {
+        Storage::fake('local');
+        $this->configureAi();
+        $sku = $this->product();
+        $owner = $this->user(UserRole::Owner);
+        $viewer = $this->user(UserRole::Karyawan);
+
+        // 1. Uji unggah video bertahap (chunked upload) agar file > 2MB tetap lolos batas PHP.
+        $chunk1 = UploadedFile::fake()->createWithContent('part0.mp4', str_repeat('A', 512));
+        $chunk2 = UploadedFile::fake()->createWithContent('part1.mp4', str_repeat('B', 512));
+
+        $r1 = $this->actingAs($owner)->postJson('/ai-marketing/videos/chunk', [
+            'upload_id' => 'videotest123',
+            'chunk_index' => 0,
+            'total_chunks' => 2,
+            'file_name' => 'draft-tiktok-junso.mp4',
+            'file_mime' => 'video/mp4',
+            'chunk' => $chunk1,
+        ])->assertOk()->assertJsonPath('complete', false);
+
+        $r2 = $this->actingAs($owner)->postJson('/ai-marketing/videos/chunk', [
+            'upload_id' => 'videotest123',
+            'chunk_index' => 1,
+            'total_chunks' => 2,
+            'file_name' => 'draft-tiktok-junso.mp4',
+            'file_mime' => 'video/mp4',
+            'chunk' => $chunk2,
+        ])->assertOk()->assertJsonPath('complete', true)->assertJsonPath('size', 1024);
+
+        $token = (string) $r2->json('token');
+        $this->assertNotSame('', $token);
+
+        // 2. Mulai pekerjaan Analisis Video sampai Ari dengan video hasil chunk.
+        $this->actingAs($owner)->post('/ai-marketing/jobs', [
+            'mode' => 'video',
+            'target' => 'ari',
+            'product_id' => $sku->id,
+            'goal' => 'penjualan',
+            'platform' => 'tiktok',
+            'content_count' => 1,
+            'notes' => 'Cek apakah hook 3 detik kuat dan ucapan aman untuk TikTok.',
+            'uploaded_video_token' => $token,
+            'uploaded_video_name' => 'draft-tiktok-junso.mp4',
+            'uploaded_video_mime' => 'video/mp4',
+        ])->assertRedirect();
+
+        $job = AiMarketingJob::query()->latest('id')->firstOrFail();
+        $this->assertSame(AiMarketingJob::MODE_VIDEO, $job->mode);
+        $this->assertSame('draft-tiktok-junso.mp4', $job->video_name);
+        $this->assertSame(1024, $job->video_size);
+        Storage::disk('local')->assertExists((string) $job->video_path);
+
+        // Owner boleh memutar video, karyawan lain yang bukan penerima ditolak 403.
+        $this->actingAs($owner)->get("/ai-marketing/jobs/{$job->id}/video")->assertOk();
+        $this->actingAs($viewer)->get("/ai-marketing/jobs/{$job->id}/video")->assertForbidden();
+
+        // 3. Simulasikan Gemini Files API (start -> upload -> poll -> generateContent untuk 5 agent).
+        $geminiJson = static fn (array $payload) => Http::response([
+            'candidates' => [['content' => ['parts' => [['text' => json_encode($payload)]]]]],
+            'usageMetadata' => ['promptTokenCount' => 120, 'candidatesTokenCount' => 60],
+        ]);
+        Http::fake(function (Request $request) use ($geminiJson) {
+            $url = $request->url();
+            if ($url === 'https://generativelanguage.googleapis.com/upload/v1beta/files') {
+                return Http::response([], 200, ['X-Goog-Upload-URL' => 'https://upload.gemini.test/session-1']);
+            }
+            if ($url === 'https://upload.gemini.test/session-1') {
+                return Http::response([
+                    'file' => [
+                        'name' => 'files/video123',
+                        'uri' => 'https://generativelanguage.googleapis.com/v1beta/files/video123',
+                        'mimeType' => 'video/mp4',
+                        'state' => 'PROCESSING',
+                    ],
+                ], 200);
+            }
+            if ($url === 'https://generativelanguage.googleapis.com/v1beta/files/video123') {
+                return Http::response([
+                    'name' => 'files/video123',
+                    'uri' => 'https://generativelanguage.googleapis.com/v1beta/files/video123',
+                    'mimeType' => 'video/mp4',
+                    'state' => 'ACTIVE',
+                    'expirationTime' => now()->addHours(47)->toIso8601String(),
+                ], 200);
+            }
+
+            $body = $request->data();
+            if (isset($body['tools'])) {
+                return Http::response([
+                    'candidates' => [[
+                        'content' => ['parts' => [['text' => 'Tidak ada temuan tambahan.']]],
+                        'groundingMetadata' => ['groundingChunks' => []],
+                    ]],
+                    'usageMetadata' => ['promptTokenCount' => 30, 'candidatesTokenCount' => 10],
+                ]);
+            }
+
+            $system = (string) ($body['systemInstruction']['parts'][0]['text'] ?? '');
+            if (str_contains($system, 'Kamu Raka')) {
+                $parts = (array) ($body['contents'][0]['parts'] ?? []);
+                $this->assertSame('https://generativelanguage.googleapis.com/v1beta/files/video123', $parts[0]['fileData']['fileUri'] ?? null);
+
+                return $geminiJson([
+                    'ringkasan' => 'Hook visual cukup baik tetapi pembuka lambat di 2 detik awal.',
+                    'analisis_video' => [
+                        'ringkasan_isi' => 'Host memperagakan pemakaian sabun cuci muka sambil berjanji jerawat sembuh permanen.',
+                        'skor_awal' => 64,
+                        'hook_3_detik' => 'Pembuka masih diam 1.5 detik sebelum bicara, perlu teks hook lebih cepat.',
+                        'kualitas_produksi' => 'Cahaya cukup terang, audio jernih, teks layar agak kecil.',
+                        'kekuatan' => ['Produk terlihat jelas di tangan host', 'Suara jernih tanpa noise'],
+                        'kelemahan' => ['00:00-00:02 terlalu lambat sebelum hook masuk', '00:08 menyebut klaim permanen yang berisiko'],
+                        'saran_perbaikan' => ['Potong 1.5 detik awal agar langsung masuk hook', 'Hapus kalimat jerawat sembuh permanen'],
+                        'klaim_terdeteksi' => ['Menyembuhkan jerawat secara permanen', 'Membersihkan kotoran di wajah'],
+                    ],
+                    'ide' => [[
+                        'id' => 'I1',
+                        'judul' => 'Versi revisi hook cepat 30 detik',
+                        'angle' => 'Masuk ke masalah kulit berminyak langsung di detik 0',
+                        'target_audiens' => 'Pria aktif 20-35 tahun',
+                        'format' => 'Video revisi',
+                        'hook' => 'Muka masih berminyak jam 10 pagi?',
+                        'klaim_utama' => ['Membantu membersihkan minyak berlebih'],
+                        'alasan_data' => 'Hook pertanyaan meningkatkan retention.',
+                    ]],
+                ]);
+            }
+            if (str_contains($system, 'Kamu Cleo')) {
+                return $geminiJson([
+                    'ringkasan' => 'Klaim video dicek.',
+                    'klaim' => [
+                        ['ide_id' => 'VIDEO', 'klaim' => 'Menyembuhkan jerawat secara permanen', 'status' => 'ditolak', 'alasan' => 'Klaim obat/permanen dilarang', 'sumber' => 'Aturan BPOM'],
+                        ['ide_id' => 'I1', 'klaim' => 'Membantu membersihkan minyak berlebih', 'status' => 'perlu_cek', 'alasan' => 'Wajar untuk pembersih', 'sumber' => 'tidak ada'],
+                    ],
+                ]);
+            }
+            if (str_contains($system, 'Kamu Nara')) {
+                return $geminiJson($this->naraReply());
+            }
+            if (str_contains($system, 'Kamu Tara')) {
+                return $geminiJson($this->taraReply(86));
+            }
+            if (str_contains($system, 'Kamu Ari')) {
+                return $geminiJson([
+                    'ringkasan' => 'Skrip perbaikan aman, namun ada ucapan di video awal yang harus dipotong.',
+                    'lolos' => true,
+                    'temuan' => [],
+                ]);
+            }
+
+            return Http::response(['error' => ['message' => 'agent tidak dikenal']], 500);
+        });
+
+        $finished = $this->drive($owner, $job);
+
+        $raka = $finished->latestStep('raka');
+        $this->assertNotNull($raka);
+        $this->assertSame(64, $raka->output['analisis_video']['skor_awal']);
+        $this->assertSame('Menyembuhkan jerawat secara permanen', $raka->output['analisis_video']['klaim_terdeteksi'][0]);
+        $this->assertNotNull($finished->gemini_file_uri);
+
+        // Cleo mendeteksi klaim berbahaya dari video ("VIDEO") namun tetap meloloskan ide perbaikan "I1".
+        $cleo = $finished->latestStep('cleo');
+        $videoClaim = collect($cleo->output['klaim'])->firstWhere('ide_id', 'VIDEO');
+        $this->assertSame('ditolak', $videoClaim['status']);
+        $this->assertSame(['I1'], $cleo->output['ide_lolos']);
+
+        // Ari menangkap kalimat terlarang di video mentah sebagai peringatan wajib potong tanpa membuang skrip revisi yang aman.
+        $ari = $finished->latestStep('ari');
+        $this->assertTrue((bool) $ari->passed);
+        $this->assertTrue((bool) $ari->output['perlu_review_manusia']);
+        $videoFinding = collect($ari->output['temuan'])->firstWhere('ide_id', 'VIDEO');
+        $this->assertNotNull($videoFinding);
+        $this->assertSame(AiMarketingJob::SENT, $finished->status);
+
+        $task = DailyTask::query()->findOrFail($finished->daily_task_id);
+        $this->assertStringContainsString('Skor video awal: 64/100', $task->description);
+        $this->assertStringContainsString('Perhatian di video mentah', $task->description);
+
+        $this->actingAs($owner)
+            ->get("/ai-marketing/jobs/{$finished->id}")
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('job.mode', AiMarketingJob::MODE_VIDEO)
+                ->where('job.steps.0.output.analisis_video.skor_awal', 64)
+                ->where('job.video_name', 'draft-tiktok-junso.mp4'));
+    }
+
+    public function test_evaluasi_conversion_kpi_and_video_conversion_audit_work_end_to_end(): void
+    {
+        Storage::fake('local');
+        $this->configureAi();
+        $sku = $this->product();
+        $owner = $this->user(UserRole::Owner);
+
+        $video = UploadedFile::fake()->createWithContent('iklan-konversi-junso.mp4', str_repeat('V', 512));
+
+        $this->actingAs($owner)
+            ->post('/ai-marketing/jobs', [
+                'mode' => AiMarketingJob::MODE_VIDEO,
+                'target' => 'ari',
+                'product_id' => $sku->id,
+                'goal' => 'konversi',
+                'platform' => 'tiktok',
+                'content_count' => 1,
+                'notes' => 'Ukur efektivitas CTA keranjang dan landing page.',
+                'video' => $video,
+                'kpi' => [
+                    'impressions' => 143000,
+                    'link_clicks' => 1860,
+                    'landing_page_views' => 1350,
+                    'conversions' => 124,
+                    'ad_spend' => 3000056,
+                    'revenue' => 11700000,
+                ],
+            ])
+            ->assertRedirect();
+
+        $job = AiMarketingJob::query()->latest('id')->firstOrFail();
+        $conv = $job->brief['kpi_conversion'] ?? null;
+        $this->assertIsArray($conv);
+        $this->assertSame(6.7, $conv['metrics']['cvr']);
+        $this->assertSame(24194, $conv['metrics']['cpa']);
+        $this->assertSame(3.9, $conv['metrics']['roas']);
+        $this->assertSame(1.3, $conv['metrics']['ctr']);
+
+        $rowsByKey = collect($conv['rows'])->keyBy('key');
+        $this->assertSame('Tercapai', $rowsByKey['link_clicks']['evaluasi']);
+        $this->assertSame('Tercapai', $rowsByKey['conversions']['evaluasi']);
+        $this->assertSame('6,7%', $rowsByKey['cvr']['hasil']);
+        $this->assertSame('Tercapai', $rowsByKey['cvr']['evaluasi']);
+        $this->assertSame('Rp 24.194', $rowsByKey['cpa']['hasil']);
+        $this->assertSame('Sesuai', $rowsByKey['cpa']['evaluasi']);
+        $this->assertSame('3,9', $rowsByKey['roas']['hasil']);
+        $this->assertSame('Tercapai', $rowsByKey['roas']['evaluasi']);
+        $this->assertSame('1,3%', $rowsByKey['ctr']['hasil']);
+
+        $geminiJson = static fn (array $payload) => Http::response([
+            'candidates' => [[
+                'content' => ['parts' => [['text' => json_encode($payload)]]],
+                'finishReason' => 'STOP',
+            ]],
+            'usageMetadata' => ['promptTokenCount' => 120, 'candidatesTokenCount' => 90],
+        ], 200);
+
+        $rakaSawKpi = false;
+        Http::fake(function (Request $req) use ($geminiJson, &$rakaSawKpi) {
+            $url = $req->url();
+            if ($url === 'https://generativelanguage.googleapis.com/upload/v1beta/files') {
+                return Http::response([], 200, ['X-Goog-Upload-URL' => 'https://upload.gemini.test/conv-session']);
+            }
+            if ($url === 'https://upload.gemini.test/conv-session') {
+                return Http::response([
+                    'file' => [
+                        'name' => 'files/convvid1',
+                        'uri' => 'https://generativelanguage.googleapis.com/v1beta/files/convvid1',
+                        'mimeType' => 'video/mp4',
+                        'state' => 'ACTIVE',
+                    ],
+                ], 200);
+            }
+
+            $body = $req->data();
+            if (isset($body['tools'])) {
+                return Http::response([
+                    'candidates' => [[
+                        'content' => ['parts' => [['text' => 'Tidak ada temuan tambahan.']]],
+                        'groundingMetadata' => ['groundingChunks' => []],
+                    ]],
+                    'usageMetadata' => ['promptTokenCount' => 30, 'candidatesTokenCount' => 10],
+                ]);
+            }
+
+            $system = (string) ($body['systemInstruction']['parts'][0]['text'] ?? '');
+            $userText = json_encode($body['contents'][0]['parts'] ?? [], JSON_UNESCAPED_UNICODE);
+
+            if (str_contains($system, 'Kamu Raka')) {
+                $rakaSawKpi = str_contains($userText, 'evaluasi_kpi_conversion') && str_contains($userText, '1.860');
+
+                return $geminiJson([
+                    'ringkasan' => 'Video sudah kuat secara ROAS namun masih bisa memperjelas CTA ke landing page.',
+                    'analisis_video' => [
+                        'ringkasan_isi' => 'Creator mendemokan penggunaan facewash lalu mengarahkan audiens klik tautan bio.',
+                        'skor_awal' => 81,
+                        'hook_3_detik' => 'Pembuka langsung menyebut masalah minyak berlebih dan hasil bersih.',
+                        'kualitas_produksi' => 'Audio jernih dan teks CTA kontras di detik terakhir.',
+                        'kekuatan' => ['00:00-00:03 hook cepat dan jelas'],
+                        'kelemahan' => ['00:12-00:15 tombol CTA agak tertutup teks caption'],
+                        'saran_perbaikan' => ['Naikkan posisi panah CTA ke tengah layar pada detik 00:11'],
+                        'klaim_terdeteksi' => ['Membersihkan wajah dengan lembut'],
+                        'evaluasi_konversi' => [
+                            'tujuan_tindakan' => 'Pembelian melalui link bio dan keranjang produk.',
+                            'skor_kesiapan_konversi' => 84,
+                            'evaluasi_cta_dan_alur' => 'CTA cukup jelas di akhir, ROAS 3,9 dan CVR 6,7% menandakan alur landing page efektif.',
+                            'rekomendasi_kpi_konversi' => [
+                                'Tambahkan kartu teks harga promo di detik 00:05 untuk menjaga CTR di atas 1,3%.',
+                                'Pastikan landing page langsung memuat tombol checkout utama agar rasio LPV ke Conversion terus naik.',
+                            ],
+                        ],
+                    ],
+                    'ide' => [[
+                        'id' => 'I1',
+                        'judul' => 'Revisi CTA Keranjang dan Landing Page Cepat',
+                        'format' => 'Video revisi',
+                        'sudut' => 'Pertahankan hook pemenang dan pertegas ajakan klik link.',
+                        'hook' => 'Minyak berlebih langsung keangkat tanpa rasa ketarik, cek sekarang!',
+                        'klaim_utama' => ['Membersihkan wajah dengan lembut'],
+                        'alasan_data' => 'ROAS 3,9 dan CVR 6,7% sudah melampaui target konversi.',
+                    ]],
+                ]);
+            }
+            if (str_contains($system, 'Kamu Cleo')) {
+                return $geminiJson([
+                    'ringkasan' => 'Semua klaim video dan skrip aman.',
+                    'klaim' => [
+                        [
+                            'ide_id' => 'VIDEO',
+                            'klaim' => 'Membersihkan wajah dengan lembut',
+                            'status' => 'valid',
+                            'alasan' => 'Sesuai klaim resmi.',
+                            'sumber' => 'Data produk CRM',
+                        ],
+                        [
+                            'ide_id' => 'I1',
+                            'klaim' => 'Membersihkan wajah dengan lembut',
+                            'status' => 'valid',
+                            'alasan' => 'Sesuai klaim resmi.',
+                            'sumber' => 'Data produk CRM',
+                        ],
+                    ],
+                ]);
+            }
+            if (str_contains($system, 'Kamu Nara')) {
+                return $geminiJson($this->naraReply());
+            }
+            if (str_contains($system, 'Kamu Tara')) {
+                return $geminiJson($this->taraReply(88));
+            }
+            if (str_contains($system, 'Kamu Ari')) {
+                return $geminiJson([
+                    'ringkasan' => 'Lolos audit penuh.',
+                    'lolos' => true,
+                    'temuan' => [],
+                ]);
+            }
+
+            return Http::response(['error' => ['message' => 'agent tidak dikenal']], 500);
+        });
+
+        $finished = $this->drive($owner, $job);
+        $this->assertTrue($rakaSawKpi);
+
+        $raka = $finished->latestStep('raka');
+        $this->assertNotNull($raka);
+        $this->assertSame(84, $raka->output['analisis_video']['evaluasi_konversi']['skor_kesiapan_konversi']);
+
+        $task = DailyTask::query()->findOrFail($finished->daily_task_id);
+        $this->assertStringContainsString('Skor konversi: 84/100', $task->description);
+        $this->assertStringContainsString('Evaluasi KPI Conversion:', $task->description);
+
+        $this->actingAs($owner)
+            ->get("/ai-marketing/jobs/{$finished->id}")
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('job.brief.kpi_conversion.metrics.cvr', 6.7)
+                ->where('job.brief.kpi_conversion.metrics.cpa', 24194)
+                ->where('job.brief.kpi_conversion.metrics.roas', 3.9)
+                ->where('job.steps.0.output.analisis_video.evaluasi_konversi.skor_kesiapan_konversi', 84));
     }
 }

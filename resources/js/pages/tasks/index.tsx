@@ -6,18 +6,20 @@ import {
     CalendarRange,
     Camera,
     ChartGantt,
+    Clapperboard,
     Radio,
     CircleHelp,
     MessagesSquare,
     SlidersHorizontal,
     StickyNote,
+    Check,
     CheckCheck,
     CheckCircle2,
+    CheckSquare,
     ChevronDown,
     ChevronUp,
     CopyPlus,
     Download,
-    ExternalLink,
     Flag,
     FileText,
     MapPin,
@@ -28,10 +30,12 @@ import {
     PinOff,
     Plus,
     RefreshCw,
+    Reply,
     RotateCcw,
     Search,
     Send,
     Trash2,
+    Users,
     X,
     Film,
     Forward,
@@ -42,6 +46,15 @@ import {
 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { LiveCameraModal } from "@/components/live-camera-modal";
+import {
+    AttachmentBlock,
+    formatChatDateDivider,
+    formatClock,
+    formatFullDateTimeWib,
+    formatSidebarDateTime,
+    getWibDateKey,
+} from "@/components/not/attachment-block";
+import type { TaskMessageRow, TaskRow } from "@/components/not/attachment-block";
 import { SidePanel } from "@/components/side-panel";
 import { NotesFeed } from "@/components/not/notes-feed";
 import type { NoteRow } from "@/components/not/notes-feed";
@@ -51,6 +64,14 @@ import {
 } from "@/components/not/not-onboarding";
 import { RichMessage, VideoCard } from "@/components/not/rich-message";
 import { ForwardModal } from "@/components/not/forward-modal";
+import {
+    attachmentProblem,
+    DOC_MAX_MB,
+    formatBytes,
+    isVideoFile,
+    MAX_FILES,
+    VIDEO_MAX_MB,
+} from "@/components/not/file-rules";
 import { RecipientPicker } from "@/components/not/recipient-picker";
 import {
     formatRange,
@@ -60,6 +81,8 @@ import {
 import type { SchedulePayload } from "@/components/not/schedule-board";
 import { HostLiveBoard } from "@/components/not/host-live-board";
 import type { HostLivePayload } from "@/components/not/host-live-board";
+import { ContentPlannerBoard } from "@/components/not/content-planner-board";
+import type { ContentPlannerPayload } from "@/components/not/content-planner-board";
 import {
     findUrls,
     isShortTikTok,
@@ -78,87 +101,8 @@ import type {
     TaskStatusCode,
 } from "@/types";
 
-type TaskMessageRow = {
-    id: number;
-    user_id: number;
-    sender_name: string;
-    sender_role: string;
-    sender_role_label: string;
-    sender_avatar_url?: string | null;
-    sender_avatar_preset?: string | null;
-    is_mine: boolean;
-    message: string;
-    /** Asal pesan yang diteruskan, contoh "Budi, dari NOT Promo 12.12". */
-    forwarded_from?: string | null;
-    message_type: string;
-    attachment_url: string | null;
-    attachment_name: string | null;
-    attachment_mime: string | null;
-    attachment_size: number | null;
-    attachment_is_image: boolean;
-    attachment_is_video?: boolean;
-    is_proof: boolean;
-    is_daily_note: boolean;
-    is_decision?: boolean;
-    decision_marked_by?: string | null;
-    decision_marked_at?: string | null;
-    created_at: string | null;
-};
-
-type TaskRow = {
-    id: number;
-    title: string;
-    description: string | null;
-    category: string;
-    category_label: string;
-    priority: TaskPriorityCode;
-    priority_label: string;
-    status: TaskStatusCode;
-    status_label: string;
-    task_date: string;
-    start_date: string;
-    end_date: string;
-    is_overdue: boolean;
-    can_schedule: boolean;
-    due_time: string | null;
-    is_pinned_note: boolean;
-    source_path: string | null;
-    source_label: string | null;
-    creator_name: string;
-    creator_role_label: string;
-    creator_avatar_url?: string | null;
-    creator_avatar_preset?: string | null;
-    assigned_to: number | null;
-    assignee_name: string;
-    assignee_avatar_url?: string | null;
-    assignee_avatar_preset?: string | null;
-    /** NOT pribadi hanya terlihat oleh pembuat dan penerima yang dicentang. */
-    is_private?: boolean;
-    recipients?: Array<{
-        id: number;
-        name: string;
-        avatar_url?: string | null;
-        avatar_preset?: string | null;
-    }>;
-    /** Disembunyikan dari daftar orang ini saja. */
-    is_hidden?: boolean;
-    /** Boleh dihapus: Owner atau pembuat NOT. */
-    can_delete?: boolean;
-    submitted_at: string | null;
-    completed_at: string | null;
-    created_at: string | null;
-    attachments_count: number;
-    proof_count: number;
-    decisions_count?: number;
-    unread_count: number;
-    /** Boleh mengubah status / menandai keputusan (Owner, pembuat, penerima, atau NOT tim). */
-    can_act: boolean;
-    /** Semua Owner dan Karyawan bebas chat / balas / kirim lampiran di NOT mana pun. */
-    can_chat?: boolean;
-    messages: TaskMessageRow[];
-};
-
 type TasksPageProps = SharedProps & {
+    globalRoom?: TaskRow | null;
     tasks: TaskRow[];
     selectedTaskId: number | null;
     canAssign: boolean;
@@ -171,15 +115,17 @@ type TasksPageProps = SharedProps & {
         assignee: string;
         view?: "active" | "archive" | "notes" | "hidden";
         category?: string;
-        mode?: "chat" | "week" | "timeline" | "live";
+        mode?: "chat" | "week" | "timeline" | "live" | "content";
     };
     schedule?: SchedulePayload | null;
     hostLive?: HostLivePayload | null;
+    contentPlanner?: ContentPlannerPayload | null;
     notes?: NoteRow[];
     notesCount?: number;
     archiveDays?: number;
     archivedCount?: number;
     hiddenCount?: number;
+    dailyRoutineCount?: number;
     weeklyRecaps?: WeeklyRecapRow[];
     selectedRecapId?: number | null;
     stats: {
@@ -196,145 +142,6 @@ type TasksPageProps = SharedProps & {
     categories: Array<{ value: string; label: string }>;
     errors?: Record<string, string>;
 };
-
-function formatClock(iso: string | null): string {
-    if (!iso) {
-        return "";
-    }
-    try {
-        return new Date(iso).toLocaleTimeString("id-ID", {
-            hour: "2-digit",
-            minute: "2-digit",
-        });
-    } catch {
-        return "";
-    }
-}
-
-/** Jenis file yang bisa dipilih: foto, dokumen, dan video apa pun. */
-const VIDEO_EXTENSIONS = [
-    "mp4",
-    "m4v",
-    "mov",
-    "qt",
-    "webm",
-    "mkv",
-    "avi",
-    "wmv",
-    "asf",
-    "flv",
-    "f4v",
-    "3gp",
-    "3g2",
-    "mpeg",
-    "mpg",
-    "mpe",
-    "m2v",
-    "ts",
-    "mts",
-    "m2ts",
-    "ogv",
-    "ogg",
-    "vob",
-    "hevc",
-    "h264",
-    "h265",
-    "mxf",
-    "dv",
-    "rm",
-    "rmvb",
-    "divx",
-    "xvid",
-    "mod",
-    "tod",
-    "insv",
-    "lrv",
-];
-/** File apa pun boleh dikirim, kecuali program dan skrip yang bisa dijalankan. */
-const BLOCKED_EXTENSIONS = [
-    "exe",
-    "msi",
-    "msp",
-    "bat",
-    "cmd",
-    "com",
-    "scr",
-    "pif",
-    "cpl",
-    "msc",
-    "dll",
-    "sys",
-    "drv",
-    "ps1",
-    "psm1",
-    "vbs",
-    "vbe",
-    "js",
-    "jse",
-    "mjs",
-    "wsf",
-    "wsh",
-    "hta",
-    "jar",
-    "reg",
-    "lnk",
-    "inf",
-    "php",
-    "phtml",
-    "phar",
-    "php3",
-    "php4",
-    "php5",
-    "php7",
-    "php8",
-    "pht",
-    "sh",
-    "bash",
-    "cgi",
-    "pl",
-    "py",
-    "htaccess",
-    "gadget",
-    "application",
-    "appref-ms",
-    "ws",
-    "scf",
-    "url",
-];
-const DOC_MAX_MB = 50;
-const VIDEO_MAX_MB = 200;
-/** Jumlah file paling banyak dalam sekali kirim. */
-const MAX_FILES = 10;
-
-function isVideoFile(file: File): boolean {
-    const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-    return file.type.startsWith("video/") || VIDEO_EXTENSIONS.includes(ext);
-}
-
-/** Cek ukuran sebelum dikirim supaya tidak menunggu lama lalu ditolak server. */
-function attachmentProblem(file: File): string | null {
-    const parts = file.name.toLowerCase().split(".").slice(1);
-    if (parts.some((p) => BLOCKED_EXTENSIONS.includes(p))) {
-        return `${file.name} tidak bisa dikirim. File program atau skrip seperti EXE, BAT, PHP, atau JS ditolak demi keamanan.`;
-    }
-    const mb = file.size / (1024 * 1024);
-    if (isVideoFile(file)) {
-        return mb > VIDEO_MAX_MB
-            ? `Video ${file.name} ${formatBytes(file.size)} terlalu besar. Maksimal ${VIDEO_MAX_MB} MB.`
-            : null;
-    }
-    return mb > DOC_MAX_MB
-        ? `${file.name} ${formatBytes(file.size)} terlalu besar. File maksimal ${DOC_MAX_MB} MB, video maksimal ${VIDEO_MAX_MB} MB.`
-        : null;
-}
-
-function formatBytes(bytes: number | null | undefined): string {
-    const n = Number(bytes ?? 0);
-    if (!n) return "";
-    if (n < 1024) return `${n} B`;
-    if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
-    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 function getInitials(name: string): string {
     return name
@@ -383,6 +190,7 @@ function priorityPillClass(p: TaskPriorityCode): string {
 
 export default function TasksIndex() {
     const {
+        globalRoom = null,
         tasks,
         selectedTaskId,
         canAssign,
@@ -397,10 +205,12 @@ export default function TasksIndex() {
         archiveDays = 7,
         archivedCount = 0,
         hiddenCount = 0,
+        dailyRoutineCount = 0,
         weeklyRecaps = [],
         selectedRecapId = null,
         schedule = null,
         hostLive = null,
+        contentPlanner = null,
         notes = [],
         notesCount = 0,
         auth,
@@ -428,8 +238,13 @@ export default function TasksIndex() {
         ? "bg-indigo-50/75 border-l-[3px] border-l-navy"
         : "bg-teal-50/75 border-l-[3px] border-l-teal-700";
 
+    const allConversations = useMemo(
+        () => (globalRoom ? [globalRoom, ...tasks] : tasks),
+        [globalRoom, tasks],
+    );
+
     const [activeId, setActiveId] = useState<number | null>(
-        selectedTaskId ?? tasks[0]?.id ?? null,
+        selectedTaskId ?? tasks[0]?.id ?? globalRoom?.id ?? null,
     );
     const [mobileChatOpen, setMobileChatOpen] = useState<boolean>(
         Boolean(selectedTaskId),
@@ -440,10 +255,52 @@ export default function TasksIndex() {
         selectedRecapId !== null,
     );
     const [cameraOpen, setCameraOpen] = useState(false);
-    const [drafts, setDrafts] = useState<Record<number, string>>({});
+    const [drafts, setDrafts] = useState<Record<number, string>>(() => {
+        if (typeof window === "undefined") return {};
+        try {
+            const raw = window.localStorage.getItem("junso_not_drafts_v1");
+            return raw ? (JSON.parse(raw) as Record<number, string>) : {};
+        } catch {
+            return {};
+        }
+    });
+    const [liveClockWib, setLiveClockWib] = useState<string>(() =>
+        formatFullDateTimeWib(new Date().toISOString()),
+    );
+    const pulseFingerprintRef = useRef<string | null>(null);
+    const nearBottomRef = useRef(true);
+    const prevActiveIdRef = useRef<number | null>(null);
     // Banyak file per NOT, dikirim satu per satu supaya progres dan batal kirim jelas.
     const [draftFiles, setDraftFiles] = useState<Record<number, File[]>>({});
     const [forwarding, setForwarding] = useState<TaskMessageRow | null>(null);
+    const [permScope, setPermScope] = useState<"none" | "daily" | "today">(
+        "none",
+    );
+    const [permCategory, setPermCategory] = useState<string>("operasional");
+    const [permPriority, setPermPriority] = useState<"normal" | "urgent">(
+        "normal",
+    );
+    const [promoteMsgId, setPromoteMsgId] = useState<number | null>(null);
+    const [promoteScope, setPromoteScope] = useState<"today" | "daily">(
+        "today",
+    );
+    const [promoteCategory, setPromoteCategory] =
+        useState<string>("operasional");
+    const [promotePriority, setPromotePriority] = useState<
+        "normal" | "high" | "urgent"
+    >("urgent");
+    const [replyingTo, setReplyingTo] = useState<
+        Record<number, TaskMessageRow | null>
+    >({});
+    const [confirmDeleteMsgId, setConfirmDeleteMsgId] = useState<number | null>(
+        null,
+    );
+    const [selectMsgsMode, setSelectMsgsMode] = useState(false);
+    const [selectedMsgIds, setSelectedMsgIds] = useState<number[]>([]);
+    const [selectTasksMode, setSelectTasksMode] = useState(false);
+    const [selectedTaskIds, setSelectedTaskIds] = useState<number[]>([]);
+    const [confirmBulkTasks, setConfirmBulkTasks] = useState(false);
+    const [confirmBulkMsgs, setConfirmBulkMsgs] = useState(false);
     const [markAsProof, setMarkAsProof] = useState<Record<number, boolean>>({});
     const [markAsDailyNote, setMarkAsDailyNote] = useState<
         Record<number, boolean>
@@ -472,14 +329,18 @@ export default function TasksIndex() {
     const selectNewestRef = useRef(false);
     const leftListRef = useRef<HTMLDivElement | null>(null);
     const chatEndRef = useRef<HTMLDivElement | null>(null);
+    const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
 
     useEffect(() => {
-        if (selectedTaskId && tasks.some((t) => t.id === selectedTaskId)) {
+        if (
+            selectedTaskId &&
+            allConversations.some((t) => t.id === selectedTaskId)
+        ) {
             setActiveId(selectedTaskId);
             setMobileChatOpen(true);
         }
-    }, [selectedTaskId, tasks]);
+    }, [selectedTaskId, allConversations]);
 
     useEffect(() => {
         if (selectNewestRef.current && tasks.length > 0) {
@@ -504,58 +365,144 @@ export default function TasksIndex() {
         );
     }, [tasks, searchText]);
 
+    const showGlobalRoomCard = useMemo(() => {
+        if (!globalRoom) return false;
+        const q = searchText.trim().toLowerCase();
+        if (!q) return true;
+        return (
+            globalRoom.title.toLowerCase().includes(q) ||
+            (globalRoom.description ?? "").toLowerCase().includes(q) ||
+            globalRoom.messages.some(
+                (m) =>
+                    m.message.toLowerCase().includes(q) ||
+                    m.sender_name.toLowerCase().includes(q),
+            )
+        );
+    }, [globalRoom, searchText]);
+
     const activeTask = useMemo(
         () =>
-            tasks.find((t) => t.id === activeId) ??
+            allConversations.find((t) => t.id === activeId) ??
             filteredTasks[0] ??
-            tasks[0] ??
+            allConversations[0] ??
             null,
-        [tasks, filteredTasks, activeId],
+        [allConversations, filteredTasks, activeId],
     );
 
     const activeMessageCount = activeTask?.messages.length ?? 0;
 
     useEffect(() => {
-        if (activeTask && chatEndRef.current) {
-            // Gulir area chat saja, bukan seluruh halaman, supaya judul tetap terlihat.
+        if (typeof window === "undefined") return;
+        try {
+            window.localStorage.setItem(
+                "junso_not_drafts_v1",
+                JSON.stringify(drafts),
+            );
+        } catch {
+            // Abaikan kuota storage penuh.
+        }
+    }, [drafts]);
+
+    useEffect(() => {
+        const updateClock = () =>
+            setLiveClockWib(formatFullDateTimeWib(new Date().toISOString()));
+        const clockTimer = window.setInterval(updateClock, 15000);
+        return () => window.clearInterval(clockTimer);
+    }, []);
+
+    useEffect(() => {
+        const changedTask = prevActiveIdRef.current !== activeTask?.id;
+        prevActiveIdRef.current = activeTask?.id ?? null;
+        if (
+            activeTask &&
+            chatEndRef.current &&
+            (changedTask || nearBottomRef.current)
+        ) {
+            // Gulir area chat saja bila baru buka room atau sedang di posisi bawah.
             const box = chatEndRef.current.parentElement;
             if (box) {
-                box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
+                box.scrollTo({
+                    top: box.scrollHeight,
+                    behavior: changedTask ? "auto" : "smooth",
+                });
             }
         }
     }, [activeTask?.id, activeMessageCount]);
 
-    // Auto-refresh pesan setiap 8 detik saat tab aktif
+    // Real-time delta sync setiap 2.5 detik + langsung saat tab aktif / koneksi pulih.
     useEffect(() => {
-        const timer = window.setInterval(() => {
+        let checking = false;
+        const checkLive = async () => {
             if (
-                document.visibilityState === "visible" &&
-                mode !== "live" &&
-                !showCreateModal &&
-                !showRecap &&
-                !lightbox &&
-                !cameraOpen &&
-                !guideOpen &&
-                !scheduleEditOpen &&
-                !sendingRef.current
+                checking ||
+                document.visibilityState !== "visible" ||
+                mode === "live" ||
+                showCreateModal ||
+                showRecap ||
+                lightbox ||
+                cameraOpen ||
+                guideOpen ||
+                scheduleEditOpen ||
+                sendingRef.current
             ) {
-                router.reload({
-                    only: [
-                        "tasks",
-                        "stats",
-                        "pinnedNotes",
-                        "navStats",
-                        "notes",
-                        "notesCount",
-                        "schedule",
-                    ],
-                    showProgress: false,
-                    async: true,
-                });
+                return;
             }
-        }, 8000);
+            checking = true;
+            try {
+                const res = await fetch("/update-tim/live-pulse", {
+                    headers: { Accept: "application/json" },
+                    credentials: "same-origin",
+                });
+                if (!res.ok) return;
+                const data = (await res.json()) as {
+                    fingerprint?: string;
+                    server_now_iso?: string;
+                    server_clock?: string;
+                };
+                if (data.server_clock) {
+                    setLiveClockWib(data.server_clock);
+                }
+                if (
+                    data.fingerprint &&
+                    pulseFingerprintRef.current !== null &&
+                    data.fingerprint !== pulseFingerprintRef.current
+                ) {
+                    pulseFingerprintRef.current = data.fingerprint;
+                    router.reload({
+                        only: [
+                            "globalRoom",
+                            "tasks",
+                            "stats",
+                            "pinnedNotes",
+                            "navStats",
+                            "notes",
+                            "notesCount",
+                            "schedule",
+                        ],
+                        showProgress: false,
+                        async: true,
+                    });
+                } else if (data.fingerprint) {
+                    pulseFingerprintRef.current = data.fingerprint;
+                }
+            } catch {
+                // Abaikan gangguan jaringan sesaat; cek ulang pada siklus berikutnya.
+            } finally {
+                checking = false;
+            }
+        };
 
-        return () => window.clearInterval(timer);
+        void checkLive();
+        const timer = window.setInterval(() => void checkLive(), 2500);
+        const onWake = () => void checkLive();
+        window.addEventListener("focus", onWake);
+        window.addEventListener("online", onWake);
+
+        return () => {
+            window.clearInterval(timer);
+            window.removeEventListener("focus", onWake);
+            window.removeEventListener("online", onWake);
+        };
     }, [
         showCreateModal,
         lightbox,
@@ -593,7 +540,9 @@ export default function TasksIndex() {
         );
     };
 
-    const switchMode = (next: "chat" | "week" | "timeline" | "live") => {
+    const switchMode = (
+        next: "chat" | "week" | "timeline" | "live" | "content",
+    ) => {
         router.get(
             "/tasks",
             next === "chat"
@@ -602,7 +551,7 @@ export default function TasksIndex() {
                       mode: "chat",
                       view: isNotesView ? "notes" : filters.view,
                   }
-                : next === "live"
+                : next === "live" || next === "content"
                   ? { mode: next }
                   : { mode: next, assignee: filters.assignee },
             { preserveState: true, replace: true },
@@ -616,7 +565,7 @@ export default function TasksIndex() {
                 window.setTimeout(() => jumpToMessage(messageId), 350);
             }
         };
-        if (mode === "chat" && tasks.some((t) => t.id === taskId)) {
+        if (mode === "chat" && allConversations.some((t) => t.id === taskId)) {
             selectTask(taskId);
             goToMessage();
             return;
@@ -670,8 +619,12 @@ export default function TasksIndex() {
     const selectTask = (taskId: number) => {
         setActiveId(taskId);
         setMobileChatOpen(true);
+        setSelectMsgsMode(false);
+        setSelectedMsgIds([]);
+        setConfirmDeleteMsgId(null);
+        setConfirmBulkMsgs(false);
 
-        const targetTask = tasks.find((item) => item.id === taskId);
+        const targetTask = allConversations.find((item) => item.id === taskId);
         if (targetTask && targetTask.unread_count > 0) {
             const maxId =
                 targetTask.messages[targetTask.messages.length - 1]?.id ?? 0;
@@ -685,7 +638,7 @@ export default function TasksIndex() {
                 {
                     preserveState: true,
                     preserveScroll: true,
-                    only: ["tasks", "navStats"],
+                    only: ["globalRoom", "tasks", "navStats"],
                 },
             );
         }
@@ -706,6 +659,7 @@ export default function TasksIndex() {
     const isDailyNoteChecked = activeTask
         ? (markAsDailyNote[activeTask.id] ?? false)
         : false;
+    const currentReply = activeTask ? (replyingTo[activeTask.id] ?? null) : null;
 
     const setCurrentDraft = (val: string) => {
         if (!activeTask) return;
@@ -732,7 +686,7 @@ export default function TasksIndex() {
         setFileNotice(problems.length > 0 ? problems.join(" ") : null);
         if (fileInputRef.current) fileInputRef.current.value = "";
         setDraftFiles((prev) => ({ ...prev, [activeTask.id]: next }));
-        if (next.length > 0 && !isOwner) {
+        if (next.length > 0 && !isOwner && !activeTask.is_system_room) {
             setMarkAsProof((prev) => ({ ...prev, [activeTask.id]: true }));
         }
     };
@@ -802,17 +756,30 @@ export default function TasksIndex() {
         taskId: number,
         files: File[],
         text: string,
-        opts: { proof: boolean; note: boolean },
+        opts: {
+            proof: boolean;
+            note: boolean;
+            replyToId?: number | null;
+            instructionScope?: "none" | "daily" | "today";
+            instructionCategory?: string;
+            instructionPriority?: "normal" | "urgent";
+            batchKey?: string | null;
+        },
         index = 0,
         total = files.length,
     ) => {
-        const file = files[0] ?? null;
+        const totalBytes = files.reduce((s, f) => s + f.size, 0);
+        const sendTogether = files.length > 1 && totalBytes <= 12 * 1024 * 1024;
+        const batch = sendTogether ? files : files.slice(0, 1);
+        const file = batch[0] ?? null;
         if (file) {
             setUploadStep({
                 index: index + 1,
                 total,
-                name: file.name,
-                video: isVideoFile(file),
+                name: sendTogether
+                    ? `${batch.length} file (${file.name}, ...)`
+                    : file.name,
+                video: batch.some(isVideoFile),
             });
         }
         let failed = false;
@@ -820,9 +787,23 @@ export default function TasksIndex() {
             `/tasks/${taskId}/messages`,
             {
                 message: text,
-                attachment: file,
+                ...(sendTogether
+                    ? { attachments: batch }
+                    : { attachment: file }),
                 is_proof: Boolean(file && opts.proof),
                 is_daily_note: opts.note,
+                reply_to_message_id:
+                    index === 0 ? (opts.replyToId ?? null) : null,
+                ...(opts.instructionScope && opts.instructionScope !== "none"
+                    ? {
+                          instruction_scope: opts.instructionScope,
+                          instruction_category:
+                              opts.instructionCategory ?? "operasional",
+                          instruction_priority:
+                              opts.instructionPriority ?? "normal",
+                          instruction_batch_key: opts.batchKey ?? null,
+                      }
+                    : {}),
             },
             {
                 forceFormData: Boolean(file),
@@ -839,14 +820,20 @@ export default function TasksIndex() {
                             ...prev,
                             [taskId]: false,
                         }));
+                        setReplyingTo((prev) => ({
+                            ...prev,
+                            [taskId]: null,
+                        }));
                     }
                     setDraftFiles((prev) => ({
                         ...prev,
-                        [taskId]: (prev[taskId] ?? []).slice(1),
+                        [taskId]: sendTogether
+                            ? []
+                            : (prev[taskId] ?? []).slice(1),
                     }));
                 },
                 onFinish: () => {
-                    const rest = files.slice(1);
+                    const rest = sendTogether ? [] : files.slice(1);
                     if (!failed && !cancelledRef.current && rest.length > 0) {
                         sendQueue(
                             taskId,
@@ -868,6 +855,10 @@ export default function TasksIndex() {
                             ...prev,
                             [taskId]: false,
                         }));
+                        if (opts.instructionScope && opts.instructionScope !== "none") {
+                            setPermScope("none");
+                            setPermPriority("normal");
+                        }
                         leftListRef.current?.scrollTo({
                             top: 0,
                             behavior: "smooth",
@@ -889,10 +880,100 @@ export default function TasksIndex() {
         sendingRef.current = true;
         cancelledRef.current = false;
         setFileNotice(null);
+        const batchKey =
+            activeTask.is_system_room && permScope !== "none"
+                ? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+                : null;
         sendQueue(activeTask.id, currentFiles, msg, {
-            proof: isProofChecked,
+            proof: !activeTask.is_system_room && isProofChecked,
             note: Boolean(isDailyNoteChecked),
+            replyToId: currentReply?.id ?? null,
+            instructionScope: activeTask.is_system_room ? permScope : "none",
+            instructionCategory: permCategory,
+            instructionPriority: permPriority,
+            batchKey,
         });
+    };
+
+    const toggleMsgSelection = (msgId: number) => {
+        setConfirmBulkMsgs(false);
+        setSelectedMsgIds((prev) =>
+            prev.includes(msgId)
+                ? prev.filter((id) => id !== msgId)
+                : [...prev, msgId],
+        );
+    };
+
+    const toggleTaskSelection = (taskId: number) => {
+        setConfirmBulkTasks(false);
+        setSelectedTaskIds((prev) =>
+            prev.includes(taskId)
+                ? prev.filter((id) => id !== taskId)
+                : [...prev, taskId],
+        );
+    };
+
+    const deleteSingleMessage = (taskId: number, msgId: number) => {
+        router.delete(`/tasks/${taskId}/messages/${msgId}`, {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: () => {
+                setConfirmDeleteMsgId(null);
+                setReplyingTo((prev) =>
+                    prev[taskId]?.id === msgId
+                        ? { ...prev, [taskId]: null }
+                        : prev,
+                );
+            },
+        });
+    };
+
+    const deleteSelectedMessages = (taskId: number) => {
+        if (selectedMsgIds.length === 0) return;
+        router.post(
+            `/tasks/${taskId}/messages/bulk-delete`,
+            { message_ids: selectedMsgIds },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: () => {
+                    setSelectedMsgIds([]);
+                    setSelectMsgsMode(false);
+                    setConfirmBulkMsgs(false);
+                },
+            },
+        );
+    };
+
+    const deleteSelectedTasks = () => {
+        if (selectedTaskIds.length === 0) return;
+        router.post(
+            "/tasks/bulk-delete",
+            { task_ids: selectedTaskIds },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setSelectedTaskIds([]);
+                    setSelectTasksMode(false);
+                    setConfirmBulkTasks(false);
+                    setMobileChatOpen(false);
+                },
+            },
+        );
+    };
+
+    const startReplyMessage = (msg: TaskMessageRow) => {
+        if (!activeTask) return;
+        setReplyingTo((prev) => ({ ...prev, [activeTask.id]: msg }));
+        window.setTimeout(() => chatInputRef.current?.focus(), 40);
+    };
+
+    const replyPrivately = (taskId: number, msgId: number) => {
+        router.post(
+            `/tasks/${taskId}/messages/${msgId}/reply-private`,
+            {},
+            { preserveScroll: true },
+        );
     };
 
     // "Keputusan penting": tandai / batalkan, dan lompat ke pesannya.
@@ -1002,20 +1083,63 @@ export default function TasksIndex() {
         <>
             <Head title="NOT" />
 
-            <div className="space-y-3">
-                {/* Bar Atas */}
-                <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                        <h1 className="text-xl font-semibold tracking-tight text-text-primary sm:text-[22px]">
-                            NOT
-                        </h1>
-                        <p className="mt-0.5 truncate text-[13px] text-text-muted">
-                            Catatan dan tugas tim, lengkap dengan bukti kerja.
-                        </p>
+            <div className="space-y-2">
+                {/* Bar Navigasi & Aksi Ringkas */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div
+                        role="tablist"
+                        aria-label="Tampilan NOT"
+                        className="inline-flex max-w-full min-w-0 overflow-x-auto rounded-xl border border-border-subtle bg-surface p-1 shadow-xs"
+                    >
+                        {(
+                            [
+                                { v: "chat", l: "Chat", icon: MessagesSquare },
+                                {
+                                    v: "week",
+                                    l: "Minggu Ini",
+                                    icon: CalendarDays,
+                                },
+                                {
+                                    v: "timeline",
+                                    l: "Timeline",
+                                    icon: ChartGantt,
+                                },
+                                {
+                                    v: "live",
+                                    l: "Jadwal Live",
+                                    icon: Radio,
+                                },
+                                {
+                                    v: "content",
+                                    l: "Jadwal Konten",
+                                    icon: Clapperboard,
+                                },
+                            ] as const
+                        ).map((o) => {
+                            const Icon = o.icon;
+                            const active = mode === o.v;
+                            return (
+                                <button
+                                    key={o.v}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={active}
+                                    onClick={() => switchMode(o.v)}
+                                    className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors sm:px-3 ${
+                                        active
+                                            ? `${accentBg} text-white shadow-xs`
+                                            : "text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                                    }`}
+                                >
+                                    <Icon className="h-4 w-4" />
+                                    {o.l}
+                                </button>
+                            );
+                        })}
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2 text-xs">
-                        <span className="hidden rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs text-text-muted tabular-nums md:inline-block">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="hidden rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs text-text-muted tabular-nums xl:inline-block">
                             {stats.pending + stats.in_progress + stats.revision}{" "}
                             aktif · {stats.submitted} cek · {stats.completed}{" "}
                             selesai
@@ -1042,6 +1166,16 @@ export default function TasksIndex() {
                             <CalendarRange className="h-4 w-4 text-violet-600" />
                             <span className="hidden sm:inline">Ringkasan</span>
                         </button>
+                        <button
+                            type="button"
+                            onClick={openGuide}
+                            aria-label="Buka panduan NOT"
+                            title="Panduan NOT"
+                            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-text-muted shadow-xs hover:bg-surface-muted hover:text-text-primary"
+                        >
+                            <CircleHelp className="h-4 w-4" />
+                            <span className="hidden md:inline">Panduan</span>
+                        </button>
                         {(isOwner || canCreateNote) && (
                             <button
                                 type="button"
@@ -1055,81 +1189,29 @@ export default function TasksIndex() {
                     </div>
                 </div>
 
-                {/* Pilihan tampilan */}
-                <div className="flex items-center justify-between gap-2">
-                    <div
-                        role="tablist"
-                        aria-label="Tampilan NOT"
-                        className="inline-flex max-w-full min-w-0 overflow-x-auto rounded-xl border border-border-subtle bg-surface p-1 shadow-xs"
-                    >
-                        {(
-                            [
-                                { v: "chat", l: "Chat", icon: MessagesSquare },
-                                {
-                                    v: "week",
-                                    l: "Minggu Ini",
-                                    icon: CalendarDays,
-                                },
-                                {
-                                    v: "timeline",
-                                    l: "Timeline",
-                                    icon: ChartGantt,
-                                },
-                                {
-                                    v: "live",
-                                    l: "Jadwal Live",
-                                    icon: Radio,
-                                },
-                            ] as const
-                        ).map((o) => {
-                            const Icon = o.icon;
-                            const active = mode === o.v;
-                            return (
-                                <button
-                                    key={o.v}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={active}
-                                    onClick={() => switchMode(o.v)}
-                                    className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors sm:px-3 ${
-                                        active
-                                            ? `${accentBg} text-white shadow-xs`
-                                            : "text-text-muted hover:bg-surface-muted hover:text-text-primary"
-                                    }`}
-                                >
-                                    <Icon className="h-4 w-4" />
-                                    {o.l}
-                                </button>
-                            );
-                        })}
-                    </div>
-                    <button
-                        type="button"
-                        onClick={openGuide}
-                        aria-label="Buka panduan NOT"
-                        title="Panduan NOT"
-                        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-text-muted hover:bg-surface hover:text-text-primary sm:px-2.5"
-                    >
-                        <CircleHelp className="h-4 w-4" />
-                        <span className="hidden sm:inline">Panduan</span>
-                    </button>
-                </div>
-
                 {mode === "live" && hostLive ? (
-                    <div className="flex h-[calc(100dvh-14rem)] min-h-[520px] flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs lg:h-[calc(100vh-14rem)]">
+                    <div className="flex h-[calc(100dvh-11.5rem)] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs sm:h-[calc(100dvh-10.5rem)] sm:min-h-[520px] lg:h-[calc(100vh-9.5rem)]">
                         <HostLiveBoard data={hostLive} />
                     </div>
+                ) : mode === "content" && contentPlanner ? (
+                    <div className="flex h-[calc(100dvh-11.5rem)] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs sm:h-[calc(100dvh-10.5rem)] sm:min-h-[520px] lg:h-[calc(100vh-9.5rem)]">
+                        <ContentPlannerBoard data={contentPlanner} />
+                    </div>
                 ) : mode !== "chat" && schedule ? (
-                    <div className="flex h-[calc(100dvh-14rem)] min-h-[460px] flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs lg:h-[calc(100vh-14rem)]">
+                    <div className="flex h-[calc(100dvh-11.5rem)] min-h-[400px] flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs sm:h-[calc(100dvh-10.5rem)] sm:min-h-[480px] lg:h-[calc(100vh-9.5rem)]">
                         <ScheduleBoard
                             schedule={schedule}
                             isOwner={isOwner}
+                            employees={employees}
+                            currentUserId={auth?.user?.id ?? null}
+                            categories={categories}
+                            priorities={priorities}
                             onOpenTask={(id) => openTaskChat(id)}
                         />
                     </div>
                 ) : (
                     /* Split-Pane WhatsApp Layout */
-                    <div className="grid h-[calc(100dvh-15.5rem)] min-h-[400px] grid-cols-1 max-h-[680px] overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs sm:h-[calc(100dvh-14.5rem)] lg:h-[calc(100vh-14.5rem)] lg:min-h-[540px] lg:max-h-none lg:grid-cols-12">
+                    <div className="grid h-[calc(100dvh-11.5rem)] min-h-[400px] grid-cols-1 overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs sm:h-[calc(100dvh-10rem)] sm:min-h-[460px] lg:h-[calc(100vh-9.5rem)] lg:min-h-[580px] lg:grid-cols-12">
                         {/* PANEL KIRI: Daftar Obrolan Tugas */}
                         <aside
                             className={`min-h-0 min-w-0 flex-col border-border-subtle bg-surface lg:col-span-4 lg:flex lg:border-r ${
@@ -1154,7 +1236,7 @@ export default function TasksIndex() {
                                     />
                                 </div>
 
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                     {(
                                         [
                                             {
@@ -1171,10 +1253,15 @@ export default function TasksIndex() {
                                             },
                                             {
                                                 key: "today",
-                                                label: "Hari Ini",
+                                                label:
+                                                    stats.today_total > 0
+                                                        ? `Hari Ini (${stats.today_total})`
+                                                        : "Hari Ini",
                                                 active:
                                                     !isNotesView &&
-                                                    filters.date === "today",
+                                                    (filters.date === "today" ||
+                                                        filters.date ===
+                                                            "daily"),
                                                 go: () =>
                                                     navigateFilter({
                                                         date: "today",
@@ -1222,29 +1309,111 @@ export default function TasksIndex() {
                                         )}
                                     </button>
                                     {!isNotesView && (
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                setShowFilters((v) => !v)
-                                            }
-                                            aria-expanded={showFilters}
-                                            className={`ml-auto inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold ${
-                                                showFilters ||
-                                                activeFilterCount > 0
-                                                    ? "border-navy/30 bg-indigo-50 text-navy"
-                                                    : "border-border-subtle bg-surface text-text-muted hover:text-text-primary"
-                                            }`}
-                                        >
-                                            <SlidersHorizontal className="h-3.5 w-3.5" />
-                                            Filter
-                                            {activeFilterCount > 0 && (
-                                                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-navy px-1 text-[10px] text-white tabular-nums">
-                                                    {activeFilterCount}
-                                                </span>
+                                        <div className="ml-auto flex items-center gap-1.5">
+                                            {filteredTasks.some(
+                                                (t) => t.can_delete,
+                                            ) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setSelectTasksMode(
+                                                            (v) => !v,
+                                                        );
+                                                        setSelectedTaskIds([]);
+                                                        setConfirmBulkTasks(
+                                                            false,
+                                                        );
+                                                    }}
+                                                    className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs font-semibold ${
+                                                        selectTasksMode
+                                                            ? "border-rose-300 bg-rose-50 text-rose-700"
+                                                            : "border-border-subtle bg-surface text-text-muted hover:text-text-primary"
+                                                    }`}
+                                                    title="Pilih beberapa NOT untuk dihapus sekaligus"
+                                                >
+                                                    <CheckSquare className="h-3.5 w-3.5" />
+                                                    <span>
+                                                        {selectTasksMode
+                                                            ? "Batal"
+                                                            : "Pilih"}
+                                                    </span>
+                                                </button>
                                             )}
-                                        </button>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setShowFilters((v) => !v)
+                                                }
+                                                aria-expanded={showFilters}
+                                                className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold ${
+                                                    showFilters ||
+                                                    activeFilterCount > 0
+                                                        ? "border-navy/30 bg-indigo-50 text-navy"
+                                                        : "border-border-subtle bg-surface text-text-muted hover:text-text-primary"
+                                                }`}
+                                            >
+                                                <SlidersHorizontal className="h-3.5 w-3.5" />
+                                                Filter
+                                                {activeFilterCount > 0 && (
+                                                    <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-navy px-1 text-[10px] text-white tabular-nums">
+                                                        {activeFilterCount}
+                                                    </span>
+                                                )}
+                                            </button>
+                                        </div>
                                     )}
                                 </div>
+
+                                {selectTasksMode && !isNotesView && (
+                                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/80 px-2.5 py-2 text-xs">
+                                        <span className="font-semibold text-rose-900">
+                                            {selectedTaskIds.length} NOT dipilih
+                                        </span>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            {!confirmBulkTasks ? (
+                                                <button
+                                                    type="button"
+                                                    disabled={
+                                                        selectedTaskIds.length ===
+                                                        0
+                                                    }
+                                                    onClick={() =>
+                                                        setConfirmBulkTasks(
+                                                            true,
+                                                        )
+                                                    }
+                                                    className="inline-flex h-7 items-center gap-1 rounded-lg bg-rose-600 px-2.5 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-40"
+                                                >
+                                                    <Trash2 className="h-3 w-3" />
+                                                    Hapus NOT Terpilih
+                                                </button>
+                                            ) : (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={
+                                                            deleteSelectedTasks
+                                                        }
+                                                        className="inline-flex h-7 items-center gap-1 rounded-lg bg-rose-700 px-2.5 text-[11px] font-semibold text-white hover:bg-rose-800"
+                                                    >
+                                                        Ya, Hapus ({selectedTaskIds.length})
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setConfirmBulkTasks(
+                                                                false,
+                                                            )
+                                                        }
+                                                        className="inline-flex h-7 items-center rounded-lg border border-border-subtle bg-surface px-2 text-[11px] font-semibold text-text-muted"
+                                                    >
+                                                        Batal
+                                                    </button>
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
 
                                 {showFilters && !isNotesView && (
                                     <div className="grid grid-cols-1 gap-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-2.5 sm:grid-cols-2">
@@ -1429,14 +1598,133 @@ export default function TasksIndex() {
                                             openTaskChat(taskId, msgId)
                                         }
                                     />
-                                ) : filteredTasks.length === 0 ? (
-                                    <div className="flex h-full flex-col items-center justify-center p-8 text-center text-xs text-text-muted">
-                                        <MessageSquare className="mb-2 h-6 w-6 text-text-muted/60" />
-                                        {filters.view === "hidden"
-                                            ? "Tidak ada NOT yang Anda sembunyikan."
-                                            : "Belum ada NOT pada filter ini."}
-                                    </div>
                                 ) : (
+                                    <>
+                                        {filters.view !== "hidden" &&
+                                            showGlobalRoomCard &&
+                                            globalRoom && (() => {
+                                                const gSelected =
+                                                    activeTask?.id ===
+                                                    globalRoom.id;
+                                                const gLast =
+                                                    globalRoom.messages.length >
+                                                    0
+                                                        ? globalRoom.messages[
+                                                              globalRoom
+                                                                  .messages
+                                                                  .length - 1
+                                                          ]
+                                                        : null;
+                                                const gLatestId =
+                                                    gLast?.id ?? 0;
+                                                const gLocallyRead =
+                                                    (locallyReadMsgId[
+                                                        globalRoom.id
+                                                    ] ?? 0) >= gLatestId;
+                                                const gUnread = gLocallyRead
+                                                    ? 0
+                                                    : globalRoom.unread_count;
+                                                const gTime = gLast
+                                                    ? formatSidebarDateTime(
+                                                          gLast.created_at,
+                                                          todayDate,
+                                                      )
+                                                    : "";
+                                                const gPreview = gLast
+                                                    ? `${gLast.is_mine ? "Anda: " : `${gLast.sender_name}: `}${gLast.message}`
+                                                    : "Kirim update terbaru untuk Owner, Admin & Karyawan";
+
+                                                return (
+                                                    <div className="border-b-2 border-indigo-200/80 bg-indigo-50/35">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                if (
+                                                                    selectTasksMode
+                                                                ) {
+                                                                    return;
+                                                                }
+                                                                selectTask(
+                                                                    globalRoom.id,
+                                                                );
+                                                            }}
+                                                            className={`flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors ${
+                                                                gSelected
+                                                                    ? activeRowClass
+                                                                    : "hover:bg-indigo-50/70"
+                                                            } ${selectTasksMode ? "opacity-60" : ""}`}
+                                                        >
+                                                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-navy">
+                                                                <Users className="h-5 w-5" />
+                                                            </span>
+                                                            <div className="min-w-0 flex-1">
+                                                                <div className="flex items-center justify-between gap-2">
+                                                                    <p className="flex min-w-0 items-center gap-1 text-[13px] font-semibold text-text-primary">
+                                                                        <Lock
+                                                                            aria-label="Ruang permanen"
+                                                                            className="h-3 w-3 shrink-0 text-navy"
+                                                                        />
+                                                                        <span className="truncate">
+                                                                            {
+                                                                                globalRoom.title
+                                                                            }
+                                                                        </span>
+                                                                    </p>
+                                                                    {gTime && (
+                                                                        <span className="tabular-nums shrink-0 text-[11px] text-text-muted">
+                                                                            {
+                                                                                gTime
+                                                                            }
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                                <p className="mt-0.5 truncate text-[11px] font-medium text-navy/80">
+                                                                    Owner, Admin
+                                                                    &amp; Semua
+                                                                    Karyawan
+                                                                </p>
+                                                                <p className="mt-0.5 truncate text-xs text-text-primary/80">
+                                                                    {gPreview}
+                                                                </p>
+                                                                <div className="mt-1.5 flex items-center justify-between gap-1.5">
+                                                                    <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-navy">
+                                                                        <Lock className="h-2.5 w-2.5" />
+                                                                        Permanen
+                                                                        ·
+                                                                        Anti-Hapus
+                                                                    </span>
+                                                                    {gUnread >
+                                                                        0 && (
+                                                                        <span className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-full bg-navy px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                                                                            <MessageCircle className="h-3 w-3" />
+                                                                            {
+                                                                                gUnread
+                                                                            }
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        </button>
+                                                    </div>
+                                                );
+                                            })()}
+
+                                        {filteredTasks.length === 0 ? (
+                                            <div
+                                                className={`flex flex-col items-center justify-center p-8 text-center text-xs text-text-muted ${
+                                                    filters.view !== "hidden" &&
+                                                    showGlobalRoomCard &&
+                                                    globalRoom
+                                                        ? "py-8"
+                                                        : "h-full"
+                                                }`}
+                                            >
+                                                <MessageSquare className="mb-2 h-6 w-6 text-text-muted/60" />
+                                                {filters.view === "hidden"
+                                                    ? "Tidak ada NOT yang Anda sembunyikan."
+                                                    : "Belum ada NOT pada filter ini."}
+                                            </div>
+                                        ) : (
                                     groupedTasks.map((group) => (
                                         <Fragment key={group.label}>
                                             <div className="sticky top-0 z-10 flex items-center justify-between bg-surface-muted/90 px-3.5 py-1.5 text-[11px] font-semibold tracking-wide text-text-muted uppercase backdrop-blur">
@@ -1473,29 +1761,65 @@ export default function TasksIndex() {
                                                         ? "team"
                                                         : "karyawan"
                                                     : "owner";
-                                                const lastTime = lastMsg
-                                                    ? formatClock(
-                                                          lastMsg.created_at,
-                                                      )
-                                                    : t.task_date.slice(5);
+                                                const lastTime = formatSidebarDateTime(
+                                                    lastMsg?.created_at ??
+                                                        t.created_at,
+                                                    todayDate,
+                                                    t.task_date,
+                                                );
                                                 const previewText = lastMsg
                                                     ? `${lastMsg.is_mine ? "Anda: " : `${lastMsg.sender_name}: `}${lastMsg.forwarded_from ? "Diteruskan: " : ""}${lastMsg.message}`
                                                     : t.description ||
                                                       "Belum ada pesan";
 
+                                                const taskPicked =
+                                                    selectedTaskIds.includes(
+                                                        t.id,
+                                                    );
                                                 return (
                                                     <button
                                                         key={t.id}
                                                         type="button"
-                                                        onClick={() =>
-                                                            selectTask(t.id)
-                                                        }
+                                                        onClick={() => {
+                                                            if (
+                                                                selectTasksMode
+                                                            ) {
+                                                                if (
+                                                                    t.can_delete
+                                                                ) {
+                                                                    toggleTaskSelection(
+                                                                        t.id,
+                                                                    );
+                                                                }
+                                                                return;
+                                                            }
+                                                            selectTask(t.id);
+                                                        }}
                                                         className={`flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors ${
-                                                            selected
-                                                                ? activeRowClass
-                                                                : "hover:bg-surface-muted/50"
-                                                        }`}
+                                                            selectTasksMode &&
+                                                            taskPicked
+                                                                ? "bg-rose-50/70"
+                                                                : selected
+                                                                  ? activeRowClass
+                                                                  : "hover:bg-surface-muted/50"
+                                                        } ${selectTasksMode && !t.can_delete ? "opacity-50" : ""}`}
                                                     >
+                                                        {selectTasksMode && (
+                                                            <span
+                                                                aria-hidden
+                                                                className={`mt-2 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border ${
+                                                                    !t.can_delete
+                                                                        ? "border-border-subtle bg-surface-muted"
+                                                                        : taskPicked
+                                                                          ? "border-rose-600 bg-rose-600 text-white"
+                                                                          : "border-border-subtle bg-surface"
+                                                                }`}
+                                                            >
+                                                                {taskPicked && (
+                                                                    <Check className="h-3 w-3" />
+                                                                )}
+                                                            </span>
+                                                        )}
                                                         <RolePersonAvatar
                                                             variant={
                                                                 peerVariant
@@ -1636,6 +1960,8 @@ export default function TasksIndex() {
                                             })}
                                         </Fragment>
                                     ))
+                                        )}
+                                    </>
                                 )}
                             </div>
                         </aside>
@@ -1740,7 +2066,13 @@ export default function TasksIndex() {
                                                         {activeTask.title}
                                                     </h2>
                                                     <span
-                                                        className={`hidden shrink-0 rounded border px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap sm:inline ${statusPillClass(activeTask.status)}`}
+                                                        className={`hidden shrink-0 rounded border px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap sm:inline ${
+                                                            activeTask.is_system_room
+                                                                ? "border-indigo-200 bg-indigo-50 text-navy"
+                                                                : statusPillClass(
+                                                                      activeTask.status,
+                                                                  )
+                                                        }`}
                                                     >
                                                         {
                                                             activeTask.status_label
@@ -1749,7 +2081,13 @@ export default function TasksIndex() {
                                                 </div>
                                                 <p className="flex min-w-0 items-center gap-1 truncate text-[11px] text-text-muted">
                                                     <span
-                                                        className={`shrink-0 rounded border px-1 py-px font-semibold whitespace-nowrap sm:hidden ${statusPillClass(activeTask.status)}`}
+                                                        className={`shrink-0 rounded border px-1 py-px font-semibold whitespace-nowrap sm:hidden ${
+                                                            activeTask.is_system_room
+                                                                ? "border-indigo-200 bg-indigo-50 text-navy"
+                                                                : statusPillClass(
+                                                                      activeTask.status,
+                                                                  )
+                                                        }`}
                                                     >
                                                         {
                                                             activeTask.status_label
@@ -1765,11 +2103,9 @@ export default function TasksIndex() {
                                                         </span>
                                                     )}
                                                     <span className="truncate">
-                                                        {`Dari ${activeTask.creator_name} untuk ${activeTask.assignee_name}`}
-                                                        {` ·${formatRange(activeTask.start_date, activeTask.end_date)}`}
-                                                        {activeTask.due_time
-                                                            ? `, batas ${activeTask.due_time} WIB`
-                                                            : ""}
+                                                        {activeTask.is_system_room
+                                                            ? `Owner, Admin & Karyawan · Pesan bisa dihapus pengirimnya & bisa dijadikan NOT`
+                                                            : `Dari ${activeTask.creator_name} untuk ${activeTask.assignee_name} ·${formatRange(activeTask.start_date, activeTask.end_date)}${activeTask.due_time ? `, batas ${activeTask.due_time} WIB` : ""}`}
                                                         {activeTask.attachments_count >
                                                         0
                                                             ? ` · ${activeTask.attachments_count} lampiran`
@@ -1805,7 +2141,19 @@ export default function TasksIndex() {
                                                     </Link>
                                                 )}
 
-                                            {!isOwner && !activeTask.can_act ? (
+                                            {activeTask.is_system_room ? (
+                                                <span
+                                                    title={
+                                                        liveClockWib ||
+                                                        "Sinkronisasi real-time WIB aktif"
+                                                    }
+                                                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-800"
+                                                >
+                                                    <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                                                    Live WIB
+                                                </span>
+                                            ) : !isOwner &&
+                                              !activeTask.can_act ? (
                                                 <span className="inline-flex h-8 items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 text-[11px] font-semibold text-teal-800">
                                                     <MessageCircle className="h-3.5 w-3.5" />
                                                     Diskusi Tim
@@ -1898,7 +2246,8 @@ export default function TasksIndex() {
 
                                             <TaskActionsMenu
                                                 items={[
-                                                    activeTask.can_schedule && {
+                                                    !activeTask.is_system_room &&
+                                                        activeTask.can_schedule && {
                                                         label: "Atur jadwal",
                                                         icon: CalendarDays,
                                                         run: () =>
@@ -1906,7 +2255,8 @@ export default function TasksIndex() {
                                                                 true,
                                                             ),
                                                     },
-                                                    isOwner && {
+                                                    !activeTask.is_system_room &&
+                                                        isOwner && {
                                                         label: "Ulangi untuk hari ini",
                                                         icon: CopyPlus,
                                                         run: () =>
@@ -1914,7 +2264,8 @@ export default function TasksIndex() {
                                                                 `/tasks/${activeTask.id}/repeat-today`,
                                                             ),
                                                     },
-                                                    isOwner &&
+                                                    !activeTask.is_system_room &&
+                                                        isOwner &&
                                                         activeTask.status ===
                                                             "completed" && {
                                                             label: "Minta revisi",
@@ -1924,7 +2275,8 @@ export default function TasksIndex() {
                                                                     "revision",
                                                                 ),
                                                         },
-                                                    isOwner && {
+                                                    !activeTask.is_system_room &&
+                                                        isOwner && {
                                                         label: activeTask.is_pinned_note
                                                             ? "Lepas dari layar staf"
                                                             : "Tempel di layar staf",
@@ -1940,7 +2292,7 @@ export default function TasksIndex() {
                                                                 },
                                                             ),
                                                     },
-                                                    {
+                                                    !activeTask.is_system_room && {
                                                         label: activeTask.is_hidden
                                                             ? "Tampilkan lagi di daftar saya"
                                                             : "Sembunyikan dari daftar saya",
@@ -1964,7 +2316,32 @@ export default function TasksIndex() {
                                                                 },
                                                             ),
                                                     },
-                                                    activeTask.can_delete && {
+                                                    activeTask.messages.some(
+                                                        (m) =>
+                                                            m.can_delete ??
+                                                            (!activeTask.is_system_room &&
+                                                                (isOwner ||
+                                                                    m.is_mine)),
+                                                    ) && {
+                                                            label: selectMsgsMode
+                                                                ? "Batal pilih chat"
+                                                                : "Pilih & hapus chat",
+                                                            hint: "Hapus gabung / beberapa chat",
+                                                            icon: CheckSquare,
+                                                            run: () => {
+                                                                setSelectMsgsMode(
+                                                                    (v) => !v,
+                                                                );
+                                                                setSelectedMsgIds(
+                                                                    [],
+                                                                );
+                                                                setConfirmBulkMsgs(
+                                                                    false,
+                                                                );
+                                                            },
+                                                        },
+                                                    !activeTask.is_system_room &&
+                                                        activeTask.can_delete && {
                                                         label: "Hapus NOT",
                                                         hint: "Untuk semua orang",
                                                         icon: Trash2,
@@ -1996,6 +2373,14 @@ export default function TasksIndex() {
 
                                     {/* Area Bubble Chat */}
                                     <div
+                                        onScroll={(e) => {
+                                            const el = e.currentTarget;
+                                            nearBottomRef.current =
+                                                el.scrollHeight -
+                                                    el.scrollTop -
+                                                    el.clientHeight <
+                                                110;
+                                        }}
                                         className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5 sm:p-4"
                                         style={{
                                             backgroundImage:
@@ -2142,22 +2527,69 @@ export default function TasksIndex() {
                                                 bawah.
                                             </div>
                                         ) : (
-                                            activeTask.messages.map((msg) => {
+                                            activeTask.messages.map((msg, idx) => {
+                                                const curDateKey =
+                                                    getWibDateKey(
+                                                        msg.created_at,
+                                                    );
+                                                const prevDateKey =
+                                                    idx > 0
+                                                        ? getWibDateKey(
+                                                              activeTask
+                                                                  .messages[
+                                                                  idx - 1
+                                                              ].created_at,
+                                                          )
+                                                        : "";
+                                                const showDateDivider =
+                                                    Boolean(curDateKey) &&
+                                                    curDateKey !== prevDateKey;
+                                                const msgClock = formatClock(
+                                                    msg.created_at,
+                                                );
+                                                const msgFullWib =
+                                                    msg.created_full_label ||
+                                                    formatFullDateTimeWib(
+                                                        msg.created_at,
+                                                    );
+                                                const canDeleteMsg =
+                                                    msg.can_delete ??
+                                                    (!activeTask.is_system_room
+                                                        ? isOwner || msg.is_mine
+                                                        : msg.is_mine);
+                                                const canReplyPrivate =
+                                                    msg.can_reply_private ??
+                                                    !msg.is_mine;
+                                                const msgPicked =
+                                                    selectedMsgIds.includes(
+                                                        msg.id,
+                                                    );
                                                 const senderVariant:
                                                     "owner" | "karyawan" =
                                                     msg.sender_role === "owner"
                                                         ? "owner"
                                                         : "karyawan";
 
+                                                const dateDividerNode =
+                                                    showDateDivider && (
+                                                        <div className="my-1 flex justify-center">
+                                                            <span className="rounded-full border border-border-subtle bg-surface/95 px-3 py-0.5 text-[11px] font-semibold text-text-muted shadow-2xs">
+                                                                {formatChatDateDivider(
+                                                                    curDateKey,
+                                                                    todayDate,
+                                                                )}
+                                                            </span>
+                                                        </div>
+                                                    );
+
                                                 if (
                                                     msg.message_type ===
                                                     "status_update"
                                                 ) {
                                                     return (
-                                                        <div
-                                                            key={msg.id}
-                                                            className="flex justify-center"
-                                                        >
+                                                        <Fragment key={msg.id}>
+                                                            {dateDividerNode}
+                                                            <div className="flex justify-center">
                                                             <div className="max-w-md rounded-2xl border border-emerald-200/80 bg-emerald-50/95 px-3.5 py-2.5 text-center text-xs text-emerald-950 shadow-2xs">
                                                                 <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-emerald-800">
                                                                     <RolePersonAvatar
@@ -2172,14 +2604,18 @@ export default function TasksIndex() {
                                                                         }
                                                                         size="xs"
                                                                     />
-                                                                    <span>
+                                                                    <span
+                                                                        title={
+                                                                            msgFullWib
+                                                                        }
+                                                                    >
                                                                         {
                                                                             msg.sender_name
                                                                         }{" "}
                                                                         ·{" "}
-                                                                        {formatClock(
-                                                                            msg.created_at,
-                                                                        )}
+                                                                        {msgClock
+                                                                            ? `${msgClock} WIB`
+                                                                            : ""}
                                                                     </span>
                                                                     {msg.is_proof && (
                                                                         <span className="rounded bg-emerald-700 px-1.5 py-0.5 text-[11px] text-white">
@@ -2221,24 +2657,58 @@ export default function TasksIndex() {
                                                                 )}
                                                             </div>
                                                         </div>
+                                                        </Fragment>
                                                     );
                                                 }
 
                                                 return (
-                                                    <div
-                                                        key={msg.id}
+                                                    <Fragment key={msg.id}>
+                                                        {dateDividerNode}
+                                                        <div
                                                         id={`msg-${msg.id}`}
+                                                        onClick={() => {
+                                                            if (
+                                                                selectMsgsMode &&
+                                                                canDeleteMsg
+                                                            ) {
+                                                                toggleMsgSelection(
+                                                                    msg.id,
+                                                                );
+                                                            }
+                                                        }}
                                                         className={`group flex scroll-mt-24 items-end gap-2 rounded-2xl transition-colors ${
                                                             msg.is_mine
                                                                 ? "justify-end"
                                                                 : "justify-start"
                                                         } ${
-                                                            flashMsgId ===
-                                                            msg.id
-                                                                ? "bg-violet-200/50"
+                                                            selectMsgsMode &&
+                                                            canDeleteMsg
+                                                                ? "cursor-pointer"
                                                                 : ""
+                                                        } ${
+                                                            msgPicked
+                                                                ? "bg-rose-100/70 p-1"
+                                                                : flashMsgId ===
+                                                                    msg.id
+                                                                  ? "bg-violet-200/50"
+                                                                  : ""
                                                         }`}
                                                     >
+                                                        {selectMsgsMode &&
+                                                            canDeleteMsg && (
+                                                                <span
+                                                                    aria-hidden
+                                                                    className={`mb-2 flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
+                                                                        msgPicked
+                                                                            ? "border-rose-600 bg-rose-600 text-white"
+                                                                            : "border-border-subtle bg-surface"
+                                                                    }`}
+                                                                >
+                                                                    {msgPicked && (
+                                                                        <Check className="h-3.5 w-3.5" />
+                                                                    )}
+                                                                </span>
+                                                            )}
                                                         {!msg.is_mine && (
                                                             <RolePersonAvatar
                                                                 variant={
@@ -2284,6 +2754,41 @@ export default function TasksIndex() {
                                                                         }
                                                                     </span>
                                                                 </p>
+                                                            )}
+                                                            {msg.reply_to && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(
+                                                                        e,
+                                                                    ) => {
+                                                                        e.stopPropagation();
+                                                                        jumpToMessage(
+                                                                            msg
+                                                                                .reply_to!
+                                                                                .id,
+                                                                        );
+                                                                    }}
+                                                                    className={`mb-1.5 block w-full rounded-lg border-l-2 px-2 py-1 text-left text-[11px] transition-colors ${
+                                                                        msg.is_mine
+                                                                            ? "border-white/70 bg-white/15 text-white/95 hover:bg-white/25"
+                                                                            : "border-navy/50 bg-surface-muted/80 text-text-primary hover:bg-surface-muted"
+                                                                    }`}
+                                                                >
+                                                                    <span className="block truncate font-semibold">
+                                                                        {
+                                                                            msg
+                                                                                .reply_to
+                                                                                .sender_name
+                                                                        }
+                                                                    </span>
+                                                                    <span className="line-clamp-2 opacity-85">
+                                                                        {
+                                                                            msg
+                                                                                .reply_to
+                                                                                .excerpt
+                                                                        }
+                                                                    </span>
+                                                                </button>
                                                             )}
                                                             {(!msg.is_mine ||
                                                                 msg.is_daily_note ||
@@ -2371,19 +2876,46 @@ export default function TasksIndex() {
                                                                 </div>
                                                             )}
 
-                                                            <RichMessage
-                                                                text={
-                                                                    msg.message
-                                                                }
-                                                                tone={
-                                                                    msg.is_mine
-                                                                        ? "dark"
-                                                                        : "light"
-                                                                }
-                                                            />
+                                                             <RichMessage
+                                                                 text={
+                                                                     msg.message
+                                                                 }
+                                                                 tone={
+                                                                     msg.is_mine
+                                                                         ? "dark"
+                                                                         : "light"
+                                                                 }
+                                                             />
+
+                                                             {msg.routed_task_id ? (
+                                                                 <button
+                                                                     type="button"
+                                                                     onClick={(
+                                                                         e,
+                                                                     ) => {
+                                                                         e.stopPropagation();
+                                                                         selectTask(
+                                                                             msg.routed_task_id!,
+                                                                         );
+                                                                     }}
+                                                                     className={`mt-1.5 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition ${
+                                                                         msg.is_mine
+                                                                             ? "border-white/35 bg-white/15 text-white hover:bg-white/25"
+                                                                             : "border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"
+                                                                     }`}
+                                                                 >
+                                                                     <span>
+                                                                         Masuk NOT
+                                                                         {msg.routed_category_label
+                                                                             ? ` · ${msg.routed_category_label}`
+                                                                             : ""}{" "}
+                                                                         → Buka NOT
+                                                                     </span>
+                                                                 </button>
+                                                             ) : null}
 
                                                             <div
-                                                                className={`mt-1 flex items-center justify-end gap-1 text-[11px] ${
+                                                                className={`mt-1 flex flex-wrap items-center justify-end gap-1 text-[11px] ${
                                                                     msg.is_mine
                                                                         ? "text-white/75"
                                                                         : "text-text-muted"
@@ -2459,31 +2991,276 @@ export default function TasksIndex() {
                                                                         />
                                                                     </button>
                                                                 )}
+                                                                {!msg.routed_task_id && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(
+                                                                            e,
+                                                                        ) => {
+                                                                            e.stopPropagation();
+                                                                            setPromoteMsgId(
+                                                                                promoteMsgId ===
+                                                                                    msg.id
+                                                                                    ? null
+                                                                                    : msg.id,
+                                                                            );
+                                                                        }}
+                                                                        title="Jadikan NOT ke bagian (jika urgen)"
+                                                                        aria-label="Jadikan NOT"
+                                                                        className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-80 transition-opacity hover:bg-black/10 focus:opacity-100 sm:opacity-60 sm:group-hover:opacity-100"
+                                                                    >
+                                                                        <Plus className="h-3 w-3" />
+                                                                        <span className="hidden sm:inline">
+                                                                            NOT
+                                                                        </span>
+                                                                    </button>
+                                                                )}
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() =>
+                                                                    onClick={(
+                                                                        e,
+                                                                    ) => {
+                                                                        e.stopPropagation();
+                                                                        startReplyMessage(
+                                                                            msg,
+                                                                        );
+                                                                    }}
+                                                                    title="Balas pesan ini"
+                                                                    aria-label="Balas pesan ini"
+                                                                    className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-80 transition-opacity hover:bg-black/10 focus:opacity-100 sm:opacity-60 sm:group-hover:opacity-100"
+                                                                >
+                                                                    <Reply className="h-3 w-3" />
+                                                                    <span className="hidden sm:inline">
+                                                                        Balas
+                                                                    </span>
+                                                                </button>
+                                                                {canReplyPrivate && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(
+                                                                            e,
+                                                                        ) => {
+                                                                            e.stopPropagation();
+                                                                            replyPrivately(
+                                                                                activeTask.id,
+                                                                                msg.id,
+                                                                            );
+                                                                        }}
+                                                                        title={`Balas pribadi 1-ke-1 ke ${msg.sender_name}`}
+                                                                        aria-label={`Balas pribadi ke ${msg.sender_name}`}
+                                                                        className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-80 transition-opacity hover:bg-black/10 focus:opacity-100 sm:opacity-60 sm:group-hover:opacity-100"
+                                                                    >
+                                                                        <Lock className="h-3 w-3" />
+                                                                        <span className="hidden sm:inline">
+                                                                            1-ke-1
+                                                                        </span>
+                                                                    </button>
+                                                                )}
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(
+                                                                        e,
+                                                                    ) => {
+                                                                        e.stopPropagation();
                                                                         setForwarding(
                                                                             msg,
-                                                                        )
-                                                                    }
+                                                                        );
+                                                                    }}
                                                                     title="Teruskan ke NOT lain atau ke orang"
                                                                     aria-label="Teruskan pesan"
-                                                                    className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-60 transition-opacity hover:bg-black/10 focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                                                                    className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-80 transition-opacity hover:bg-black/10 focus:opacity-100 sm:opacity-60 sm:group-hover:opacity-100"
                                                                 >
                                                                     <Forward className="h-3 w-3" />
                                                                     <span className="hidden sm:inline">
                                                                         Teruskan
                                                                     </span>
                                                                 </button>
-                                                                <span className="tabular-nums">
-                                                                    {formatClock(
-                                                                        msg.created_at,
-                                                                    )}
+                                                                {canDeleteMsg &&
+                                                                    (confirmDeleteMsgId ===
+                                                                    msg.id ? (
+                                                                        <span
+                                                                            onClick={(
+                                                                                e,
+                                                                            ) =>
+                                                                                e.stopPropagation()
+                                                                            }
+                                                                            className="inline-flex items-center gap-1 rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white"
+                                                                        >
+                                                                            <span>
+                                                                                Hapus?
+                                                                            </span>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() =>
+                                                                                    deleteSingleMessage(
+                                                                                        activeTask.id,
+                                                                                        msg.id,
+                                                                                    )
+                                                                                }
+                                                                                className="underline hover:opacity-85"
+                                                                            >
+                                                                                Ya
+                                                                            </button>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() =>
+                                                                                    setConfirmDeleteMsgId(
+                                                                                        null,
+                                                                                    )
+                                                                                }
+                                                                                className="opacity-80 hover:opacity-100"
+                                                                            >
+                                                                                Batal
+                                                                            </button>
+                                                                        </span>
+                                                                    ) : (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={(
+                                                                                e,
+                                                                            ) => {
+                                                                                e.stopPropagation();
+                                                                                setConfirmDeleteMsgId(
+                                                                                    msg.id,
+                                                                                );
+                                                                            }}
+                                                                            title="Hapus pesan chat ini"
+                                                                            aria-label="Hapus pesan chat"
+                                                                            className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-90 transition-opacity hover:bg-rose-500/20 focus:opacity-100 sm:opacity-85 sm:group-hover:opacity-100"
+                                                                        >
+                                                                            <Trash2 className="h-3 w-3" />
+                                                                            <span>
+                                                                                Hapus
+                                                                            </span>
+                                                                        </button>
+                                                                    ))}
+                                                                <span
+                                                                    title={
+                                                                        msgFullWib
+                                                                    }
+                                                                    className="tabular-nums"
+                                                                >
+                                                                    {msgClock
+                                                                        ? `${msgClock} WIB`
+                                                                        : ""}
                                                                 </span>
                                                                 {msg.is_mine && (
                                                                     <CheckCheck className="h-3.5 w-3.5" />
                                                                 )}
                                                             </div>
+                                                            {promoteMsgId ===
+                                                                msg.id && (
+                                                                <div
+                                                                    onClick={(
+                                                                        e,
+                                                                    ) =>
+                                                                        e.stopPropagation()
+                                                                    }
+                                                                    className="mt-2 space-y-1.5 rounded-xl border border-amber-200 bg-amber-50 p-2 text-[11px] text-slate-900"
+                                                                >
+                                                                    <p className="font-bold text-amber-950">
+                                                                        Masukkan
+                                                                        pesan
+                                                                        ini ke
+                                                                        NOT:
+                                                                    </p>
+                                                                    <div className="flex flex-wrap gap-1.5">
+                                                                        <select
+                                                                            value={
+                                                                                promoteCategory
+                                                                            }
+                                                                            onChange={(
+                                                                                e,
+                                                                            ) =>
+                                                                                setPromoteCategory(
+                                                                                    e
+                                                                                        .target
+                                                                                        .value,
+                                                                                )
+                                                                            }
+                                                                            className="rounded-lg border border-amber-300 bg-white px-2 py-1 text-[11px] font-semibold"
+                                                                        >
+                                                                            {categories.map(
+                                                                                (
+                                                                                    cat,
+                                                                                ) => (
+                                                                                    <option
+                                                                                        key={
+                                                                                            cat.value
+                                                                                        }
+                                                                                        value={
+                                                                                            cat.value
+                                                                                        }
+                                                                                    >
+                                                                                        {
+                                                                                            cat.label
+                                                                                        }
+                                                                                    </option>
+                                                                                ),
+                                                                            )}
+                                                                        </select>
+                                                                        <select
+                                                                            value={
+                                                                                promotePriority
+                                                                            }
+                                                                            onChange={(
+                                                                                e,
+                                                                            ) =>
+                                                                                setPromotePriority(
+                                                                                    e
+                                                                                        .target
+                                                                                        .value as
+                                                                                        | "normal"
+                                                                                        | "high"
+                                                                                        | "urgent",
+                                                                                )
+                                                                            }
+                                                                            className="rounded-lg border border-amber-300 bg-white px-2 py-1 text-[11px] font-semibold"
+                                                                        >
+                                                                            <option value="urgent">
+                                                                                Urgen
+                                                                                /
+                                                                                Mendesak
+                                                                            </option>
+                                                                            <option value="high">
+                                                                                Prioritas
+                                                                                Tinggi
+                                                                            </option>
+                                                                            <option value="normal">
+                                                                                Normal
+                                                                            </option>
+                                                                        </select>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                router.post(
+                                                                                    `/tasks/${activeTask.id}/messages/${msg.id}/promote`,
+                                                                                    {
+                                                                                        scope: promoteScope,
+                                                                                        category:
+                                                                                            promoteCategory,
+                                                                                        priority:
+                                                                                            promotePriority,
+                                                                                    },
+                                                                                    {
+                                                                                        preserveScroll: true,
+                                                                                        onSuccess:
+                                                                                            () =>
+                                                                                                setPromoteMsgId(
+                                                                                                    null,
+                                                                                                ),
+                                                                                    },
+                                                                                )
+                                                                            }
+                                                                            className="rounded-lg bg-navy px-2.5 py-1 font-semibold text-white"
+                                                                        >
+                                                                            Kirim
+                                                                            ke
+                                                                            NOT
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+                                                            )}
                                                         </div>
                                                         {msg.is_mine && (
                                                             <RolePersonAvatar
@@ -2501,12 +3278,140 @@ export default function TasksIndex() {
                                                             />
                                                         )}
                                                     </div>
+                                                    </Fragment>
                                                 );
                                             })
                                         )}
 
                                         <div ref={chatEndRef} />
                                     </div>
+
+                                    {/* Toolbar pilih & hapus banyak pesan (hapus gabungnya) */}
+                                    {selectMsgsMode && (
+                                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rose-200 bg-rose-50/90 px-3.5 py-2 text-xs">
+                                            <span className="font-semibold text-rose-900">
+                                                {selectedMsgIds.length} pesan
+                                                chat dipilih
+                                            </span>
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setSelectedMsgIds(
+                                                            activeTask.messages
+                                                                .filter(
+                                                                    (m) =>
+                                                                        m.can_delete ??
+                                                                        (!activeTask.is_system_room
+                                                                            ? isOwner ||
+                                                                              m.is_mine
+                                                                            : m.is_mine),
+                                                                )
+                                                                .map(
+                                                                    (m) => m.id,
+                                                                ),
+                                                        )
+                                                    }
+                                                    className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:bg-surface-muted"
+                                                >
+                                                    Pilih semua
+                                                </button>
+                                                {!confirmBulkMsgs ? (
+                                                    <button
+                                                        type="button"
+                                                        disabled={
+                                                            selectedMsgIds.length ===
+                                                            0
+                                                        }
+                                                        onClick={() =>
+                                                            setConfirmBulkMsgs(
+                                                                true,
+                                                            )
+                                                        }
+                                                        className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-40"
+                                                    >
+                                                        <Trash2 className="h-3 w-3" />
+                                                        Hapus Terpilih
+                                                    </button>
+                                                ) : (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                deleteSelectedMessages(
+                                                                    activeTask.id,
+                                                                )
+                                                            }
+                                                            className="inline-flex items-center gap-1 rounded-lg bg-rose-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-800"
+                                                        >
+                                                            Ya, Hapus (
+                                                            {
+                                                                selectedMsgIds.length
+                                                            }
+                                                            )
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setConfirmBulkMsgs(
+                                                                    false,
+                                                                )
+                                                            }
+                                                            className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[11px] font-semibold text-text-muted"
+                                                        >
+                                                            Batal
+                                                        </button>
+                                                    </>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setSelectMsgsMode(
+                                                            false,
+                                                        );
+                                                        setSelectedMsgIds([]);
+                                                        setConfirmBulkMsgs(
+                                                            false,
+                                                        );
+                                                    }}
+                                                    className="rounded-lg px-2 py-1 text-[11px] font-semibold text-text-muted hover:text-text-primary"
+                                                >
+                                                    Tutup
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Bar kutipan pesan yang sedang dibalas */}
+                                    {currentReply && (
+                                        <div className="flex items-center justify-between gap-2 border-t border-indigo-200 bg-indigo-50/75 px-3.5 py-2 text-xs">
+                                            <div className="min-w-0 border-l-2 border-navy pl-2.5">
+                                                <p className="flex items-center gap-1 font-semibold text-navy">
+                                                    <Reply className="h-3 w-3 shrink-0" />
+                                                    Membalas{" "}
+                                                    {currentReply.sender_name}
+                                                </p>
+                                                <p className="truncate text-[11px] text-text-muted">
+                                                    {currentReply.message ||
+                                                        currentReply.attachment_name ||
+                                                        "Lampiran"}
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setReplyingTo((prev) => ({
+                                                        ...prev,
+                                                        [activeTask.id]: null,
+                                                    }))
+                                                }
+                                                aria-label="Batalkan balasan"
+                                                className="shrink-0 rounded-lg p-1 text-text-muted hover:bg-surface hover:text-text-primary"
+                                            >
+                                                <X className="h-3.5 w-3.5" />
+                                            </button>
+                                        </div>
+                                    )}
 
                                     {/* Pratinjau File Terpilih + Pesan Error */}
                                     {(fileNotice ||
@@ -2564,7 +3469,7 @@ export default function TasksIndex() {
 
                                     {currentFiles.length > 0 && (
                                         <div className="border-t border-border-subtle bg-surface-muted/70 px-3.5 py-2">
-                                            <div className="mb-1.5 flex items-center justify-between gap-2">
+                                            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                                                 <span className="text-[11px] font-semibold text-text-muted">
                                                     {currentFiles.length} file
                                                     siap dikirim
@@ -2572,29 +3477,34 @@ export default function TasksIndex() {
                                                         ? ", dikirim satu per satu"
                                                         : ""}
                                                 </span>
-                                                <div className="flex items-center gap-1.5">
-                                                    <label className="flex cursor-pointer items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[11px] font-semibold text-text-primary">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={
-                                                                isProofChecked
-                                                            }
-                                                            onChange={(e) =>
-                                                                setMarkAsProof(
-                                                                    (prev) => ({
-                                                                        ...prev,
-                                                                        [activeTask.id]:
-                                                                            e
-                                                                                .target
-                                                                                .checked,
-                                                                    }),
-                                                                )
-                                                            }
-                                                            className="accent-teal-700"
-                                                        />
-                                                        Bukti
-                                                    </label>
-                                                    {!isOwner &&
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    {!activeTask.is_system_room && (
+                                                        <label className="flex cursor-pointer items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[11px] font-semibold text-text-primary">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={
+                                                                    isProofChecked
+                                                                }
+                                                                onChange={(e) =>
+                                                                    setMarkAsProof(
+                                                                        (
+                                                                            prev,
+                                                                        ) => ({
+                                                                            ...prev,
+                                                                            [activeTask.id]:
+                                                                                e
+                                                                                    .target
+                                                                                    .checked,
+                                                                        }),
+                                                                    )
+                                                                }
+                                                                className="accent-teal-700"
+                                                            />
+                                                            Bukti
+                                                        </label>
+                                                    )}
+                                                    {!activeTask.is_system_room &&
+                                                        !isOwner &&
                                                         activeTask.can_act &&
                                                         activeTask.status !==
                                                             "completed" && (
@@ -2712,6 +3622,93 @@ export default function TasksIndex() {
                                         )}
 
                                     {/* Composer: Kamera, File, Note, Teks, Kirim untuk semua Owner dan Karyawan */}
+                                    {activeTask.is_system_room && (
+                                        <div className="flex flex-wrap items-center gap-1.5 border-t border-indigo-200/70 bg-indigo-50/40 px-3 py-1.5 text-[11px]">
+                                            <span className="font-semibold text-navy">
+                                                Instruksi ke Bagian:
+                                            </span>
+                                            {(
+                                                [
+                                                    ["none", "Chat Biasa"],
+                                                    ["today", "+ Masuk NOT"],
+                                                ] as const
+                                            ).map(([val, lbl]) => (
+                                                <button
+                                                    key={val}
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setPermScope(val)
+                                                    }
+                                                    className={`rounded-lg border px-2 py-0.5 font-semibold transition ${
+                                                        (val === "none" &&
+                                                            permScope ===
+                                                                "none") ||
+                                                        (val !== "none" &&
+                                                            permScope !==
+                                                                "none")
+                                                            ? "border-navy bg-navy text-white"
+                                                            : "border-border-subtle bg-surface text-text-muted hover:text-text-primary"
+                                                    }`}
+                                                >
+                                                    {lbl}
+                                                </button>
+                                            ))}
+                                            {permScope !== "none" && (
+                                                <>
+                                                    <select
+                                                        value={permCategory}
+                                                        onChange={(e) =>
+                                                            setPermCategory(
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                        aria-label="Masuk ke bagian"
+                                                        className="h-6 rounded-lg border border-navy/30 bg-surface px-2 text-[11px] font-semibold text-text-primary outline-none"
+                                                    >
+                                                        {categories.map(
+                                                            (cat) => (
+                                                                <option
+                                                                    key={
+                                                                        cat.value
+                                                                    }
+                                                                    value={
+                                                                        cat.value
+                                                                    }
+                                                                >
+                                                                    Masuk:{" "}
+                                                                    {cat.label}
+                                                                </option>
+                                                            ),
+                                                        )}
+                                                    </select>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setPermPriority(
+                                                                (p) =>
+                                                                    p ===
+                                                                    "urgent"
+                                                                        ? "normal"
+                                                                        : "urgent",
+                                                            )
+                                                        }
+                                                        className={`h-6 rounded-lg border px-2 font-semibold transition ${
+                                                            permPriority ===
+                                                            "urgent"
+                                                                ? "border-rose-600 bg-rose-600 text-white"
+                                                                : "border-border-subtle bg-surface text-text-muted hover:text-rose-700"
+                                                        }`}
+                                                    >
+                                                        {permPriority ===
+                                                        "urgent"
+                                                            ? "Urgen"
+                                                            : "Normal"}
+                                                    </button>
+                                                </>
+                                            )}
+                                        </div>
+                                    )}
+
                                     <form
                                         onSubmit={sendChatMessage}
                                         className="flex flex-col gap-2 border-t border-border-subtle bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3"
@@ -2749,44 +3746,69 @@ export default function TasksIndex() {
                                                 onClick={() =>
                                                     fileInputRef.current?.click()
                                                 }
-                                                title="Lampirkan file apa pun, boleh banyak sekaligus"
-                                                aria-label="Lampirkan File"
+                                                title="Lampirkan banyak foto, video, atau dokumen sekaligus (maks. 20 file)"
+                                                aria-label="Lampirkan Foto atau Video"
                                                 className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
                                             >
                                                 <Paperclip className="h-3.5 w-3.5" />
-                                                <span>File</span>
+                                                <span>Foto / Video</span>
                                             </button>
 
-                                            {
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setMarkAsDailyNote(
-                                                            (prev) => ({
-                                                                ...prev,
-                                                                [activeTask.id]:
-                                                                    !isDailyNoteChecked,
-                                                            }),
-                                                        )
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const nextNote =
+                                                        !isDailyNoteChecked;
+                                                    setMarkAsDailyNote(
+                                                        (prev) => ({
+                                                            ...prev,
+                                                            [activeTask.id]:
+                                                                nextNote,
+                                                        }),
+                                                    );
+                                                    if (
+                                                        activeTask.is_system_room &&
+                                                        nextNote &&
+                                                        permScope === "none"
+                                                    ) {
+                                                        setPermScope("today");
+                                                    } else if (
+                                                        activeTask.is_system_room &&
+                                                        !nextNote
+                                                    ) {
+                                                        setPermScope("none");
                                                     }
-                                                    title="Simpan pesan ini ke tab Note"
-                                                    aria-pressed={
-                                                        isDailyNoteChecked
-                                                    }
-                                                    className={`inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold sm:h-[38px] ${
-                                                        isDailyNoteChecked
-                                                            ? "border-amber-400 bg-amber-50 text-amber-900"
-                                                            : "border-border-subtle bg-surface-muted/60 text-text-muted hover:text-text-primary"
-                                                    }`}
-                                                >
-                                                    <StickyNote className="h-3.5 w-3.5" />
-                                                    <span>Note</span>
-                                                </button>
-                                            }
+                                                }}
+                                                title={
+                                                    activeTask.is_system_room
+                                                        ? "Jadikan NOT / Note penting (masuk bagian NOT)"
+                                                        : "Simpan pesan ini ke tab Note"
+                                                }
+                                                aria-pressed={
+                                                    isDailyNoteChecked ||
+                                                    (activeTask.is_system_room &&
+                                                        permScope !== "none")
+                                                }
+                                                className={`inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold sm:h-[38px] ${
+                                                    isDailyNoteChecked ||
+                                                    (activeTask.is_system_room &&
+                                                        permScope !== "none")
+                                                        ? "border-amber-400 bg-amber-50 text-amber-900"
+                                                        : "border-border-subtle bg-surface-muted/60 text-text-muted hover:text-text-primary"
+                                                }`}
+                                            >
+                                                <StickyNote className="h-3.5 w-3.5" />
+                                                <span>
+                                                    {activeTask.is_system_room
+                                                        ? "NOT"
+                                                        : "Note"}
+                                                </span>
+                                            </button>
                                         </div>
 
                                         <div className="flex min-w-0 flex-1 items-end gap-1.5">
                                             <textarea
+                                                ref={chatInputRef}
                                                 rows={1}
                                                 value={currentDraft}
                                                 onChange={(e) =>
@@ -2816,9 +3838,11 @@ export default function TasksIndex() {
                                                     }
                                                 }}
                                                 placeholder={
-                                                    isDailyNoteChecked
-                                                        ? "Tulis catatan penting, akan tersimpan di Note..."
-                                                        : "Ketik pesan, tempel link video, atau seret file..."
+                                                    activeTask.is_system_room
+                                                        ? "Tulis update terbaru untuk Owner, Admin & Karyawan..."
+                                                        : isDailyNoteChecked
+                                                          ? "Tulis catatan penting, akan tersimpan di Note..."
+                                                          : "Ketik pesan, tempel link video, atau seret file..."
                                                 }
                                                 className="max-h-28 min-h-[38px] min-w-0 flex-1 resize-none rounded-2xl border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-xs text-text-primary outline-none focus:border-navy focus:bg-surface"
                                             />
@@ -2931,7 +3955,7 @@ export default function TasksIndex() {
                         forwarding.attachment_name ||
                         "Lampiran"
                     }
-                    targets={tasks}
+                    targets={globalRoom ? [globalRoom, ...tasks] : tasks}
                     people={employees}
                     currentUserId={auth?.user?.id ?? null}
                     onClose={() => setForwarding(null)}
@@ -2940,7 +3964,14 @@ export default function TasksIndex() {
 
             {scheduleEditOpen && activeTask && (
                 <ScheduleEditModal
-                    item={activeTask}
+                    item={{
+                        ...activeTask,
+                        recipient_ids: activeTask.recipients?.map((r) => r.id),
+                    }}
+                    employees={employees}
+                    currentUserId={auth?.user?.id ?? null}
+                    categories={categories}
+                    priorities={priorities}
                     onClose={() => setScheduleEditOpen(false)}
                 />
             )}
@@ -2954,6 +3985,7 @@ export default function TasksIndex() {
                         : "Kamera Live Bukti Kerja"
                 }
                 onCapture={(file) => handlePickedFile(file)}
+                onCaptureMany={(picked) => handlePickedFiles(picked)}
             />
         </>
     );
@@ -3048,138 +4080,6 @@ function TaskActionsMenu({
     );
 }
 
-function AttachmentBlock({
-    msg,
-    mine,
-    onZoom,
-}: {
-    msg: TaskMessageRow;
-    mine: boolean;
-    onZoom: (url: string, name: string) => void;
-}) {
-    if (!msg.attachment_url) {
-        return null;
-    }
-
-    const displayName = msg.attachment_name || "Lampiran";
-
-    if (msg.attachment_is_image) {
-        return (
-            <button
-                type="button"
-                onClick={() => onZoom(msg.attachment_url!, displayName)}
-                className="group relative block overflow-hidden rounded-xl border border-black/10"
-            >
-                <img
-                    src={msg.attachment_url}
-                    alt={displayName}
-                    className="max-h-56 w-full max-w-[260px] object-cover transition-transform group-hover:scale-[1.02]"
-                />
-                <span className="absolute right-2 bottom-2 rounded bg-slate-950/65 px-2 py-0.5 text-[11px] font-semibold text-white">
-                    Perbesar
-                </span>
-            </button>
-        );
-    }
-
-    if (msg.attachment_is_video) {
-        return (
-            <div className="w-full max-w-[300px] space-y-1">
-                <video
-                    src={msg.attachment_url}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    className="max-h-80 w-full rounded-xl border border-black/10 bg-black"
-                >
-                    Browser ini tidak bisa memutar video ini.
-                </video>
-                <div
-                    className={`flex items-center justify-between gap-2 text-[11px] ${
-                        mine ? "text-white/80" : "text-text-muted"
-                    }`}
-                >
-                    <span className="flex min-w-0 items-center gap-1">
-                        <Film className="h-3 w-3 shrink-0" />
-                        <span className="truncate">{displayName}</span>
-                        {msg.attachment_size ? (
-                            <span className="shrink-0">
-                                {formatBytes(msg.attachment_size)}
-                            </span>
-                        ) : null}
-                    </span>
-                    <a
-                        href={`${msg.attachment_url}?download=1`}
-                        className="inline-flex shrink-0 items-center gap-1 font-semibold hover:underline"
-                    >
-                        <Download className="h-3 w-3" />
-                        Unduh
-                    </a>
-                </div>
-            </div>
-        );
-    }
-
-    const isPdf = msg.attachment_mime === "application/pdf";
-
-    return (
-        <div
-            className={`flex items-center justify-between gap-2.5 rounded-xl border p-2.5 text-xs ${
-                mine
-                    ? "border-white/20 bg-white/10 text-white"
-                    : "border-border-subtle bg-surface-muted/70 text-text-primary"
-            }`}
-        >
-            <div className="flex min-w-0 items-center gap-2">
-                <span
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                        mine ? "bg-white/15 text-white" : "bg-white text-navy"
-                    }`}
-                >
-                    <FileText className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                    <p className="truncate font-semibold">{displayName}</p>
-                    {msg.attachment_size ? (
-                        <p
-                            className={`text-[11px] ${
-                                mine ? "text-white/75" : "text-text-muted"
-                            }`}
-                        >
-                            {formatBytes(msg.attachment_size)}
-                        </p>
-                    ) : null}
-                </div>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1">
-                {isPdf && (
-                    <a
-                        href={msg.attachment_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label="Buka PDF"
-                        className={`rounded-lg p-1.5 ${
-                            mine ? "hover:bg-white/20" : "hover:bg-surface"
-                        }`}
-                    >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
-                )}
-                <a
-                    href={`${msg.attachment_url}?download=1`}
-                    aria-label="Unduh file"
-                    className={`rounded-lg p-1.5 ${
-                        mine ? "hover:bg-white/20" : "hover:bg-surface"
-                    }`}
-                >
-                    <Download className="h-3.5 w-3.5" />
-                </a>
-            </div>
-        </div>
-    );
-}
-
 function CreateTaskModal({
     employees,
     currentUserId = null,
@@ -3208,8 +4108,10 @@ function CreateTaskModal({
         task_date: todayDate,
         start_date: todayDate,
         end_date: todayDate,
+        start_time: "09:00",
         due_time: "17:00",
         is_pinned_note: canPin,
+        is_daily_routine: false,
         source_path: "/tasks",
         source_label: "Chat",
         attachments: [] as File[],
@@ -3230,6 +4132,7 @@ function CreateTaskModal({
         }
         form.transform((data) => ({
             ...data,
+            start_time: showOptions ? data.start_time : "",
             due_time: showOptions ? data.due_time : "",
             task_date: showOptions ? data.start_date : todayDate,
             start_date: showOptions ? data.start_date : todayDate,
@@ -3330,6 +4233,65 @@ function CreateTaskModal({
                                 {noteError}
                             </p>
                         )}
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <div>
+                            <p className="mb-1 text-[11px] font-semibold text-text-muted">
+                                Jadwal NOT
+                            </p>
+                            <div className="grid grid-cols-2 gap-1">
+                                {(
+                                    [
+                                        ["today", "Hari Ini"],
+                                        ["range", "Rentang Tanggal"],
+                                    ] as const
+                                ).map(([k, l]) => {
+                                    const active =
+                                        k === "range"
+                                            ? showOptions
+                                            : !showOptions;
+                                    return (
+                                        <button
+                                            key={k}
+                                            type="button"
+                                            onClick={() => {
+                                                form.setData(
+                                                    "is_daily_routine",
+                                                    false,
+                                                );
+                                                setShowOptions(k === "range");
+                                            }}
+                                            className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition ${
+                                                active
+                                                    ? "border-navy bg-navy text-white"
+                                                    : "border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary"
+                                            }`}
+                                        >
+                                            {l}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                        <div>
+                            <label className="mb-1 block text-[11px] font-semibold text-text-muted">
+                                Masuk ke Bagian
+                            </label>
+                            <select
+                                value={form.data.category}
+                                onChange={(e) =>
+                                    form.setData("category", e.target.value)
+                                }
+                                className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                            >
+                                {categories.map((cat) => (
+                                    <option key={cat.value} value={cat.value}>
+                                        {cat.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3531,7 +4493,7 @@ function CreateTaskModal({
                                         className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs outline-none focus:border-navy"
                                     />
                                 </div>
-                                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                                     <div>
                                         <label className="mb-1 block text-[11px] font-semibold text-text-muted">
                                             Kategori
@@ -3602,6 +4564,22 @@ function CreateTaskModal({
                                     </div>
                                     <div>
                                         <label className="mb-1 block text-[11px] font-semibold text-text-muted">
+                                            Jam mulai, WIB
+                                        </label>
+                                        <input
+                                            type="time"
+                                            value={form.data.start_time}
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    "start_time",
+                                                    e.target.value,
+                                                )
+                                            }
+                                            className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="mb-1 block text-[11px] font-semibold text-text-muted">
                                             Batas jam, WIB
                                         </label>
                                         <input
@@ -3651,6 +4629,7 @@ function CreateTaskModal({
                 onClose={() => setCameraOpen(false)}
                 title="Kamera Lampiran Tugas"
                 onCapture={(file) => addFiles([file])}
+                onCaptureMany={(picked) => addFiles(picked)}
             />
         </SidePanel>
     );

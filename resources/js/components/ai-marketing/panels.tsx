@@ -1,21 +1,32 @@
 import { router, useForm } from "@inertiajs/react";
 import {
+    BarChart3,
     Bot,
     CheckCircle2,
+    ChevronDown,
     CircleAlert,
+    Film,
     Plus,
     Presentation,
     Settings2,
     Sparkles,
     Trash2,
     TriangleAlert,
+    Upload,
+    X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { formatBytes, VIDEO_EXTENSIONS, VIDEO_MAX_MB } from "@/components/not/file-rules";
 import { SidePanel } from "@/components/side-panel";
 import { Segmented, Tabs } from "@/components/ui";
 import type { Agent, AgentKey, Recipient } from "./shared";
-import { AgentAvatar, Callout, RecipientAvatar } from "./shared";
+import {
+    AgentAvatar,
+    Callout,
+    ConversionGuidePanel,
+    RecipientAvatar,
+} from "./shared";
 
 const inputCls =
     "w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-sm outline-none focus:border-navy";
@@ -135,15 +146,98 @@ function Switch({
 // Brief pekerjaan baru
 // ---------------------------------------------------------------------
 
+function readXsrfToken(): string {
+    const m = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+
+    return m ? decodeURIComponent(m[1]) : "";
+}
+
+function isAcceptedVideoFile(file: File): boolean {
+    const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+
+    return (
+        file.type.startsWith("video/") ||
+        VIDEO_EXTENSIONS.includes(ext)
+    );
+}
+
+type KpiDraft = {
+    impressions: string;
+    link_clicks: string;
+    landing_page_views: string;
+    conversions: string;
+    ad_spend: string;
+    revenue: string;
+    target_link_clicks: string;
+    target_conversions: string;
+    target_cvr: string;
+    target_cpa: string;
+    target_roas: string;
+};
+
+const EMPTY_KPI: KpiDraft = {
+    impressions: "",
+    link_clicks: "",
+    landing_page_views: "",
+    conversions: "",
+    ad_spend: "",
+    revenue: "",
+    target_link_clicks: "1500",
+    target_conversions: "100",
+    target_cvr: "5",
+    target_cpa: "30000",
+    target_roas: "3",
+};
+
+const toOptNum = (v: string): number | null => {
+    const t = v.trim();
+    if (t === "") return null;
+    const n = Number(t);
+
+    return Number.isFinite(n) && n >= 0 ? n : null;
+};
+
+function buildKpiPayload(kpi: KpiDraft): Record<string, number | null> | null {
+    const actuals = [
+        kpi.impressions,
+        kpi.link_clicks,
+        kpi.landing_page_views,
+        kpi.conversions,
+        kpi.ad_spend,
+        kpi.revenue,
+    ].map(toOptNum);
+
+    if (actuals.every((v) => v === null)) {
+        return null;
+    }
+
+    return {
+        impressions: actuals[0],
+        link_clicks: actuals[1],
+        landing_page_views: actuals[2],
+        conversions: actuals[3],
+        ad_spend: actuals[4],
+        revenue: actuals[5],
+        target_link_clicks: toOptNum(kpi.target_link_clicks),
+        target_conversions: toOptNum(kpi.target_conversions),
+        target_cvr: toOptNum(kpi.target_cvr),
+        target_cpa: toOptNum(kpi.target_cpa),
+        target_roas: toOptNum(kpi.target_roas),
+    };
+}
+
 export function BriefPanel({
     agents,
     products,
     goals,
     platforms,
     initialTarget,
+    initialMode = "ide",
     canDemo,
     usage,
     aiReady,
+    aiProvider = "gemini",
+    maxDirectUploadBytes = 1500000,
     readiness,
     recipients,
     defaultRecipient,
@@ -154,9 +248,12 @@ export function BriefPanel({
     goals: Record<string, string>;
     platforms: Record<string, string>;
     initialTarget: AgentKey;
+    initialMode?: "ide" | "video";
     canDemo: boolean;
     usage: { today: number; limit: number };
     aiReady: boolean;
+    aiProvider?: string;
+    maxDirectUploadBytes?: number;
     readiness: {
         brand: boolean;
         products_total: number;
@@ -166,28 +263,168 @@ export function BriefPanel({
     defaultRecipient: number | null;
     onClose: () => void;
 }) {
+    const [mode, setMode] = useState<"ide" | "video">(initialMode);
+    const [videoFile, setVideoFile] = useState<File | null>(null);
+    const [videoError, setVideoError] = useState<string | null>(null);
+    const [uploadPct, setUploadPct] = useState<number | null>(null);
+    const [dragging, setDragging] = useState(false);
+    const abortRef = useRef<AbortController | null>(null);
+    const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+    const [kpiOpen, setKpiOpen] = useState(false);
+
     const form = useForm({
         target: initialTarget as string,
         recipient_id: defaultRecipient === null ? "" : String(defaultRecipient),
         product_id: "",
         goal: "penjualan",
         platform: "tiktok",
-        content_count: 2,
+        content_count: initialMode === "video" ? 1 : 2,
         notes: "",
+        mode: initialMode as string,
+        kpi: { ...EMPTY_KPI },
+        video: null as File | null,
+        uploaded_video_token: "",
+        uploaded_video_name: "",
+        uploaded_video_mime: "",
     });
+    const kpiPreview = useMemo(() => {
+        const imp = toOptNum(form.data.kpi.impressions);
+        const clicks = toOptNum(form.data.kpi.link_clicks);
+        const conv = toOptNum(form.data.kpi.conversions);
+        const spend = toOptNum(form.data.kpi.ad_spend);
+        const rev = toOptNum(form.data.kpi.revenue);
+
+        return {
+            cvr:
+                clicks !== null && clicks > 0 && conv !== null
+                    ? `${((conv / clicks) * 100).toFixed(1).replace(".", ",")}%`
+                    : "-",
+            cpa:
+                conv !== null && conv > 0 && spend !== null
+                    ? `Rp ${Math.round(spend / conv).toLocaleString("id-ID")}`
+                    : "-",
+            roas:
+                spend !== null && spend > 0 && rev !== null
+                    ? `${(rev / spend).toFixed(1).replace(".", ",")}`
+                    : "-",
+            ctr:
+                imp !== null && imp > 0 && clicks !== null
+                    ? `${((clicks / imp) * 100).toFixed(2).replace(/\.?0+$/, "").replace(".", ",")}%`
+                    : "-",
+        };
+    }, [form.data.kpi]);
     const [demo, setDemo] = useState(false);
+    const previewUrl = useMemo(
+        () => (videoFile ? URL.createObjectURL(videoFile) : null),
+        [videoFile],
+    );
+    useEffect(() => {
+        return () => {
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
+        };
+    }, [previewUrl]);
+
     const targetIdx = agents.findIndex((a) => a.key === form.data.target);
     const working = agents.slice(0, targetIdx + 1);
     const limitReached = usage.today >= usage.limit;
-    const blocked = !demo && (!aiReady || limitReached);
+    const isVideoMode = mode === "video";
+    const missingGeminiForVideo =
+        isVideoMode && aiReady && aiProvider !== "gemini";
+    const blocked =
+        (!demo || isVideoMode) &&
+        (!aiReady || limitReached || missingGeminiForVideo);
     const product = products.find((p) => String(p.id) === form.data.product_id);
     const recipient =
         recipients.find((r) => String(r.id) === form.data.recipient_id) ??
         EVERYONE;
-    const firstError = Object.values(form.errors)[0];
+    const firstError = videoError || Object.values(form.errors)[0];
 
-    const submit = (e: FormEvent) => {
+    const pickVideo = (file: File | null) => {
+        if (!file) return;
+        if (!isAcceptedVideoFile(file)) {
+            setVideoError(
+                "Pilih file video (MP4, MOV, WebM, MKV, atau AVI).",
+            );
+            return;
+        }
+        if (file.size > VIDEO_MAX_MB * 1024 * 1024) {
+            setVideoError(`Ukuran video maksimal ${VIDEO_MAX_MB} MB.`);
+            return;
+        }
+        setVideoError(null);
+        setVideoFile(file);
+    };
+
+    const uploadInChunks = async (file: File) => {
+        const chunkSize = Math.max(
+            262144,
+            Math.min(1024 * 1024, Math.floor(maxDirectUploadBytes * 0.7)),
+        );
+        const totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
+        const uploadId = `v${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        const controller = new AbortController();
+        abortRef.current = controller;
+        setUploadPct(0);
+
+        let token = "";
+        let name = file.name;
+        let mime = file.type || "video/mp4";
+
+        try {
+            for (let i = 0; i < totalChunks; i++) {
+                const start = i * chunkSize;
+                const end = Math.min(file.size, start + chunkSize);
+                const fd = new FormData();
+                fd.append("upload_id", uploadId);
+                fd.append("chunk_index", String(i));
+                fd.append("total_chunks", String(totalChunks));
+                fd.append("file_name", file.name);
+                fd.append("file_mime", file.type || "video/mp4");
+                fd.append("chunk", file.slice(start, end), `${file.name}.part`);
+
+                const res = await fetch("/ai-marketing/videos/chunk", {
+                    method: "POST",
+                    headers: {
+                        Accept: "application/json",
+                        "X-XSRF-TOKEN": readXsrfToken(),
+                    },
+                    body: fd,
+                    signal: controller.signal,
+                });
+                const json = (await res.json().catch(() => ({}))) as {
+                    complete?: boolean;
+                    token?: string;
+                    name?: string;
+                    mime?: string;
+                    message?: string;
+                };
+                if (!res.ok) {
+                    throw new Error(
+                        json.message || "Gagal mengunggah potongan video.",
+                    );
+                }
+                setUploadPct(Math.round(((i + 1) / totalChunks) * 100));
+                if (json.complete && json.token) {
+                    token = json.token;
+                    name = json.name ?? name;
+                    mime = json.mime ?? mime;
+                }
+            }
+        } finally {
+            abortRef.current = null;
+        }
+
+        if (!token) {
+            throw new Error("Video belum selesai disusun di server.");
+        }
+
+        return { token, name, mime };
+    };
+
+    const submit = async (e: FormEvent) => {
         e.preventDefault();
+        setVideoError(null);
         const payload = {
             target: form.data.target,
             goal: form.data.goal,
@@ -201,19 +438,92 @@ export function BriefPanel({
                 : {}),
         };
 
-        if (demo) {
+        if (!isVideoMode && demo) {
             router.get("/ai-marketing/demo", payload);
 
             return;
         }
 
+        if (isVideoMode) {
+            if (!videoFile) {
+                setVideoError("Pilih video terlebih dahulu untuk dianalisis.");
+
+                return;
+            }
+            if (videoFile.size > maxDirectUploadBytes) {
+                try {
+                    const staged = await uploadInChunks(videoFile);
+                    setUploadPct(null);
+                    router.post(
+                        "/ai-marketing/jobs",
+                        {
+                            mode: "video",
+                            target: form.data.target,
+                            goal: form.data.goal,
+                            platform: form.data.platform,
+                            content_count: form.data.content_count,
+                            notes: form.data.notes,
+                            product_id:
+                                form.data.product_id === ""
+                                    ? null
+                                    : Number(form.data.product_id),
+                            recipient_id:
+                                form.data.recipient_id === ""
+                                    ? null
+                                    : Number(form.data.recipient_id),
+                            uploaded_video_token: staged.token,
+                            uploaded_video_name: staged.name,
+                            uploaded_video_mime: staged.mime,
+                            kpi: buildKpiPayload(form.data.kpi),
+                        },
+                        {
+                            preserveScroll: true,
+                            onError: (errs) =>
+                                setVideoError(
+                                    Object.values(errs)[0] ??
+                                        "Gagal memulai analisis video.",
+                                ),
+                        },
+                    );
+                } catch (err) {
+                    setUploadPct(null);
+                    if (
+                        err instanceof DOMException &&
+                        err.name === "AbortError"
+                    ) {
+                        setVideoError("Unggahan video dibatalkan.");
+                    } else {
+                        setVideoError(
+                            err instanceof Error
+                                ? err.message
+                                : "Video gagal diunggah.",
+                        );
+                    }
+                }
+
+                return;
+            }
+        }
+
         form.transform((data) => ({
             ...data,
+            mode,
+            kpi: buildKpiPayload(data.kpi),
+            video: isVideoMode ? videoFile : null,
             product_id: data.product_id === "" ? null : Number(data.product_id),
             recipient_id:
                 data.recipient_id === "" ? null : Number(data.recipient_id),
         }));
-        form.post("/ai-marketing/jobs", { preserveScroll: true });
+        form.post("/ai-marketing/jobs", {
+            preserveScroll: true,
+            forceFormData: isVideoMode,
+            onProgress: (p) => {
+                if (isVideoMode && p?.percentage != null) {
+                    setUploadPct(Math.min(100, Math.round(p.percentage)));
+                }
+            },
+            onFinish: () => setUploadPct(null),
+        });
     };
 
     return (
@@ -229,7 +539,159 @@ export function BriefPanel({
             width="34rem"
         >
             <form onSubmit={submit} className="space-y-4">
-                {!demo && !aiReady ? (
+                <div>
+                    <p className={labelCls}>Jenis pekerjaan</p>
+                    <Segmented
+                        label="Jenis pekerjaan"
+                        stretch
+                        value={mode}
+                        onChange={(v) => {
+                            const next = v as "ide" | "video";
+                            setMode(next);
+                            setVideoError(null);
+                            if (next === "video") {
+                                setDemo(false);
+                                if (form.data.content_count > 2) {
+                                    form.setData("content_count", 1);
+                                }
+                            }
+                        }}
+                        options={[
+                            { key: "ide", label: "Buat ide & skrip baru" },
+                            { key: "video", label: "Analisis video diupload" },
+                        ]}
+                    />
+                    <p className={hintCls}>
+                        {isVideoMode
+                            ? "Unggah video mentah atau draf konten. Raka menonton dan membedah video, Cleo mengecek klaim di video, lalu Nara–Ari menyiapkan revisi hingga siap tayang."
+                            : "Tim membuat ide dan skrip baru dari awal berdasarkan produk, tujuan, dan data CRM."}
+                    </p>
+                </div>
+
+                {missingGeminiForVideo ? (
+                    <Callout
+                        tone="danger"
+                        icon={<TriangleAlert className="h-4 w-4" />}
+                    >
+                        Analisis video membutuhkan{" "}
+                        <span className="font-semibold">Google Gemini API</span>{" "}
+                        di Setelan API (saat ini memakai {aiProvider}).
+                    </Callout>
+                ) : null}
+
+                {isVideoMode ? (
+                    <div>
+                        <label className={labelCls}>
+                            Video yang akan dianalisis
+                        </label>
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="video/*"
+                            className="hidden"
+                            onChange={(e) => {
+                                pickVideo(e.target.files?.[0] ?? null);
+                                if (e.target) e.target.value = "";
+                            }}
+                        />
+                        {!videoFile ? (
+                            <div
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => fileInputRef.current?.click()}
+                                onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                        e.preventDefault();
+                                        fileInputRef.current?.click();
+                                    }
+                                }}
+                                onDragOver={(e) => {
+                                    e.preventDefault();
+                                    if (!dragging) setDragging(true);
+                                }}
+                                onDragLeave={() => setDragging(false)}
+                                onDrop={(e) => {
+                                    e.preventDefault();
+                                    setDragging(false);
+                                    pickVideo(
+                                        e.dataTransfer.files?.[0] ?? null,
+                                    );
+                                }}
+                                className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-6 text-center transition ${
+                                    dragging
+                                        ? "border-navy bg-navy/[0.06]"
+                                        : "border-border-subtle bg-surface-muted/40 hover:border-navy/50"
+                                }`}
+                            >
+                                <span className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-indigo-50 text-navy">
+                                    <Upload className="h-5 w-5" />
+                                </span>
+                                <p className="text-xs font-semibold text-text-primary">
+                                    Klik atau seret file video ke sini
+                                </p>
+                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                    MP4, MOV, WebM, atau MKV · maksimal{" "}
+                                    {VIDEO_MAX_MB} MB
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="space-y-2 rounded-2xl border border-border-subtle bg-surface-muted/40 p-3">
+                                {previewUrl ? (
+                                    <video
+                                        src={previewUrl}
+                                        controls
+                                        playsInline
+                                        preload="metadata"
+                                        className="max-h-52 w-full rounded-xl bg-black"
+                                    />
+                                ) : null}
+                                <div className="flex items-center justify-between gap-2 text-xs">
+                                    <div className="flex min-w-0 items-center gap-2">
+                                        <Film className="h-4 w-4 shrink-0 text-navy" />
+                                        <div className="min-w-0">
+                                            <p className="truncate font-semibold text-text-primary">
+                                                {videoFile.name}
+                                            </p>
+                                            <p className="text-[11px] text-text-muted">
+                                                {formatBytes(videoFile.size)}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            abortRef.current?.abort();
+                                            setVideoFile(null);
+                                            setVideoError(null);
+                                        }}
+                                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[11px] font-semibold text-text-muted hover:text-rose-600"
+                                    >
+                                        <X className="h-3.5 w-3.5" />
+                                        Ganti
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                        {uploadPct !== null ? (
+                            <div className="mt-2 space-y-1">
+                                <div className="flex justify-between text-[11px] font-semibold text-text-muted">
+                                    <span>Mengunggah video ke server...</span>
+                                    <span className="tabular-nums">
+                                        {uploadPct}%
+                                    </span>
+                                </div>
+                                <div className="h-1.5 overflow-hidden rounded-full bg-surface-muted">
+                                    <div
+                                        className="h-full rounded-full bg-navy transition-[width]"
+                                        style={{ width: `${uploadPct}%` }}
+                                    />
+                                </div>
+                            </div>
+                        ) : null}
+                    </div>
+                ) : null}
+
+                {(!demo || isVideoMode) && !aiReady ? (
                     <Callout
                         tone="danger"
                         icon={<TriangleAlert className="h-4 w-4" />}
@@ -238,7 +700,7 @@ export function BriefPanel({
                         Setelan API.
                     </Callout>
                 ) : null}
-                {!demo && aiReady && limitReached ? (
+                {(!demo || isVideoMode) && aiReady && limitReached ? (
                     <Callout
                         tone="warning"
                         icon={<CircleAlert className="h-4 w-4" />}
@@ -247,7 +709,7 @@ export function BriefPanel({
                         Minta Administrator menaikkan batas di Pengaturan.
                     </Callout>
                 ) : null}
-                {!demo &&
+                {(!demo || isVideoMode) &&
                 (!readiness.brand ||
                     readiness.products_filled < readiness.products_total) ? (
                     <Callout
@@ -364,8 +826,317 @@ export function BriefPanel({
                         label="Tujuan konten"
                         options={goals}
                         value={form.data.goal}
-                        onChange={(v) => form.setData("goal", v)}
+                        onChange={(v) => {
+                            form.setData("goal", v);
+                            if (v === "konversi") {
+                                setKpiOpen(true);
+                            }
+                        }}
                     />
+                </div>
+
+                <div className="space-y-2.5 rounded-xl border border-rose-200/80 bg-rose-50/25 p-3">
+                    <button
+                        type="button"
+                        onClick={() => setKpiOpen((v) => !v)}
+                        className="flex w-full items-center justify-between gap-2 text-left"
+                    >
+                        <span className="flex items-center gap-1.5 text-xs font-semibold text-text-primary">
+                            <BarChart3 className="h-3.5 w-3.5 text-rose-700" />
+                            Data KPI Evaluasi Conversion (Opsional)
+                        </span>
+                        <ChevronDown
+                            className={`h-4 w-4 text-text-muted transition-transform ${kpiOpen ? "rotate-180" : ""}`}
+                        />
+                    </button>
+                    <p className="text-[11px] text-text-muted">
+                        Kosongkan bila video masih draft baru. Bila sudah tayang
+                        atau pakai iklan, isi angkanya agar sistem menghitung{" "}
+                        <span className="font-semibold text-text-primary">
+                            CVR, CPA, ROAS, dan CTR
+                        </span>{" "}
+                        lalu Raka dan Nara menyesuaikan perbaikannya.
+                    </p>
+
+                    {kpiOpen ? (
+                        <div className="space-y-3 pt-1">
+                            <div className="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label
+                                        className={labelCls}
+                                        htmlFor="kpi_impressions"
+                                    >
+                                        Impressions
+                                    </label>
+                                    <input
+                                        id="kpi_impressions"
+                                        type="number"
+                                        min={0}
+                                        placeholder="mis. 143000"
+                                        value={form.data.kpi.impressions}
+                                        onChange={(e) =>
+                                            form.setData("kpi", {
+                                                ...form.data.kpi,
+                                                impressions: e.target.value,
+                                            })
+                                        }
+                                        className={inputCls}
+                                    />
+                                </div>
+                                <div>
+                                    <label
+                                        className={labelCls}
+                                        htmlFor="kpi_link_clicks"
+                                    >
+                                        Link Clicks
+                                    </label>
+                                    <input
+                                        id="kpi_link_clicks"
+                                        type="number"
+                                        min={0}
+                                        placeholder="mis. 1860"
+                                        value={form.data.kpi.link_clicks}
+                                        onChange={(e) =>
+                                            form.setData("kpi", {
+                                                ...form.data.kpi,
+                                                link_clicks: e.target.value,
+                                            })
+                                        }
+                                        className={inputCls}
+                                    />
+                                </div>
+                                <div>
+                                    <label
+                                        className={labelCls}
+                                        htmlFor="kpi_lpv"
+                                    >
+                                        Landing Page Views
+                                    </label>
+                                    <input
+                                        id="kpi_lpv"
+                                        type="number"
+                                        min={0}
+                                        placeholder="mis. 1350"
+                                        value={form.data.kpi.landing_page_views}
+                                        onChange={(e) =>
+                                            form.setData("kpi", {
+                                                ...form.data.kpi,
+                                                landing_page_views:
+                                                    e.target.value,
+                                            })
+                                        }
+                                        className={inputCls}
+                                    />
+                                </div>
+                                <div>
+                                    <label
+                                        className={labelCls}
+                                        htmlFor="kpi_conversions"
+                                    >
+                                        Conversion
+                                    </label>
+                                    <input
+                                        id="kpi_conversions"
+                                        type="number"
+                                        min={0}
+                                        placeholder="mis. 124"
+                                        value={form.data.kpi.conversions}
+                                        onChange={(e) =>
+                                            form.setData("kpi", {
+                                                ...form.data.kpi,
+                                                conversions: e.target.value,
+                                            })
+                                        }
+                                        className={inputCls}
+                                    />
+                                </div>
+                                <div>
+                                    <label
+                                        className={labelCls}
+                                        htmlFor="kpi_ad_spend"
+                                    >
+                                        Total Biaya Iklan (Rp)
+                                    </label>
+                                    <input
+                                        id="kpi_ad_spend"
+                                        type="number"
+                                        min={0}
+                                        placeholder="mis. 3000056"
+                                        value={form.data.kpi.ad_spend}
+                                        onChange={(e) =>
+                                            form.setData("kpi", {
+                                                ...form.data.kpi,
+                                                ad_spend: e.target.value,
+                                            })
+                                        }
+                                        className={inputCls}
+                                    />
+                                </div>
+                                <div>
+                                    <label
+                                        className={labelCls}
+                                        htmlFor="kpi_revenue"
+                                    >
+                                        Total Pendapatan (Rp)
+                                    </label>
+                                    <input
+                                        id="kpi_revenue"
+                                        type="number"
+                                        min={0}
+                                        placeholder="mis. 11700000"
+                                        value={form.data.kpi.revenue}
+                                        onChange={(e) =>
+                                            form.setData("kpi", {
+                                                ...form.data.kpi,
+                                                revenue: e.target.value,
+                                            })
+                                        }
+                                        className={inputCls}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-4 gap-1.5 rounded-xl border border-border-subtle bg-surface p-2 text-center">
+                                <div>
+                                    <p className="text-[10px] font-semibold text-text-muted">
+                                        CVR
+                                    </p>
+                                    <p className="text-xs font-bold text-text-primary tabular-nums">
+                                        {kpiPreview.cvr}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-[10px] font-semibold text-text-muted">
+                                        CPA
+                                    </p>
+                                    <p className="text-xs font-bold text-text-primary tabular-nums">
+                                        {kpiPreview.cpa}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-[10px] font-semibold text-text-muted">
+                                        ROAS
+                                    </p>
+                                    <p className="text-xs font-bold text-text-primary tabular-nums">
+                                        {kpiPreview.roas}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-[10px] font-semibold text-text-muted">
+                                        CTR
+                                    </p>
+                                    <p className="text-xs font-bold text-text-primary tabular-nums">
+                                        {kpiPreview.ctr}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <details className="rounded-xl border border-border-subtle bg-surface p-2.5 text-xs">
+                                <summary className="cursor-pointer font-semibold text-text-primary">
+                                    Atur Target Evaluasi (Default: Klik ≥ 1.500,
+                                    Conv ≥ 100, CVR ≥ 5%, CPA ≤ Rp 30 rb, ROAS ≥
+                                    3)
+                                </summary>
+                                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                                    <div>
+                                        <label className="mb-0.5 block text-[10px] font-semibold text-text-muted">
+                                            Target Link Clicks
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            value={
+                                                form.data.kpi.target_link_clicks
+                                            }
+                                            onChange={(e) =>
+                                                form.setData("kpi", {
+                                                    ...form.data.kpi,
+                                                    target_link_clicks:
+                                                        e.target.value,
+                                                })
+                                            }
+                                            className={inputCls}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="mb-0.5 block text-[10px] font-semibold text-text-muted">
+                                            Target Conversion
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            value={
+                                                form.data.kpi.target_conversions
+                                            }
+                                            onChange={(e) =>
+                                                form.setData("kpi", {
+                                                    ...form.data.kpi,
+                                                    target_conversions:
+                                                        e.target.value,
+                                                })
+                                            }
+                                            className={inputCls}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="mb-0.5 block text-[10px] font-semibold text-text-muted">
+                                            Target CVR (%)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            step="0.1"
+                                            value={form.data.kpi.target_cvr}
+                                            onChange={(e) =>
+                                                form.setData("kpi", {
+                                                    ...form.data.kpi,
+                                                    target_cvr: e.target.value,
+                                                })
+                                            }
+                                            className={inputCls}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="mb-0.5 block text-[10px] font-semibold text-text-muted">
+                                            Maks CPA (Rp)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            value={form.data.kpi.target_cpa}
+                                            onChange={(e) =>
+                                                form.setData("kpi", {
+                                                    ...form.data.kpi,
+                                                    target_cpa: e.target.value,
+                                                })
+                                            }
+                                            className={inputCls}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="mb-0.5 block text-[10px] font-semibold text-text-muted">
+                                            Target ROAS
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            step="0.1"
+                                            value={form.data.kpi.target_roas}
+                                            onChange={(e) =>
+                                                form.setData("kpi", {
+                                                    ...form.data.kpi,
+                                                    target_roas: e.target.value,
+                                                })
+                                            }
+                                            className={inputCls}
+                                        />
+                                    </div>
+                                </div>
+                            </details>
+
+                            <ConversionGuidePanel compact />
+                        </div>
+                    ) : null}
                 </div>
 
                 <div>
@@ -379,7 +1150,9 @@ export function BriefPanel({
                 </div>
 
                 <div>
-                    <p className={labelCls}>Jumlah konten</p>
+                    <p className={labelCls}>
+                        {isVideoMode ? "Jumlah opsi skrip perbaikan" : "Jumlah konten"}
+                    </p>
                     <Segmented
                         label="Jumlah konten"
                         stretch
@@ -411,12 +1184,16 @@ export function BriefPanel({
                         maxLength={1000}
                         value={form.data.notes}
                         onChange={(e) => form.setData("notes", e.target.value)}
-                        placeholder="mis. tonjolkan promo akhir tahun, pakai gaya santai"
+                        placeholder={
+                            isVideoMode
+                                ? "mis. cek kenapa penonton skip di 3 detik awal, atau apakah klaim aman untuk TikTok"
+                                : "mis. tonjolkan promo akhir tahun, pakai gaya santai"
+                        }
                         className={inputCls}
                     />
                 </div>
 
-                {canDemo ? (
+                {canDemo && !isVideoMode ? (
                     <Switch
                         checked={demo}
                         onChange={setDemo}
@@ -448,15 +1225,23 @@ export function BriefPanel({
                             </button>
                             <button
                                 type="submit"
-                                disabled={blocked || form.processing}
+                                disabled={
+                                    blocked ||
+                                    form.processing ||
+                                    uploadPct !== null
+                                }
                                 className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-navy px-5 py-2.5 text-sm font-semibold whitespace-nowrap text-white hover:bg-navy-hover disabled:opacity-60 sm:flex-none"
                             >
                                 <Sparkles className="h-4 w-4" />
-                                {form.processing
-                                    ? "Memulai..."
-                                    : demo
-                                      ? "Lihat contoh"
-                                      : "Mulai pekerjaan"}
+                                {uploadPct !== null
+                                    ? `Mengunggah (${uploadPct}%)...`
+                                    : form.processing
+                                      ? "Memulai..."
+                                      : !isVideoMode && demo
+                                        ? "Lihat contoh"
+                                        : isVideoMode
+                                          ? "Analisis video"
+                                          : "Mulai pekerjaan"}
                             </button>
                         </div>
                     </div>

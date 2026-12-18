@@ -18,6 +18,8 @@ enum Permission: string
     case OrdersEventInput = 'orders.event_input';
     case AiMarketingRun = 'ai_marketing.run';
     case LiveScheduleManage = 'live_schedule.manage';
+    case ContentPlannerManage = 'content_planner.manage';
+    case ScheduleManage = 'schedule.manage';
 
     public function label(): string
     {
@@ -32,6 +34,8 @@ enum Permission: string
             self::OrdersEventInput => 'Input penjualan event',
             self::AiMarketingRun => 'Jalankan Tim AI Marketing',
             self::LiveScheduleManage => 'Buat jadwal host live',
+            self::ContentPlannerManage => 'Buat jadwal konten',
+            self::ScheduleManage => 'Atur jadwal Minggu Ini & Timeline',
         };
     }
 
@@ -39,7 +43,7 @@ enum Permission: string
     {
         return match ($this) {
             self::ProductsEdit => 'Tambah/ubah produk, harga jual, stok minimum, dan tautan toko online.',
-            self::StockManage => 'Koreksi stok manual dan kirim stok ke website/marketplace.',
+            self::StockManage => 'Koreksi stok manual, input barang & stok gudang fisik, impor Excel gudang, pindah gudang, dan kirim stok ke website/marketplace (tanpa HPP).',
             self::OrdersManage => 'Kirim pesanan, sinkron pesanan, input dan impor pesanan manual.',
             self::WarehouseManage => 'Buat/terima/batalkan PO dan jalankan stok opname.',
             self::SalesManage => 'Catat, ubah, impor, dan hapus data Live dan konten.',
@@ -47,6 +51,8 @@ enum Permission: string
             self::AffiliateFormsEdit => 'Buat, ubah pertanyaan/isi, dan aktif/nonaktifkan formulir pendaftaran affiliate. Hapus formulir tetap khusus Owner/Admin.',
             self::OrdersEventInput => 'Catat penjualan Event / Acara Offline dari HP atau laptop. Stok gudang langsung terpotong. Hanya kanal Event, kanal lain tetap lewat izin Proses pesanan.',
             self::LiveScheduleManage => 'Membuat dan mengubah Jadwal Host Live di NOT: jadwal per jam, shift bulanan, dan daftar crew. Nama penginput tercatat di setiap jadwal.',
+            self::ContentPlannerManage => 'Membuat, mengubah, menyetujui, mengimpor Excel, dan menghapus Jadwal Konten serta Content Planner di NOT. Tanpa izin ini, karyawan tetap bisa melihat semua jadwal.',
+            self::ScheduleManage => 'Menambah dan mengubah data jadwal tanggal serta jam pada tab Minggu Ini dan Timeline di NOT. Tanpa izin ini, karyawan tetap bisa melihat jadwal dan menandai tugas miliknya selesai.',
             self::AiMarketingRun => 'Mulai pekerjaan Tim AI Marketing dan melihat hasil pekerjaan sendiri. Hasil yang lolos pemeriksaan langsung dikirim ke NOT untuk orang yang dipilih.',
         };
     }
@@ -57,14 +63,16 @@ enum Permission: string
         return match ($this) {
             self::ProductsEdit => [UserRole::Owner, UserRole::Karyawan, UserRole::Administrator],
             self::FinanceManage => [UserRole::Owner],
-            // Owner & Administrator sudah bisa lewat perannya; izin ini untuk Karyawan.
-            self::AffiliateFormsEdit => [UserRole::Karyawan],
+            // Sudah otomatis untuk semua Karyawan lewat perannya, jadi tidak perlu diberikan lagi.
+            self::AffiliateFormsEdit => [],
             // Owner sudah bisa lewat perannya; izin ini untuk Karyawan yang jaga booth.
             self::OrdersEventInput => [UserRole::Karyawan],
             // Owner dan Administrator sudah bisa lewat perannya; izin ini untuk Karyawan.
             self::AiMarketingRun => [UserRole::Karyawan],
             // Owner sudah bisa lewat perannya; izin ini untuk Karyawan yang ditunjuk membuat jadwal.
             self::LiveScheduleManage => [UserRole::Karyawan],
+            self::ContentPlannerManage => [UserRole::Karyawan],
+            self::ScheduleManage => [UserRole::Karyawan],
             default => [UserRole::Owner, UserRole::Karyawan],
         };
     }
@@ -101,10 +109,11 @@ enum Permission: string
         $t = mb_strtolower($text);
 
         return match (true) {
-            (bool) preg_match('/\b(formulir|form)\b.*\baffiliat|\baffiliat\w*\b.*\b(formulir|form)\b/u', $t) => self::AffiliateFormsEdit,
             (bool) preg_match('/\b(event|acara|booth|bazar|bazaar)\b/u', $t) => self::OrdersEventInput,
             (bool) preg_match('/\b(tim ai|ai marketing|agent ai|agen ai)\b/u', $t) => self::AiMarketingRun,
             (bool) preg_match('/\bjadwal\b.*\b(live|host)\b|\b(host|live)\b.*\bjadwal\b|\bshift\b/u', $t) => self::LiveScheduleManage,
+            (bool) preg_match('/\bjadwal\b.*\b(konten|posting|planner)\b|\b(konten|posting|planner)\b.*\bjadwal\b|\bcontent planner\b|\bkalender posting\b/u', $t) => self::ContentPlannerManage,
+            (bool) preg_match('/\b(minggu ini|timeline|atur jadwal|jadwal mingguan)\b/u', $t) => self::ScheduleManage,
             (bool) preg_match('/\b(harga|produk|sku|katalog)\b/u', $t) => self::ProductsEdit,
             (bool) preg_match('/\b(keuangan|biaya|hpp|modal)\b/u', $t) => self::FinanceManage,
             (bool) preg_match('/\b(po|opname|gudang|purchase)\b/u', $t) => self::WarehouseManage,

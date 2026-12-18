@@ -5,24 +5,38 @@ import {
     ChevronLeft,
     ChevronRight,
     Clock,
+    KeyRound,
+    Lock,
     Pencil,
+    Plus,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { requestAccess } from "@/components/activity-feed";
+import { RecipientPicker } from "@/components/not/recipient-picker";
 import { SidePanel } from "@/components/side-panel";
-import type { TaskPriorityCode, TaskStatusCode } from "@/types";
+import type {
+    QuickAssigneeOption,
+    TaskPriorityCode,
+    TaskStatusCode,
+} from "@/types";
 
 export type ScheduleItem = {
     id: number;
     title: string;
+    description?: string | null;
     status: TaskStatusCode;
     status_label: string;
     priority: TaskPriorityCode;
+    category?: string;
     category_label: string;
     start_date: string;
     end_date: string;
+    start_time?: string | null;
     due_time: string | null;
     assigned_to: number | null;
     assignee_name: string;
+    recipient_ids?: number[];
+    is_daily_routine?: boolean;
     creator_name: string;
     is_overdue: boolean;
     can_act: boolean;
@@ -35,11 +49,12 @@ export type SchedulePayload = {
     to: string;
     span: number;
     today: string;
+    can_edit?: boolean;
     items: ScheduleItem[];
 };
 
 // ---------------------------------------------------------------------------
-// Tanggal: semua dihitung sebagai tanggal kalender WIB dalam format YYYY-MM-DD.
+// Tanggal & jam: dihitung sebagai kalender WIB dalam format YYYY-MM-DD / HH:mm.
 // ---------------------------------------------------------------------------
 
 const DAY_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -105,6 +120,16 @@ export function formatRange(start: string, end: string): string {
     return `${formatDay(start)} sampai ${formatDay(end)}`;
 }
 
+export function formatTimeRange(
+    startTime?: string | null,
+    dueTime?: string | null,
+): string | null {
+    if (startTime && dueTime) return `${startTime}–${dueTime} WIB`;
+    if (startTime) return `Mulai ${startTime} WIB`;
+    if (dueTime) return `s/d ${dueTime} WIB`;
+    return null;
+}
+
 // ---------------------------------------------------------------------------
 // Warna status. Teks label selalu ikut tampil, jadi identitas tidak hanya warna.
 // ---------------------------------------------------------------------------
@@ -144,16 +169,30 @@ function isDone(s: TaskStatusCode): boolean {
 
 // ---------------------------------------------------------------------------
 
+type ModalState =
+    | { kind: "create"; defaultDate: string }
+    | { kind: "edit"; item: ScheduleItem }
+    | null;
+
 export function ScheduleBoard({
     schedule,
     isOwner,
+    employees = [],
+    currentUserId = null,
+    categories = [],
+    priorities = [],
     onOpenTask,
 }: {
     schedule: SchedulePayload;
     isOwner: boolean;
+    employees?: QuickAssigneeOption[];
+    currentUserId?: number | null;
+    categories?: Array<{ value: string; label: string }>;
+    priorities?: Array<{ value: TaskPriorityCode; label: string }>;
     onOpenTask: (taskId: number) => void;
 }) {
-    const [editing, setEditing] = useState<ScheduleItem | null>(null);
+    const [modal, setModal] = useState<ModalState>(null);
+    const canEdit = schedule.can_edit ?? isOwner;
 
     const go = (patch: Record<string, string | number>) => {
         router.get(
@@ -182,11 +221,16 @@ export function ScheduleBoard({
         );
     };
 
+    const defaultCreateDate =
+        schedule.today >= schedule.from && schedule.today <= schedule.to
+            ? schedule.today
+            : schedule.from;
+
     return (
         <div className="flex min-h-0 flex-1 flex-col">
-            {/* Navigasi rentang */}
+            {/* Navigasi rentang & tombol input / hak akses */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-3 py-2.5 sm:px-4">
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                     <button
                         type="button"
                         onClick={() =>
@@ -244,28 +288,89 @@ export function ScheduleBoard({
                         </div>
                     )}
                     <Legend />
+
+                    {canEdit ? (
+                        <button
+                            type="button"
+                            onClick={() =>
+                                setModal({
+                                    kind: "create",
+                                    defaultDate: defaultCreateDate,
+                                })
+                            }
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-navy px-3 text-xs font-semibold text-white hover:bg-navy-hover"
+                        >
+                            <Plus className="h-3.5 w-3.5" />
+                            Input Jadwal
+                        </button>
+                    ) : (
+                        <div className="flex items-center gap-1.5">
+                            <span className="inline-flex h-8 items-center gap-1 rounded-lg bg-surface-muted px-2.5 text-[11px] font-semibold text-text-muted">
+                                <Lock className="h-3 w-3" />
+                                Lihat saja
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => requestAccess("schedule.manage")}
+                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle px-2.5 text-xs font-semibold text-text-primary hover:bg-surface-muted"
+                            >
+                                <KeyRound className="h-3.5 w-3.5" />
+                                Minta akses
+                                <span className="hidden sm:inline">
+                                    atur jadwal
+                                </span>
+                            </button>
+                        </div>
+                    )}
                 </div>
             </div>
 
             {schedule.mode === "week" ? (
                 <WeekView
                     schedule={schedule}
+                    canEdit={canEdit}
                     onOpenTask={onOpenTask}
                     onToggleDone={toggleDone}
-                    onEdit={setEditing}
+                    onCreateForDay={(day) =>
+                        setModal({ kind: "create", defaultDate: day })
+                    }
+                    onEdit={(item) => setModal({ kind: "edit", item })}
                 />
             ) : (
                 <TimelineView
                     schedule={schedule}
+                    canEdit={canEdit}
                     onOpenTask={onOpenTask}
-                    onEdit={setEditing}
+                    onCreate={() =>
+                        setModal({
+                            kind: "create",
+                            defaultDate: defaultCreateDate,
+                        })
+                    }
+                    onEdit={(item) => setModal({ kind: "edit", item })}
                 />
             )}
 
-            {editing && (
-                <ScheduleEditModal
-                    item={editing}
-                    onClose={() => setEditing(null)}
+            {modal?.kind === "create" && (
+                <ScheduleFormModal
+                    mode="create"
+                    defaultDate={modal.defaultDate}
+                    employees={employees}
+                    currentUserId={currentUserId}
+                    categories={categories}
+                    priorities={priorities}
+                    onClose={() => setModal(null)}
+                />
+            )}
+            {modal?.kind === "edit" && (
+                <ScheduleFormModal
+                    mode="edit"
+                    item={modal.item}
+                    employees={employees}
+                    currentUserId={currentUserId}
+                    categories={categories}
+                    priorities={priorities}
+                    onClose={() => setModal(null)}
                 />
             )}
         </div>
@@ -298,18 +403,22 @@ function Legend() {
 }
 
 // ---------------------------------------------------------------------------
-// Minggu Ini: to-do per hari, Senin sampai Minggu.
+// Minggu Ini: to-do & jadwal per hari, Senin sampai Minggu.
 // ---------------------------------------------------------------------------
 
 function WeekView({
     schedule,
+    canEdit,
     onOpenTask,
     onToggleDone,
+    onCreateForDay,
     onEdit,
 }: {
     schedule: SchedulePayload;
+    canEdit: boolean;
     onOpenTask: (id: number) => void;
     onToggleDone: (item: ScheduleItem) => void;
+    onCreateForDay: (day: string) => void;
     onEdit: (item: ScheduleItem) => void;
 }) {
     const days = useMemo(
@@ -347,7 +456,7 @@ function WeekView({
                         <section
                             key={day}
                             data-today={isToday ? "1" : undefined}
-                            className={`flex min-h-[120px] flex-col rounded-xl border bg-surface ${
+                            className={`flex min-h-[130px] flex-col rounded-xl border bg-surface ${
                                 isToday
                                     ? "border-navy shadow-[0_0_0_1px_var(--color-navy)]"
                                     : "border-border-subtle"
@@ -373,25 +482,56 @@ function WeekView({
                                         {formatDay(day)}
                                     </p>
                                 </div>
-                                {items.length > 0 && (
-                                    <span
-                                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                                            isToday
-                                                ? "bg-white/15 text-white"
-                                                : "bg-surface text-text-muted"
-                                        }`}
-                                    >
-                                        {doneCount}/{items.length}
-                                    </span>
-                                )}
+                                <div className="flex items-center gap-1">
+                                    {items.length > 0 && (
+                                        <span
+                                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                                                isToday
+                                                    ? "bg-white/15 text-white"
+                                                    : "bg-surface text-text-muted"
+                                            }`}
+                                        >
+                                            {doneCount}/{items.length}
+                                        </span>
+                                    )}
+                                    {canEdit && (
+                                        <button
+                                            type="button"
+                                            onClick={() => onCreateForDay(day)}
+                                            aria-label={`Tambah jadwal ${DAY_LONG[dayOfWeek(day)]} ${formatDay(day)}`}
+                                            title="Tambah jadwal di hari ini"
+                                            className={`inline-flex h-6 w-6 items-center justify-center rounded-md transition ${
+                                                isToday
+                                                    ? "bg-white/15 text-white hover:bg-white/25"
+                                                    : "border border-border-subtle bg-surface text-text-muted hover:border-navy hover:text-navy"
+                                            }`}
+                                        >
+                                            <Plus className="h-3.5 w-3.5" />
+                                        </button>
+                                    )}
+                                </div>
                             </header>
 
                             <ul className="flex-1 space-y-1.5 p-2">
                                 {items.length === 0 ? (
-                                    <li className="px-1 py-3 text-center text-[11px] text-text-muted">
-                                        {isPast
-                                            ? "Tidak ada tugas"
-                                            : "Belum ada tugas"}
+                                    <li className="flex flex-col items-center justify-center gap-1.5 px-1 py-4 text-center text-[11px] text-text-muted">
+                                        <span>
+                                            {isPast
+                                                ? "Tidak ada tugas"
+                                                : "Belum ada tugas"}
+                                        </span>
+                                        {canEdit && (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    onCreateForDay(day)
+                                                }
+                                                className="inline-flex items-center gap-1 rounded-lg border border-dashed border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-navy hover:border-navy hover:bg-indigo-50/50"
+                                            >
+                                                <Plus className="h-3 w-3" />
+                                                Tambah jadwal
+                                            </button>
+                                        )}
                                     </li>
                                 ) : (
                                     items.map((it) => {
@@ -403,6 +543,10 @@ function WeekView({
                                         const dayIndex =
                                             diffDays(it.start_date, day) + 1;
                                         const done = isDone(it.status);
+                                        const timeText = formatTimeRange(
+                                            it.start_time,
+                                            it.due_time,
+                                        );
                                         return (
                                             <li
                                                 key={it.id}
@@ -456,11 +600,14 @@ function WeekView({
                                                         >
                                                             {it.title}
                                                         </p>
+                                                        {timeText && (
+                                                            <p className="mt-0.5 inline-flex items-center gap-1 rounded bg-white/65 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums">
+                                                                <Clock className="h-2.5 w-2.5 shrink-0" />
+                                                                {timeText}
+                                                            </p>
+                                                        )}
                                                         <p className="mt-0.5 truncate text-[11px] opacity-80">
                                                             {it.assignee_name}
-                                                            {it.due_time
-                                                                ? ` · ${it.due_time}`
-                                                                : ""}
                                                             {totalDays > 1
                                                                 ? ` · hari ${dayIndex}/${totalDays}`
                                                                 : ""}
@@ -472,7 +619,8 @@ function WeekView({
                                                             onClick={() =>
                                                                 onEdit(it)
                                                             }
-                                                            aria-label="Atur jadwal"
+                                                            aria-label="Atur jadwal & jam"
+                                                            title="Edit jadwal & jam"
                                                             className="rounded p-0.5 opacity-60 hover:bg-black/5 hover:opacity-100 sm:opacity-0 sm:group-hover:opacity-70"
                                                         >
                                                             <Pencil className="h-3 w-3" />
@@ -500,11 +648,15 @@ const DAY_WIDTH: Record<number, number> = { 7: 96, 14: 64, 31: 40 };
 
 function TimelineView({
     schedule,
+    canEdit,
     onOpenTask,
+    onCreate,
     onEdit,
 }: {
     schedule: SchedulePayload;
+    canEdit: boolean;
     onOpenTask: (id: number) => void;
+    onCreate: () => void;
     onEdit: (item: ScheduleItem) => void;
 }) {
     const days = useMemo(
@@ -547,12 +699,23 @@ function TimelineView({
             <div className="flex flex-1 flex-col items-center justify-center p-10 text-center">
                 <CalendarClock className="mb-2 h-8 w-8 text-text-muted/60" />
                 <p className="text-sm font-semibold text-text-primary">
-                    Belum ada tugas di rentang ini
+                    Belum ada jadwal di rentang ini
                 </p>
                 <p className="mt-1 text-xs text-text-muted">
-                    Buat tugas lalu atur tanggal mulai dan selesai supaya muncul
-                    di Timeline.
+                    {canEdit
+                        ? "Klik Input Jadwal untuk menambahkan tugas, tanggal, dan jam kerja."
+                        : "Belum ada jadwal yang masuk ke rentang ini."}
                 </p>
+                {canEdit && (
+                    <button
+                        type="button"
+                        onClick={onCreate}
+                        className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-xs font-semibold text-white hover:bg-navy-hover"
+                    >
+                        <Plus className="h-3.5 w-3.5" />
+                        Input Jadwal Pertama
+                    </button>
+                )}
             </div>
         );
     }
@@ -672,6 +835,10 @@ function TimelineView({
                                     (endIdx - startIdx + 1) * dayWidth - 6,
                                 );
                                 const done = isDone(it.status);
+                                const timeText = formatTimeRange(
+                                    it.start_time,
+                                    it.due_time,
+                                );
 
                                 return (
                                     <div
@@ -730,10 +897,10 @@ function TimelineView({
                                             <span className="truncate">
                                                 {it.title}
                                             </span>
-                                            {it.due_time && width > 110 && (
-                                                <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 font-normal opacity-75">
+                                            {timeText && width > 120 && (
+                                                <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 font-normal opacity-80">
                                                     <Clock className="h-2.5 w-2.5" />
-                                                    {it.due_time}
+                                                    {timeText}
                                                 </span>
                                             )}
                                         </button>
@@ -742,8 +909,8 @@ function TimelineView({
                                             <button
                                                 type="button"
                                                 onClick={() => onEdit(it)}
-                                                aria-label="Atur jadwal"
-                                                title="Atur jadwal"
+                                                aria-label="Atur jadwal & jam"
+                                                title="Edit jadwal & jam"
                                                 className="absolute z-[6] rounded p-1 text-text-muted hover:bg-surface hover:text-navy"
                                                 style={{
                                                     left: left + width + 2,
@@ -760,11 +927,11 @@ function TimelineView({
 
                     {hover && (
                         <div
-                            className="pointer-events-none absolute z-30 w-60 rounded-xl border border-border-subtle bg-surface p-2.5 text-xs shadow-lg"
+                            className="pointer-events-none absolute z-30 w-64 rounded-xl border border-border-subtle bg-surface p-2.5 text-xs shadow-lg"
                             style={{
                                 left: Math.min(
                                     hover.x + 12,
-                                    nameWidth + dayWidth * schedule.span - 250,
+                                    nameWidth + dayWidth * schedule.span - 260,
                                 ),
                                 top: hover.y + 36,
                             }}
@@ -777,8 +944,11 @@ function TimelineView({
                                     hover.item.start_date,
                                     hover.item.end_date,
                                 )}
-                                {hover.item.due_time
-                                    ? `, batas ${hover.item.due_time} WIB`
+                                {formatTimeRange(
+                                    hover.item.start_time,
+                                    hover.item.due_time,
+                                )
+                                    ? ` · ${formatTimeRange(hover.item.start_time, hover.item.due_time)}`
                                     : ""}
                             </p>
                             <p className="mt-0.5 text-text-muted">
@@ -802,60 +972,201 @@ function TimelineView({
 }
 
 // ---------------------------------------------------------------------------
+// SidePanel Input & Edit Jadwal (dipakai bersama oleh Minggu Ini, Timeline, Chat)
+// ---------------------------------------------------------------------------
 
-export function ScheduleEditModal({
-    item,
-    onClose,
-}: {
-    item: Pick<
-        ScheduleItem,
-        "id" | "title" | "start_date" | "end_date" | "due_time"
+export type EditableScheduleItem = Pick<
+    ScheduleItem,
+    "id" | "title" | "start_date" | "end_date" | "due_time"
+> &
+    Partial<
+        Pick<
+            ScheduleItem,
+            | "start_time"
+            | "description"
+            | "category"
+            | "priority"
+            | "is_daily_routine"
+            | "recipient_ids"
+        >
     >;
+
+const TIME_PRESETS: Array<{ label: string; start: string; end: string }> = [
+    { label: "09:00–17:00", start: "09:00", end: "17:00" },
+    { label: "08:00–12:00", start: "08:00", end: "12:00" },
+    { label: "13:00–17:00", start: "13:00", end: "17:00" },
+    { label: "19:00–22:00", start: "19:00", end: "22:00" },
+];
+
+type ScheduleFormModalProps = (
+    | { mode: "create"; defaultDate: string; item?: undefined }
+    | { mode: "edit"; item: EditableScheduleItem; defaultDate?: undefined }
+) & {
+    employees?: QuickAssigneeOption[];
+    currentUserId?: number | null;
+    categories?: Array<{ value: string; label: string }>;
+    priorities?: Array<{ value: TaskPriorityCode; label: string }>;
     onClose: () => void;
-}) {
-    const [start, setStart] = useState(item.start_date);
-    const [end, setEnd] = useState(item.end_date);
-    const [due, setDue] = useState(item.due_time ?? "");
+};
+
+function ScheduleFormModal(props: ScheduleFormModalProps) {
+    const isCreate = props.mode === "create";
+    const initial = props.mode === "edit" ? props.item : null;
+
+    const [title, setTitle] = useState(initial?.title ?? "");
+    const [description, setDescription] = useState(
+        initial?.description ?? "",
+    );
+    const [start, setStart] = useState(
+        initial?.start_date ?? props.defaultDate ?? "",
+    );
+    const [end, setEnd] = useState(
+        initial?.end_date ?? props.defaultDate ?? "",
+    );
+    const [startTime, setStartTime] = useState(
+        initial?.start_time ?? (isCreate ? "09:00" : ""),
+    );
+    const [due, setDue] = useState(
+        initial?.due_time ?? (isCreate ? "17:00" : ""),
+    );
+    const [category, setCategory] = useState(
+        initial?.category ?? props.categories?.[0]?.value ?? "operasional",
+    );
+    const [priority, setPriority] = useState<TaskPriorityCode>(
+        initial?.priority ?? "normal",
+    );
+    const [isRoutine, setIsRoutine] = useState(
+        initial?.is_daily_routine ?? false,
+    );
+    const [recipientIds, setRecipientIds] = useState<number[]>(
+        initial?.recipient_ids ?? [],
+    );
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
 
+    const hasMetadataOptions =
+        (props.categories?.length ?? 0) > 0 ||
+        (props.priorities?.length ?? 0) > 0 ||
+        isCreate;
+
     const save = (e: React.FormEvent) => {
         e.preventDefault();
+        if (isCreate && !title.trim() && !description.trim()) {
+            setError("Tulis judul atau detail jadwal terlebih dahulu.");
+            return;
+        }
         if (end < start) {
             setError("Tanggal selesai tidak boleh sebelum tanggal mulai.");
             return;
         }
+        if (start === end && startTime && due && due < startTime) {
+            setError(
+                "Jam selesai tidak boleh sebelum jam mulai pada hari yang sama.",
+            );
+            return;
+        }
+
+        setError(null);
         setSaving(true);
-        router.patch(
-            `/tasks/${item.id}/schedule`,
-            { start_date: start, end_date: end, due_time: due || null },
-            {
-                preserveScroll: true,
-                preserveState: true,
-                onSuccess: onClose,
-                onError: (errs) =>
-                    setError(
-                        Object.values(errs)[0] ?? "Jadwal gagal disimpan.",
-                    ),
-                onFinish: () => setSaving(false),
-            },
-        );
+
+        const payload: Record<string, string | number | boolean | null | number[]> = {
+            start_date: start,
+            end_date: end,
+            start_time: startTime || null,
+            due_time: due || null,
+        };
+
+        if (isCreate || initial?.description !== undefined) {
+            if (title.trim()) payload.title = title.trim();
+            payload.description = description.trim() || null;
+        }
+        if ((props.categories?.length ?? 0) > 0) {
+            payload.category = category;
+        }
+        if ((props.priorities?.length ?? 0) > 0) {
+            payload.priority = priority;
+        }
+        if (isCreate || initial?.is_daily_routine !== undefined) {
+            payload.is_daily_routine = isRoutine;
+        }
+        if ((props.employees?.length ?? 0) > 0 && (isCreate || initial?.recipient_ids !== undefined)) {
+            payload.recipient_ids = recipientIds;
+        }
+
+        const callbacks = {
+            preserveScroll: true,
+            preserveState: true,
+            onSuccess: props.onClose,
+            onError: (errs: Record<string, string>) =>
+                setError(Object.values(errs)[0] ?? "Jadwal gagal disimpan."),
+            onFinish: () => setSaving(false),
+        };
+
+        if (isCreate) {
+            router.post("/tasks/schedule", payload, callbacks);
+        } else {
+            router.patch(`/tasks/${initial!.id}/schedule`, payload, callbacks);
+        }
     };
 
     const length = diffDays(start, end) + 1;
 
     return (
         <SidePanel
-            title="Atur jadwal"
-            description={item.title}
-            onClose={onClose}
-            width="28rem"
+            title={isCreate ? "Input Jadwal Baru" : "Atur Jadwal & Jam"}
+            description={
+                isCreate
+                    ? "Tambahkan jadwal kerja lengkap dengan jam mulai & selesai ke Minggu Ini dan Timeline."
+                    : initial?.title
+            }
+            onClose={props.onClose}
+            width="30rem"
         >
-            <form onSubmit={save}>
+            <form onSubmit={save} className="space-y-3">
+                {(props.employees?.length ?? 0) > 0 &&
+                    (isCreate || initial?.recipient_ids !== undefined) && (
+                        <RecipientPicker
+                            people={props.employees!}
+                            value={recipientIds}
+                            currentUserId={props.currentUserId}
+                            onChange={setRecipientIds}
+                        />
+                    )}
+
+                {hasMetadataOptions && (
+                    <>
+                        <label className="block">
+                            <span className="mb-1 block text-[11px] font-semibold text-text-muted">
+                                Judul jadwal{isCreate ? " *" : ""}
+                            </span>
+                            <input
+                                type="text"
+                                value={title}
+                                onChange={(e) => setTitle(e.target.value)}
+                                placeholder="Contoh: Briefing Tim Live & Cek Stok Gudang"
+                                required={isCreate && !description.trim()}
+                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                            />
+                        </label>
+                        <label className="block">
+                            <span className="mb-1 block text-[11px] font-semibold text-text-muted">
+                                Detail / instruksi (opsional)
+                            </span>
+                            <textarea
+                                rows={2}
+                                value={description}
+                                onChange={(e) => setDescription(e.target.value)}
+                                placeholder="Catatan tambahan untuk staf yang bertugas..."
+                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                            />
+                        </label>
+                    </>
+                )}
+
                 <div className="grid grid-cols-2 gap-2.5">
                     <label className="block">
                         <span className="mb-1 block text-[11px] font-semibold text-text-muted">
-                            Mulai
+                            Tanggal mulai
                         </span>
                         <input
                             type="date"
@@ -871,7 +1182,7 @@ export function ScheduleEditModal({
                     </label>
                     <label className="block">
                         <span className="mb-1 block text-[11px] font-semibold text-text-muted">
-                            Selesai
+                            Tanggal selesai
                         </span>
                         <input
                             type="date"
@@ -882,9 +1193,21 @@ export function ScheduleEditModal({
                             className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-2 text-xs outline-none focus:border-navy"
                         />
                     </label>
-                    <label className="col-span-2 block">
+
+                    <label className="block">
                         <span className="mb-1 block text-[11px] font-semibold text-text-muted">
-                            Batas jam di hari terakhir, WIB
+                            Jam mulai (WIB)
+                        </span>
+                        <input
+                            type="time"
+                            value={startTime}
+                            onChange={(e) => setStartTime(e.target.value)}
+                            className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-2 text-xs outline-none focus:border-navy"
+                        />
+                    </label>
+                    <label className="block">
+                        <span className="mb-1 block text-[11px] font-semibold text-text-muted">
+                            Jam selesai / batas (WIB)
                         </span>
                         <input
                             type="time"
@@ -895,21 +1218,118 @@ export function ScheduleEditModal({
                     </label>
                 </div>
 
-                <p className="mt-2.5 text-xs text-text-muted">
+                {/* Preset jam cepat */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] text-text-muted">
+                        Jam cepat:
+                    </span>
+                    {TIME_PRESETS.map((p) => {
+                        const active = startTime === p.start && due === p.end;
+                        return (
+                            <button
+                                key={p.label}
+                                type="button"
+                                onClick={() => {
+                                    setStartTime(p.start);
+                                    setDue(p.end);
+                                }}
+                                className={`rounded-md border px-2 py-0.5 text-[11px] font-medium tabular-nums transition ${
+                                    active
+                                        ? "border-navy bg-navy text-white"
+                                        : "border-border-subtle bg-surface-muted/60 text-text-muted hover:text-text-primary"
+                                }`}
+                            >
+                                {p.label}
+                            </button>
+                        );
+                    })}
+                    {(startTime || due) && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setStartTime("");
+                                setDue("");
+                            }}
+                            className="rounded-md px-1.5 py-0.5 text-[11px] text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                        >
+                            Hapus jam
+                        </button>
+                    )}
+                </div>
+
+                {(props.categories?.length ?? 0) > 0 && (
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <label className="block">
+                            <span className="mb-1 block text-[11px] font-semibold text-text-muted">
+                                Bagian
+                            </span>
+                            <select
+                                value={category}
+                                onChange={(e) => setCategory(e.target.value)}
+                                className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-2 text-xs outline-none focus:border-navy"
+                            >
+                                {props.categories!.map((cat) => (
+                                    <option key={cat.value} value={cat.value}>
+                                        {cat.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+
+                        {(props.priorities?.length ?? 0) > 0 && (
+                            <div>
+                                <span className="mb-1 block text-[11px] font-semibold text-text-muted">
+                                    Prioritas
+                                </span>
+                                <div className="flex flex-wrap gap-1">
+                                    {props.priorities!.map((p) => {
+                                        const active = priority === p.value;
+                                        return (
+                                            <button
+                                                key={p.value}
+                                                type="button"
+                                                onClick={() =>
+                                                    setPriority(p.value)
+                                                }
+                                                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                                                    active
+                                                        ? p.value === "urgent"
+                                                            ? "border-rose-600 bg-rose-600 text-white"
+                                                            : p.value === "high"
+                                                              ? "border-amber-500 bg-amber-500 text-white"
+                                                              : "border-navy bg-navy text-white"
+                                                        : "border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary"
+                                                }`}
+                                            >
+                                                {p.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                <p className="text-xs text-text-muted">
                     {length > 0
-                        ? `Durasi ${length} hari, ${formatRange(start, end)}.`
+                        ? `Durasi ${length} hari, ${formatRange(start, end)}${
+                              formatTimeRange(startTime, due)
+                                  ? ` · ${formatTimeRange(startTime, due)}`
+                                  : ""
+                          }.`
                         : ""}
                 </p>
                 {error && (
-                    <p className="mt-1.5 text-xs font-semibold text-rose-600">
+                    <p className="text-xs font-semibold text-rose-600">
                         {error}
                     </p>
                 )}
 
-                <div className="mt-4 flex justify-end gap-2">
+                <div className="flex justify-end gap-2 pt-2">
                     <button
                         type="button"
-                        onClick={onClose}
+                        onClick={props.onClose}
                         className="h-9 rounded-lg border border-border-subtle px-3.5 text-xs font-semibold text-text-muted"
                     >
                         Batal
@@ -919,10 +1339,38 @@ export function ScheduleEditModal({
                         disabled={saving}
                         className="h-9 rounded-lg bg-navy px-3.5 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
                     >
-                        Simpan jadwal
+                        {isCreate ? "Simpan jadwal" : "Perbarui jadwal"}
                     </button>
                 </div>
             </form>
         </SidePanel>
+    );
+}
+
+export function ScheduleEditModal({
+    item,
+    employees,
+    currentUserId,
+    categories,
+    priorities,
+    onClose,
+}: {
+    item: EditableScheduleItem;
+    employees?: QuickAssigneeOption[];
+    currentUserId?: number | null;
+    categories?: Array<{ value: string; label: string }>;
+    priorities?: Array<{ value: TaskPriorityCode; label: string }>;
+    onClose: () => void;
+}) {
+    return (
+        <ScheduleFormModal
+            mode="edit"
+            item={item}
+            employees={employees}
+            currentUserId={currentUserId}
+            categories={categories}
+            priorities={priorities}
+            onClose={onClose}
+        />
     );
 }

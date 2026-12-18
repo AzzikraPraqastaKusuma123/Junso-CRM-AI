@@ -28,6 +28,13 @@ class CrmSettingsService
         // Aplikasi TikTok for Developers (Login Kit + Display API) untuk konten TikTok biasa.
         'tiktok_content_client_key' => ['services.tiktok_content.client_key', 'string'],
         'tiktok_content_client_secret' => ['services.tiktok_content.client_secret', 'string'],
+        // Izinkan CRM memposting video ke akun TikTok konten (scope video.publish).
+        'tiktok_publish_enabled' => ['services.tiktok_content.publish_enabled', 'bool'],
+        // Aplikasi Meta for Developers untuk posting ke Halaman Facebook dan Instagram Bisnis.
+        'meta_app_id' => ['services.meta.app_id', 'string'],
+        'meta_app_secret' => ['services.meta.app_secret', 'string'],
+        // Configuration ID dari Facebook Login for Business, untuk aplikasi Meta bertipe Business.
+        'meta_login_config_id' => ['services.meta.login_config_id', 'string'],
         'alert_telegram_bot_token' => ['services.alerts.telegram_bot_token', 'string'],
         'alert_telegram_chat_id' => ['services.alerts.telegram_chat_id', 'string'],
         'alert_email_enabled' => ['services.alerts.email_enabled', 'bool'],
@@ -57,7 +64,7 @@ class CrmSettingsService
 
         if ($cast === 'bool') {
             if ($val === null) {
-                return $key === 'alert_email_enabled' ? false : true;
+                return ! in_array($key, ['alert_email_enabled', 'tiktok_publish_enabled'], true);
             }
 
             return filter_var($val, FILTER_VALIDATE_BOOL);
@@ -115,6 +122,7 @@ class CrmSettingsService
         'shopee_live_partner_key',
         'tiktok_app_secret',
         'tiktok_content_client_secret',
+        'meta_app_secret',
         'ai_api_key',
         'alert_telegram_bot_token',
     ];

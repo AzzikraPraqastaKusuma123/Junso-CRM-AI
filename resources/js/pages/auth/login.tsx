@@ -9,28 +9,65 @@ import {
     Send,
     ShieldCheck,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SharedProps } from "@/types";
 
 type LoginProps = SharedProps & {
     captchaUrl: string;
 };
 
+/** Gambar CAPTCHA diganti otomatis sebelum kodenya kedaluwarsa di server (10 menit). */
+const CAPTCHA_REFRESH_MS = 8 * 60 * 1000;
+
+/** Nomor acak untuk setiap gambar, supaya kode yang dicek selalu kode dari gambar yang sedang tampil. */
+function newCaptchaId(): string {
+    if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+        return crypto.randomUUID();
+    }
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
 export default function Login() {
-    const { captchaUrl } = usePage<LoginProps>().props;
-    const [captchaSrc, setCaptchaSrc] = useState<string>(captchaUrl);
+    usePage<LoginProps>();
+    const [captchaId, setCaptchaId] = useState<string>(newCaptchaId);
+    const captchaIssuedAt = useRef<number>(Date.now());
+    const captchaSrc = `/auth/captcha?id=${encodeURIComponent(captchaId)}`;
+    const captchaInputRef = useRef<HTMLInputElement | null>(null);
     const [showPassword, setShowPassword] = useState(false);
 
     const form = useForm({
         email: "",
         password: "",
         captcha: "",
+        captcha_id: "",
         remember: true,
     });
 
     const reloadCaptcha = () => {
-        setCaptchaSrc(`/auth/captcha?t=${Date.now()}`);
+        captchaIssuedAt.current = Date.now();
+        setCaptchaId(newCaptchaId());
+        form.setData("captcha", "");
     };
+
+    // Ganti gambar otomatis sebelum kedaluwarsa, juga saat kembali ke tab ini setelah lama ditinggal.
+    useEffect(() => {
+        const stale = () =>
+            Date.now() - captchaIssuedAt.current > CAPTCHA_REFRESH_MS;
+        const timer = window.setInterval(() => {
+            if (stale() && !form.processing) reloadCaptcha();
+        }, 30 * 1000);
+        const onVisible = () => {
+            if (document.visibilityState === "visible" && stale()) {
+                reloadCaptcha();
+            }
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener("visibilitychange", onVisible);
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     // "Lupa kata sandi? Hubungi Admin"
     const [helpOpen, setHelpOpen] = useState(false);
@@ -69,10 +106,17 @@ export default function Login() {
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        form.transform((data) => ({ ...data, captcha_id: captchaId }));
         form.post("/login", {
-            onError: () => {
-                form.setData("captcha", "");
+            onError: (errs) => {
+                // Kode sudah terpakai di server, jadi selalu ganti gambar baru.
                 reloadCaptcha();
+                if (errs.captcha) {
+                    window.setTimeout(
+                        () => captchaInputRef.current?.focus(),
+                        50,
+                    );
+                }
             },
         });
     };
@@ -305,11 +349,13 @@ export default function Login() {
 
                                     <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
                                         <img
+                                            key={captchaId}
                                             src={captchaSrc}
                                             alt="Kode CAPTCHA"
                                             className="h-[54px] w-full max-w-[176px] shrink-0 rounded-lg border border-border-subtle bg-surface object-contain"
                                         />
                                         <input
+                                            ref={captchaInputRef}
                                             type="text"
                                             required
                                             maxLength={8}

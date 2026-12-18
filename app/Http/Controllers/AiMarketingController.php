@@ -15,12 +15,17 @@ use App\Services\AiMarketing\DemoJob;
 use App\Services\AiMarketing\JobPresenter;
 use App\Services\AiMarketing\PipelineService;
 use App\Services\Assistant\GeminiAssistant;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * Tim AI Marketing: lima agent AI menyiapkan ide sampai skrip,
@@ -28,6 +33,13 @@ use RuntimeException;
  */
 class AiMarketingController extends Controller
 {
+    private const VIDEO_MAX_KB = 200 * 1024;
+
+    private const VIDEO_EXTENSIONS = [
+        'mp4', 'm4v', 'mov', 'qt', 'webm', 'mkv', 'avi', 'wmv', 'asf', 'flv', 'f4v', '3gp', '3g2',
+        'mpeg', 'mpg', 'mpe', 'm2v', 'ts', 'mts', 'm2ts', 'ogv', 'ogg',
+    ];
+
     private const FILTERS = [
         'semua' => null,
         'berjalan' => [AiMarketingJob::RUNNING, AiMarketingJob::PAUSED],
@@ -92,7 +104,9 @@ class AiMarketingController extends Controller
             'recipients' => $this->recipients(),
             'defaultRecipient' => in_array($user->userRole(), [UserRole::Owner, UserRole::Karyawan], true) ? $user->id : null,
             'aiReady' => $this->ai->isConfigured(),
+            'aiProvider' => $this->ai->provider(),
             'defaultModel' => $this->ai->model(),
+            'maxDirectUploadBytes' => $this->maxDirectUploadBytes(),
             'usage' => ['today' => $this->pipeline->todayCount($user), 'limit' => $settings['daily_jobs_per_user']],
             'readiness' => [
                 'brand' => $this->config->brandFilled(),
@@ -167,6 +181,124 @@ class AiMarketingController extends Controller
         ]);
     }
 
+    /** Unggah potongan video (chunk) agar video sampai 200 MB tetap lolos walau batas PHP upload kecil. */
+    public function uploadVideoChunk(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless(AiMarketingAccess::canRun($user), 403);
+
+        $validated = $request->validate([
+            'upload_id' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{8,64}$/'],
+            'chunk_index' => ['required', 'integer', 'min:0', 'max:250'],
+            'total_chunks' => ['required', 'integer', 'min:1', 'max:250'],
+            'file_name' => ['required', 'string', 'max:191'],
+            'file_mime' => ['nullable', 'string', 'max:80'],
+            'chunk' => ['required', 'file'],
+        ]);
+
+        $ext = strtolower(pathinfo((string) $validated['file_name'], PATHINFO_EXTENSION));
+        if (! in_array($ext, self::VIDEO_EXTENSIONS, true)) {
+            return response()->json(['message' => 'Format video tidak didukung. Gunakan MP4, MOV, WebM, atau MKV.'], 422);
+        }
+
+        $uploadId = (string) $validated['upload_id'];
+        $idx = (int) $validated['chunk_index'];
+        $total = (int) $validated['total_chunks'];
+        if ($idx >= $total) {
+            return response()->json(['message' => 'Urutan potongan file tidak valid.'], 422);
+        }
+
+        $chunkDir = "ai-marketing-videos/chunks/{$user->id}/{$uploadId}";
+        Storage::disk('local')->makeDirectory($chunkDir);
+        /** @var UploadedFile $chunk */
+        $chunk = $validated['chunk'];
+        Storage::disk('local')->putFileAs($chunkDir, $chunk, "{$idx}.part");
+
+        $allReady = true;
+        $totalSize = 0;
+        for ($i = 0; $i < $total; $i++) {
+            $partPath = "{$chunkDir}/{$i}.part";
+            if (! Storage::disk('local')->exists($partPath)) {
+                $allReady = false;
+                break;
+            }
+            $totalSize += Storage::disk('local')->size($partPath);
+        }
+
+        if ($totalSize > self::VIDEO_MAX_KB * 1024) {
+            Storage::disk('local')->deleteDirectory($chunkDir);
+
+            return response()->json(['message' => 'Ukuran video maksimal 200 MB.'], 422);
+        }
+
+        if (! $allReady) {
+            return response()->json(['complete' => false, 'chunk_index' => $idx]);
+        }
+
+        $token = Str::random(32).'.'.$ext;
+        $stagingDir = "ai-marketing-videos/staging/{$user->id}";
+        Storage::disk('local')->makeDirectory($stagingDir);
+        $targetRelative = "{$stagingDir}/{$token}";
+        $targetFull = Storage::disk('local')->path($targetRelative);
+
+        $out = fopen($targetFull, 'wb');
+        if ($out === false) {
+            return response()->json(['message' => 'Gagal menyusun file video di server.'], 500);
+        }
+
+        try {
+            for ($i = 0; $i < $total; $i++) {
+                $partFull = Storage::disk('local')->path("{$chunkDir}/{$i}.part");
+                $in = fopen($partFull, 'rb');
+                if ($in !== false) {
+                    stream_copy_to_stream($in, $out);
+                    fclose($in);
+                }
+            }
+        } finally {
+            fclose($out);
+            Storage::disk('local')->deleteDirectory($chunkDir);
+        }
+
+        $detectedMime = @mime_content_type($targetFull) ?: (string) ($validated['file_mime'] ?? 'video/mp4');
+        if (! str_starts_with($detectedMime, 'video/')) {
+            $detectedMime = match ($ext) {
+                'mov', 'qt' => 'video/quicktime',
+                'webm' => 'video/webm',
+                'mkv' => 'video/x-matroska',
+                default => 'video/mp4',
+            };
+        }
+
+        $safeName = preg_replace('/[^\pL\pN._ -]+/u', '-', basename((string) $validated['file_name'])) ?: 'video.'.$ext;
+
+        return response()->json([
+            'complete' => true,
+            'token' => $token,
+            'name' => Str::limit($safeName, 180, ''),
+            'mime' => $detectedMime,
+            'size' => (int) filesize($targetFull),
+        ]);
+    }
+
+    public function video(Request $request, AiMarketingJob $aiMarketingJob): BinaryFileResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless(AiMarketingAccess::canView($user, $aiMarketingJob), 403);
+        abort_if(! $aiMarketingJob->isVideoMode() || ! $aiMarketingJob->video_path, 404);
+        abort_unless(Storage::disk('local')->exists($aiMarketingJob->video_path), 404);
+
+        $fullPath = Storage::disk('local')->path($aiMarketingJob->video_path);
+
+        return response()->file($fullPath, [
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Type' => $aiMarketingJob->video_mime ?: 'video/mp4',
+            'Content-Disposition' => 'inline; filename="'.addslashes((string) ($aiMarketingJob->video_name ?: basename($fullPath))).'"',
+        ]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         /** @var User $user */
@@ -176,6 +308,7 @@ class AiMarketingController extends Controller
         }
 
         $validated = $request->validate([
+            'mode' => ['nullable', Rule::in([AiMarketingJob::MODE_IDE, AiMarketingJob::MODE_VIDEO])],
             'target' => ['required', Rule::in(AgentRoster::ORDER)],
             'product_id' => ['nullable', 'integer', Rule::exists('master_skus', 'id')->where('is_active', true)],
             'goal' => ['required', Rule::in(array_keys(PipelineService::GOALS))],
@@ -183,16 +316,97 @@ class AiMarketingController extends Controller
             'content_count' => ['required', 'integer', 'min:1', 'max:3'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'recipient_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('is_active', true)->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])],
+            'uploaded_video_token' => ['nullable', 'string', 'regex:/^[A-Za-z0-9._-]{10,80}$/'],
+            'uploaded_video_name' => ['nullable', 'string', 'max:191'],
+            'uploaded_video_mime' => ['nullable', 'string', 'max:80'],
+            'kpi' => ['nullable', 'array'],
+            'kpi.impressions' => ['nullable', 'numeric', 'min:0'],
+            'kpi.link_clicks' => ['nullable', 'numeric', 'min:0'],
+            'kpi.landing_page_views' => ['nullable', 'numeric', 'min:0'],
+            'kpi.conversions' => ['nullable', 'numeric', 'min:0'],
+            'kpi.ad_spend' => ['nullable', 'numeric', 'min:0'],
+            'kpi.revenue' => ['nullable', 'numeric', 'min:0'],
+            'kpi.target_link_clicks' => ['nullable', 'numeric', 'min:0'],
+            'kpi.target_conversions' => ['nullable', 'numeric', 'min:0'],
+            'kpi.target_cvr' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'kpi.target_cpa' => ['nullable', 'numeric', 'min:0'],
+            'kpi.target_roas' => ['nullable', 'numeric', 'min:0'],
+            'video' => [
+                'bail',
+                'nullable',
+                'file',
+                function (string $attribute, mixed $file, \Closure $fail): void {
+                    if (! $file instanceof UploadedFile) {
+                        return;
+                    }
+                    $ext = strtolower($file->getClientOriginalExtension());
+                    $mime = strtolower((string) $file->getMimeType());
+                    if (! in_array($ext, self::VIDEO_EXTENSIONS, true) && ! str_starts_with($mime, 'video/')) {
+                        $fail('File harus berupa video (MP4, MOV, WebM, MKV, atau AVI).');
+
+                        return;
+                    }
+                    if ((int) ceil(($file->getSize() ?: 0) / 1024) > self::VIDEO_MAX_KB) {
+                        $fail('Ukuran video maksimal 200 MB.');
+                    }
+                },
+            ],
+        ], [
+            'video.uploaded' => 'Video gagal diunggah. Gunakan video lebih kecil atau coba unggah ulang.',
         ]);
 
+        $mode = ($validated['mode'] ?? AiMarketingJob::MODE_IDE) === AiMarketingJob::MODE_VIDEO
+            ? AiMarketingJob::MODE_VIDEO
+            : AiMarketingJob::MODE_IDE;
+
+        $videoMeta = [];
+        if ($mode === AiMarketingJob::MODE_VIDEO) {
+            $token = (string) ($validated['uploaded_video_token'] ?? '');
+            $file = $request->file('video');
+
+            if ($token !== '' && Storage::disk('local')->exists("ai-marketing-videos/staging/{$user->id}/{$token}")) {
+                $staging = "ai-marketing-videos/staging/{$user->id}/{$token}";
+                $dest = "ai-marketing-videos/{$user->id}/".Str::random(24).'-'.$token;
+                Storage::disk('local')->makeDirectory("ai-marketing-videos/{$user->id}");
+                Storage::disk('local')->move($staging, $dest);
+                $full = Storage::disk('local')->path($dest);
+                $videoMeta = [
+                    'video_path' => $dest,
+                    'video_name' => trim((string) ($validated['uploaded_video_name'] ?? '')) ?: $token,
+                    'video_mime' => trim((string) ($validated['uploaded_video_mime'] ?? '')) ?: 'video/mp4',
+                    'video_size' => (int) (filesize($full) ?: 0),
+                ];
+            } elseif ($file instanceof UploadedFile) {
+                $stored = Storage::disk('local')->putFile("ai-marketing-videos/{$user->id}", $file);
+                if (! $stored) {
+                    return back()->with('error', 'Video gagal disimpan di server.');
+                }
+                $orig = preg_replace('/[^\pL\pN._ -]+/u', '-', $file->getClientOriginalName()) ?: 'video.mp4';
+                $videoMeta = [
+                    'video_path' => $stored,
+                    'video_name' => Str::limit($orig, 180, ''),
+                    'video_mime' => $file->getMimeType() ?: ($file->getClientMimeType() ?: 'video/mp4'),
+                    'video_size' => (int) ($file->getSize() ?? 0),
+                ];
+            } else {
+                return back()->withErrors(['video' => 'Pilih video terlebih dahulu untuk dianalisis.']);
+            }
+        }
+
         try {
-            $job = $this->pipeline->create($user, $validated);
+            $job = $this->pipeline->create($user, [...$validated, 'mode' => $mode, ...$videoMeta]);
         } catch (RuntimeException $e) {
+            if (isset($videoMeta['video_path'])) {
+                Storage::disk('local')->delete($videoMeta['video_path']);
+            }
+
             return back()->with('error', $e->getMessage());
         }
 
         return redirect('/ai-marketing/jobs/'.$job->id)
-            ->with('success', 'Pekerjaan dimulai. Tim sedang bekerja dan halaman ini memperbarui sendiri.');
+            ->with('success', $mode === AiMarketingJob::MODE_VIDEO
+                ? 'Video berhasil diunggah. Raka mulai menonton dan menganalisis video Anda.'
+                : 'Pekerjaan dimulai. Tim sedang bekerja dan halaman ini memperbarui sendiri.');
     }
 
     /** Jalankan satu agent berikutnya. Dipanggil berulang oleh halaman selama pekerjaan berjalan. */
@@ -334,6 +548,29 @@ class AiMarketingController extends Controller
             ])
             ->values()
             ->all();
+    }
+
+    private function maxDirectUploadBytes(): int
+    {
+        $parse = function (string $val): int {
+            $v = trim($val);
+            if ($v === '' || $v === '-1' || $v === '0') {
+                return 200 * 1024 * 1024;
+            }
+            $unit = strtolower(substr($v, -1));
+            $num = (int) $v;
+
+            return match ($unit) {
+                'g' => $num * 1024 * 1024 * 1024,
+                'm' => $num * 1024 * 1024,
+                'k' => $num * 1024,
+                default => $num,
+            };
+        };
+
+        $min = min($parse((string) ini_get('upload_max_filesize')), $parse((string) ini_get('post_max_size')));
+
+        return max(512 * 1024, (int) floor($min * 0.75));
     }
 
     private function control(Request $request, AiMarketingJob $job, callable $action, string $success): RedirectResponse

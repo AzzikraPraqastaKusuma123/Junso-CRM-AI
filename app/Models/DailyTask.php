@@ -17,6 +17,8 @@ class DailyTask extends Model
         'created_by',
         'assigned_to',
         'is_private',
+        'is_system_room',
+        'is_daily_routine',
         'title',
         'description',
         'category',
@@ -26,6 +28,7 @@ class DailyTask extends Model
         'start_date',
         'end_date',
         'due_time',
+        'start_time',
         'is_pinned_note',
         'source_path',
         'source_label',
@@ -43,6 +46,8 @@ class DailyTask extends Model
             'end_date' => 'date:Y-m-d',
             'is_pinned_note' => 'boolean',
             'is_private' => 'boolean',
+            'is_system_room' => 'boolean',
+            'is_daily_routine' => 'boolean',
             'submitted_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
@@ -65,7 +70,7 @@ class DailyTask extends Model
 
         // NOT untuk satu orang selalu pribadi: hanya pembuat dan penerimanya yang melihat.
         static::created(function (DailyTask $task): void {
-            if ($task->assigned_to === null) {
+            if ($task->is_system_room || $task->assigned_to === null) {
                 return;
             }
             $task->recipients()->syncWithoutDetaching([$task->assigned_to]);
@@ -73,6 +78,50 @@ class DailyTask extends Model
                 $task->forceFill(['is_private' => true])->saveQuietly();
             }
         });
+    }
+
+    public const GLOBAL_ROOM_TITLE = 'Chat Semua Orang · Update Terbaru';
+
+    public static function ensureGlobalRoom(): ?self
+    {
+        $existing = static::query()->where('is_system_room', true)->orderBy('id')->first();
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        $owner = User::query()
+            ->where('is_active', true)
+            ->orderByRaw("CASE role WHEN 'owner' THEN 0 WHEN 'administrator' THEN 1 ELSE 2 END")
+            ->orderBy('id')
+            ->first() ?? User::query()->orderBy('id')->first();
+
+        if ($owner === null) {
+            return null;
+        }
+
+        $today = now('Asia/Jakarta')->toDateString();
+
+        return static::query()->create([
+            'created_by' => $owner->id,
+            'assigned_to' => null,
+            'is_private' => false,
+            'is_system_room' => true,
+            'title' => self::GLOBAL_ROOM_TITLE,
+            'description' => 'Ruang update permanen untuk Owner, Admin, dan seluruh Karyawan. Ruang dan isi pesan tidak bisa dihapus — hanya bisa menambah update terbaru.',
+            'category' => 'operasional',
+            'priority' => TaskPriority::Normal,
+            'status' => TaskStatus::InProgress,
+            'task_date' => $today,
+            'start_date' => $today,
+            'end_date' => $today,
+            'is_pinned_note' => false,
+        ]);
+    }
+
+    /** NOT tugas reguler (di luar 1 ruang permanen "Semua Orang"). */
+    public function scopeRegular(Builder $query): Builder
+    {
+        return $query->where('daily_tasks.is_system_room', false);
     }
 
     /** @return BelongsTo<User, $this> */

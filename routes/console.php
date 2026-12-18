@@ -365,6 +365,10 @@ Artisan::command('crm:sync-tiktok-content', function (TikTokContentService $cont
 })->purpose('Tarik semua video akun TikTok (Display API video.list) dan gabungkan dengan konten TikTok Shop');
 
 Schedule::command('crm:sync-tiktok-content')->everyThirtyMinutes()->withoutOverlapping();
+// Posting video Content Planner tepat pada jamnya. Hanya bekerja bila SOCIAL_PUBLISH_ENABLED=true (server hosting).
+Schedule::command('crm:social-publish')->everyMinute()->withoutOverlapping(30);
+// Tiap jam: cek token Meta agar masalah ketahuan sebelum jam posting, lalu hapus file video yang sudah tidak dibutuhkan.
+Schedule::command('crm:social-maintenance')->hourly()->withoutOverlapping();
 Schedule::command('crm:refresh-marketplace-tokens')->everyThirtyMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-tiktok-analytics --days=3')->everyTwoMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-tiktok-analytics --days=29')->everyFifteenMinutes()->withoutOverlapping();

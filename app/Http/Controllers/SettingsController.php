@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\CrmSettingsService;
 use App\Services\OmnichannelSyncService;
 use App\Services\ShopeeContentLiveService;
+use App\Services\Social\MetaConnectionService;
 use App\Services\TikTokContentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,6 +19,7 @@ class SettingsController extends Controller
         OmnichannelSyncService $sync,
         TikTokContentService $tiktokContent,
         ShopeeContentLiveService $shopeeMedia,
+        MetaConnectionService $meta,
     ): Response {
         $display = $settings->forDisplay();
 
@@ -29,6 +31,7 @@ class SettingsController extends Controller
             ],
             'webOverview' => $sync->getWebBridgeOverview(),
             'tiktokContent' => $tiktokContent->status(),
+            'metaConnection' => $meta->status(),
             'shopeeVideo' => $shopeeMedia->videoStatus(),
             'shopeeLive' => $shopeeMedia->liveStatus(),
             'callbackUrls' => [
@@ -62,6 +65,10 @@ class SettingsController extends Controller
             'tiktok_auto_sync_analytics' => ['nullable', 'boolean'],
             'tiktok_content_client_key' => ['nullable', 'string', 'max:100'],
             'tiktok_content_client_secret' => ['nullable', 'string', 'max:255'],
+            'tiktok_publish_enabled' => ['nullable', 'boolean'],
+            'meta_app_id' => ['nullable', 'string', 'max:64'],
+            'meta_app_secret' => ['nullable', 'string', 'max:255'],
+            'meta_login_config_id' => ['nullable', 'string', 'max:64', 'regex:/^[0-9]*$/'],
             'alert_telegram_bot_token' => ['nullable', 'string', 'max:255'],
             'alert_telegram_chat_id' => ['nullable', 'string', 'max:64'],
             'alert_email_enabled' => ['nullable', 'boolean'],

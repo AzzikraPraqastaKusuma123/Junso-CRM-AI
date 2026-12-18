@@ -349,7 +349,7 @@ class StockCheckoutTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('canManageEvents', true)
-                ->where('eventData.warehouse', 'Acara Event')
+                ->where('eventData.warehouse', 'Gudang Acara')
                 ->where('eventData.events.0.name', 'Bazar Kemang')
                 ->where('eventData.events.0.created_by', $owner->name)
                 ->where('eventData.events.0.items.0.allocated', 20)

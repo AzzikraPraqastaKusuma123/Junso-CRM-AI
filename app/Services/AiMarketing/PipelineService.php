@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\ActivityService;
 use App\Services\Assistant\GeminiAssistant;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -30,6 +31,7 @@ class PipelineService
 
     public const GOALS = [
         'penjualan' => 'Mendorong penjualan',
+        'konversi' => 'Objective: Conversion (Pembelian / Klik / ROAS)',
         'edukasi' => 'Edukasi perawatan kulit',
         'awareness' => 'Mengenalkan brand',
         'promo_event' => 'Promo atau event',
@@ -61,6 +63,14 @@ class PipelineService
             throw new RuntimeException('AI belum diatur. Minta Administrator mengisi kunci AI di Setelan API.');
         }
 
+        $mode = ($input['mode'] ?? AiMarketingJob::MODE_IDE) === AiMarketingJob::MODE_VIDEO
+            ? AiMarketingJob::MODE_VIDEO
+            : AiMarketingJob::MODE_IDE;
+
+        if ($mode === AiMarketingJob::MODE_VIDEO && $this->ai->provider() !== 'gemini') {
+            throw new RuntimeException('Analisis video yang diupload membutuhkan Google Gemini API di Setelan API.');
+        }
+
         $limit = $this->config->settings()['daily_jobs_per_user'];
         if ($this->todayCount($user) >= $limit) {
             throw new RuntimeException("Batas {$limit} pekerjaan per hari untuk akun Anda sudah tercapai. Minta Administrator menaikkan batas di Pengaturan Tim AI Marketing.");
@@ -68,28 +78,41 @@ class PipelineService
 
         $target = AgentRoster::isAgent($input['target'] ?? null) ? (string) $input['target'] : 'ari';
         $product = isset($input['product_id']) ? MasterSku::query()->find($input['product_id']) : null;
+        $conversionEval = self::computeConversionEvaluation(is_array($input['kpi'] ?? null) ? $input['kpi'] : null);
+
+        $brief = [
+            'produk' => $product?->name,
+            'tujuan' => array_key_exists((string) ($input['goal'] ?? ''), self::GOALS) ? $input['goal'] : 'penjualan',
+            'platform' => array_key_exists((string) ($input['platform'] ?? ''), self::PLATFORMS) ? $input['platform'] : 'tiktok',
+            'jumlah_konten' => max(1, min(3, (int) ($input['content_count'] ?? 2))),
+            'catatan' => mb_substr(trim((string) ($input['notes'] ?? '')), 0, 1000),
+        ];
+        if ($conversionEval !== null) {
+            $brief['kpi_conversion'] = $conversionEval;
+        }
 
         $job = AiMarketingJob::query()->create([
             'created_by' => $user->id,
             'recipient_id' => isset($input['recipient_id']) ? (int) $input['recipient_id'] : null,
             'master_sku_id' => $product?->id,
-            'brief' => [
-                'produk' => $product?->name,
-                'tujuan' => array_key_exists((string) ($input['goal'] ?? ''), self::GOALS) ? $input['goal'] : 'penjualan',
-                'platform' => array_key_exists((string) ($input['platform'] ?? ''), self::PLATFORMS) ? $input['platform'] : 'tiktok',
-                'jumlah_konten' => max(1, min(3, (int) ($input['content_count'] ?? 2))),
-                'catatan' => mb_substr(trim((string) ($input['notes'] ?? '')), 0, 1000),
-            ],
+            'brief' => $brief,
+            'mode' => $mode,
+            'video_path' => $input['video_path'] ?? null,
+            'video_name' => isset($input['video_name']) ? mb_substr((string) $input['video_name'], 0, 191) : null,
+            'video_mime' => $input['video_mime'] ?? null,
+            'video_size' => isset($input['video_size']) ? (int) $input['video_size'] : null,
             'target_agent' => $target,
             'status' => AiMarketingJob::RUNNING,
             'next_agent' => 'raka',
-            'status_message' => 'Raka mulai mencari ide.',
+            'status_message' => $mode === AiMarketingJob::MODE_VIDEO
+                ? 'Raka sedang menonton dan membedah video yang diupload.'
+                : 'Raka mulai mencari ide.',
         ]);
 
         $this->activity->record(
             $user,
             'Tim AI Marketing',
-            "{$user->name} memulai pekerjaan Tim AI Marketing #{$job->id}".($product ? " untuk {$product->name}" : ''),
+            "{$user->name} memulai ".($mode === AiMarketingJob::MODE_VIDEO ? 'analisis video ' : 'pekerjaan ').'Tim AI Marketing #'.$job->id.($product ? " untuk {$product->name}" : ''),
             null,
             '/ai-marketing/jobs/'.$job->id,
         );
@@ -451,10 +474,12 @@ class PipelineService
     private function runRaka(AiMarketingJob $job, array $settings): array
     {
         $count = $this->contentCount($job);
-        $ideas = max(3, min(5, $count + 2));
+        $isVideo = $job->isVideoMode();
+        $ideas = $isVideo ? max(1, min(3, $count)) : max(3, min(5, $count + 2));
         $facts = $this->context->officialFacts($job->product);
 
         $payload = [
+            'mode' => $isVideo ? 'analisis_video_diupload' : 'ide_baru',
             'brief' => $this->briefForAi($job),
             'jumlah_ide' => $ideas,
             'profil_brand' => $this->config->brand(),
@@ -462,10 +487,19 @@ class PipelineService
             'data_crm' => $this->context->forRaka($job),
         ];
 
-        $res = $this->call('raka', $job, $settings, "Data dalam JSON:\n".$this->json($payload)."\n\nBuat tepat {$ideas} ide konten.");
+        $mediaParts = null;
+        if ($isVideo) {
+            $payload['nama_file_video'] = $job->video_name;
+            $mediaParts = $this->ensureVideoMediaPart($job);
+            $prompt = "Tonton video terlampir secara menyeluruh lalu analisis dan buat {$ideas} ide perbaikan.\nData dalam JSON:\n".$this->json($payload);
+        } else {
+            $prompt = "Data dalam JSON:\n".$this->json($payload)."\n\nBuat tepat {$ideas} ide konten.";
+        }
+
+        $res = $this->call('raka', $job, $settings, $prompt, $mediaParts);
 
         $list = [];
-        foreach (array_slice((array) ($res['data']['ide'] ?? []), 0, $ideas) as $i => $idea) {
+        foreach (array_slice((array) ($res['data']['ide'] ?? []), 0, $ideas) as $idea) {
             if (! is_array($idea) || trim((string) ($idea['judul'] ?? '')) === '') {
                 continue;
             }
@@ -481,9 +515,31 @@ class PipelineService
             ];
         }
 
+        $output = ['ringkasan' => $this->text($res['data']['ringkasan'] ?? '', 600), 'ide' => $list];
+        if ($isVideo) {
+            $raw = (array) ($res['data']['analisis_video'] ?? []);
+            $rawConv = is_array($raw['evaluasi_konversi'] ?? null) ? $raw['evaluasi_konversi'] : null;
+            $output['analisis_video'] = [
+                'ringkasan_isi' => $this->text($raw['ringkasan_isi'] ?? '', 1200),
+                'skor_awal' => max(0, min(100, (int) ($raw['skor_awal'] ?? 0))),
+                'hook_3_detik' => $this->text($raw['hook_3_detik'] ?? '', 600),
+                'kualitas_produksi' => $this->text($raw['kualitas_produksi'] ?? '', 600),
+                'kekuatan' => $this->list($raw['kekuatan'] ?? [], 6, 300),
+                'kelemahan' => $this->list($raw['kelemahan'] ?? [], 8, 300),
+                'saran_perbaikan' => $this->list($raw['saran_perbaikan'] ?? [], 8, 300),
+                'klaim_terdeteksi' => $this->list($raw['klaim_terdeteksi'] ?? [], 10, 200),
+                'evaluasi_konversi' => $rawConv !== null ? [
+                    'tujuan_tindakan' => $this->text($rawConv['tujuan_tindakan'] ?? '', 300),
+                    'skor_kesiapan_konversi' => max(0, min(100, (int) ($rawConv['skor_kesiapan_konversi'] ?? 0))),
+                    'evaluasi_cta_dan_alur' => $this->text($rawConv['evaluasi_cta_dan_alur'] ?? '', 600),
+                    'rekomendasi_kpi_konversi' => $this->list($rawConv['rekomendasi_kpi_konversi'] ?? [], 6, 300),
+                ] : null,
+            ];
+        }
+
         return [
             'passed' => $list !== [],
-            'output' => ['ringkasan' => $this->text($res['data']['ringkasan'] ?? '', 600), 'ide' => $list],
+            'output' => $output,
             'tokens' => $res['tokens'],
             'model' => $res['model'],
             'calls' => 1,
@@ -496,7 +552,9 @@ class PipelineService
      */
     private function runCleo(AiMarketingJob $job, array $settings): array
     {
-        $ideas = (array) ($job->latestStep('raka')?->output['ide'] ?? []);
+        $rakaOut = (array) ($job->latestStep('raka')?->output ?? []);
+        $ideas = (array) ($rakaOut['ide'] ?? []);
+        $videoClaims = $job->isVideoMode() ? array_values(array_filter(array_map('strval', (array) ($rakaOut['analisis_video']['klaim_terdeteksi'] ?? [])))) : [];
         if ($ideas === []) {
             throw new RuntimeException('Hasil Raka tidak ditemukan. Jalankan ulang dari Raka.');
         }
@@ -508,7 +566,7 @@ class PipelineService
         $tokens = 0;
         $research = ['text' => '', 'sources' => []];
 
-        $claims = [];
+        $claims = $videoClaims;
         foreach ($ideas as $idea) {
             foreach ((array) ($idea['klaim_utama'] ?? []) as $c) {
                 $claims[] = (string) $c;
@@ -536,6 +594,7 @@ class PipelineService
 
         $payload = [
             'ide' => array_map(fn ($i) => ['id' => $i['id'], 'judul' => $i['judul'], 'klaim_utama' => $i['klaim_utama']], $ideas),
+            ...($videoClaims !== [] ? ['klaim_di_video' => $videoClaims] : []),
             'data_produk_resmi' => $facts['produk'],
             'data_klaim_resmi_tersedia' => $facts['ada_klaim_resmi'],
             'kata_terlarang_brand' => $brand['kata_terlarang'],
@@ -548,9 +607,10 @@ class PipelineService
         $tokens += $res['tokens'];
 
         $ideaIds = array_column($ideas, 'id');
+        $allowedIds = $videoClaims !== [] ? [...$ideaIds, 'VIDEO'] : $ideaIds;
         $checked = [];
         foreach ((array) ($res['data']['klaim'] ?? []) as $row) {
-            if (! is_array($row) || trim((string) ($row['klaim'] ?? '')) === '' || ! in_array((string) ($row['ide_id'] ?? ''), $ideaIds, true)) {
+            if (! is_array($row) || trim((string) ($row['klaim'] ?? '')) === '' || ! in_array((string) ($row['ide_id'] ?? ''), $allowedIds, true)) {
                 continue;
             }
             $checked[] = $this->enforceClaim([
@@ -562,7 +622,20 @@ class PipelineService
             ], $facts['ada_klaim_resmi'], $forbidden);
         }
 
-        // Klaim yang terlewat tetap diperiksa sistem supaya tidak lolos tanpa cek.
+        // Klaim video yang terlewat tetap diperiksa sistem.
+        if ($videoClaims !== [] && ! collect($checked)->contains(fn ($c) => $c['ide_id'] === 'VIDEO')) {
+            foreach ($videoClaims as $vc) {
+                $checked[] = $this->enforceClaim([
+                    'ide_id' => 'VIDEO',
+                    'klaim' => $vc,
+                    'status' => 'perlu_cek',
+                    'alasan' => 'Klaim terdeteksi di video yang diupload.',
+                    'sumber' => 'tidak ada',
+                ], $facts['ada_klaim_resmi'], $forbidden);
+            }
+        }
+
+        // Klaim ide yang terlewat tetap diperiksa sistem supaya tidak lolos tanpa cek.
         foreach ($ideas as $idea) {
             $has = collect($checked)->contains(fn ($c) => $c['ide_id'] === $idea['id']);
             if ($has) {
@@ -617,7 +690,8 @@ class PipelineService
      */
     private function runNara(AiMarketingJob $job, array $settings): array
     {
-        $raka = (array) ($job->latestStep('raka')?->output['ide'] ?? []);
+        $rakaOut = (array) ($job->latestStep('raka')?->output ?? []);
+        $raka = (array) ($rakaOut['ide'] ?? []);
         $cleo = $job->latestStep('cleo')?->output ?? [];
         $passedIds = (array) ($cleo['ide_lolos'] ?? []);
         $selected = array_slice(array_values(array_filter($raka, fn ($i) => in_array($i['id'] ?? '', $passedIds, true))), 0, $this->contentCount($job));
@@ -627,13 +701,14 @@ class PipelineService
         }
 
         $ids = array_column($selected, 'id');
-        $claims = array_values(array_filter((array) ($cleo['klaim'] ?? []), fn ($c) => in_array($c['ide_id'] ?? '', $ids, true)));
+        $claims = array_values(array_filter((array) ($cleo['klaim'] ?? []), fn ($c) => in_array($c['ide_id'] ?? '', [...$ids, 'VIDEO'], true)));
         $feedback = array_values(array_filter(array_map('strval', (array) (($job->flags ?? [])['nara_feedback'] ?? []))));
         $previous = $feedback !== [] ? $job->latestStep('nara')?->output['konten'] ?? null : null;
 
         $payload = [
             'brief' => $this->briefForAi($job),
             'profil_brand' => $this->config->brand(),
+            ...($job->isVideoMode() ? ['analisis_video_awal' => $rakaOut['analisis_video'] ?? null] : []),
             'ide' => $selected,
             'klaim_diperiksa_cleo' => $claims,
             'contoh_gaya_konten_disetujui' => $this->context->approvedLibrary($job->id, 2),
@@ -709,6 +784,7 @@ class PipelineService
         $payload = [
             'brief' => $this->briefForAi($job),
             'profil_brand' => $this->config->brand(),
+            ...($job->isVideoMode() ? ['analisis_video_awal' => $job->latestStep('raka')?->output['analisis_video'] ?? null] : []),
             'batas_lolos' => $threshold,
             'konten' => $content,
         ];
@@ -833,7 +909,25 @@ class PipelineService
             }
         }
 
+        $videoAnalysis = $job->isVideoMode() ? ($job->latestStep('raka')?->output['analisis_video'] ?? null) : null;
+        if (is_array($videoAnalysis)) {
+            $spokenClaims = implode("\n", array_map('strval', (array) ($videoAnalysis['klaim_terdeteksi'] ?? [])));
+            if ($spokenClaims !== '') {
+                foreach ($this->guard->scan($spokenClaims, $forbidden) as $f) {
+                    $system[] = [
+                        'ide_id' => 'VIDEO',
+                        'tingkat' => 'sedang',
+                        'bagian' => 'Video yang diupload',
+                        'temuan' => "Di video mentah terdapat frasa \"{$f['phrase']}\" ({$f['reason']})",
+                        'saran' => 'Wajib potong atau bisukan ucapan/teks layar tersebut pada video sebelum tayang; gunakan naskah revisi Nara.',
+                        'oleh' => 'sistem',
+                    ];
+                }
+            }
+        }
+
         $payload = [
+            ...($videoAnalysis !== null ? ['analisis_video_awal' => $videoAnalysis] : []),
             'konten' => $content,
             'catatan_cleo' => $cleo,
             'kata_terlarang_brand' => $brand['kata_terlarang'],
@@ -843,7 +937,7 @@ class PipelineService
 
         $res = $this->call('ari', $job, $settings, "Data dalam JSON:\n".$this->json($payload)."\n\nLakukan audit akhir.");
 
-        $ids = array_column($content, 'ide_id');
+        $ids = [...array_column($content, 'ide_id'), ...($videoAnalysis !== null ? ['VIDEO'] : [])];
         $findings = [];
         foreach (array_slice((array) ($res['data']['temuan'] ?? []), 0, 15) as $t) {
             if (! is_array($t) || trim((string) ($t['temuan'] ?? '')) === '') {
@@ -899,19 +993,60 @@ class PipelineService
 
     /**
      * @param  array<string, mixed>  $settings
+     * @param  list<array<string, mixed>>|null  $mediaParts
      * @return array{data: array<string, mixed>, tokens: int, model: string}
      */
-    private function call(string $agent, AiMarketingJob $job, array $settings, string $prompt): array
+    private function call(string $agent, AiMarketingJob $job, array $settings, string $prompt, ?array $mediaParts = null): array
     {
+        $mode = $job->isVideoMode() ? AiMarketingJob::MODE_VIDEO : AiMarketingJob::MODE_IDE;
+
         return $this->ai->structured(
-            AgentPrompts::system($agent, $this->config->brand(), (int) $settings['qc_threshold']),
+            AgentPrompts::system($agent, $this->config->brand(), (int) $settings['qc_threshold'], $mode),
             $prompt,
-            AgentPrompts::schema($agent),
+            AgentPrompts::schema($agent, $mode),
             'ai_marketing.'.$agent,
-            AgentPrompts::maxTokens($agent, $this->contentCount($job)),
+            AgentPrompts::maxTokens($agent, $this->contentCount($job), $mode),
             $settings['models'][$agent] ?: null,
             $job->created_by,
+            $mediaParts,
         );
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function ensureVideoMediaPart(AiMarketingJob $job): array
+    {
+        if (! $job->video_path) {
+            throw new RuntimeException('Video untuk dianalisis tidak ditemukan.');
+        }
+
+        $expires = $job->gemini_file_expires_at;
+        if ($job->gemini_file_uri && $expires !== null && $expires->gt(now()->addMinutes(5))) {
+            return [[
+                'fileData' => [
+                    'mimeType' => $job->video_mime ?: 'video/mp4',
+                    'fileUri' => $job->gemini_file_uri,
+                ],
+            ]];
+        }
+
+        $uploaded = $this->ai->uploadGeminiFile(
+            $job->video_path,
+            (string) ($job->video_mime ?: 'video/mp4'),
+            $job->video_name,
+        );
+
+        $job->forceFill([
+            'gemini_file_uri' => $uploaded['uri'],
+            'gemini_file_name' => $uploaded['name'],
+            'gemini_file_expires_at' => $uploaded['expiresAt'] ? Carbon::parse($uploaded['expiresAt']) : now()->addHours(47),
+        ])->save();
+
+        return [[
+            'fileData' => [
+                'mimeType' => $uploaded['mimeType'],
+                'fileUri' => $uploaded['uri'],
+            ],
+        ]];
     }
 
     /**
@@ -956,18 +1091,193 @@ class PipelineService
         return max(1, min(3, (int) ($job->brief['jumlah_konten'] ?? 2)));
     }
 
+    /**
+     * Hitung KPI & status Evaluasi Social Media Objective: Conversion dari input mentah opsional.
+     *
+     * @param  array<string, mixed>|null  $raw
+     * @return array<string, mixed>|null
+     */
+    public static function computeConversionEvaluation(?array $raw): ?array
+    {
+        if (! is_array($raw)) {
+            return null;
+        }
+
+        $intVal = static function (string $key) use ($raw): ?int {
+            if (! array_key_exists($key, $raw) || $raw[$key] === null || $raw[$key] === '') {
+                return null;
+            }
+
+            return max(0, (int) round((float) $raw[$key]));
+        };
+        $floatVal = static function (string $key) use ($raw): ?float {
+            if (! array_key_exists($key, $raw) || $raw[$key] === null || $raw[$key] === '') {
+                return null;
+            }
+
+            return max(0.0, (float) $raw[$key]);
+        };
+
+        $impressions = $intVal('impressions');
+        $linkClicks = $intVal('link_clicks');
+        $lpv = $intVal('landing_page_views');
+        $conversions = $intVal('conversions');
+        $adSpend = $intVal('ad_spend');
+        $revenue = $intVal('revenue');
+
+        if (
+            $impressions === null
+            && $linkClicks === null
+            && $lpv === null
+            && $conversions === null
+            && $adSpend === null
+            && $revenue === null
+        ) {
+            return null;
+        }
+
+        $targetLinkClicks = $intVal('target_link_clicks') ?? 1500;
+        $targetConversions = $intVal('target_conversions') ?? 100;
+        $targetCvr = round($floatVal('target_cvr') ?? 5.0, 1);
+        $targetCpa = $intVal('target_cpa') ?? 30000;
+        $targetRoas = round($floatVal('target_roas') ?? 3.0, 1);
+
+        $cvr = ($linkClicks !== null && $linkClicks > 0 && $conversions !== null)
+            ? round(($conversions / $linkClicks) * 100, 1)
+            : null;
+        $cpa = ($conversions !== null && $conversions > 0 && $adSpend !== null)
+            ? (int) round($adSpend / $conversions)
+            : null;
+        $roas = ($adSpend !== null && $adSpend > 0 && $revenue !== null)
+            ? round($revenue / $adSpend, 1)
+            : null;
+        $ctr = ($impressions !== null && $impressions > 0 && $linkClicks !== null)
+            ? round(($linkClicks / $impressions) * 100, 2)
+            : null;
+
+        $fmtInt = static fn (int $n): string => number_format($n, 0, ',', '.');
+        $fmtDec = static fn (float $n, int $dec = 1): string => rtrim(rtrim(number_format($n, $dec, ',', '.'), '0'), ',');
+
+        $rows = [
+            [
+                'key' => 'link_clicks',
+                'kpi' => 'Link Clicks',
+                'hasil' => $linkClicks !== null ? $fmtInt($linkClicks) : '-',
+                'target' => '≥ '.$fmtInt($targetLinkClicks),
+                'evaluasi' => $linkClicks === null ? 'Belum diisi' : ($linkClicks >= $targetLinkClicks ? 'Tercapai' : 'Perlu Optimasi'),
+                'tone' => $linkClicks === null ? 'neutral' : ($linkClicks >= $targetLinkClicks ? 'ok' : 'warn'),
+                'rumus' => 'Jumlah klik pada link di bio, caption, CTA, atau iklan',
+            ],
+            [
+                'key' => 'landing_page_views',
+                'kpi' => 'Landing Page Views',
+                'hasil' => $lpv !== null ? $fmtInt($lpv).' kunjungan' : '-',
+                'target' => $linkClicks !== null && $linkClicks > 0 ? '≥ '.$fmtInt((int) round($linkClicks * 0.7)) : 'Selaras klik',
+                'evaluasi' => $lpv === null ? 'Belum diisi' : ($linkClicks !== null && $linkClicks > 0 && $lpv >= (int) round($linkClicks * 0.7) ? 'Tercapai' : ($linkClicks !== null && $linkClicks > 0 ? 'Perlu Optimasi' : 'Tercatat')),
+                'tone' => $lpv === null ? 'neutral' : ($linkClicks !== null && $linkClicks > 0 && $lpv < (int) round($linkClicks * 0.7) ? 'warn' : 'ok'),
+                'rumus' => 'Jumlah kunjungan ke halaman tujuan (landing page)',
+            ],
+            [
+                'key' => 'conversions',
+                'kpi' => 'Conversion',
+                'hasil' => $conversions !== null ? $fmtInt($conversions) : '-',
+                'target' => '≥ '.$fmtInt($targetConversions),
+                'evaluasi' => $conversions === null ? 'Belum diisi' : ($conversions >= $targetConversions ? 'Tercapai' : 'Perlu Optimasi'),
+                'tone' => $conversions === null ? 'neutral' : ($conversions >= $targetConversions ? 'ok' : 'warn'),
+                'rumus' => 'Jumlah tindakan sesuai tujuan (pembelian, registrasi, pemesanan)',
+            ],
+            [
+                'key' => 'cvr',
+                'kpi' => 'CVR',
+                'hasil' => $cvr !== null ? $fmtDec($cvr, 1).'%' : '-',
+                'target' => '≥ '.$fmtDec($targetCvr, 1).'%',
+                'evaluasi' => $cvr === null ? 'Belum diisi' : ($cvr >= $targetCvr ? 'Tercapai' : 'Perlu Optimasi'),
+                'tone' => $cvr === null ? 'neutral' : ($cvr >= $targetCvr ? 'ok' : 'warn'),
+                'rumus' => '(Conversion ÷ Total Link Clicks) × 100%',
+            ],
+            [
+                'key' => 'cpa',
+                'kpi' => 'CPA',
+                'hasil' => $cpa !== null ? 'Rp '.$fmtInt($cpa) : '-',
+                'target' => '≤ Rp '.$fmtInt($targetCpa),
+                'evaluasi' => $cpa === null ? 'Belum diisi' : ($cpa <= $targetCpa ? 'Sesuai' : 'Perlu Optimasi'),
+                'tone' => $cpa === null ? 'neutral' : ($cpa <= $targetCpa ? 'ok' : 'warn'),
+                'rumus' => 'Total Biaya Iklan ÷ Conversion',
+            ],
+            [
+                'key' => 'roas',
+                'kpi' => 'ROAS',
+                'hasil' => $roas !== null ? $fmtDec($roas, 1) : '-',
+                'target' => '≥ '.$fmtDec($targetRoas, 1),
+                'evaluasi' => $roas === null ? 'Belum diisi' : ($roas >= $targetRoas ? 'Tercapai' : 'Perlu Optimasi'),
+                'tone' => $roas === null ? 'neutral' : ($roas >= $targetRoas ? 'ok' : 'warn'),
+                'rumus' => 'Total Pendapatan ÷ Total Biaya Iklan',
+            ],
+            [
+                'key' => 'ctr',
+                'kpi' => 'CTR',
+                'hasil' => $ctr !== null ? $fmtDec($ctr, 2).'%' : '-',
+                'target' => '≥ 1,0%',
+                'evaluasi' => $ctr === null ? 'Belum diisi' : ($ctr >= 1.0 ? 'Tercapai' : 'Perlu Optimasi'),
+                'tone' => $ctr === null ? 'neutral' : ($ctr >= 1.0 ? 'ok' : 'warn'),
+                'rumus' => '(Link Clicks ÷ Impressions) × 100%',
+            ],
+        ];
+
+        $filledParts = array_values(array_filter(array_map(
+            static fn (array $r): ?string => $r['hasil'] !== '-' ? "{$r['kpi']}: {$r['hasil']} (Target {$r['target']} -> {$r['evaluasi']})" : null,
+            $rows,
+        )));
+
+        return [
+            'inputs' => [
+                'impressions' => $impressions,
+                'link_clicks' => $linkClicks,
+                'landing_page_views' => $lpv,
+                'conversions' => $conversions,
+                'ad_spend' => $adSpend,
+                'revenue' => $revenue,
+            ],
+            'targets' => [
+                'target_link_clicks' => $targetLinkClicks,
+                'target_conversions' => $targetConversions,
+                'target_cvr' => $targetCvr,
+                'target_cpa' => $targetCpa,
+                'target_roas' => $targetRoas,
+            ],
+            'metrics' => [
+                'cvr' => $cvr,
+                'cpa' => $cpa,
+                'roas' => $roas,
+                'ctr' => $ctr,
+            ],
+            'rows' => $rows,
+            'summary_text' => implode('; ', $filledParts),
+        ];
+    }
+
     /** @return array<string, mixed> */
     private function briefForAi(AiMarketingJob $job): array
     {
         $brief = (array) $job->brief;
 
-        return [
+        $data = [
             'produk_fokus' => $brief['produk'] ?? 'Semua produk, pilih yang paling cocok',
             'tujuan' => self::GOALS[$brief['tujuan'] ?? ''] ?? 'Mendorong penjualan',
             'platform' => self::PLATFORMS[$brief['platform'] ?? ''] ?? 'TikTok',
             'jumlah_konten' => $this->contentCount($job),
             'catatan' => ($brief['catatan'] ?? '') !== '' ? $brief['catatan'] : 'tidak ada',
         ];
+        if (is_array($brief['kpi_conversion'] ?? null)) {
+            $data['evaluasi_kpi_conversion'] = [
+                'ringkasan' => $brief['kpi_conversion']['summary_text'] ?? '',
+                'inputs' => $brief['kpi_conversion']['inputs'] ?? [],
+                'metrics' => $brief['kpi_conversion']['metrics'] ?? [],
+                'targets' => $brief['kpi_conversion']['targets'] ?? [],
+            ];
+        }
+
+        return $data;
     }
 
     public function headline(AiMarketingJob $job): string
@@ -975,6 +1285,10 @@ class PipelineService
         $first = trim((string) (($job->flags ?? [])['judul'] ?? ''));
         if ($first !== '') {
             return mb_substr($first, 0, 120);
+        }
+
+        if ($job->isVideoMode()) {
+            return 'Analisis Video: '.mb_substr((string) ($job->video_name ?: ($job->brief['produk'] ?? 'Konten')), 0, 100);
         }
 
         $brief = (array) $job->brief;
@@ -989,17 +1303,35 @@ class PipelineService
     private function deliver(AiMarketingJob $job, ?User $actor, ?string $warning = null): void
     {
         $content = (array) ($job->latestStep('nara')?->output['konten'] ?? []);
+        $rakaVideo = $job->isVideoMode() ? ($job->latestStep('raka')?->output['analisis_video'] ?? null) : null;
         $tara = $job->latestStep('tara');
         $ari = $job->latestStep('ari');
         $recipient = $job->recipient;
         $creator = $job->creator;
         $today = now(self::TZ)->toDateString();
         $first = (string) ($content[0]['judul'] ?? 'Konten AI');
+        $prefix = $job->isVideoMode() ? 'Analisis Video' : 'Konten AI';
         $title = count($content) > 1
-            ? 'Konten AI, '.count($content).' skrip: '.mb_substr($first, 0, 110)
-            : 'Konten AI: '.mb_substr($first, 0, 130);
+            ? "{$prefix}, ".count($content).' skrip: '.mb_substr($first, 0, 110)
+            : "{$prefix}: ".mb_substr($first, 0, 130);
 
-        $lines = ["Dari Tim AI Marketing, pekerjaan #{$job->id}. Skrip lengkap dan arahan gambar per adegan ada di tautan sumber tugas ini."];
+        $lines = ["Dari Tim AI Marketing, pekerjaan #{$job->id}. Hasil lengkap dan arahan gambar per adegan ada di tautan sumber tugas ini."];
+        if (is_array($rakaVideo)) {
+            $lines[] = '';
+            $convNote = is_array($rakaVideo['evaluasi_konversi'] ?? null)
+                ? ' Skor konversi: '.($rakaVideo['evaluasi_konversi']['skor_kesiapan_konversi'] ?? '-').'/100.'
+                : '';
+            $lines[] = 'Skor video awal: '.($rakaVideo['skor_awal'] ?? '-').'/100.'.$convNote.' Hook 3 detik: '.mb_substr((string) ($rakaVideo['hook_3_detik'] ?? '-'), 0, 220);
+            $fixes = array_slice((array) ($rakaVideo['saran_perbaikan'] ?? []), 0, 3);
+            if ($fixes !== []) {
+                $lines[] = 'Perbaikan video utama: '.implode('; ', $fixes);
+            }
+        }
+        $kpiConv = is_array(($job->brief ?? [])['kpi_conversion'] ?? null) ? ($job->brief['kpi_conversion']['summary_text'] ?? '') : '';
+        if ($kpiConv !== '') {
+            $lines[] = '';
+            $lines[] = 'Evaluasi KPI Conversion: '.mb_substr((string) $kpiConv, 0, 400);
+        }
         if ($warning !== null && $warning !== '') {
             $lines[] = '';
             $lines[] = 'PERHATIAN: dikirim tanpa lolos pemeriksaan tim. '.$warning;
@@ -1021,6 +1353,15 @@ class PipelineService
         $check = array_values(array_map('strval', (array) ($ari?->output['klaim_perlu_cek_dipakai'] ?? [])));
         if ($check !== []) {
             $lines[] = 'Klaim yang perlu dicek sebelum tayang: '.implode('; ', $check);
+        }
+        $videoNotes = collect((array) ($ari?->output['temuan'] ?? []))
+            ->where('ide_id', 'VIDEO')
+            ->pluck('temuan')
+            ->filter()
+            ->values()
+            ->all();
+        if ($videoNotes !== []) {
+            $lines[] = 'Perhatian di video mentah (wajib dipotong/diubah sebelum tayang): '.implode('; ', $videoNotes);
         }
         $lines[] = 'Skor kualitas Tara: '.($tara?->score ?? '-').' dari 100. Audit Ari: '.($ari === null ? 'belum ada' : ($ari->passed ? 'lolos' : 'ada temuan')).'.';
 

@@ -13,6 +13,10 @@ class DailyTaskMessage extends Model
     protected $fillable = [
         'daily_task_id',
         'user_id',
+        'reply_to_message_id',
+        'routed_task_id',
+        'routed_scope',
+        'routed_category',
         'message',
         'forwarded_from',
         'message_type',
@@ -30,6 +34,7 @@ class DailyTaskMessage extends Model
     protected function casts(): array
     {
         return [
+            'routed_task_id' => 'integer',
             'attachment_size' => 'integer',
             'is_proof' => 'boolean',
             'is_daily_note' => 'boolean',
@@ -44,10 +49,22 @@ class DailyTaskMessage extends Model
         return $this->belongsTo(DailyTask::class, 'daily_task_id');
     }
 
+    /** @return BelongsTo<DailyTask, $this> */
+    public function routedTask(): BelongsTo
+    {
+        return $this->belongsTo(DailyTask::class, 'routed_task_id');
+    }
+
     /** @return BelongsTo<User, $this> */
     public function sender(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /** @return BelongsTo<DailyTaskMessage, $this> */
+    public function replyTo(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'reply_to_message_id');
     }
 
     /** @return BelongsTo<User, $this> */

@@ -6,6 +6,7 @@ import {
     ChevronDown,
     CircleAlert,
     ClipboardList,
+    Film,
     KeyRound,
     Presentation,
     Send,
@@ -66,7 +67,9 @@ type PageProps = SharedProps & {
     recipients: RecipientOption[];
     defaultRecipient: number | null;
     aiReady: boolean;
+    aiProvider?: string;
     defaultModel: string;
+    maxDirectUploadBytes?: number;
     usage: { today: number; limit: number };
     readiness: {
         brand: boolean;
@@ -165,8 +168,11 @@ function JobRow({ job }: { job: JobSummary }) {
             >
                 <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                        <p className="line-clamp-2 text-[13.5px] leading-snug font-semibold text-text-primary">
-                            {job.title}
+                        <p className="flex items-center gap-1.5 line-clamp-2 text-[13.5px] leading-snug font-semibold text-text-primary">
+                            {job.mode === "video" ? (
+                                <Film className="h-3.5 w-3.5 shrink-0 text-navy" />
+                            ) : null}
+                            <span className="truncate">{job.title}</span>
                         </p>
                         <p className="mt-0.5 truncate text-xs text-text-muted">
                             {[
@@ -274,7 +280,9 @@ export default function AiMarketingIndex() {
         recipients,
         defaultRecipient,
         aiReady,
+        aiProvider = "gemini",
         defaultModel,
+        maxDirectUploadBytes,
         usage,
         readiness,
         brand,
@@ -285,6 +293,7 @@ export default function AiMarketingIndex() {
     const [briefTarget, setBriefTarget] = useState<AgentKey | null>(
         access.run ? preselect : null,
     );
+    const [briefMode, setBriefMode] = useState<"ide" | "video">("ide");
     const [showBrand, setShowBrand] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const hasRunning = jobs.some((j) => j.status === "running");
@@ -305,8 +314,15 @@ export default function AiMarketingIndex() {
         return () => window.clearInterval(id);
     }, [hasRunning]);
 
-    const start = (target: AgentKey) =>
-        access.run ? setBriefTarget(target) : requestAccess("ai_marketing.run");
+    const start = (target: AgentKey, mode: "ide" | "video" = "ide") => {
+        if (!access.run) {
+            requestAccess("ai_marketing.run");
+
+            return;
+        }
+        setBriefMode(mode);
+        setBriefTarget(target);
+    };
 
     const changeFilter = (key: FilterKey) =>
         router.get("/ai-marketing", key === "semua" ? {} : { status: key }, {
@@ -337,7 +353,15 @@ export default function AiMarketingIndex() {
                             ) : null}
                             <button
                                 type="button"
-                                onClick={() => start("ari")}
+                                onClick={() => start("ari", "video")}
+                                className={btn.secondary}
+                            >
+                                <Film />
+                                Analisis video
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => start("ari", "ide")}
                                 className={btn.primary}
                             >
                                 <Sparkles />
@@ -683,15 +707,18 @@ export default function AiMarketingIndex() {
 
             {briefTarget ? (
                 <BriefPanel
-                    key={briefTarget}
+                    key={`${briefTarget}-${briefMode}`}
                     agents={agents}
                     products={products}
                     goals={goals}
                     platforms={platforms}
                     initialTarget={briefTarget}
+                    initialMode={briefMode}
                     canDemo={access.demo}
                     usage={usage}
                     aiReady={aiReady}
+                    aiProvider={aiProvider}
+                    maxDirectUploadBytes={maxDirectUploadBytes}
                     readiness={readiness}
                     recipients={recipients}
                     defaultRecipient={defaultRecipient}

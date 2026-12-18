@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ChannelCode;
-use App\Enums\Permission;
 use App\Enums\UserRole;
 use App\Models\AffiliateForm;
 use App\Models\AffiliateSubmission;
@@ -13,6 +12,7 @@ use App\Models\ChannelListing;
 use App\Models\ContentPost;
 use App\Models\MasterSku;
 use App\Models\TikTokAffiliateOrder;
+use App\Models\User;
 use App\Services\AffiliateFormService;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\CrmSettingsService;
@@ -22,8 +22,10 @@ use App\Support\XlsxWriter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -63,7 +65,8 @@ class AffiliateHubController extends Controller
 
         $user = $request->user();
         $isOwnerOrAdmin = in_array($user?->userRole(), [UserRole::Owner, UserRole::Administrator], true);
-        $canManage = $isOwnerOrAdmin || ($user?->hasPermission(Permission::AffiliateFormsEdit) ?? false);
+        // Semua Karyawan boleh membuat dan mengubah formulir. Hapus formulir tetap Owner dan Admin.
+        $canManage = self::canEdit($user);
 
         $forms = AffiliateForm::query()
             ->withCount('submissions')
@@ -466,7 +469,27 @@ class AffiliateHubController extends Controller
             'status' => ['required', Rule::in(array_keys(AffiliateSubmission::STATUSES))],
             'internal_notes' => ['nullable', 'string', 'max:1000'],
             'answers' => ['nullable', 'array'],
+            // SS profil TikTok: tambah gambar baru dan pilih gambar lama yang dihapus.
+            'screenshots' => ['nullable', 'array', 'max:'.self::MAX_SCREENSHOTS],
+            'screenshots.*' => ['file', 'mimes:jpg,jpeg,png,webp,gif,heic,heif', 'max:'.self::SCREENSHOT_MAX_KB],
+            'remove_screenshots' => ['nullable', 'array'],
+            'remove_screenshots.*' => ['string', 'max:40'],
+        ], [
+            'screenshots.max' => 'Maksimal '.self::MAX_SCREENSHOTS.' SS profil TikTok untuk satu affiliate.',
+            'screenshots.*.mimes' => 'SS profil TikTok harus berupa gambar JPG, PNG, WEBP, GIF, atau HEIC.',
+            'screenshots.*.max' => 'Ukuran satu SS maksimal '.(self::SCREENSHOT_MAX_KB / 1024).' MB.',
+            'screenshots.*.uploaded' => 'SS gagal terunggah. Coba gambar yang lebih kecil.',
         ]);
+
+        $shots = $this->syncScreenshots(
+            $submission,
+            $request->user(),
+            (array) ($validated['remove_screenshots'] ?? []),
+            (array) $request->file('screenshots', []),
+        );
+        if ($shots === null) {
+            return back()->withErrors(['screenshots' => 'Maksimal '.self::MAX_SCREENSHOTS.' SS profil TikTok untuk satu affiliate. Hapus yang lama dulu.']);
+        }
 
         $answers = is_array($submission->answers) ? $submission->answers : [];
         if (is_array($validated['answers'] ?? null)) {
@@ -500,6 +523,7 @@ class AffiliateHubController extends Controller
             'status' => $validated['status'],
             'internal_notes' => isset($validated['internal_notes']) && trim((string) $validated['internal_notes']) !== '' ? trim((string) $validated['internal_notes']) : null,
             'answers' => $answers,
+            'tiktok_screenshots' => $shots !== [] ? $shots : null,
             'updated_by' => $request->user()?->id,
         ]);
 
@@ -520,10 +544,28 @@ class AffiliateHubController extends Controller
         return back()->with('success', "Data affiliate \"{$submission->full_name}\" berhasil diperbarui.");
     }
 
+    /** Tampilkan SS profil TikTok. Hanya untuk pengguna CRM yang sudah login. */
+    public function showScreenshot(AffiliateSubmission $submission, string $shot): BinaryFileResponse
+    {
+        $found = collect(is_array($submission->tiktok_screenshots) ? $submission->tiktok_screenshots : [])
+            ->first(fn ($s): bool => is_array($s) && ($s['id'] ?? null) === $shot);
+        $path = is_array($found) ? (string) ($found['path'] ?? '') : '';
+        if ($path === '' || ! str_starts_with($path, "affiliate-screenshots/{$submission->id}/") || ! Storage::disk('local')->exists($path)) {
+            abort(404);
+        }
+
+        return response()->file(Storage::disk('local')->path($path), [
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, max-age=3600',
+        ]);
+    }
+
     public function destroySubmission(AffiliateSubmission $submission): RedirectResponse
     {
         $name = $submission->full_name;
+        $submissionId = $submission->id;
         $submission->delete();
+        Storage::disk('local')->deleteDirectory("affiliate-screenshots/{$submissionId}");
 
         return back()->with('success', "Data affiliate \"{$name}\" telah dihapus.");
     }
@@ -615,6 +657,51 @@ class AffiliateHubController extends Controller
     /**
      * @return array<string, mixed>
      */
+    private const MAX_SCREENSHOTS = AffiliateFormService::MAX_SCREENSHOTS;
+
+    private const SCREENSHOT_MAX_KB = AffiliateFormService::SCREENSHOT_MAX_KB;
+
+    /** Owner, Administrator, dan semua Karyawan boleh mengubah data dan formulir affiliate. */
+    private static function canEdit(?User $user): bool
+    {
+        return in_array($user?->userRole(), [UserRole::Owner, UserRole::Administrator, UserRole::Karyawan], true);
+    }
+
+    /**
+     * Hapus SS yang dipilih lalu simpan SS baru. Hasilnya daftar SS terbaru,
+     * atau null bila jumlahnya melebihi batas.
+     *
+     * @param  list<string>  $removeIds
+     * @param  list<UploadedFile>  $files
+     * @return list<array<string, mixed>>|null
+     */
+    private function syncScreenshots(AffiliateSubmission $submission, ?User $user, array $removeIds, array $files): ?array
+    {
+        $current = collect(is_array($submission->tiktok_screenshots) ? $submission->tiktok_screenshots : [])
+            ->filter(fn ($s): bool => is_array($s) && isset($s['id']));
+        $keep = $current->reject(fn (array $s): bool => in_array($s['id'], $removeIds, true))->values();
+        if ($keep->count() + count($files) > self::MAX_SCREENSHOTS) {
+            return null;
+        }
+
+        foreach ($current->filter(fn (array $s): bool => in_array($s['id'], $removeIds, true)) as $old) {
+            $oldPath = (string) ($old['path'] ?? '');
+            if (str_starts_with($oldPath, "affiliate-screenshots/{$submission->id}/")) {
+                Storage::disk('local')->delete($oldPath);
+            }
+        }
+
+        $service = app(AffiliateFormService::class);
+        foreach ($files as $file) {
+            $entry = $service->storeScreenshot($submission, $file, $user?->id, (string) ($user?->name ?? 'Tim JUNSO'), 'crm');
+            if ($entry !== null) {
+                $keep->push($entry);
+            }
+        }
+
+        return $keep->values()->all();
+    }
+
     private function buildLivePayload(
         Request $request,
         AffiliateFormService $service,
@@ -622,6 +709,7 @@ class AffiliateHubController extends Controller
     ): array {
         $user = $request->user();
         $canManage = in_array($user?->userRole(), [UserRole::Owner, UserRole::Administrator], true);
+        $canEdit = self::canEdit($user);
         $canViewFinancials = $user?->userRole()?->canViewFinancialReports() ?? false;
 
         $selectedFormId = $request->integer('form_id');
@@ -641,7 +729,7 @@ class AffiliateHubController extends Controller
         $perSubLinks = $trackingPayload['per_submission'];
 
         $submissions = AffiliateSubmission::query()
-            ->with('form:id,slug,title')
+            ->with(['form:id,slug,title', 'editor:id,name'])
             ->when($selectedFormId > 0, fn ($q) => $q->where('affiliate_form_id', $selectedFormId))
             ->when($status !== 'all' && array_key_exists($status, AffiliateSubmission::STATUSES), fn ($q) => $q->where('status', $status))
             ->when($verify === 'verified', fn ($q) => $q->where('tiktok_verify_status', 'verified'))
@@ -690,6 +778,7 @@ class AffiliateHubController extends Controller
 
         return [
             'canManage' => $canManage,
+            'canEdit' => $canEdit,
             'canViewFinancials' => $canViewFinancials,
             'forms' => $this->mapForms($forms, $canManage),
             'submissions' => $submissions,

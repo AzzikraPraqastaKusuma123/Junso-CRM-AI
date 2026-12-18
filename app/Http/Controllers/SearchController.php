@@ -47,6 +47,7 @@ class SearchController extends Controller
         $groups[] = $this->products($like);
 
         if ($role === UserRole::Administrator) {
+            $groups[] = $this->teamRoomMessages($like);
             $groups[] = $this->syncLogs($like);
         }
 
@@ -67,6 +68,7 @@ class SearchController extends Controller
         $items = DailyTask::query()
             ->with('assignee:id,name')
             ->visibleTo($user)
+            ->regular()
             ->where(fn ($w) => $w->where('title', 'like', $like)->orWhere('description', 'like', $like))
             ->latest('updated_at')
             ->limit(self::PER_GROUP)
@@ -84,7 +86,7 @@ class SearchController extends Controller
     private function taskMessages(string $like, User $user): array
     {
         $items = DailyTaskMessage::query()
-            ->with(['task:id,title', 'sender:id,name'])
+            ->with(['task:id,title,is_system_room', 'sender:id,name'])
             ->whereHas('task', fn ($t) => $t->visibleTo($user))
             ->where(fn ($w) => $w->where('message', 'like', $like)->orWhere('attachment_name', 'like', $like))
             ->latest('id')
@@ -100,6 +102,27 @@ class SearchController extends Controller
             ->all();
 
         return $this->group('messages', 'Chat NOT', null, $items);
+    }
+
+    private function teamRoomMessages(string $like): array
+    {
+        $items = DailyTaskMessage::query()
+            ->with(['task:id,title,is_system_room', 'sender:id,name'])
+            ->whereHas('task', fn ($t) => $t->where('is_system_room', true))
+            ->where(fn ($w) => $w->where('message', 'like', $like)->orWhere('attachment_name', 'like', $like))
+            ->latest('id')
+            ->limit(self::PER_GROUP)
+            ->get()
+            ->filter(fn (DailyTaskMessage $m): bool => $m->task !== null)
+            ->map(fn (DailyTaskMessage $m): array => [
+                'title' => Str::limit((string) ($m->message ?: $m->attachment_name ?: 'Lampiran'), 90),
+                'subtitle' => ($m->sender?->name ?? 'Pengguna').' di Update Tim · '.$m->created_at?->timezone('Asia/Jakarta')->format('d M Y H:i'),
+                'href' => '/update-tim',
+            ])
+            ->values()
+            ->all();
+
+        return $this->group('messages', 'Chat Semua Orang', '/update-tim', $items);
     }
 
     private function orders(string $like, string $q): array

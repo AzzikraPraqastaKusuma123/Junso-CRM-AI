@@ -37,7 +37,8 @@ return new class extends Migration
             $table->string('forwarded_from', 200)->nullable()->after('message');
         });
 
-        // NOT lama yang ditujukan ke satu orang menjadi NOT pribadi untuk pembuat dan penerimanya.
+        // NOT lama tetap terbuka untuk semua tim seperti sebelumnya; salin penerimanya saja.
+        // Aturan NOT pribadi hanya berlaku untuk NOT baru yang dibuat setelah pembaruan ini.
         $now = now();
         DB::table('daily_tasks')->whereNotNull('assigned_to')->orderBy('id')->chunkById(500, function ($rows) use ($now): void {
             DB::table('daily_task_recipients')->insertOrIgnore($rows->map(fn ($t): array => [
@@ -46,7 +47,6 @@ return new class extends Migration
                 'created_at' => $now,
                 'updated_at' => $now,
             ])->all());
-            DB::table('daily_tasks')->whereIn('id', $rows->pluck('id'))->update(['is_private' => true]);
         });
     }
 

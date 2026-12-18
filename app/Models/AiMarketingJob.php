@@ -24,6 +24,10 @@ class AiMarketingJob extends Model
 
     public const STOPPED = 'stopped';
 
+    public const MODE_IDE = 'ide';
+
+    public const MODE_VIDEO = 'video';
+
     /** Status yang butuh tindakan manusia di Tim AI Marketing. */
     public const ATTENTION_STATUSES = [self::NEEDS_REVIEW, self::FAILED];
 
@@ -32,6 +36,14 @@ class AiMarketingJob extends Model
         'recipient_id',
         'master_sku_id',
         'brief',
+        'mode',
+        'video_path',
+        'video_name',
+        'video_mime',
+        'video_size',
+        'gemini_file_uri',
+        'gemini_file_name',
+        'gemini_file_expires_at',
         'target_agent',
         'status',
         'next_agent',
@@ -59,6 +71,8 @@ class AiMarketingJob extends Model
             'human_revisions' => 'integer',
             'ai_calls' => 'integer',
             'total_tokens' => 'integer',
+            'video_size' => 'integer',
+            'gemini_file_expires_at' => 'datetime',
             'decided_at' => 'datetime',
             'finished_at' => 'datetime',
         ];
@@ -102,6 +116,11 @@ class AiMarketingJob extends Model
     public function latestStep(string $agent): ?AiMarketingStep
     {
         return $this->steps()->where('agent', $agent)->where('status', 'done')->reorder()->orderByDesc('id')->first();
+    }
+
+    public function isVideoMode(): bool
+    {
+        return ($this->mode ?? self::MODE_IDE) === self::MODE_VIDEO;
     }
 
     public function isActive(): bool

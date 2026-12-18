@@ -1,10 +1,18 @@
-import { useForm } from "@inertiajs/react";
+import { router, useForm } from "@inertiajs/react";
 import {
     ArrowRightLeft,
+    Building2,
+    CalendarPlus,
     ClipboardPen,
+    Download,
+    FileSpreadsheet,
+    PackagePlus,
     Plus,
+    ShieldCheck,
     Store,
     Tent,
+    Upload,
+    Warehouse as WarehouseGlyph,
     X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -26,6 +34,8 @@ export type WarehouseStockRow = {
     sku: string;
     accurate_code: string | null;
     name: string;
+    category_name?: string | null;
+    is_sellable?: boolean;
     unit: string;
     cost_price: number | null;
     qty: Record<string, number>;
@@ -52,45 +62,177 @@ export type WarehouseStockData = {
     movements: WarehouseMovement[];
 };
 
+export type ValuationRow = {
+    id: number;
+    sku: string;
+    accurate_code: string;
+    name: string;
+    category_name: string | null;
+    is_sellable: boolean;
+    unit: string;
+    cost_price: number | null;
+    opening_qty: number;
+    opening_value: number | null;
+    in_qty: number;
+    in_value: number | null;
+    out_qty: number;
+    out_value: number | null;
+    closing_qty: number;
+    closing_value: number | null;
+};
+
+export type ValuationReportData = {
+    warehouse_id: number | null;
+    from: string;
+    to: string;
+    rows: ValuationRow[];
+    totals: {
+        opening_qty: number;
+        opening_value: number | null;
+        in_qty: number;
+        in_value: number | null;
+        out_qty: number;
+        out_value: number | null;
+        closing_qty: number;
+        closing_value: number | null;
+    };
+};
+
 const qtyFmt = (n: number) => n.toLocaleString("id-ID");
 
 function WarehouseIcon({ code }: { code: string }) {
-    const Icon = code === "event" ? Tent : Store;
+    if (code === "event") {
+        return <Tent className="h-4 w-4" />;
+    }
+    if (code === "online") {
+        return <Store className="h-4 w-4" />;
+    }
+    if (code === "pusat") {
+        return <WarehouseGlyph className="h-4 w-4" />;
+    }
 
-    return <Icon className="h-4 w-4" />;
+    return <Building2 className="h-4 w-4" />;
 }
 
 export function WarehouseStockPanel({
     data,
     canManage,
     canInput,
+    valuationReport,
+    valuationBasePath = "/inventory",
 }: {
     data: WarehouseStockData;
     canManage: boolean;
-    /** Input stok gudang hanya untuk Owner. */
+    /** Input barang, persediaan awal, stok gudang, & impor Excel Accurate (Owner atau Karyawan berizin stock.manage). */
     canInput: boolean;
+    valuationReport?: ValuationReportData;
+    valuationBasePath?: string;
 }) {
-    const [mode, setMode] = useState<"transfer" | "input" | null>(null);
+    const [mode, setMode] = useState<
+        "transfer" | "input" | "opening" | "new_item" | "import" | null
+    >(null);
+    const [viewMode, setViewMode] = useState<"matrix" | "valuation">("matrix");
     const [search, setSearch] = useState("");
+    const [groupFilter, setGroupFilter] = useState<
+        "all" | "sellable" | "material"
+    >("all");
     const showCost = data.total_value !== null;
+
+    const [valWh, setValWh] = useState<string>(
+        valuationReport?.warehouse_id ? String(valuationReport.warehouse_id) : "",
+    );
+    const [valFrom, setValFrom] = useState<string>(
+        valuationReport?.from ?? "",
+    );
+    const [valTo, setValTo] = useState<string>(valuationReport?.to ?? "");
+
+    const applyValuationFilter = (
+        nextWh = valWh,
+        nextFrom = valFrom,
+        nextTo = valTo,
+    ) => {
+        router.get(
+            valuationBasePath,
+            {
+                ...(nextWh ? { val_wh: nextWh } : {}),
+                ...(nextFrom ? { val_from: nextFrom } : {}),
+                ...(nextTo ? { val_to: nextTo } : {}),
+            },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    };
+
+    const valuationRows = useMemo(() => {
+        if (!valuationReport) {
+            return [];
+        }
+        const q = search.trim().toLowerCase();
+
+        return valuationReport.rows.filter((r) => {
+            if (groupFilter === "sellable" && r.is_sellable === false) {
+                return false;
+            }
+            if (groupFilter === "material" && r.is_sellable !== false) {
+                return false;
+            }
+            if (q === "") {
+                return true;
+            }
+
+            return (
+                r.name.toLowerCase().includes(q) ||
+                r.sku.toLowerCase().includes(q) ||
+                r.accurate_code.toLowerCase().includes(q) ||
+                (r.category_name ?? "").toLowerCase().includes(q)
+            );
+        });
+    }, [valuationReport, search, groupFilter]);
 
     const rows = useMemo(() => {
         const q = search.trim().toLowerCase();
-        if (q === "") {
-            return data.rows;
-        }
 
-        return data.rows.filter(
-            (r) =>
+        return data.rows.filter((r) => {
+            if (groupFilter === "sellable" && r.is_sellable === false) {
+                return false;
+            }
+            if (groupFilter === "material" && r.is_sellable !== false) {
+                return false;
+            }
+            if (q === "") {
+                return true;
+            }
+
+            return (
                 r.name.toLowerCase().includes(q) ||
                 r.sku.toLowerCase().includes(q) ||
-                (r.accurate_code ?? "").toLowerCase().includes(q),
-        );
-    }, [data.rows, search]);
+                (r.accurate_code ?? "").toLowerCase().includes(q) ||
+                (r.category_name ?? "").toLowerCase().includes(q)
+            );
+        });
+    }, [data.rows, search, groupFilter]);
 
     return (
         <div className="space-y-3.5">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50/70 px-3.5 py-2.5 text-xs text-teal-950">
+                <div className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-teal-700" />
+                    <span>
+                        <strong>
+                            Stok {data.warehouses.length} Gudang Internal &amp;
+                            Accurate
+                        </strong>{" "}
+                        (Junso Lt.2–Lt.5, Gudang Pusat / Kemasan, Gudang Online
+                        Shop, Gudang Acara) dikelola terpisah dan{" "}
+                        <strong>
+                            tidak mengubah data e-commerce Website junso.id,
+                            TikTok Shop, maupun Shopee
+                        </strong>
+                        .
+                    </span>
+                </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {data.warehouses.map((w) => (
                     <div
                         key={w.id}
@@ -121,20 +263,54 @@ export function WarehouseStockPanel({
             </div>
 
             <SectionCard
-                title="Kuantitas Barang per Gudang"
-                subtitle="Format sama dengan laporan Accurate. Penjualan marketplace memotong Toko Online, penjualan dan checkout acara memotong Acara Event."
+                title={
+                    viewMode === "valuation"
+                        ? "Nilai Persediaan Gudang"
+                        : "Kuantitas Barang per Gudang"
+                }
+                subtitle={
+                    viewMode === "valuation"
+                        ? "Laporan Persediaan Awal, Masuk, Keluar, dan Saldo Akhir (format Accurate, terpisah dari e-commerce)."
+                        : "Format sama dengan laporan Accurate. Mencakup Junso Lt.2 s/d Lt.5, Gudang Pusat / Kemasan, Gudang Online Shop, dan Gudang Acara."
+                }
                 action={
                     canManage || canInput ? (
                         <div className="flex flex-wrap gap-2">
                             {canInput && (
-                                <button
-                                    type="button"
-                                    onClick={() => setMode("input")}
-                                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
-                                >
-                                    <ClipboardPen className="h-3.5 w-3.5" />
-                                    Input stok gudang
-                                </button>
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={() => setMode("new_item")}
+                                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
+                                    >
+                                        <PackagePlus className="h-3.5 w-3.5 text-navy" />
+                                        Input barang baru
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setMode("opening")}
+                                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
+                                    >
+                                        <CalendarPlus className="h-3.5 w-3.5 text-indigo-700" />
+                                        Persediaan awal
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setMode("import")}
+                                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
+                                    >
+                                        <FileSpreadsheet className="h-3.5 w-3.5 text-teal-700" />
+                                        Impor Excel Accurate
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setMode("input")}
+                                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
+                                    >
+                                        <ClipboardPen className="h-3.5 w-3.5" />
+                                        Input stok gudang
+                                    </button>
+                                </>
                             )}
                             {canManage && (
                                 <button
@@ -150,15 +326,257 @@ export function WarehouseStockPanel({
                     ) : undefined
                 }
             >
-                <input
-                    type="search"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Cari nama barang atau kode"
-                    className="mb-3 h-9 w-full max-w-xs rounded-lg border border-border-subtle px-3 text-xs outline-none focus:border-navy"
-                />
+                {valuationReport && (
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-2">
+                        <div className="flex flex-wrap gap-1.5">
+                            <button
+                                type="button"
+                                onClick={() => setViewMode("matrix")}
+                                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                                    viewMode === "matrix"
+                                        ? "bg-navy text-white shadow-xs"
+                                        : "text-text-muted hover:text-text-primary"
+                                }`}
+                            >
+                                Stok per Gudang ({data.warehouses.length})
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setViewMode("valuation")}
+                                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                                    viewMode === "valuation"
+                                        ? "bg-navy text-white shadow-xs"
+                                        : "text-text-muted hover:text-text-primary"
+                                }`}
+                            >
+                                Nilai Persediaan (Awal · Masuk · Keluar · Akhir)
+                            </button>
+                        </div>
+
+                        {viewMode === "valuation" && (
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                                <select
+                                    value={valWh}
+                                    onChange={(e) => {
+                                        const v = e.target.value;
+                                        setValWh(v);
+                                        applyValuationFilter(v, valFrom, valTo);
+                                    }}
+                                    aria-label="Filter gudang Nilai Persediaan"
+                                    className="h-8 rounded-lg border border-border-subtle bg-surface px-2 text-xs outline-none focus:border-navy"
+                                >
+                                    <option value="">Semua Gudang</option>
+                                    {data.warehouses.map((w) => (
+                                        <option key={w.id} value={w.id}>
+                                            {w.name}
+                                        </option>
+                                    ))}
+                                </select>
+                                <input
+                                    type="date"
+                                    value={valFrom}
+                                    onChange={(e) => setValFrom(e.target.value)}
+                                    aria-label="Tanggal mulai Nilai Persediaan"
+                                    className="h-8 rounded-lg border border-border-subtle bg-surface px-2 text-xs outline-none focus:border-navy"
+                                />
+                                <span className="text-text-muted">s/d</span>
+                                <input
+                                    type="date"
+                                    value={valTo}
+                                    onChange={(e) => setValTo(e.target.value)}
+                                    aria-label="Tanggal akhir Nilai Persediaan"
+                                    className="h-8 rounded-lg border border-border-subtle bg-surface px-2 text-xs outline-none focus:border-navy"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        applyValuationFilter(
+                                            valWh,
+                                            valFrom,
+                                            valTo,
+                                        )
+                                    }
+                                    className="h-8 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-semibold text-navy hover:bg-surface-muted"
+                                >
+                                    Terapkan
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <input
+                        type="search"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder="Cari nama barang, kode, atau kategori"
+                        className="h-9 w-full max-w-xs rounded-lg border border-border-subtle px-3 text-xs outline-none focus:border-navy"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                        {(
+                            [
+                                ["all", "Semua Barang"],
+                                ["sellable", "Produk Jadi"],
+                                ["material", "Kemasan & Bahan"],
+                            ] as const
+                        ).map(([key, label]) => (
+                            <button
+                                key={key}
+                                type="button"
+                                onClick={() => setGroupFilter(key)}
+                                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                                    groupFilter === key
+                                        ? "border-navy bg-navy text-white"
+                                        : "border-border-subtle bg-surface text-text-muted hover:bg-surface-muted"
+                                }`}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                {viewMode === "valuation" && valuationReport ? (
+                    <div className="overflow-x-auto rounded-xl border border-border-subtle">
+                        <table className="w-full min-w-[780px] text-xs">
+                            <thead className="bg-surface-muted text-text-muted">
+                                <tr>
+                                    <th
+                                        rowSpan={2}
+                                        className="px-3 py-2 text-left font-semibold"
+                                    >
+                                        Nama Barang
+                                    </th>
+                                    <th
+                                        rowSpan={2}
+                                        className="border-l border-border-subtle px-3 py-2 text-left font-semibold"
+                                    >
+                                        Kode Barang
+                                    </th>
+                                    <th
+                                        colSpan={showCost ? 2 : 1}
+                                        className="border-l border-border-subtle px-3 py-2 text-center font-semibold text-text-primary"
+                                    >
+                                        Saldo Awal
+                                    </th>
+                                    <th
+                                        colSpan={showCost ? 2 : 1}
+                                        className="border-l border-border-subtle px-3 py-2 text-center font-semibold text-text-primary"
+                                    >
+                                        Masuk
+                                    </th>
+                                    <th
+                                        colSpan={showCost ? 2 : 1}
+                                        className="border-l border-border-subtle px-3 py-2 text-center font-semibold text-text-primary"
+                                    >
+                                        Keluar
+                                    </th>
+                                    <th
+                                        colSpan={showCost ? 2 : 1}
+                                        className="border-l border-border-subtle px-3 py-2 text-center font-semibold text-text-primary"
+                                    >
+                                        Saldo Akhir
+                                    </th>
+                                </tr>
+                                <tr className="border-t border-border-subtle">
+                                    {["awal", "masuk", "keluar", "akhir"].map(
+                                        (k) => (
+                                            <SubHeads
+                                                key={k}
+                                                showCost={showCost}
+                                                costLabel="Nilai"
+                                            />
+                                        ),
+                                    )}
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-border-subtle">
+                                {valuationRows.map((r) => (
+                                    <tr
+                                        key={r.id}
+                                        className="hover:bg-surface-muted/60"
+                                    >
+                                        <td className="px-3 py-2 font-medium text-text-primary">
+                                            {r.name}
+                                        </td>
+                                        <td className="border-l border-border-subtle px-3 py-2 font-mono text-[11px] text-text-muted">
+                                            {r.accurate_code}
+                                        </td>
+                                        <TotalCells
+                                            qty={r.opening_qty}
+                                            value={r.opening_value}
+                                            showCost={showCost}
+                                        />
+                                        <TotalCells
+                                            qty={r.in_qty}
+                                            value={r.in_value}
+                                            showCost={showCost}
+                                        />
+                                        <TotalCells
+                                            qty={r.out_qty}
+                                            value={r.out_value}
+                                            showCost={showCost}
+                                        />
+                                        <TotalCells
+                                            qty={r.closing_qty}
+                                            value={r.closing_value}
+                                            showCost={showCost}
+                                            strong
+                                        />
+                                    </tr>
+                                ))}
+                                {valuationRows.length === 0 && (
+                                    <tr>
+                                        <td
+                                            colSpan={99}
+                                            className="px-3 py-6 text-center text-text-muted"
+                                        >
+                                            Barang tidak ditemukan.
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                            <tfoot className="bg-surface-muted font-semibold text-text-primary">
+                                <tr>
+                                    <td colSpan={2} className="px-3 py-2">
+                                        Total Nama Barang
+                                    </td>
+                                    <TotalCells
+                                        qty={
+                                            valuationReport.totals.opening_qty
+                                        }
+                                        value={
+                                            valuationReport.totals.opening_value
+                                        }
+                                        showCost={showCost}
+                                    />
+                                    <TotalCells
+                                        qty={valuationReport.totals.in_qty}
+                                        value={valuationReport.totals.in_value}
+                                        showCost={showCost}
+                                    />
+                                    <TotalCells
+                                        qty={valuationReport.totals.out_qty}
+                                        value={valuationReport.totals.out_value}
+                                        showCost={showCost}
+                                    />
+                                    <TotalCells
+                                        qty={
+                                            valuationReport.totals.closing_qty
+                                        }
+                                        value={
+                                            valuationReport.totals.closing_value
+                                        }
+                                        showCost={showCost}
+                                    />
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                ) : (
                 <div className="overflow-x-auto rounded-xl border border-border-subtle">
-                    <table className="w-full min-w-[640px] text-xs">
+                    <table className="w-full min-w-[780px] text-xs">
                         <thead className="bg-surface-muted text-text-muted">
                             <tr>
                                 <th
@@ -204,6 +622,9 @@ export function WarehouseStockPanel({
                                         </p>
                                         <p className="text-[11px] text-text-muted">
                                             {r.accurate_code ?? r.sku}
+                                            {r.category_name
+                                                ? ` · ${r.category_name}`
+                                                : ""}
                                         </p>
                                     </td>
                                     {data.warehouses.map((w) => (
@@ -253,17 +674,18 @@ export function WarehouseStockPanel({
                         </tfoot>
                     </table>
                 </div>
+                )}
                 {showCost && (
                     <p className="mt-2 text-[11px] text-text-muted">
                         Total Biaya dihitung dari kuantitas dikali HPP barang
-                        yang tersimpan di CRM.
+                        yang tersimpan di CRM. Hanya terlihat oleh Owner.
                     </p>
                 )}
             </SectionCard>
 
             <SectionCard
-                title="Riwayat pindah dan input stok"
-                subtitle="20 catatan terakhir"
+                title="Riwayat pindah, input & impor gudang"
+                subtitle="25 catatan mutasi gudang fisik terakhir"
             >
                 {data.movements.length === 0 ? (
                     <p className="text-xs text-text-muted">
@@ -315,11 +737,30 @@ export function WarehouseStockPanel({
             {mode === "input" && canInput && (
                 <InputModal data={data} onClose={() => setMode(null)} />
             )}
+            {mode === "opening" && canInput && (
+                <OpeningStockModal data={data} onClose={() => setMode(null)} />
+            )}
+            {mode === "new_item" && canInput && (
+                <NewItemModal data={data} onClose={() => setMode(null)} />
+            )}
+            {mode === "import" && canInput && (
+                <ImportWarehouseModal
+                    warehouses={data.warehouses}
+                    showCost={showCost}
+                    onClose={() => setMode(null)}
+                />
+            )}
         </div>
     );
 }
 
-function SubHeads({ showCost }: { showCost: boolean }) {
+function SubHeads({
+    showCost,
+    costLabel = "Total Biaya",
+}: {
+    showCost: boolean;
+    costLabel?: string;
+}) {
     return (
         <>
             <th className="border-l border-border-subtle px-3 py-1.5 text-right font-medium">
@@ -327,7 +768,7 @@ function SubHeads({ showCost }: { showCost: boolean }) {
             </th>
             {showCost && (
                 <th className="px-3 py-1.5 text-right font-medium">
-                    Total Biaya
+                    {costLabel}
                 </th>
             )}
         </>
@@ -367,18 +808,24 @@ function TotalCells({
     qty,
     value,
     showCost,
+    strong = false,
 }: {
     qty: number;
     value: number | null;
     showCost: boolean;
+    strong?: boolean;
 }) {
+    const tone = qty === 0 ? "text-text-muted" : "text-text-primary";
+
     return (
         <>
-            <td className="border-l border-border-subtle px-3 py-2 text-right tabular-nums">
+            <td
+                className={`border-l border-border-subtle px-3 py-2 text-right tabular-nums ${tone} ${strong ? "font-semibold" : ""}`}
+            >
                 {qtyFmt(qty)}
             </td>
             {showCost && (
-                <td className="px-3 py-2 text-right tabular-nums">
+                <td className={`px-3 py-2 text-right tabular-nums ${tone}`}>
                     {formatRupiah(value ?? 0)}
                 </td>
             )}
@@ -442,14 +889,16 @@ function TransferModal({
     data: WarehouseStockData;
     onClose: () => void;
 }) {
-    const primary =
-        data.warehouses.find((w) => w.is_primary) ?? data.warehouses[0];
-    const other = data.warehouses.find((w) => w.id !== primary?.id) ?? primary;
+    const first = data.warehouses[0];
+    const second =
+        data.warehouses.find((w) => w.code === "online") ??
+        data.warehouses[1] ??
+        first;
     const firstSku = data.rows[0]?.id ?? 0;
 
     const form = useForm({
-        from_warehouse_id: primary?.id ?? 0,
-        to_warehouse_id: other?.id ?? 0,
+        from_warehouse_id: first?.id ?? 0,
+        to_warehouse_id: second?.id ?? 0,
         note: "",
         items: [{ master_sku_id: firstSku, qty: 1 }],
     });
@@ -497,7 +946,7 @@ function TransferModal({
             onClose={onClose}
             onSubmit={submit}
         >
-            <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_1fr] sm:items-end">
                 <label className="text-xs font-semibold text-text-primary">
                     Dari
                     <select
@@ -521,9 +970,10 @@ function TransferModal({
                     type="button"
                     onClick={swap}
                     aria-label="Tukar arah"
-                    className="mb-0.5 rounded-lg border border-border-subtle p-2 text-text-muted hover:bg-surface-muted"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle px-3 text-xs font-medium text-text-muted hover:bg-surface-muted sm:mb-0.5 sm:px-2"
                 >
                     <ArrowRightLeft className="h-3.5 w-3.5" />
+                    <span className="sm:hidden">Tukar gudang asal &amp; tujuan</span>
                 </button>
                 <label className="text-xs font-semibold text-text-primary">
                     Ke
@@ -551,8 +1001,11 @@ function TransferModal({
                     const have = available(it.master_sku_id);
 
                     return (
-                        <div key={idx} className="flex items-start gap-2">
-                            <div className="min-w-0 flex-1">
+                        <div
+                            key={idx}
+                            className="grid grid-cols-[1fr_auto] items-start gap-2 sm:flex"
+                        >
+                            <div className="col-span-2 min-w-0 sm:flex-1">
                                 <select
                                     value={it.master_sku_id}
                                     onChange={(e) =>
@@ -632,7 +1085,7 @@ function TransferModal({
                 <input
                     value={form.data.note}
                     onChange={(e) => form.setData("note", e.target.value)}
-                    placeholder="Contoh: bawa ke bazar Jakarta Fair"
+                    placeholder="Contoh: siapkan stok packing Gudang Online Shop atau bawa ke bazar"
                     maxLength={200}
                     className={`mt-1 ${fieldClass}`}
                 />
@@ -676,12 +1129,12 @@ function InputModal({
     const warehouse = data.warehouses.find((w) => w.id === warehouseId);
     const current = (row: WarehouseStockRow) =>
         warehouse ? (row.qty[warehouse.code] ?? 0) : 0;
-    // Total Biaya dan HPP hanya dikirim ke Owner. Form ini sendiri khusus Owner.
     const showCost = data.total_value !== null;
 
     const [counts, setCounts] = useState<Record<number, string>>({});
     const [costs, setCosts] = useState<Record<number, string>>({});
     const [adding, setAdding] = useState(false);
+    const [modalSearch, setModalSearch] = useState("");
     const form = useForm<{
         warehouse_id: number;
         note: string;
@@ -707,6 +1160,20 @@ function InputModal({
     const isChanged = (r: WarehouseStockRow) =>
         qtyOf(r) !== current(r) || costOf(r) !== null;
     const changed = data.rows.filter(isChanged);
+
+    const visibleRows = useMemo(() => {
+        const q = modalSearch.trim().toLowerCase();
+        if (q === "") {
+            return data.rows;
+        }
+
+        return data.rows.filter(
+            (r) =>
+                r.name.toLowerCase().includes(q) ||
+                r.sku.toLowerCase().includes(q) ||
+                (r.accurate_code ?? "").toLowerCase().includes(q),
+        );
+    }, [data.rows, modalSearch]);
 
     const switchWarehouse = (id: number) => {
         setWarehouseId(id);
@@ -738,21 +1205,20 @@ function InputModal({
             onSubmit={submit}
         >
             <p className="text-xs leading-relaxed text-text-muted">
-                Ketik angka dari laporan Accurate atau hitung fisik. Stok gudang
-                akan disamakan persis dengan Kuantitas yang Anda isi.
+                Pilih gudang lalu ketik jumlah fisik atau angka laporan Accurate.
                 {showCost &&
-                    " Kalau Total Biaya diisi, HPP barang dihitung otomatis dari Total Biaya dibagi Kuantitas."}{" "}
-                Kolom yang dikosongkan tidak diubah.
+                    " Kalau Total Biaya diisi, HPP dihitung otomatis dari Total Biaya dibagi Kuantitas."}{" "}
+                Data Website, TikTok Shop, dan Shopee tidak ikut berubah.
             </p>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-1.5">
                     {data.warehouses.map((w) => (
                         <button
                             key={w.id}
                             type="button"
                             onClick={() => switchWarehouse(w.id)}
-                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
                                 w.id === warehouseId
                                     ? "border-navy bg-navy text-white"
                                     : "border-border-subtle text-text-primary hover:bg-surface-muted"
@@ -773,10 +1239,25 @@ function InputModal({
                 </button>
             </div>
 
-            {adding && <NewItemForm onDone={() => setAdding(false)} />}
+            {adding && (
+                <NewItemForm
+                    warehouses={data.warehouses}
+                    showCost={showCost}
+                    defaultWarehouseId={warehouseId}
+                    onDone={() => setAdding(false)}
+                />
+            )}
+
+            <input
+                type="search"
+                value={modalSearch}
+                onChange={(e) => setModalSearch(e.target.value)}
+                placeholder="Filter barang di daftar..."
+                className={fieldClass}
+            />
 
             <div className="overflow-x-auto rounded-xl border border-border-subtle">
-                <table className="w-full min-w-[560px] text-xs">
+                <table className="w-full min-w-[540px] text-xs">
                     <thead className="bg-surface-muted text-text-muted">
                         <tr>
                             <th className="px-3 py-2 text-left font-semibold">
@@ -796,7 +1277,7 @@ function InputModal({
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-border-subtle">
-                        {data.rows.map((r) => {
+                        {visibleRows.map((r) => {
                             const cost = costOf(r);
                             const qty = qtyOf(r);
                             const newHpp =
@@ -885,13 +1366,6 @@ function InputModal({
                 />
             </label>
 
-            {warehouse?.is_primary && changed.length > 0 && (
-                <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                    Ini stok {warehouse.name}. Angka barunya akan ikut dikirim
-                    ke Shopee, TikTok dan website.
-                </p>
-            )}
-
             <ErrorLine errors={form.errors} />
 
             <div className="flex items-center justify-between gap-2">
@@ -919,19 +1393,481 @@ function InputModal({
     );
 }
 
+function NewItemModal({
+    data,
+    onClose,
+}: {
+    data: WarehouseStockData;
+    onClose: () => void;
+}) {
+    const showCost = data.total_value !== null;
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+            <div className="max-h-[90dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6">
+                <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+                    <div>
+                        <h2 className="text-base font-semibold text-text-primary">
+                            Input Barang Baru ke Gudang
+                        </h2>
+                        <p className="text-[11px] text-text-muted">
+                            Masuk ke stok gudang internal saja (Website, TikTok
+                            Shop, dan Shopee tidak berubah).
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Tutup"
+                        className="rounded-lg p-1 text-text-muted hover:bg-surface-muted"
+                    >
+                        <X className="h-4 w-4" />
+                    </button>
+                </div>
+                <NewItemForm
+                    warehouses={data.warehouses}
+                    showCost={showCost}
+                    defaultWarehouseId={data.warehouses[0]?.id}
+                    onDone={onClose}
+                />
+            </div>
+        </div>
+    );
+}
+
+function OpeningStockModal({
+    data,
+    onClose,
+}: {
+    data: WarehouseStockData;
+    onClose: () => void;
+}) {
+    const defaultWh =
+        data.warehouses.find((w) => w.code === "pusat") ?? data.warehouses[0];
+    const [warehouseId, setWarehouseId] = useState(defaultWh?.id ?? 0);
+    const warehouse = data.warehouses.find((w) => w.id === warehouseId);
+    const current = (row: WarehouseStockRow) =>
+        warehouse ? (row.qty[warehouse.code] ?? 0) : 0;
+    const showCost = data.total_value !== null;
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const [openingDate, setOpeningDate] = useState(todayStr);
+    const [counts, setCounts] = useState<Record<number, string>>({});
+    const [costs, setCosts] = useState<Record<number, string>>({});
+    const [modalSearch, setModalSearch] = useState("");
+    const form = useForm<{
+        warehouse_id: number;
+        opening_date: string;
+        note: string;
+        items: {
+            master_sku_id: number;
+            qty: number;
+            total_cost: number | null;
+        }[];
+    }>({
+        warehouse_id: warehouseId,
+        opening_date: todayStr,
+        note: "",
+        items: [],
+    });
+
+    const qtyOf = (r: WarehouseStockRow) => {
+        const v = counts[r.id];
+
+        return v !== undefined && v !== ""
+            ? Math.max(0, Math.floor(Number(v)))
+            : current(r);
+    };
+    const costOf = (r: WarehouseStockRow) => {
+        const v = costs[r.id];
+
+        return v !== undefined && v !== "" ? Math.max(0, Number(v)) : null;
+    };
+    const isChanged = (r: WarehouseStockRow) =>
+        counts[r.id] !== undefined && counts[r.id] !== "";
+    const changed = data.rows.filter(
+        (r) => isChanged(r) || costOf(r) !== null,
+    );
+
+    const visibleRows = useMemo(() => {
+        const q = modalSearch.trim().toLowerCase();
+        if (q === "") {
+            return data.rows;
+        }
+
+        return data.rows.filter(
+            (r) =>
+                r.name.toLowerCase().includes(q) ||
+                r.sku.toLowerCase().includes(q) ||
+                (r.accurate_code ?? "").toLowerCase().includes(q),
+        );
+    }, [data.rows, modalSearch]);
+
+    const switchWarehouse = (id: number) => {
+        setWarehouseId(id);
+        setCounts({});
+        setCosts({});
+    };
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        form.transform((d) => ({
+            ...d,
+            warehouse_id: warehouseId,
+            opening_date: openingDate,
+            items: changed.map((r) => ({
+                master_sku_id: r.id,
+                qty: qtyOf(r),
+                total_cost: showCost ? costOf(r) : null,
+            })),
+        }));
+        form.post("/warehouse/stock/opening", {
+            preserveScroll: true,
+            onSuccess: () => onClose(),
+        });
+    };
+
+    return (
+        <ModalShell
+            title="Persediaan Gudang Awal (Saldo Awal)"
+            onClose={onClose}
+            onSubmit={submit}
+        >
+            <p className="text-xs leading-relaxed text-text-muted">
+                Catat saldo awal persediaan fisik per gudang (seperti Saldo Awal
+                di Accurate). Mutasi ini masuk ke kolom{" "}
+                <strong>Saldo Awal</strong> di laporan Nilai Persediaan dan{" "}
+                <strong>tidak mengubah data e-commerce</strong>.
+            </p>
+
+            <div className="grid gap-2 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-text-primary">
+                    Pilih Gudang
+                    <select
+                        value={warehouseId}
+                        onChange={(e) =>
+                            switchWarehouse(Number(e.target.value))
+                        }
+                        className={`mt-1 ${fieldClass}`}
+                    >
+                        {data.warehouses.map((w) => (
+                            <option key={w.id} value={w.id}>
+                                {w.name}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <label className="text-xs font-semibold text-text-primary">
+                    Tanggal Persediaan Awal
+                    <input
+                        type="date"
+                        max={todayStr}
+                        required
+                        value={openingDate}
+                        onChange={(e) => setOpeningDate(e.target.value)}
+                        className={`mt-1 ${fieldClass}`}
+                    />
+                </label>
+            </div>
+
+            <input
+                type="search"
+                value={modalSearch}
+                onChange={(e) => setModalSearch(e.target.value)}
+                placeholder="Cari barang / kode Accurate..."
+                className={fieldClass}
+            />
+
+            <div className="overflow-x-auto rounded-xl border border-border-subtle">
+                <table className="w-full min-w-[520px] text-xs">
+                    <thead className="bg-surface-muted text-text-muted">
+                        <tr>
+                            <th className="px-3 py-2 text-left font-semibold">
+                                Nama Barang
+                            </th>
+                            <th className="px-3 py-2 text-right font-semibold">
+                                Saat Ini
+                            </th>
+                            <th className="w-28 px-3 py-2 text-right font-semibold">
+                                Kts. Awal
+                            </th>
+                            {showCost && (
+                                <th className="w-40 px-3 py-2 text-right font-semibold">
+                                    Total Nilai (Rp)
+                                </th>
+                            )}
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border-subtle">
+                        {visibleRows.map((r) => {
+                            const qty = qtyOf(r);
+                            const c = costOf(r);
+                            const hpp =
+                                c !== null && qty > 0
+                                    ? Math.round(c / qty)
+                                    : null;
+
+                            return (
+                                <tr
+                                    key={r.id}
+                                    className={
+                                        isChanged(r) || c !== null
+                                            ? "bg-indigo-50/60"
+                                            : ""
+                                    }
+                                >
+                                    <td className="px-3 py-1.5">
+                                        <p className="font-medium text-text-primary">
+                                            {r.name}
+                                        </p>
+                                        <p className="text-[11px] text-text-muted">
+                                            {r.accurate_code ?? r.sku}
+                                            {showCost &&
+                                                ` · HPP ${formatRupiah(r.cost_price ?? 0)}`}
+                                        </p>
+                                    </td>
+                                    <td className="px-3 py-1.5 text-right tabular-nums text-text-muted">
+                                        {qtyFmt(current(r))}
+                                    </td>
+                                    <td className="px-3 py-1.5">
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            value={counts[r.id] ?? ""}
+                                            placeholder={String(current(r))}
+                                            onChange={(e) =>
+                                                setCounts((prev) => ({
+                                                    ...prev,
+                                                    [r.id]: e.target.value,
+                                                }))
+                                            }
+                                            className={`text-right tabular-nums ${fieldClass}`}
+                                        />
+                                    </td>
+                                    {showCost && (
+                                        <td className="px-3 py-1.5">
+                                            <input
+                                                type="number"
+                                                min={0}
+                                                step="0.01"
+                                                value={costs[r.id] ?? ""}
+                                                placeholder="Rp"
+                                                onChange={(e) =>
+                                                    setCosts((prev) => ({
+                                                        ...prev,
+                                                        [r.id]: e.target.value,
+                                                    }))
+                                                }
+                                                className={`text-right tabular-nums ${fieldClass}`}
+                                            />
+                                            {hpp !== null && (
+                                                <p className="mt-0.5 text-right text-[11px] text-emerald-700">
+                                                    HPP {formatRupiah(hpp)}
+                                                </p>
+                                            )}
+                                        </td>
+                                    )}
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+
+            <label className="block text-xs font-semibold text-text-primary">
+                Catatan Saldo Awal
+                <input
+                    value={form.data.note}
+                    onChange={(e) => form.setData("note", e.target.value)}
+                    placeholder="Contoh: Persediaan Awal Accurate per 16 Des 2026"
+                    maxLength={200}
+                    className={`mt-1 ${fieldClass}`}
+                />
+            </label>
+
+            <ErrorLine errors={form.errors} />
+
+            <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-text-muted">
+                    {changed.length} barang diisi
+                </p>
+                <div className="flex gap-2">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="rounded-xl border border-border-subtle px-4 py-2 text-xs font-semibold text-text-muted"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={form.processing || changed.length === 0}
+                        className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
+                    >
+                        {form.processing
+                            ? "Menyimpan..."
+                            : "Simpan Persediaan Awal"}
+                    </button>
+                </div>
+            </div>
+        </ModalShell>
+    );
+}
+
+function ImportWarehouseModal({
+    warehouses,
+    showCost,
+    onClose,
+}: {
+    warehouses: WarehouseInfo[];
+    showCost: boolean;
+    onClose: () => void;
+}) {
+    const defaultPusat =
+        warehouses.find((w) => w.code === "pusat") ?? warehouses[0];
+    const form = useForm<{ file: File | null; warehouse_id: string }>({
+        file: null,
+        warehouse_id: String(defaultPusat?.id ?? ""),
+    });
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        form.post("/warehouse/stock/import-accurate", {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => onClose(),
+        });
+    };
+
+    return (
+        <ModalShell
+            title="Impor Excel Laporan Accurate Gudang"
+            onClose={onClose}
+            onSubmit={submit}
+        >
+            <p className="text-xs leading-relaxed text-text-muted">
+                Unggah file Excel ekspor Accurate format{" "}
+                <strong>Kuantitas Barang per Gudang</strong>, format{" "}
+                <strong>Nilai Persediaan</strong> (Saldo Awal, Masuk, Keluar,
+                Saldo Akhir), atau gunakan template CRM.{" "}
+                {showCost
+                    ? "Total Biaya / Nilai otomatis menghitung HPP per barang."
+                    : "Angka kuantitas akan diperbarui tanpa menampilkan/mengubah HPP."}{" "}
+                <strong>
+                    Stok e-commerce Website, TikTok Shop, dan Shopee tidak akan
+                    diubah.
+                </strong>
+            </p>
+
+            <label className="block text-xs font-semibold text-text-primary">
+                Gudang Tujuan (khusus jika mengimpor laporan Nilai Persediaan)
+                <select
+                    value={form.data.warehouse_id}
+                    onChange={(e) =>
+                        form.setData("warehouse_id", e.target.value)
+                    }
+                    className={`mt-1 ${fieldClass}`}
+                >
+                    {warehouses.map((w) => (
+                        <option key={w.id} value={w.id}>
+                            {w.name}
+                        </option>
+                    ))}
+                </select>
+            </label>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-muted/50 px-3.5 py-2.5 text-xs">
+                <span className="text-text-muted">
+                    Butuh format siap isi untuk {warehouses.length} gudang?
+                </span>
+                <a
+                    href="/warehouse/stock/template"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 py-1.5 font-semibold text-navy shadow-xs hover:bg-surface-muted"
+                >
+                    <Download className="h-3.5 w-3.5" />
+                    Unduh Template Excel {warehouses.length} Gudang
+                </a>
+            </div>
+
+            <label className="block rounded-xl border border-dashed border-navy/30 bg-surface-muted/30 p-4 text-center text-xs">
+                <Upload className="mx-auto mb-2 h-5 w-5 text-navy" />
+                <span className="block font-semibold text-text-primary">
+                    {form.data.file
+                        ? form.data.file.name
+                        : "Pilih file .xlsx atau .csv dari komputer"}
+                </span>
+                <span className="mt-1 block text-[11px] text-text-muted">
+                    Maksimal 10 MB
+                </span>
+                <input
+                    type="file"
+                    accept=".xlsx,.csv,.txt"
+                    onChange={(e) =>
+                        form.setData("file", e.target.files?.[0] ?? null)
+                    }
+                    className="sr-only"
+                />
+            </label>
+
+            <ErrorLine errors={form.errors} />
+
+            <div className="flex justify-end gap-2">
+                <button
+                    type="button"
+                    onClick={onClose}
+                    className="rounded-xl border border-border-subtle px-4 py-2 text-xs font-semibold text-text-muted"
+                >
+                    Batal
+                </button>
+                <button
+                    type="submit"
+                    disabled={form.processing || !form.data.file}
+                    className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
+                >
+                    {form.processing
+                        ? "Mengimpor..."
+                        : "Impor ke Stok Gudang"}
+                </button>
+            </div>
+        </ModalShell>
+    );
+}
+
 /**
- * Daftarkan barang fisik baru, misalnya botol atau label dari Accurate.
- * Formnya tidak bersarang di form input supaya tombol Enter tidak saling mengirim.
+ * Daftarkan barang fisik baru (produk jadi, botol, label, kemasan, atau perlengkapan acara)
+ * lengkap dengan stok awal di gudang pilihan.
  */
-function NewItemForm({ onDone }: { onDone: () => void }) {
+function NewItemForm({
+    warehouses,
+    showCost,
+    defaultWarehouseId,
+    onDone,
+}: {
+    warehouses?: WarehouseInfo[];
+    showCost?: boolean;
+    defaultWarehouseId?: number;
+    onDone: () => void;
+}) {
     const item = useForm({
         name: "",
         accurate_code: "",
+        category_name: "Kemasan",
         unit: "PCS",
         is_sellable: false,
+        warehouse_id: String(defaultWarehouseId ?? warehouses?.[0]?.id ?? ""),
+        initial_qty: "",
+        total_cost: "",
+        note: "",
     });
 
     const save = () => {
+        item.transform((d) => ({
+            ...d,
+            warehouse_id: d.warehouse_id ? Number(d.warehouse_id) : null,
+            initial_qty: d.initial_qty !== "" ? Number(d.initial_qty) : 0,
+            total_cost:
+                showCost && d.total_cost !== "" ? Number(d.total_cost) : null,
+        }));
         item.post("/warehouse/stock/items", {
             preserveScroll: true,
             preserveState: true,
@@ -943,9 +1879,9 @@ function NewItemForm({ onDone }: { onDone: () => void }) {
     };
 
     return (
-        <div className="space-y-2 rounded-xl border border-navy/20 bg-surface-muted/60 p-3">
+        <div className="space-y-2.5 rounded-xl border border-navy/20 bg-surface-muted/60 p-3.5">
             <p className="text-xs font-semibold text-text-primary">
-                Daftarkan barang baru
+                Detail barang baru
             </p>
             <div className="grid gap-2 sm:grid-cols-[1fr_9rem_6rem]">
                 <input
@@ -961,7 +1897,7 @@ function NewItemForm({ onDone }: { onDone: () => void }) {
                     onChange={(e) =>
                         item.setData("accurate_code", e.target.value)
                     }
-                    placeholder="Kode Accurate"
+                    placeholder="Kode Accurate (opsional)"
                     maxLength={64}
                     aria-label="Kode Accurate"
                     className={fieldClass}
@@ -975,16 +1911,114 @@ function NewItemForm({ onDone }: { onDone: () => void }) {
                     className={fieldClass}
                 />
             </div>
+
+            <div className="grid gap-2 sm:grid-cols-3">
+                <label className="text-[11px] font-semibold text-text-muted">
+                    Kategori
+                    <select
+                        value={item.data.category_name}
+                        onChange={(e) =>
+                            item.setData("category_name", e.target.value)
+                        }
+                        className={`mt-1 ${fieldClass}`}
+                    >
+                        <option value="Kemasan">
+                            Kemasan / Botol / Label
+                        </option>
+                        <option value="Skincare">Produk Jadi Skincare</option>
+                        <option value="Haircare">Produk Jadi Haircare</option>
+                        <option value="Acara">Perlengkapan Acara</option>
+                        <option value="Umum">Lainnya / Umum</option>
+                    </select>
+                </label>
+
+                {warehouses && warehouses.length > 0 && (
+                    <label className="text-[11px] font-semibold text-text-muted">
+                        Masukkan ke Gudang
+                        <select
+                            value={item.data.warehouse_id}
+                            onChange={(e) =>
+                                item.setData("warehouse_id", e.target.value)
+                            }
+                            className={`mt-1 ${fieldClass}`}
+                        >
+                            {warehouses.map((w) => (
+                                <option key={w.id} value={w.id}>
+                                    {w.name}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                )}
+
+                <label className="text-[11px] font-semibold text-text-muted">
+                    Stok Awal (pcs)
+                    <input
+                        type="number"
+                        min={0}
+                        value={item.data.initial_qty}
+                        onChange={(e) =>
+                            item.setData("initial_qty", e.target.value)
+                        }
+                        placeholder="0"
+                        aria-label="Stok awal"
+                        className={`mt-1 text-right tabular-nums ${fieldClass}`}
+                    />
+                </label>
+            </div>
+
+            {showCost && (
+                <div className="grid gap-2 sm:grid-cols-2">
+                    <label className="text-[11px] font-semibold text-text-muted">
+                        Total Biaya Awal (Rp, khusus Owner)
+                        <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={item.data.total_cost}
+                            onChange={(e) =>
+                                item.setData("total_cost", e.target.value)
+                            }
+                            placeholder="Opsional, otomatis hitung HPP"
+                            className={`mt-1 text-right tabular-nums ${fieldClass}`}
+                        />
+                    </label>
+                    <label className="text-[11px] font-semibold text-text-muted">
+                        Catatan
+                        <input
+                            value={item.data.note}
+                            onChange={(e) =>
+                                item.setData("note", e.target.value)
+                            }
+                            placeholder="Contoh: saldo awal Accurate Lt.4"
+                            maxLength={200}
+                            className={`mt-1 ${fieldClass}`}
+                        />
+                    </label>
+                </div>
+            )}
+
             <label className="flex items-center gap-2 text-xs text-text-primary">
                 <input
                     type="checkbox"
                     checked={item.data.is_sellable}
-                    onChange={(e) =>
-                        item.setData("is_sellable", e.target.checked)
-                    }
+                    onChange={(e) => {
+                        const checked = e.target.checked;
+                        item.setData((prev) => ({
+                            ...prev,
+                            is_sellable: checked,
+                            category_name:
+                                checked && prev.category_name === "Kemasan"
+                                    ? "Skincare"
+                                    : !checked &&
+                                        prev.category_name === "Skincare"
+                                      ? "Kemasan"
+                                      : prev.category_name,
+                        }));
+                    }}
                 />
-                Barang ini dijual ke pembeli. Kosongkan untuk kemasan seperti
-                botol dan label.
+                Barang ini produk siap jual. Kosongkan untuk botol, box, label,
+                atau bahan kemasan.
             </label>
             <ErrorLine errors={item.errors} />
             <div className="flex justify-end gap-2">
@@ -1001,7 +2035,7 @@ function NewItemForm({ onDone }: { onDone: () => void }) {
                     disabled={item.processing || item.data.name.trim() === ""}
                     className="rounded-lg bg-navy px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
                 >
-                    {item.processing ? "Menyimpan..." : "Daftarkan"}
+                    {item.processing ? "Menyimpan..." : "Simpan Barang"}
                 </button>
             </div>
         </div>

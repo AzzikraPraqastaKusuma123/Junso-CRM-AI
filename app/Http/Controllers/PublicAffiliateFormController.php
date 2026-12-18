@@ -8,6 +8,7 @@ use App\Services\AffiliateFormService;
 use App\Services\TikTokAffiliateSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -52,13 +53,50 @@ class PublicAffiliateFormController extends Controller
             "script-src 'self' 'nonce-{$nonce}'{$dev}",
             "style-src 'self' 'unsafe-inline' https://fonts.bunny.net{$dev}",
             "font-src 'self' https://fonts.bunny.net data:",
-            "img-src 'self' data:",
+            // blob: untuk pratinjau gambar yang dipilih sebelum dikirim.
+            "img-src 'self' data: blob:",
             "connect-src 'self'{$dev}",
             "form-action 'self'",
             "frame-ancestors 'none'",
             "base-uri 'none'",
             "object-src 'none'",
         ]);
+    }
+
+    /**
+     * Simpan gambar dari formulir ke SS profil TikTok affiliate, sampai batas per affiliate.
+     * Jawaban pertanyaan Gambar dicatat sebagai jumlah gambarnya.
+     *
+     * @param  array<string, list<UploadedFile>>  $imageFiles
+     */
+    private function attachImages(AffiliateSubmission $submission, array $imageFiles, AffiliateFormService $service): void
+    {
+        if ($imageFiles === [] || collect($imageFiles)->flatten()->isEmpty()) {
+            return;
+        }
+        $shots = is_array($submission->tiktok_screenshots) ? $submission->tiktok_screenshots : [];
+        $answers = is_array($submission->answers) ? $submission->answers : [];
+        $byName = 'Pendaftar: '.$submission->full_name;
+
+        foreach ($imageFiles as $key => $files) {
+            $saved = 0;
+            foreach ($files as $file) {
+                if (count($shots) >= AffiliateFormService::MAX_SCREENSHOTS) {
+                    break 2;
+                }
+                $entry = $service->storeScreenshot($submission, $file, null, $byName, 'form');
+                if ($entry !== null) {
+                    $entry['field'] = $key;
+                    $shots[] = $entry;
+                    $saved++;
+                }
+            }
+            if ($saved > 0) {
+                $answers[$key] = "{$saved} gambar";
+            }
+        }
+
+        $submission->forceFill(['tiktok_screenshots' => $shots, 'answers' => $answers])->save();
     }
 
     public function submit(
@@ -103,7 +141,18 @@ class PublicAffiliateFormController extends Controller
             $required = (bool) ($field['required'] ?? false);
             $fieldPath = 'answers.'.$key;
 
-            if ($type === 'checkbox') {
+            if ($type === 'image') {
+                // Gambar dikirim lewat files[key][], terpisah dari jawaban teks.
+                $filePath = 'files.'.$key;
+                $rules[$filePath] = [$required ? 'required' : 'nullable', 'array', 'max:'.AffiliateFormService::MAX_IMAGES_PER_FIELD];
+                $rules[$filePath.'.*'] = ['file', 'mimes:'.implode(',', AffiliateFormService::SCREENSHOT_MIMES), 'max:'.AffiliateFormService::SCREENSHOT_MAX_KB];
+                $messages[$filePath.'.required'] = "Kolom \"{$label}\" wajib diunggah.";
+                $messages[$filePath.'.max'] = "Kolom \"{$label}\" maksimal ".AffiliateFormService::MAX_IMAGES_PER_FIELD.' gambar.';
+                $messages[$filePath.'.*.mimes'] = "Kolom \"{$label}\" harus berupa gambar JPG, PNG, WEBP, atau HEIC.";
+                $messages[$filePath.'.*.max'] = "Ukuran satu gambar pada \"{$label}\" maksimal ".(AffiliateFormService::SCREENSHOT_MAX_KB / 1024).' MB.';
+                $messages[$filePath.'.*.uploaded'] = "Gambar pada \"{$label}\" gagal terunggah. Coba gambar yang lebih kecil.";
+                $messages[$filePath.'.*.file'] = "Gambar pada \"{$label}\" gagal terunggah. Coba pilih ulang.";
+            } elseif ($type === 'checkbox') {
                 $rules[$fieldPath] = $required ? ['accepted'] : ['nullable', 'boolean'];
                 $messages[$fieldPath.'.accepted'] = "Kolom \"{$label}\" wajib dicentang.";
             } elseif ($type === 'number') {
@@ -141,7 +190,7 @@ class PublicAffiliateFormController extends Controller
         $cleanAnswers = [];
         foreach ($fields as $field) {
             $key = (string) ($field['key'] ?? '');
-            if ($key === '' || ! array_key_exists($key, $rawAnswers)) {
+            if ($key === '' || ($field['type'] ?? '') === 'image' || ! array_key_exists($key, $rawAnswers)) {
                 continue;
             }
             $val = $rawAnswers[$key];
@@ -156,6 +205,17 @@ class PublicAffiliateFormController extends Controller
 
         $structured = $service->extractStructuredColumns($form, $cleanAnswers);
 
+        // Gambar dari semua pertanyaan Gambar, per pertanyaan dengan jumlahnya.
+        $imageFiles = [];
+        foreach ($fields as $field) {
+            $key = (string) ($field['key'] ?? '');
+            if ($key === '' || ($field['type'] ?? '') !== 'image') {
+                continue;
+            }
+            $picked = array_values(array_filter((array) $request->file("files.{$key}", [])));
+            $imageFiles[$key] = array_slice($picked, 0, AffiliateFormService::MAX_IMAGES_PER_FIELD);
+        }
+
         // Kirim ganda (dobel klik / tekan kirim ulang) untuk akun yang sama dalam 24 jam: jangan buat data kembar.
         $duplicate = AffiliateSubmission::query()
             ->where('affiliate_form_id', $form->id)
@@ -168,6 +228,9 @@ class PublicAffiliateFormController extends Controller
             ->where('tiktok_username', $structured['tiktok_username'] ?? null)
             ->first();
         if ($duplicate !== null) {
+            // Kirim ulang dengan SS baru: tambahkan ke data yang sudah ada, tanpa data kembar.
+            $this->attachImages($duplicate, $imageFiles, $service);
+
             return back()
                 ->with('success', 'Data akun ini sudah kami terima sebelumnya, tidak perlu dikirim ulang.')
                 ->with('reference_code', $duplicate->reference_code);
@@ -181,6 +244,8 @@ class PublicAffiliateFormController extends Controller
             'submitted_ip' => $request->ip(),
             'submitted_at' => now(),
         ]);
+
+        $this->attachImages($submission, $imageFiles, $service);
 
         // Otomatis tautkan transaksi TikTok Affiliate yang sudah ada bila username TikTok cocok.
         $affiliateSync->relinkSubmission($submission);

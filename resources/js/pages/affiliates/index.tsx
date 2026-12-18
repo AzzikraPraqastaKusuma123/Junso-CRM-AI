@@ -8,6 +8,7 @@ import {
     Eye,
     ExternalLink,
     FileSpreadsheet,
+    ImagePlus,
     Heart,
     Link2,
     MessageCircle,
@@ -25,7 +26,7 @@ import {
     Users,
     X,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AffiliateTrackingLinksSection } from "@/components/affiliate-tracking-links";
 import type { AffiliateTrackingLinksData } from "@/components/affiliate-tracking-links";
 import { btn, InfoTip, PageHeader, SectionCard } from "@/components/ui";
@@ -72,6 +73,14 @@ type TikTokMemberPerf = {
     video_likes?: number;
 };
 
+type AffiliateScreenshot = {
+    id: string;
+    name: string;
+    url: string;
+    uploaded_by: string | null;
+    uploaded_at: string | null;
+};
+
 type AffiliateSubmissionRow = {
     id: number;
     reference_code: string | null;
@@ -95,6 +104,7 @@ type AffiliateSubmissionRow = {
     tiktok_creator_gmv: number | null;
     tiktok_verify_note: string | null;
     tiktok_verified_at: string | null;
+    tiktok_screenshots?: AffiliateScreenshot[];
     shopee_username: string | null;
     consent_agreed: boolean;
     answers: Record<string, string | number | boolean | null>;
@@ -102,6 +112,8 @@ type AffiliateSubmissionRow = {
     status_label: string;
     internal_notes: string | null;
     submitted_at: string | null;
+    updated_at?: string | null;
+    updated_by_name?: string | null;
     tiktok_perf: TikTokMemberPerf | null;
     tracking_links_count?: number;
     tracking_clicks?: number;
@@ -205,6 +217,8 @@ type TikTokPerformance = {
 
 type LiveAffiliateData = {
     canManage: boolean;
+    /** Owner, Admin, dan semua Karyawan boleh mengedit data affiliate. */
+    canEdit?: boolean;
     canViewFinancials: boolean;
     forms: AffiliateFormItem[];
     submissions: Paginated<AffiliateSubmissionRow>;
@@ -270,6 +284,7 @@ export default function AffiliatesIndex() {
     // State live yang otomatis diperbarui setiap 10 detik dan saat kembali ke tab (tanpa refresh manual).
     const [live, setLive] = useState<LiveAffiliateData>({
         canManage: initialProps.canManage,
+        canEdit: initialProps.canEdit,
         canViewFinancials: initialProps.canViewFinancials,
         forms: initialProps.forms,
         submissions: initialProps.submissions,
@@ -286,6 +301,7 @@ export default function AffiliatesIndex() {
     useEffect(() => {
         setLive({
             canManage: initialProps.canManage,
+            canEdit: initialProps.canEdit,
             canViewFinancials: initialProps.canViewFinancials,
             forms: initialProps.forms,
             submissions: initialProps.submissions,
@@ -489,6 +505,7 @@ export default function AffiliatesIndex() {
 
     const {
         canManage,
+        canEdit: canEditRaw,
         canViewFinancials,
         forms,
         submissions,
@@ -499,6 +516,7 @@ export default function AffiliatesIndex() {
         tiktokPerformance,
         serverTime,
     } = live;
+    const canEdit = canEditRaw ?? canManage;
 
     const primaryForm = forms[0] ?? null;
     const isAdministrator = initialProps.auth?.user?.role === "administrator";
@@ -1771,6 +1789,12 @@ export default function AffiliatesIndex() {
                                                                 "—"}
                                                         </span>
                                                     </div>
+                                                    <ScreenshotStrip
+                                                        shots={
+                                                            sub.tiktok_screenshots ??
+                                                            []
+                                                        }
+                                                    />
                                                 </div>
                                             </td>
                                             <td className="px-4 py-3">
@@ -1882,28 +1906,29 @@ export default function AffiliatesIndex() {
                                                     )}
                                             </td>
                                             <td className="px-4 py-3 text-right">
-                                                {canManage ? (
+                                                {canEdit ? (
                                                     <div className="inline-flex items-center gap-1">
-                                                        {sub.tiktok_username && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    handleVerifyOne(
-                                                                        sub,
-                                                                    )
-                                                                }
-                                                                disabled={
-                                                                    verifyingId ===
-                                                                    sub.id
-                                                                }
-                                                                className="rounded-lg border border-border-subtle p-1.5 text-teal-700 hover:border-teal-400 hover:bg-teal-50 disabled:opacity-50"
-                                                                title="Cek ulang akun, followers dan viewers TikTok"
-                                                            >
-                                                                <ShieldCheck
-                                                                    className={`h-3.5 w-3.5 ${verifyingId === sub.id ? "animate-pulse" : ""}`}
-                                                                />
-                                                            </button>
-                                                        )}
+                                                        {canManage &&
+                                                            sub.tiktok_username && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        handleVerifyOne(
+                                                                            sub,
+                                                                        )
+                                                                    }
+                                                                    disabled={
+                                                                        verifyingId ===
+                                                                        sub.id
+                                                                    }
+                                                                    className="rounded-lg border border-border-subtle p-1.5 text-teal-700 hover:border-teal-400 hover:bg-teal-50 disabled:opacity-50"
+                                                                    title="Cek ulang akun, followers dan viewers TikTok"
+                                                                >
+                                                                    <ShieldCheck
+                                                                        className={`h-3.5 w-3.5 ${verifyingId === sub.id ? "animate-pulse" : ""}`}
+                                                                    />
+                                                                </button>
+                                                            )}
                                                         <button
                                                             type="button"
                                                             onClick={() =>
@@ -1916,18 +1941,20 @@ export default function AffiliatesIndex() {
                                                         >
                                                             <Pencil className="h-3.5 w-3.5" />
                                                         </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                deleteSubmission(
-                                                                    sub,
-                                                                )
-                                                            }
-                                                            className="rounded-lg border border-border-subtle p-1.5 text-text-muted hover:border-rose-300 hover:text-rose-600"
-                                                            title="Hapus data affiliate"
-                                                        >
-                                                            <Trash2 className="h-3.5 w-3.5" />
-                                                        </button>
+                                                        {canManage && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    deleteSubmission(
+                                                                        sub,
+                                                                    )
+                                                                }
+                                                                className="rounded-lg border border-border-subtle p-1.5 text-text-muted hover:border-rose-300 hover:text-rose-600"
+                                                                title="Hapus data affiliate"
+                                                            >
+                                                                <Trash2 className="h-3.5 w-3.5" />
+                                                            </button>
+                                                        )}
                                                     </div>
                                                 ) : (
                                                     <span className="text-[11px] text-text-muted">
@@ -2046,6 +2073,9 @@ export default function AffiliatesIndex() {
                                             {sub.shopee_username || "—"}
                                         </span>
                                     </p>
+                                    <ScreenshotStrip
+                                        shots={sub.tiktok_screenshots ?? []}
+                                    />
                                     {sub.tiktok_perf && (
                                         <div className="mt-1.5 border-t border-border-subtle pt-1.5 text-[11px]">
                                             {(sub.tiktok_perf.videos_count ??
@@ -2115,7 +2145,7 @@ export default function AffiliatesIndex() {
                                             TikTok
                                         </a>
                                     )}
-                                    {canManage && (
+                                    {canEdit && (
                                         <button
                                             type="button"
                                             onClick={() =>
@@ -2374,7 +2404,7 @@ export default function AffiliatesIndex() {
                     />
                 )}
 
-                {editingSubmission && canManage && (
+                {editingSubmission && canEdit && (
                     <EditAffiliateModal
                         submission={editingSubmission}
                         onClose={() => setEditingSubmission(null)}
@@ -2383,6 +2413,52 @@ export default function AffiliatesIndex() {
                 )}
             </div>
         </>
+    );
+}
+
+const MAX_AFFILIATE_SCREENSHOTS = 6;
+const SCREENSHOT_MAX_MB = 10;
+
+/** Deretan kecil SS profil TikTok di daftar affiliate. Klik untuk membuka gambar penuh. */
+function ScreenshotStrip({ shots }: { shots: AffiliateScreenshot[] }) {
+    if (shots.length === 0) {
+        return null;
+    }
+    const shown = shots.slice(0, 3);
+    return (
+        <div className="flex items-center gap-1.5">
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                SS
+            </span>
+            <div className="flex items-center gap-1">
+                {shown.map((shot) => (
+                    <a
+                        key={shot.id}
+                        href={shot.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={
+                            shot.uploaded_by
+                                ? `${shot.name}, diunggah ${shot.uploaded_by}`
+                                : shot.name
+                        }
+                        className="block h-9 w-7 overflow-hidden rounded border border-border-subtle bg-surface-muted hover:border-navy"
+                    >
+                        <img
+                            src={shot.url}
+                            alt="SS profil TikTok"
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                        />
+                    </a>
+                ))}
+                {shots.length > shown.length && (
+                    <span className="text-[10px] font-semibold text-text-muted">
+                        +{shots.length - shown.length}
+                    </span>
+                )}
+            </div>
+        </div>
     );
 }
 
@@ -2403,23 +2479,96 @@ function EditAffiliateModal({
         shopee_username: submission.shopee_username ?? "",
         status: submission.status,
         internal_notes: submission.internal_notes ?? "",
-        answers: submission.answers ?? {},
+        screenshots: [] as File[],
+        remove_screenshots: [] as string[],
     });
+    const existingShots = submission.tiktok_screenshots ?? [];
+    const keptShots = existingShots.filter(
+        (shot) => !form.data.remove_screenshots.includes(shot.id),
+    );
+    const shotRoom = Math.max(
+        0,
+        MAX_AFFILIATE_SCREENSHOTS -
+            keptShots.length -
+            form.data.screenshots.length,
+    );
+    const [shotNotice, setShotNotice] = useState<string | null>(null);
+    const [dragOver, setDragOver] = useState(false);
+    const shotInputRef = useRef<HTMLInputElement | null>(null);
+
+    const previews = useMemo(
+        () => form.data.screenshots.map((file) => URL.createObjectURL(file)),
+        [form.data.screenshots],
+    );
+    useEffect(
+        () => () => previews.forEach((url) => URL.revokeObjectURL(url)),
+        [previews],
+    );
+
+    /** Tambah SS baru: hanya gambar, maksimal 10 MB, dan total 6 SS per affiliate. */
+    const addShots = (picked: File[]) => {
+        const problems: string[] = [];
+        const ok = picked.filter((file) => {
+            const isImage =
+                file.type.startsWith("image/") ||
+                /\.(heic|heif)$/i.test(file.name);
+            if (!isImage) {
+                problems.push(`${file.name} bukan gambar.`);
+                return false;
+            }
+            if (file.size > SCREENSHOT_MAX_MB * 1024 * 1024) {
+                problems.push(
+                    `${file.name} lebih dari ${SCREENSHOT_MAX_MB} MB.`,
+                );
+                return false;
+            }
+            return true;
+        });
+        if (ok.length > shotRoom) {
+            problems.push(
+                `Maksimal ${MAX_AFFILIATE_SCREENSHOTS} SS per affiliate. ${ok.length - shotRoom} gambar tidak ditambahkan.`,
+            );
+        }
+        setShotNotice(problems.length > 0 ? problems.join(" ") : null);
+        if (ok.length > 0 && shotRoom > 0) {
+            form.setData("screenshots", [
+                ...form.data.screenshots,
+                ...ok.slice(0, shotRoom),
+            ]);
+        }
+    };
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        const withFiles = form.data.screenshots.length > 0;
         form.transform((d) => ({
             ...d,
             age: d.age !== "" ? Number(d.age) : null,
+            ...(withFiles ? { _method: "put" } : {}),
         }));
-        form.put(`/affiliates/submissions/${submission.id}`, {
+        const options = {
             preserveScroll: true,
             onSuccess: () => {
                 onSaved();
                 onClose();
             },
-        });
+        };
+        if (withFiles) {
+            form.post(`/affiliates/submissions/${submission.id}`, {
+                ...options,
+                forceFormData: true,
+            });
+        } else {
+            form.put(`/affiliates/submissions/${submission.id}`, options);
+        }
     };
+
+    const allErrors = form.errors as Record<string, string | undefined>;
+    const shotError =
+        allErrors.screenshots ??
+        Object.entries(allErrors).find(([k]) =>
+            k.startsWith("screenshots."),
+        )?.[1];
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4">
@@ -2433,6 +2582,17 @@ function EditAffiliateModal({
                             Mengubah username TikTok akan otomatis mencocokkan
                             ulang performa order TikTok affiliate ini.
                         </p>
+                        {submission.updated_by_name && (
+                            <p className="mt-1 text-[11px] text-text-muted">
+                                Terakhir diubah oleh{" "}
+                                <strong className="text-text-primary">
+                                    {submission.updated_by_name}
+                                </strong>
+                                {submission.updated_at
+                                    ? `, ${formatDateTime(submission.updated_at)}`
+                                    : ""}
+                            </p>
+                        )}
                     </div>
                     <button
                         type="button"
@@ -2540,6 +2700,189 @@ function EditAffiliateModal({
                         </div>
                     </div>
 
+                    <div
+                        onDragOver={(e) => {
+                            if (
+                                Array.from(e.dataTransfer.types).includes(
+                                    "Files",
+                                )
+                            ) {
+                                e.preventDefault();
+                                setDragOver(true);
+                            }
+                        }}
+                        onDragLeave={(e) => {
+                            if (
+                                !e.currentTarget.contains(
+                                    e.relatedTarget as Node | null,
+                                )
+                            ) {
+                                setDragOver(false);
+                            }
+                        }}
+                        onDrop={(e) => {
+                            if (e.dataTransfer.files.length > 0) {
+                                e.preventDefault();
+                                setDragOver(false);
+                                addShots(Array.from(e.dataTransfer.files));
+                            }
+                        }}
+                        onPaste={(e) => {
+                            const pasted = Array.from(e.clipboardData.files);
+                            if (pasted.length > 0) {
+                                e.preventDefault();
+                                addShots(pasted);
+                            }
+                        }}
+                        className={`rounded-xl border p-3 transition-colors ${
+                            dragOver
+                                ? "border-dashed border-navy bg-indigo-50/60"
+                                : "border-border-subtle bg-surface-muted/30"
+                        }`}
+                    >
+                        <div className="flex items-center justify-between gap-2">
+                            <label className="font-semibold text-text-primary">
+                                SS Profil TikTok
+                            </label>
+                            <span className="text-[11px] text-text-muted tabular-nums">
+                                {keptShots.length +
+                                    form.data.screenshots.length}{" "}
+                                dari {MAX_AFFILIATE_SCREENSHOTS}
+                            </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-text-muted">
+                            Foto layar halaman profil TikTok affiliate: foto
+                            profil, username, followers, dan likes. SS yang
+                            diunggah pendaftar lewat formulir juga muncul di
+                            sini. Bisa pilih, tarik, atau tempel gambar.
+                        </p>
+
+                        {(keptShots.length > 0 ||
+                            form.data.screenshots.length > 0) && (
+                            <div className="mt-2.5 grid grid-cols-3 gap-2 sm:grid-cols-4">
+                                {keptShots.map((shot) => (
+                                    <div
+                                        key={shot.id}
+                                        className="group relative aspect-[3/4] overflow-hidden rounded-lg border border-border-subtle bg-surface"
+                                    >
+                                        <a
+                                            href={shot.url}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            title={shot.name}
+                                        >
+                                            <img
+                                                src={shot.url}
+                                                alt={`SS profil TikTok ${submission.full_name}`}
+                                                loading="lazy"
+                                                className="h-full w-full object-cover"
+                                            />
+                                        </a>
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                form.setData(
+                                                    "remove_screenshots",
+                                                    [
+                                                        ...form.data
+                                                            .remove_screenshots,
+                                                        shot.id,
+                                                    ],
+                                                )
+                                            }
+                                            aria-label={`Hapus ${shot.name}`}
+                                            className="absolute right-1 top-1 rounded-full bg-slate-950/70 p-1 text-white hover:bg-rose-600"
+                                        >
+                                            <X className="h-3 w-3" />
+                                        </button>
+                                        {shot.uploaded_by && (
+                                            <span className="absolute inset-x-0 bottom-0 truncate bg-slate-950/60 px-1.5 py-0.5 text-[9px] text-white">
+                                                {shot.uploaded_by}
+                                            </span>
+                                        )}
+                                    </div>
+                                ))}
+                                {form.data.screenshots.map((file, i) => (
+                                    <div
+                                        key={`${file.name}-${file.size}-${i}`}
+                                        className="relative aspect-[3/4] overflow-hidden rounded-lg border-2 border-navy/40 bg-surface"
+                                    >
+                                        <img
+                                            src={previews[i]}
+                                            alt={file.name}
+                                            className="h-full w-full object-cover"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                form.setData(
+                                                    "screenshots",
+                                                    form.data.screenshots.filter(
+                                                        (_, j) => j !== i,
+                                                    ),
+                                                )
+                                            }
+                                            aria-label={`Batal tambah ${file.name}`}
+                                            className="absolute right-1 top-1 rounded-full bg-slate-950/70 p-1 text-white hover:bg-rose-600"
+                                        >
+                                            <X className="h-3 w-3" />
+                                        </button>
+                                        <span className="absolute inset-x-0 bottom-0 bg-navy/85 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                                            Baru
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {form.data.remove_screenshots.length > 0 && (
+                            <p className="mt-2 text-[11px] text-amber-800">
+                                {form.data.remove_screenshots.length} SS akan
+                                dihapus saat disimpan.{" "}
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        form.setData("remove_screenshots", [])
+                                    }
+                                    className="font-semibold underline"
+                                >
+                                    Batalkan
+                                </button>
+                            </p>
+                        )}
+
+                        <input
+                            ref={shotInputRef}
+                            type="file"
+                            accept="image/*,.heic,.heif"
+                            multiple
+                            onChange={(e) => {
+                                addShots(Array.from(e.target.files ?? []));
+                                e.target.value = "";
+                            }}
+                            className="hidden"
+                        />
+                        {shotRoom > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => shotInputRef.current?.click()}
+                                className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border-subtle bg-surface px-3 py-2.5 text-xs font-semibold text-navy hover:border-navy"
+                            >
+                                <ImagePlus className="h-4 w-4" />
+                                {keptShots.length +
+                                    form.data.screenshots.length >
+                                0
+                                    ? "Tambah SS lagi"
+                                    : "Pilih SS profil TikTok"}
+                            </button>
+                        )}
+                        {(shotNotice || shotError) && (
+                            <p className="mt-1.5 text-[11px] text-rose-600">
+                                {shotNotice || shotError}
+                            </p>
+                        )}
+                    </div>
+
                     <div>
                         <label className="font-semibold text-text-primary">
                             Catatan Tim Internal
@@ -2570,7 +2913,9 @@ function EditAffiliateModal({
                         >
                             <Save />
                             {form.processing
-                                ? "Menyimpan..."
+                                ? form.progress
+                                    ? `Mengunggah ${Math.round(form.progress.percentage ?? 0)}%`
+                                    : "Menyimpan..."
                                 : "Simpan Perubahan"}
                         </button>
                     </div>

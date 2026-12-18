@@ -614,7 +614,9 @@ export default function AdminDashboard() {
                                     </p>
                                     {tk.expires_at && (
                                         <p className="mt-0.5 text-[11px] text-text-muted">
-                                            Auto-perpanjang s/d:{" "}
+                                            {tk.code === "meta"
+                                                ? "Login ulang sebelum: "
+                                                : "Auto-perpanjang s/d: "}
                                             {formatDateTime(tk.expires_at)}
                                         </p>
                                     )}

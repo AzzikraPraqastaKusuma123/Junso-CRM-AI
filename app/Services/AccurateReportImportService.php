@@ -9,6 +9,7 @@ use App\Models\ErpExpense;
 use App\Models\InventoryMovement;
 use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
+use App\Models\User;
 use App\Support\SpreadsheetReader;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -51,6 +52,10 @@ class AccurateReportImportService
             return 'histori_bank';
         }
 
+        if (app(WarehouseAccurateImportService::class)->looksLikeWarehouseReport($sheets)) {
+            return 'kuantitas_per_gudang';
+        }
+
         if (str_contains($blob, 'penjualan pelanggan per barang')) {
             return 'penjualan_per_barang';
         }
@@ -91,6 +96,10 @@ class AccurateReportImportService
         bool $pushToChannels = true,
     ): array {
         return match ($type) {
+            'kuantitas_per_gudang' => app(WarehouseAccurateImportService::class)->importFromSheets(
+                $sheets,
+                $userId !== null ? User::query()->find($userId) : null
+            ),
             'faktur_penjualan' => $this->importFakturPenjualan($sheets, $inventory, $settings, $sync, $pushToChannels),
             'penjualan_per_barang' => $this->importPenjualanPerBarang($sheets, $inventory, $settings, $pushToChannels),
             'histori_bank' => $this->importHistoriBank($sheets, $userId),
@@ -1125,6 +1134,7 @@ class AccurateReportImportService
         return str_contains($lower, 'hardbox')
             || str_starts_with($lower, 'box ')
             || str_contains($lower, 'botol ')
+            || str_contains($lower, 'bottle')
             || str_contains($lower, 'label ')
             || str_contains($lower, 'disposable');
     }

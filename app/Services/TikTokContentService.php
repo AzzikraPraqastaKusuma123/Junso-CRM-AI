@@ -32,6 +32,8 @@ class TikTokContentService
 
     public const SCOPES = 'user.info.basic,video.list';
 
+    public const PUBLISH_SCOPE = 'video.publish';
+
     private const TOKEN_KEY = 'tiktok_content_tokens';
 
     private const VIDEO_FIELDS = 'id,title,video_description,create_time,cover_image_url,share_url,duration,view_count,like_count,comment_count,share_count';
@@ -65,7 +67,7 @@ class TikTokContentService
     {
         return self::AUTHORIZE_URL.'?'.http_build_query([
             'client_key' => $this->clientKey(),
-            'scope' => self::SCOPES,
+            'scope' => $this->scopes(),
             'response_type' => 'code',
             'redirect_uri' => $this->redirectUri(),
             'state' => $state,
@@ -88,6 +90,7 @@ class TikTokContentService
             'last_synced_at' => CrmSetting::get('tiktok_content_synced_at'),
             'last_error' => CrmSetting::get('tiktok_content_last_error'),
             'redirect_uri' => $this->redirectUri(),
+            'can_publish' => $this->canPublish(),
         ];
     }
 
@@ -351,7 +354,23 @@ class TikTokContentService
         return (array) ($json['data'] ?? []);
     }
 
-    private function accessToken(): string
+    /** Scope yang diminta saat menyambungkan akun. video.publish hanya bila posting otomatis diaktifkan Administrator. */
+    public function scopes(): string
+    {
+        return (bool) $this->settings->get('tiktok_publish_enabled')
+            ? self::SCOPES.','.self::PUBLISH_SCOPE
+            : self::SCOPES;
+    }
+
+    /** Akun sudah tersambung dengan izin posting video. */
+    public function canPublish(): bool
+    {
+        return $this->isConnected()
+            && in_array(self::PUBLISH_SCOPE, array_map('trim', explode(',', (string) ($this->tokens()['scope'] ?? ''))), true);
+    }
+
+    /** Token akses yang masih berlaku, diperbarui otomatis bila hampir habis. Dipakai juga oleh posting otomatis. */
+    public function accessToken(): string
     {
         $tokens = $this->tokens();
         $expiresAt = isset($tokens['expires_at']) ? Carbon::parse($tokens['expires_at']) : null;

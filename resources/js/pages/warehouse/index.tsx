@@ -12,7 +12,10 @@ import {
 import { useState } from "react";
 import { PageHeader, SectionCard, Tabs } from "@/components/ui";
 import { WarehouseStockPanel } from "@/components/warehouse/warehouse-stock-panel";
-import type { WarehouseStockData } from "@/components/warehouse/warehouse-stock-panel";
+import type {
+    ValuationReportData,
+    WarehouseStockData,
+} from "@/components/warehouse/warehouse-stock-panel";
 import { CheckoutPanel } from "@/components/warehouse/checkout-panel";
 import { EventPanel } from "@/components/warehouse/event-panel";
 import type { EventData } from "@/components/warehouse/event-panel";
@@ -127,6 +130,7 @@ type WarehouseProps = SharedProps & {
     skuOptions: SkuOpt[];
     restockRecommendations?: RestockRow[];
     warehouseStock?: WarehouseStockData;
+    valuationReport?: ValuationReportData;
     canManageStock?: boolean;
     canInputStock?: boolean;
     checkoutData?: CheckoutData;
@@ -145,6 +149,7 @@ export default function WarehouseErpIndex() {
         skuOptions,
         restockRecommendations = [],
         warehouseStock,
+        valuationReport,
         canManageStock = false,
         canInputStock = false,
         checkoutData,
@@ -273,9 +278,10 @@ export default function WarehouseErpIndex() {
                                     title={webOverview.source_url}
                                     className="font-semibold text-navy"
                                 >
-                                    Koneksi Stok Gudang ke{" "}
+                                    Koneksi E-Commerce{" "}
                                     {webOverview.connection_label ||
-                                        "Website junso.id"}
+                                        "Website junso.id"}{" "}
+                                    (Terpisah dari Gudang Fisik)
                                 </span>
                             </div>
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-text-muted">
@@ -502,6 +508,8 @@ export default function WarehouseErpIndex() {
                         data={warehouseStock}
                         canManage={canManageStock}
                         canInput={canInputStock}
+                        valuationReport={valuationReport}
+                        valuationBasePath="/warehouse"
                     />
                 )}
 

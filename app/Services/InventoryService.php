@@ -13,6 +13,7 @@ use App\Models\SystemAlert;
 use App\Models\Warehouse;
 use App\Models\WarehouseStock;
 use App\Services\Channels\ChannelRegistry;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -42,6 +43,7 @@ class InventoryService
         bool $idempotent = false,
         ?Warehouse $warehouse = null,
         bool $pushToChannels = true,
+        ?Carbon $occurredAt = null,
     ): ?MasterSku {
         if ($sku->is_bundle) {
             throw ValidationException::withMessages([
@@ -51,7 +53,7 @@ class InventoryService
 
         // Gudang selain Online Shop punya stok sendiri dan tidak dikirim ke marketplace.
         if ($warehouse !== null && ! $warehouse->is_primary) {
-            return $this->adjustSecondaryStock($sku, $warehouse, $delta, $source, $referenceId, $note, $idempotent);
+            return $this->adjustSecondaryStock($sku, $warehouse, $delta, $source, $referenceId, $note, $idempotent, $occurredAt);
         }
 
         $primaryId = $warehouse?->id ?? Warehouse::query()->where('is_primary', true)->value('id');
@@ -121,8 +123,9 @@ class InventoryService
         ?string $referenceId,
         ?string $note,
         bool $idempotent,
+        ?Carbon $occurredAt = null,
     ): ?MasterSku {
-        return DB::transaction(function () use ($sku, $warehouse, $delta, $source, $referenceId, $note, $idempotent): ?MasterSku {
+        return DB::transaction(function () use ($sku, $warehouse, $delta, $source, $referenceId, $note, $idempotent, $occurredAt): ?MasterSku {
             /** @var MasterSku $locked */
             $locked = MasterSku::query()->whereKey($sku->id)->lockForUpdate()->firstOrFail();
 
@@ -156,7 +159,7 @@ class InventoryService
                 'source' => $source,
                 'reference_id' => $referenceId,
                 'note' => $note,
-                'created_at' => now(),
+                'created_at' => $occurredAt ?? now(),
             ]);
 
             return $locked;

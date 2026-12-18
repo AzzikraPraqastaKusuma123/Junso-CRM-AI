@@ -35,6 +35,7 @@ export function ForwardModal({
     const [search, setSearch] = useState("");
     const [taskIds, setTaskIds] = useState<number[]>([]);
     const [userIds, setUserIds] = useState<number[]>([]);
+    const [openPrivate, setOpenPrivate] = useState(true);
     const [sending, setSending] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -74,7 +75,14 @@ export function ForwardModal({
         setError(null);
         router.post(
             `/tasks/${taskId}/messages/${messageId}/forward`,
-            { task_ids: taskIds, user_ids: userIds },
+            {
+                task_ids: taskIds,
+                user_ids: userIds,
+                open_private:
+                    openPrivate &&
+                    taskIds.length === 0 &&
+                    userIds.length === 1,
+            },
             {
                 preserveScroll: true,
                 preserveState: true,
@@ -221,6 +229,18 @@ export function ForwardModal({
                     <p className="border-t border-rose-200 bg-rose-50 px-4 py-2 text-[11px] font-semibold text-rose-700">
                         {error}
                     </p>
+                )}
+
+                {taskIds.length === 0 && userIds.length === 1 && (
+                    <label className="flex cursor-pointer items-center gap-2 border-t border-border-subtle bg-indigo-50/60 px-4 py-2 text-xs text-text-primary">
+                        <input
+                            type="checkbox"
+                            checked={openPrivate}
+                            onChange={(e) => setOpenPrivate(e.target.checked)}
+                            className="accent-navy"
+                        />
+                        <span>Langsung buka chat pribadi 1-ke-1 setelah dikirim</span>
+                    </label>
                 )}
 
                 <div className="flex items-center justify-between gap-2 border-t border-border-subtle px-4 py-3">

@@ -1,4 +1,5 @@
 import {
+    BarChart3,
     Check,
     CheckCircle2,
     ChevronDown,
@@ -109,10 +110,193 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 export function RakaResult({ step, cleo }: { step: Step; cleo: Step | null }) {
     const ideas = step.output?.ide ?? [];
     const passed = cleo?.output?.ide_lolos ?? null;
+    const video = step.output?.analisis_video ?? null;
 
     return (
         <div className="space-y-3">
             <Summary text={step.output?.ringkasan} />
+
+            {video ? (
+                <section className="space-y-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/35 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                            <span className="inline-flex items-center gap-1 rounded-lg bg-navy px-2 py-0.5 text-[11px] font-semibold text-white">
+                                <Clapperboard className="h-3.5 w-3.5" />
+                                Hasil Bedah Video
+                            </span>
+                            <span className="text-xs font-semibold text-text-primary">
+                                Evaluasi Raka dari video yang diupload
+                            </span>
+                        </div>
+                        <span
+                            className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                                video.skor_awal >= 75
+                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                    : video.skor_awal >= 55
+                                      ? "border-amber-200 bg-amber-50 text-amber-800"
+                                      : "border-rose-200 bg-rose-50 text-rose-700"
+                            }`}
+                        >
+                            Skor awal: {video.skor_awal}/100
+                        </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="rounded-xl border border-border-subtle bg-surface p-3 sm:col-span-2">
+                            <Field label="Apa yang ada di video">
+                                {video.ringkasan_isi}
+                            </Field>
+                        </div>
+                        <div className="rounded-xl border border-border-subtle bg-surface p-3">
+                            <Field label="Evaluasi hook 3 detik pertama">
+                                {video.hook_3_detik}
+                            </Field>
+                        </div>
+                        <div className="rounded-xl border border-border-subtle bg-surface p-3">
+                            <Field label="Visual, audio & pacing">
+                                {video.kualitas_produksi}
+                            </Field>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {video.kekuatan.length > 0 ? (
+                            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+                                <p className="text-[11px] font-semibold tracking-wide text-emerald-800 uppercase">
+                                    Yang sudah bagus
+                                </p>
+                                <ul className="mt-1.5 space-y-1 text-xs text-emerald-950">
+                                    {video.kekuatan.map((item, idx) => (
+                                        <li
+                                            key={idx}
+                                            className="flex items-start gap-1.5"
+                                        >
+                                            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                                            <span>{item}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        ) : null}
+                        {video.kelemahan.length > 0 ? (
+                            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+                                <p className="text-[11px] font-semibold tracking-wide text-amber-900 uppercase">
+                                    Bagian lemah / perlu diperbaiki
+                                </p>
+                                <ul className="mt-1.5 space-y-1 text-xs text-amber-950">
+                                    {video.kelemahan.map((item, idx) => (
+                                        <li
+                                            key={idx}
+                                            className="flex items-start gap-1.5"
+                                        >
+                                            <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
+                                            <span>{item}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        ) : null}
+                    </div>
+
+                    {video.saran_perbaikan.length > 0 ? (
+                        <div className="rounded-xl border border-border-subtle bg-surface p-3">
+                            <p className="text-[11px] font-semibold tracking-wide text-text-muted uppercase">
+                                Langkah edit & perbaikan sebelum tayang
+                            </p>
+                            <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-xs text-text-primary">
+                                {video.saran_perbaikan.map((s, idx) => (
+                                    <li key={idx}>{s}</li>
+                                ))}
+                            </ol>
+                        </div>
+                    ) : null}
+
+                    {video.klaim_terdeteksi.length > 0 ? (
+                        <div className="rounded-xl border border-border-subtle bg-surface p-3">
+                            <Field label="Klaim yang terucap / tertulis di video">
+                                <div className="mt-1 flex flex-wrap gap-1.5">
+                                    {video.klaim_terdeteksi.map((c, idx) => (
+                                        <span
+                                            key={idx}
+                                            className="rounded-lg border border-indigo-200 bg-indigo-50/70 px-2 py-0.5 text-xs text-text-primary"
+                                        >
+                                            {c}
+                                        </span>
+                                    ))}
+                                </div>
+                            </Field>
+                        </div>
+                    ) : null}
+
+                    {video.evaluasi_konversi ? (
+                        <div className="space-y-2.5 rounded-xl border border-rose-200/80 bg-surface p-3.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-900">
+                                    <BarChart3 className="h-3.5 w-3.5 text-rose-700" />
+                                    Audit Objective: Conversion dari Video
+                                </span>
+                                <span
+                                    className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                                        video.evaluasi_konversi
+                                            .skor_kesiapan_konversi >= 75
+                                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                            : video.evaluasi_konversi
+                                                    .skor_kesiapan_konversi >=
+                                                55
+                                              ? "border-amber-200 bg-amber-50 text-amber-800"
+                                              : "border-rose-200 bg-rose-50 text-rose-700"
+                                    }`}
+                                >
+                                    Kesiapan konversi:{" "}
+                                    {
+                                        video.evaluasi_konversi
+                                            .skor_kesiapan_konversi
+                                    }
+                                    /100
+                                </span>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                                <div className="rounded-lg bg-surface-muted/50 p-2.5">
+                                    <Field label="Tujuan tindakan nyata">
+                                        {
+                                            video.evaluasi_konversi
+                                                .tujuan_tindakan
+                                        }
+                                    </Field>
+                                </div>
+                                <div className="rounded-lg bg-surface-muted/50 p-2.5">
+                                    <Field label="Evaluasi CTA &amp; alur konversi (Bio / Landing Page)">
+                                        {
+                                            video.evaluasi_konversi
+                                                .evaluasi_cta_dan_alur
+                                        }
+                                    </Field>
+                                </div>
+                            </div>
+
+                            {video.evaluasi_konversi.rekomendasi_kpi_konversi
+                                .length > 0 ? (
+                                <div>
+                                    <p className="text-[11px] font-semibold tracking-wide text-text-muted uppercase">
+                                        Rekomendasi Optimasi KPI Conversion
+                                        (Link Clicks · LPV · CVR · CPA · ROAS ·
+                                        CTR)
+                                    </p>
+                                    <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-text-primary">
+                                        {video.evaluasi_konversi.rekomendasi_kpi_konversi.map(
+                                            (rec, idx) => (
+                                                <li key={idx}>{rec}</li>
+                                            ),
+                                        )}
+                                    </ul>
+                                </div>
+                            ) : null}
+                        </div>
+                    ) : null}
+                </section>
+            ) : null}
+
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                 {ideas.map((idea) => {
                     const verdict =
@@ -197,7 +381,9 @@ export function CleoResult({ step, raka }: { step: Step; raka: Step | null }) {
     const count = (s: ClaimStatus) =>
         claims.filter((c) => c.status === s).length;
     const ideaTitle = (id: string) =>
-        ideas.find((i) => i.id === id)?.judul ?? id;
+        id === "VIDEO"
+            ? "Klaim yang terdengar / tampil di video"
+            : (ideas.find((i) => i.id === id)?.judul ?? id);
     const groups = Array.from(new Set(claims.map((c) => c.ide_id)));
 
     return (

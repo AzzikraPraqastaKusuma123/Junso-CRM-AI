@@ -191,6 +191,7 @@ class DashboardController extends Controller
     private function collectDailyTasksPreview(?User $user, bool $canAssign): array
     {
         $query = DailyTask::query()
+            ->regular()
             ->with(['creator:id,name', 'assignee:id,name'])
             ->withCount([
                 'messages',

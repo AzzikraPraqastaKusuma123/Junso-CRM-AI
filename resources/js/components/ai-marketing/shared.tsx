@@ -1,8 +1,11 @@
 import {
     AlertTriangle,
+    BarChart3,
     CheckCircle2,
+    ChevronDown,
     Circle,
     Gauge,
+    Info,
     Lightbulb,
     Loader2,
     MinusCircle,
@@ -12,6 +15,7 @@ import {
     ShieldCheck,
     XCircle,
 } from "lucide-react";
+import { useState } from "react";
 import type { ComponentType, ReactNode } from "react";
 
 import { RolePersonAvatar } from "@/components/owner-note-widgets";
@@ -76,6 +80,10 @@ export type StatusTone = "info" | "neutral" | "warning" | "danger" | "success";
 export type JobSummary = {
     id: number;
     title: string;
+    mode?: "ide" | "video";
+    video_name?: string | null;
+    video_size?: number | null;
+    video_url?: string | null;
     status: string;
     status_label: string;
     status_tone: StatusTone;
@@ -143,8 +151,64 @@ export type Finding = {
     oleh?: string;
 };
 
+export type ConversionVideoAudit = {
+    tujuan_tindakan: string;
+    skor_kesiapan_konversi: number;
+    evaluasi_cta_dan_alur: string;
+    rekomendasi_kpi_konversi: string[];
+};
+
+export type ConversionEvalRow = {
+    key: string;
+    kpi: string;
+    hasil: string;
+    target: string;
+    evaluasi: string;
+    tone: "ok" | "warn" | "neutral";
+    rumus: string;
+};
+
+export type KpiConversionSummary = {
+    inputs: {
+        impressions: number | null;
+        link_clicks: number | null;
+        landing_page_views: number | null;
+        conversions: number | null;
+        ad_spend: number | null;
+        revenue: number | null;
+    };
+    targets: {
+        target_link_clicks: number;
+        target_conversions: number;
+        target_cvr: number;
+        target_cpa: number;
+        target_roas: number;
+    };
+    metrics: {
+        cvr: number | null;
+        cpa: number | null;
+        roas: number | null;
+        ctr: number | null;
+    };
+    rows: ConversionEvalRow[];
+    summary_text: string;
+};
+
+export type VideoAnalysis = {
+    ringkasan_isi: string;
+    skor_awal: number;
+    hook_3_detik: string;
+    kualitas_produksi: string;
+    kekuatan: string[];
+    kelemahan: string[];
+    saran_perbaikan: string[];
+    klaim_terdeteksi: string[];
+    evaluasi_konversi?: ConversionVideoAudit | null;
+};
+
 export type StepOutput = {
     ringkasan?: string;
+    analisis_video?: VideoAnalysis;
     ide?: Idea[];
     klaim?: Claim[];
     ide_lolos?: string[];
@@ -199,6 +263,7 @@ export type JobDetail = JobSummary & {
         platform: string;
         jumlah_konten: number;
         catatan: string;
+        kpi_conversion?: KpiConversionSummary | null;
     };
     revision_count: number;
     max_revisions: number;
@@ -543,3 +608,200 @@ export const stepSummary = (step: Step): string => {
             return step.passed ? "Lolos" : "Ada temuan";
     }
 };
+
+export const CONVERSION_CHARACTERISTICS = [
+    "Fokus pada hasil tindakan (conversion) yang terukur",
+    "Mengarah pada goals bisnis seperti pembelian, pendaftaran, atau pemesanan",
+    "Diukur dari kinerja trafik, interaksi, hingga konversi",
+    "Memerlukan optimasi konten, CTA, dan alur konversi (landing page / bio link)",
+];
+
+export const CONVERSION_GLOSSARY: Array<{
+    istilah: string;
+    arti: string;
+    rumus?: string;
+    contoh: string;
+}> = [
+    {
+        istilah: "Link Clicks",
+        arti: "Jumlah klik pada link di bio, caption, CTA, atau iklan.",
+        contoh: "Link Clicks: 1.860 klik (target ≥ 1.500)",
+    },
+    {
+        istilah: "Landing Page Views",
+        arti: "Jumlah kunjungan ke halaman tujuan (landing page).",
+        contoh: "Landing Page Views: 1.350 kunjungan",
+    },
+    {
+        istilah: "Conversion",
+        arti: "Jumlah tindakan sesuai tujuan (pembelian, registrasi, pemesanan).",
+        contoh: "Conversion: 124 transaksi (target ≥ 100)",
+    },
+    {
+        istilah: "Conversion Rate (CVR)",
+        arti: "Persentase audiens yang melakukan conversion dari total link clicks.",
+        rumus: "(Conversion ÷ Total Link Clicks) × 100%",
+        contoh: "CVR: 6,7% (target ≥ 5,0%)",
+    },
+    {
+        istilah: "Cost per Conversion (CPA)",
+        arti: "Biaya rata-rata untuk mendapatkan 1 conversion.",
+        rumus: "Total Biaya Iklan ÷ Conversion",
+        contoh: "CPA: Rp 24.194 (target ≤ Rp 30.000)",
+    },
+    {
+        istilah: "Return on Ad Spend (ROAS)",
+        arti: "Perbandingan pendapatan yang dihasilkan dengan biaya iklan.",
+        rumus: "Total Pendapatan ÷ Total Biaya Iklan",
+        contoh: "ROAS: 3,9 (setiap Rp 1 biaya iklan menghasilkan Rp 3,9)",
+    },
+    {
+        istilah: "Click-Through Rate (CTR)",
+        arti: "Persentase klik link dari total tayangan (impressions).",
+        rumus: "(Link Clicks ÷ Impressions) × 100%",
+        contoh: "CTR: 1,3%",
+    },
+];
+
+export function ConversionGuidePanel({
+    compact = false,
+}: {
+    compact?: boolean;
+}) {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <div className="rounded-xl border border-rose-200/80 bg-rose-50/40 p-3">
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className="flex w-full items-center justify-between gap-2 text-left"
+            >
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-rose-900">
+                    <Info className="h-3.5 w-3.5 shrink-0 text-rose-700" />
+                    Panduan Evaluasi Objective: Conversion (Rumus &amp; KPI)
+                </span>
+                <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-rose-700 transition-transform ${open ? "rotate-180" : ""}`}
+                />
+            </button>
+            {open ? (
+                <div className="mt-2.5 space-y-2.5 text-[11px] leading-relaxed text-text-primary">
+                    <div className="rounded-lg border border-rose-200/70 bg-surface p-2.5">
+                        <p className="font-semibold text-rose-900">
+                            Ciri Khas Objective Conversion
+                        </p>
+                        <ul className="mt-1 list-disc space-y-0.5 pl-4 text-text-muted">
+                            {CONVERSION_CHARACTERISTICS.map((c) => (
+                                <li key={c}>{c}</li>
+                            ))}
+                        </ul>
+                    </div>
+                    <div className="space-y-1.5">
+                        {CONVERSION_GLOSSARY.map((item) => (
+                            <div
+                                key={item.istilah}
+                                className="rounded-lg border border-border-subtle bg-surface px-2.5 py-2"
+                            >
+                                <div className="flex flex-wrap items-center justify-between gap-1">
+                                    <span className="font-semibold text-text-primary">
+                                        {item.istilah}
+                                    </span>
+                                    {item.rumus ? (
+                                        <span className="rounded bg-rose-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-rose-800">
+                                            {item.rumus}
+                                        </span>
+                                    ) : null}
+                                </div>
+                                <p className="mt-0.5 text-text-muted">
+                                    {item.arti}
+                                </p>
+                                {!compact ? (
+                                    <p className="mt-0.5 text-[10px] font-medium text-text-primary">
+                                        Contoh: {item.contoh}
+                                    </p>
+                                ) : null}
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+const EVAL_TONE: Record<"ok" | "warn" | "neutral", string> = {
+    ok: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    warn: "border-amber-200 bg-amber-50 text-amber-800",
+    neutral: "border-border-subtle bg-surface-muted text-text-muted",
+};
+
+export function ConversionEvaluationCard({
+    data,
+}: {
+    data: KpiConversionSummary;
+}) {
+    return (
+        <section className="space-y-3 rounded-2xl border border-rose-200/80 bg-surface p-4 shadow-xs">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                    <p className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wide text-rose-800 uppercase">
+                        <BarChart3 className="h-3.5 w-3.5" />
+                        Evaluasi Social Media Objective: Conversion
+                    </p>
+                    <p className="mt-0.5 text-xs text-text-muted">
+                        Dihitung otomatis sesuai rumus Link Clicks, Landing Page
+                        Views, Conversion, CVR, CPA, ROAS, dan CTR.
+                    </p>
+                </div>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-border-subtle">
+                <table className="w-full min-w-[520px] border-collapse text-left text-xs">
+                    <thead className="bg-surface-muted/70 text-[11px] font-semibold tracking-wide text-text-muted uppercase">
+                        <tr>
+                            <th className="px-3 py-2">KPI</th>
+                            <th className="px-3 py-2">Hasil</th>
+                            <th className="px-3 py-2">Target</th>
+                            <th className="px-3 py-2">Evaluasi</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border-subtle">
+                        {data.rows.map((row) => (
+                            <tr key={row.key} className="bg-surface">
+                                <td className="px-3 py-2 align-top">
+                                    <p className="font-semibold text-text-primary">
+                                        {row.kpi}
+                                    </p>
+                                    <p className="text-[10px] text-text-muted">
+                                        {row.rumus}
+                                    </p>
+                                </td>
+                                <td className="px-3 py-2 font-semibold text-text-primary tabular-nums">
+                                    {row.hasil}
+                                </td>
+                                <td className="px-3 py-2 text-text-muted tabular-nums">
+                                    {row.target}
+                                </td>
+                                <td className="px-3 py-2">
+                                    <span
+                                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${EVAL_TONE[row.tone]}`}
+                                    >
+                                        {row.tone === "ok" ? (
+                                            <CheckCircle2 className="h-3 w-3" />
+                                        ) : row.tone === "warn" ? (
+                                            <AlertTriangle className="h-3 w-3" />
+                                        ) : null}
+                                        {row.evaluasi}
+                                    </span>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+
+            <ConversionGuidePanel />
+        </section>
+    );
+}

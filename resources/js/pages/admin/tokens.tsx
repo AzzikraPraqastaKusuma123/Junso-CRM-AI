@@ -22,7 +22,7 @@ import type { SharedProps } from "@/types";
 
 type ChannelTokenItem = {
     id: number;
-    code: "web_junso" | "shopee" | "tiktok";
+    code: "web_junso" | "shopee" | "tiktok" | "meta";
     name: string;
     shop_name: string;
     external_shop_id: string | null;
@@ -393,7 +393,7 @@ export default function AdminTokensPage() {
                 {/* 1. Masa Aktif Kunci Login API per Kanal (100% Gratis) */}
                 <SectionCard
                     title="Kunci Login API Toko Online"
-                    subtitle="Koneksi API TikTok Shop, Shopee, dan Website junso.id gratis, bukan kuota berbayar. Hitung mundur di bawah adalah masa aktif sesi keamanan login yang diperpanjang otomatis oleh sistem."
+                    subtitle="Koneksi API TikTok Shop, Shopee, Website junso.id, dan Meta gratis, bukan kuota berbayar. Hitung mundur di bawah adalah masa aktif sesi keamanan login yang diperpanjang otomatis oleh sistem."
                     action={
                         <Link
                             href="/channels"
@@ -447,7 +447,9 @@ export default function AdminTokensPage() {
                                                     text={
                                                         tk.code === "web_junso"
                                                             ? "Kunci penghubung resmi antara CRM dan Website junso.id. Gratis dan berlaku permanen tanpa kedaluwarsa."
-                                                            : "Ini adalah kunci sesi keamanan login OAuth, bukan kuota/pulsa berbayar. API toko online 100% gratis dan diperpanjang otomatis sebelum masa aktif 7 harinya habis."
+                                                            : tk.code === "meta"
+                                                              ? "Kunci posting otomatis ke Halaman Facebook dan Instagram Bisnis. Gratis. CRM mengeceknya tiap jam; bila ditolak Meta, Administrator perlu klik Sambungkan Ulang di Setelan API."
+                                                              : "Ini adalah kunci sesi keamanan login OAuth, bukan kuota/pulsa berbayar. API toko online 100% gratis dan diperpanjang otomatis sebelum masa aktif 7 harinya habis."
                                                     }
                                                 />
                                             </p>
@@ -465,6 +467,7 @@ export default function AdminTokensPage() {
                                                 </p>
                                             )}
                                             {tk.code !== "web_junso" &&
+                                                tk.code !== "meta" &&
                                                 tk.is_configured && (
                                                     <p className="mt-1 text-[10px] text-emerald-700">
                                                         100% gratis (bukan kuota
@@ -483,22 +486,36 @@ export default function AdminTokensPage() {
                                                         : "Kosong"}
                                                 </strong>
                                             </span>
-                                            {tk.code !== "web_junso" && (
-                                                <span>
-                                                    Auto-Perpanjang:{" "}
-                                                    <strong className="text-text-primary">
-                                                        {tk.has_refresh_token
-                                                            ? "Aktif (Otomatis)"
-                                                            : "Belum ada"}
-                                                    </strong>
-                                                </span>
-                                            )}
+                                            {tk.code !== "web_junso" &&
+                                                tk.code !== "meta" && (
+                                                    <span>
+                                                        Auto-Perpanjang:{" "}
+                                                        <strong className="text-text-primary">
+                                                            {tk.has_refresh_token
+                                                                ? "Aktif (Otomatis)"
+                                                                : "Belum ada"}
+                                                        </strong>
+                                                    </span>
+                                                )}
                                         </div>
                                         <p className="mt-1 text-[11px] text-text-muted">
-                                            Sinkron terakhir:{" "}
+                                            {tk.code === "meta"
+                                                ? "Dicek terakhir: "
+                                                : "Sinkron terakhir: "}
                                             {formatDateTime(tk.last_synced_at)}
                                         </p>
                                     </div>
+
+                                    {tk.code === "meta" &&
+                                        tk.status !== "active" && (
+                                            <a
+                                                href="/settings"
+                                                className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-navy hover:border-navy"
+                                            >
+                                                Buka Setelan API untuk
+                                                Sambungkan Meta
+                                            </a>
+                                        )}
 
                                     {tk.can_refresh && (
                                         <button

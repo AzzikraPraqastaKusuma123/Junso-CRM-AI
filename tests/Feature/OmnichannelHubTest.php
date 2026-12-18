@@ -1177,7 +1177,7 @@ class OmnichannelHubTest extends TestCase
             ->post("/tasks/{$task->id}/repeat-today")
             ->assertRedirect();
 
-        $repeated = DailyTask::query()->where('id', '!=', $task->id)->firstOrFail();
+        $repeated = DailyTask::query()->regular()->where('id', '!=', $task->id)->firstOrFail();
         $this->assertSame(now('Asia/Jakarta')->toDateString(), $repeated->task_date->toDateString());
         $this->assertSame(TaskStatus::Pending, $repeated->status);
         $this->assertSame($task->title, $repeated->title);

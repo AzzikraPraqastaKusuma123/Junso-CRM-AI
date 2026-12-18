@@ -109,16 +109,16 @@ class WeeklyRecapService
         // Judul NOT pribadi diganti tulisan umum karena ringkasan ini dibaca seluruh tim.
         $titleOf = fn (?DailyTask $t): string => $t?->is_private ? 'NOT pribadi' : Str::limit((string) $t?->title, 70);
 
-        $completed = DailyTask::query()->with('assignee:id,name')
+        $completed = DailyTask::query()->regular()->with('assignee:id,name')
             ->where('status', TaskStatus::Completed->value)
             ->whereBetween('completed_at', [$from, $to])
             ->orderBy('completed_at')
             ->get();
 
-        $created = DailyTask::query()->whereBetween('created_at', [$from, $to])->count();
+        $created = DailyTask::query()->regular()->whereBetween('created_at', [$from, $to])->count();
 
         // NOT yang masih berjalan per akhir minggu (dijadwalkan s.d. minggu ini, belum selesai).
-        $open = DailyTask::query()->with('assignee:id,name')
+        $open = DailyTask::query()->regular()->with('assignee:id,name')
             ->where('status', '!=', TaskStatus::Completed->value)
             ->whereDate('task_date', '<=', $endWib->toDateString())
             ->orderBy('task_date')

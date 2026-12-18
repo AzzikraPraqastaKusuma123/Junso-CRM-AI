@@ -80,6 +80,7 @@ class KaryawanDashboardController extends Controller
             ->all();
 
         $taskQuery = DailyTask::query()
+            ->regular()
             ->with([
                 'creator:id,name,role,avatar_path,avatar_preset,updated_at',
                 'assignee:id,name,role,avatar_path,avatar_preset,updated_at',

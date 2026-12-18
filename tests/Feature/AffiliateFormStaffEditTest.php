@@ -47,11 +47,11 @@ class AffiliateFormStaffEditTest extends TestCase
         ];
     }
 
-    public function test_staff_with_permission_can_edit_and_toggle_but_not_delete(): void
+    public function test_every_staff_can_edit_and_toggle_but_not_delete(): void
     {
         $form = $this->form();
+        // Tanpa izin tambahan: semua Karyawan boleh mengubah formulir affiliate.
         $staff = $this->user(UserRole::Karyawan, 'staf-form@junso.id');
-        $staff->syncPermissions([Permission::AffiliateFormsEdit]);
 
         $this->actingAs($staff)->get('/affiliates/forms')
             ->assertOk()
@@ -69,18 +69,10 @@ class AffiliateFormStaffEditTest extends TestCase
         $this->assertNotNull($form->fresh());
     }
 
-    public function test_staff_without_permission_cannot_edit(): void
+    public function test_affiliate_form_permission_is_no_longer_offered_per_user(): void
     {
-        $form = $this->form();
-        $staff = $this->user(UserRole::Karyawan, 'staf-tanpa-izin@junso.id');
-
-        $this->actingAs($staff)->get('/affiliates/forms')
-            ->assertOk()
-            ->assertInertia(fn (Assert $p) => $p->where('canManage', false));
-
-        $this->actingAs($staff)->put("/affiliates/forms/{$form->id}", $this->payload('Diubah Diam-diam'))
-            ->assertSessionHas('access_required', 'affiliate_forms.edit');
-        $this->assertSame('Form Affiliate JUNSO', $form->fresh()->title);
+        // Sudah otomatis untuk semua Karyawan, jadi tidak muncul lagi di daftar izin per pengguna.
+        $this->assertNotContains(Permission::AffiliateFormsEdit, Permission::forRole(UserRole::Karyawan));
     }
 
     public function test_owner_keeps_editing_without_extra_permission(): void

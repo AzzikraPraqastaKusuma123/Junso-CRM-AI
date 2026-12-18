@@ -11,6 +11,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Warehouse extends Model
 {
+    public const LT2 = 'junso_lt2';
+
+    public const LT3 = 'junso_lt3';
+
+    public const LT4 = 'junso_lt4';
+
+    public const LT5 = 'junso_lt5';
+
+    public const PUSAT = 'pusat';
+
     public const ONLINE = 'online';
 
     public const EVENT = 'event';

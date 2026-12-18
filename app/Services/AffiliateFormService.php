@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\AffiliateForm;
 use App\Models\AffiliateSubmission;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -13,7 +15,65 @@ use Illuminate\Support\Str;
  */
 class AffiliateFormService
 {
-    public const FIELD_TYPES = ['text', 'textarea', 'number', 'phone', 'select', 'checkbox'];
+    public const FIELD_TYPES = ['text', 'textarea', 'number', 'phone', 'select', 'checkbox', 'image'];
+
+    /** Batas SS profil TikTok per affiliate, dari formulir publik dan dari CRM digabung. */
+    public const MAX_SCREENSHOTS = 6;
+
+    /** Batas gambar untuk satu pertanyaan Gambar di formulir publik. */
+    public const MAX_IMAGES_PER_FIELD = 3;
+
+    public const SCREENSHOT_MAX_KB = 10 * 1024;
+
+    public const SCREENSHOT_MIMES = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'];
+
+    /** Pertanyaan SS profil TikTok bawaan. Karyawan bisa mengubah judul, keterangan, wajib, dan urutannya. */
+    public static function screenshotField(): array
+    {
+        return [
+            'key' => 'tiktok_screenshot',
+            'label' => 'SS profil TikTok',
+            'type' => 'image',
+            'placeholder' => '',
+            'helper' => 'Screenshot halaman profil TikTok Kakak yang terlihat foto profil, username, dan jumlah followers. Boleh sampai 3 gambar.',
+            'required' => false,
+            'options' => [],
+            'system_map' => null,
+        ];
+    }
+
+    /**
+     * Simpan satu gambar SS profil TikTok untuk affiliate. Hasilnya data SS yang disimpan di kolom tiktok_screenshots.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function storeScreenshot(AffiliateSubmission $submission, UploadedFile $file, ?int $userId, string $byName, string $source): ?array
+    {
+        $ext = strtolower($file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'jpg');
+        if (! in_array($ext, self::SCREENSHOT_MIMES, true)) {
+            $ext = 'jpg';
+        }
+        $path = Storage::disk('local')->putFileAs(
+            "affiliate-screenshots/{$submission->id}",
+            $file,
+            Str::random(32).'.'.$ext,
+        );
+        if (! $path) {
+            return null;
+        }
+        $name = preg_replace('/[^\pL\pN._ -]+/u', '-', $file->getClientOriginalName()) ?: 'ss-profil-tiktok';
+
+        return [
+            'id' => Str::lower(Str::random(12)),
+            'path' => $path,
+            'name' => Str::limit(trim($name), 120, ''),
+            'size' => (int) ($file->getSize() ?? 0),
+            'source' => $source,
+            'uploaded_by' => $userId,
+            'uploaded_by_name' => mb_substr($byName, 0, 80),
+            'uploaded_at' => now()->toIso8601String(),
+        ];
+    }
 
     public const SYSTEM_MAPS = ['full_name', 'age', 'whatsapp', 'tiktok_username', 'shopee_username', 'consent'];
 
@@ -84,6 +144,7 @@ class AffiliateFormService
                 'options' => [],
                 'system_map' => 'tiktok_username',
             ],
+            self::screenshotField(),
             [
                 'key' => 'shopee_username',
                 'label' => 'Username akun Shopee',
@@ -218,7 +279,8 @@ class AffiliateFormService
         foreach ($fields as $field) {
             $key = (string) ($field['key'] ?? '');
             $sys = (string) ($field['system_map'] ?? '');
-            if ($key === '' || ! array_key_exists($key, $answers)) {
+            // Pertanyaan Gambar disimpan sebagai SS, bukan kolom data.
+            if ($key === '' || ($field['type'] ?? '') === 'image' || ! array_key_exists($key, $answers)) {
                 continue;
             }
             $val = $answers[$key];
@@ -292,6 +354,18 @@ class AffiliateFormService
             'tiktok_creator_gmv' => $canViewFinancials ? $sub->tiktok_creator_gmv : null,
             'tiktok_verify_note' => $sub->tiktok_verify_note,
             'tiktok_verified_at' => $sub->tiktok_verified_at?->toIso8601String(),
+            'tiktok_screenshots' => collect(is_array($sub->tiktok_screenshots) ? $sub->tiktok_screenshots : [])
+                ->filter(fn ($shot): bool => is_array($shot) && isset($shot['id']))
+                ->map(fn (array $shot): array => [
+                    'id' => (string) $shot['id'],
+                    'name' => (string) ($shot['name'] ?? 'SS profil TikTok'),
+                    'url' => "/affiliates/submissions/{$sub->id}/screenshots/{$shot['id']}",
+                    'uploaded_by' => $shot['uploaded_by_name'] ?? null,
+                    'source' => $shot['source'] ?? 'crm',
+                    'uploaded_at' => $shot['uploaded_at'] ?? null,
+                ])
+                ->values()
+                ->all(),
             'shopee_username' => $sub->shopee_username,
             'consent_agreed' => $sub->consent_agreed,
             'answers' => is_array($sub->answers) ? $sub->answers : [],
@@ -300,6 +374,7 @@ class AffiliateFormService
             'internal_notes' => $sub->internal_notes,
             'submitted_at' => $sub->submitted_at?->toIso8601String(),
             'updated_at' => $sub->updated_at?->toIso8601String(),
+            'updated_by_name' => $sub->relationLoaded('editor') ? $sub->editor?->name : null,
         ];
     }
 }

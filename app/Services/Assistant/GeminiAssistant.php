@@ -192,12 +192,18 @@ class GeminiAssistant
      * kesalahannya bisa ditampilkan apa adanya di layar.
      *
      * @param  array<string, mixed>  $schema  skema OpenAPI untuk responseSchema Gemini
+     * @param  list<array<string, mixed>>|null  $mediaParts  lampiran fileData / inlineData opsional (video/gambar)
      * @return array{data: array<string, mixed>, tokens: int, model: string}
      */
-    public function structured(string $system, string $prompt, array $schema, string $feature, int $maxOutputTokens = 2048, ?string $model = null, ?int $userId = null): array
+    public function structured(string $system, string $prompt, array $schema, string $feature, int $maxOutputTokens = 2048, ?string $model = null, ?int $userId = null, ?array $mediaParts = null): array
     {
         if (! $this->isConfigured()) {
             throw new RuntimeException('AI belum diatur. Minta Administrator mengisi kunci AI di Setelan API.');
+        }
+
+        $hasMedia = $mediaParts !== null && $mediaParts !== [];
+        if ($hasMedia && $this->provider() === 'openai') {
+            throw new RuntimeException('Analisis video membutuhkan penyedia Google Gemini API di Setelan API.');
         }
 
         $this->assertWithinBudget();
@@ -218,15 +224,16 @@ class GeminiAssistant
             $tokens = $this->tokens->extractOpenAiTokens($res)['total'];
             $cut = ($res['choices'][0]['finish_reason'] ?? '') === 'length';
         } else {
+            $parts = [...($mediaParts ?? []), ['text' => $prompt]];
             $res = $this->callGemini([
                 'systemInstruction' => ['parts' => [['text' => $system]]],
-                'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
+                'contents' => [['role' => 'user', 'parts' => $parts]],
                 'generationConfig' => [
                     ...$this->geminiGenerationConfig(0.4, $maxOutputTokens, 256, $model),
                     'responseMimeType' => 'application/json',
                     'responseSchema' => $schema,
                 ],
-            ], $feature, $userId, $model);
+            ], $feature, $userId, $model, $hasMedia ? 90 : 45);
             $text = collect($res['candidates'][0]['content']['parts'] ?? [])
                 ->filter(fn ($p): bool => isset($p['text']) && empty($p['thought']))
                 ->pluck('text')
@@ -252,6 +259,121 @@ class GeminiAssistant
         }
 
         return ['data' => $data, 'tokens' => $tokens, 'model' => $model];
+    }
+
+    /**
+     * Unggah video lokal ke Google Gemini Files API (resumable upload) dan tunggu siap dipakai.
+     *
+     * @return array{uri: string, name: string, mimeType: string, expiresAt: ?string}
+     */
+    public function uploadGeminiFile(string $diskPath, string $mimeType, ?string $displayName = null): array
+    {
+        if (! $this->isConfigured() || $this->provider() !== 'gemini') {
+            throw new RuntimeException('Analisis video membutuhkan Google Gemini API di Setelan API.');
+        }
+
+        if (! Storage::disk('local')->exists($diskPath)) {
+            throw new RuntimeException('File video tidak ditemukan di server.');
+        }
+
+        $fullPath = Storage::disk('local')->path($diskPath);
+        $size = (int) filesize($fullPath);
+        if ($size <= 0) {
+            throw new RuntimeException('File video kosong atau rusak.');
+        }
+
+        $apiKey = (string) $this->settings->get('ai_api_key');
+        $mime = trim($mimeType) !== '' ? trim($mimeType) : 'video/mp4';
+
+        $start = Http::timeout(30)
+            ->withHeaders([
+                'x-goog-api-key' => $apiKey,
+                'X-Goog-Upload-Protocol' => 'resumable',
+                'X-Goog-Upload-Command' => 'start',
+                'X-Goog-Upload-Header-Content-Length' => (string) $size,
+                'X-Goog-Upload-Header-Content-Type' => $mime,
+            ])
+            ->acceptJson()
+            ->post('https://generativelanguage.googleapis.com/upload/v1beta/files', [
+                'file' => ['display_name' => mb_substr($displayName ?: basename($diskPath), 0, 120)],
+            ]);
+
+        if ($start->failed()) {
+            $msg = (string) ($start->json('error.message') ?? 'HTTP '.$start->status());
+            throw new RuntimeException('Gagal memulai unggahan video ke Gemini: '.mb_substr($msg, 0, 160));
+        }
+
+        $uploadUrl = (string) $start->header('X-Goog-Upload-URL');
+        if ($uploadUrl === '') {
+            throw new RuntimeException('Gemini tidak mengembalikan alamat unggahan video.');
+        }
+
+        $stream = fopen($fullPath, 'rb');
+        if ($stream === false) {
+            throw new RuntimeException('Gagal membaca file video dari disk.');
+        }
+
+        try {
+            $upload = Http::timeout(180)
+                ->withHeaders([
+                    'Content-Length' => (string) $size,
+                    'X-Goog-Upload-Offset' => '0',
+                    'X-Goog-Upload-Command' => 'upload, finalize',
+                ])
+                ->withBody($stream, $mime)
+                ->post($uploadUrl);
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
+
+        if ($upload->failed()) {
+            $msg = (string) ($upload->json('error.message') ?? 'HTTP '.$upload->status());
+            throw new RuntimeException('Gagal mengirim video ke Gemini: '.mb_substr($msg, 0, 160));
+        }
+
+        $file = (array) ($upload->json('file') ?? $upload->json());
+        $uri = (string) ($file['uri'] ?? '');
+        $name = (string) ($file['name'] ?? '');
+        $state = strtoupper((string) ($file['state'] ?? 'ACTIVE'));
+
+        if ($uri === '' || $name === '') {
+            throw new RuntimeException('Respons unggahan video Gemini tidak lengkap.');
+        }
+
+        $attempts = 0;
+        while ($state === 'PROCESSING' && $attempts < 24) {
+            $attempts++;
+            if (! app()->runningUnitTests()) {
+                usleep(1_500_000);
+            }
+            $check = Http::timeout(20)
+                ->withHeaders(['x-goog-api-key' => $apiKey])
+                ->acceptJson()
+                ->get('https://generativelanguage.googleapis.com/v1beta/'.ltrim($name, '/'));
+
+            if ($check->failed()) {
+                break;
+            }
+            $file = (array) ($check->json('file') ?? $check->json());
+            $state = strtoupper((string) ($file['state'] ?? $state));
+            $uri = (string) ($file['uri'] ?? $uri);
+        }
+
+        if ($state === 'FAILED') {
+            throw new RuntimeException('Gemini gagal memproses video. Coba unggah ulang dengan format MP4 H.264.');
+        }
+        if ($state !== 'ACTIVE') {
+            throw new RuntimeException('Gemini masih memproses video. Tunggu beberapa detik lalu klik Coba lagi.');
+        }
+
+        return [
+            'uri' => $uri,
+            'name' => $name,
+            'mimeType' => (string) ($file['mimeType'] ?? $mime),
+            'expiresAt' => isset($file['expirationTime']) ? (string) $file['expirationTime'] : null,
+        ];
     }
 
     /**
@@ -538,7 +660,7 @@ class GeminiAssistant
      * @param  array<string, mixed>  $body
      * @return array<string, mixed>
      */
-    private function callGemini(array $body, string $feature = 'assistant.chat', ?int $userId = null, ?string $model = null): array
+    private function callGemini(array $body, string $feature = 'assistant.chat', ?int $userId = null, ?string $model = null, int $timeoutSeconds = 45): array
     {
         $model = $model ?? $this->model();
         $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent';
@@ -546,7 +668,7 @@ class GeminiAssistant
         $t0 = hrtime(true);
 
         try {
-            $res = Http::timeout(45)
+            $res = Http::timeout($timeoutSeconds)
                 ->withHeaders(['x-goog-api-key' => $apiKey])
                 ->acceptJson()
                 ->post($url, $body);
@@ -556,7 +678,7 @@ class GeminiAssistant
                 if (! app()->runningUnitTests()) {
                     usleep(800_000);
                 }
-                $res = Http::timeout(45)
+                $res = Http::timeout($timeoutSeconds)
                     ->withHeaders(['x-goog-api-key' => $apiKey])
                     ->acceptJson()
                     ->post($url, $body);

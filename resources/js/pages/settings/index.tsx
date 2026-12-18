@@ -31,6 +31,10 @@ type SettingsProps = SharedProps & {
         tiktok_auto_sync_analytics: boolean;
         tiktok_content_client_key: string;
         tiktok_content_client_secret: string;
+        tiktok_publish_enabled: boolean;
+        meta_app_id: string;
+        meta_app_secret: string;
+        meta_login_config_id: string;
         alert_telegram_bot_token: string;
         alert_telegram_chat_id: string;
         alert_email_enabled: boolean;
@@ -63,6 +67,20 @@ type SettingsProps = SharedProps & {
         last_synced_at: string | null;
         last_error: string | null;
         redirect_uri: string;
+        can_publish?: boolean;
+    };
+    metaConnection?: {
+        configured: boolean;
+        connected: boolean;
+        page_name: string | null;
+        ig_username: string | null;
+        selected_page_id: string | null;
+        pages: Array<{ id: string; name: string; ig_username: string | null }>;
+        connected_at: string | null;
+        redirect_uri: string;
+        business_login?: boolean;
+        user_token_expires_at?: string | null;
+        publish_enabled_here: boolean;
     };
     shopeeVideo?: {
         configured: boolean;
@@ -99,6 +117,7 @@ type SecretKey =
     | "shopee_live_partner_key"
     | "tiktok_app_secret"
     | "tiktok_content_client_secret"
+    | "meta_app_secret"
     | "ai_api_key"
     | "alert_telegram_bot_token";
 
@@ -109,6 +128,7 @@ export default function SettingsIndex() {
         callbackUrls,
         webOverview,
         tiktokContent,
+        metaConnection,
         shopeeVideo,
         shopeeLive,
         secretsSet = {},
@@ -130,6 +150,10 @@ export default function SettingsIndex() {
         tiktok_auto_sync_analytics: settings.tiktok_auto_sync_analytics ?? true,
         tiktok_content_client_key: settings.tiktok_content_client_key ?? "",
         tiktok_content_client_secret: "",
+        tiktok_publish_enabled: settings.tiktok_publish_enabled ?? false,
+        meta_app_id: settings.meta_app_id ?? "",
+        meta_app_secret: "",
+        meta_login_config_id: settings.meta_login_config_id ?? "",
         alert_telegram_bot_token: settings.alert_telegram_bot_token ?? "",
         alert_telegram_chat_id: settings.alert_telegram_chat_id ?? "",
         alert_email_enabled: settings.alert_email_enabled ?? false,
@@ -339,8 +363,101 @@ export default function SettingsIndex() {
                                         {tiktokContent.redirect_uri}
                                     </span>
                                 </p>
+                                <label className="flex items-start gap-2 rounded-xl border border-border-subtle px-3 py-2 text-xs">
+                                    <input
+                                        type="checkbox"
+                                        checked={
+                                            form.data.tiktok_publish_enabled
+                                        }
+                                        onChange={(e) =>
+                                            form.setData(
+                                                "tiktok_publish_enabled",
+                                                e.target.checked,
+                                            )
+                                        }
+                                        className="mt-0.5 accent-navy"
+                                    />
+                                    <span>
+                                        <b>
+                                            Izinkan posting video otomatis ke
+                                            TikTok
+                                        </b>
+                                        <span className="mt-0.5 block text-[11px] text-text-muted">
+                                            Menambah scope{" "}
+                                            <code className="font-mono">
+                                                video.publish
+                                            </code>
+                                            . Aktifkan produk Content Posting
+                                            API di aplikasi TikTok for
+                                            Developers, simpan, lalu klik
+                                            Sambungkan Ulang. Sebelum aplikasi
+                                            lolos audit TikTok, postingan hanya
+                                            bisa privat.
+                                        </span>
+                                        {tiktokContent.connected && (
+                                            <span
+                                                className={`mt-1 block text-[11px] font-semibold ${tiktokContent.can_publish ? "text-emerald-700" : "text-amber-700"}`}
+                                            >
+                                                {tiktokContent.can_publish
+                                                    ? "Akun sudah memberi izin posting."
+                                                    : "Akun belum memberi izin posting."}
+                                            </span>
+                                        )}
+                                    </span>
+                                </label>
                             </div>
                             <TikTokContentStatus status={tiktokContent} />
+                        </div>
+                    </SectionCard>
+
+                    <SectionCard title="Meta: Facebook dan Instagram">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <div className="space-y-3">
+                                <Field
+                                    label="App ID Meta for Developers"
+                                    value={form.data.meta_app_id}
+                                    onChange={(v) =>
+                                        form.setData("meta_app_id", v)
+                                    }
+                                    error={form.errors.meta_app_id}
+                                />
+                                <SecretInput
+                                    label="App Secret Meta for Developers"
+                                    {...secretProps("meta_app_secret")}
+                                />
+                                <Field
+                                    label="Login Configuration ID, untuk aplikasi tipe Business"
+                                    value={form.data.meta_login_config_id}
+                                    onChange={(v) =>
+                                        form.setData("meta_login_config_id", v)
+                                    }
+                                    error={form.errors.meta_login_config_id}
+                                />
+                                <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
+                                    Aplikasi Meta tipe Business memakai Facebook
+                                    Login for Business. Buat Configuration
+                                    bertipe User access token di menu Facebook
+                                    Login for Business, centang izin
+                                    pages_show_list, pages_read_engagement,
+                                    pages_manage_posts, instagram_basic,
+                                    instagram_content_publish, lalu tempel
+                                    ID-nya di atas. Kosongkan bila aplikasi
+                                    memakai Facebook Login biasa.
+                                </p>
+                                <p className="rounded-xl bg-surface-muted px-3 py-2 text-[11px] text-text-muted">
+                                    Dipakai untuk posting Reels ke Halaman
+                                    Facebook dan Instagram Bisnis Junso pada jam
+                                    yang dijadwalkan di Content Planner.
+                                    Daftarkan Valid OAuth Redirect URI ini di
+                                    Facebook Login aplikasi Meta:{" "}
+                                    <span className="break-all font-mono text-navy">
+                                        {metaConnection?.redirect_uri ?? ""}
+                                    </span>
+                                </p>
+                            </div>
+                            {metaConnection && (
+                                <MetaStatus status={metaConnection} />
+                            )}
                         </div>
                     </SectionCard>
 
@@ -1224,6 +1341,105 @@ function TikTokContentStatus({
                             Putuskan
                         </button>
                     </>
+                )}
+            </div>
+        </div>
+    );
+}
+
+function MetaStatus({
+    status,
+}: {
+    status: NonNullable<SettingsProps["metaConnection"]>;
+}) {
+    if (!status.configured) {
+        return (
+            <div className="rounded-xl border border-border-subtle bg-surface-muted/50 p-3 text-xs text-text-muted">
+                Isi App ID dan App Secret lalu klik <b>Simpan Pengaturan</b>.
+                Setelah itu tombol <b>Sambungkan Meta</b> muncul di sini.
+            </div>
+        );
+    }
+
+    return (
+        <div className="space-y-3 rounded-xl border border-border-subtle p-3 text-xs">
+            <p className="font-semibold text-text-primary">
+                {status.connected
+                    ? `Tersambung · Halaman ${status.page_name ?? "-"}`
+                    : "Belum tersambung"}
+            </p>
+            {status.connected && (
+                <p className="text-text-muted">
+                    Instagram:{" "}
+                    {status.ig_username
+                        ? `@${status.ig_username}`
+                        : "Halaman ini belum terhubung ke Instagram Bisnis"}
+                </p>
+            )}
+            {status.connected && (
+                <p className="text-text-muted">
+                    Login:{" "}
+                    {status.business_login
+                        ? "Facebook Login for Business"
+                        : "Facebook Login biasa"}
+                    {" · "}
+                    {status.user_token_expires_at
+                        ? `perlu login ulang sebelum ${new Date(status.user_token_expires_at).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}`
+                        : "token jangka panjang"}
+                </p>
+            )}
+            {status.connected && status.pages.length > 1 && (
+                <label className="block">
+                    <span className="mb-1 block text-[11px] font-semibold text-text-primary">
+                        Halaman untuk posting
+                    </span>
+                    <select
+                        value={status.selected_page_id ?? ""}
+                        onChange={(e) =>
+                            router.post(
+                                "/settings/meta/page",
+                                { page_id: e.target.value },
+                                { preserveScroll: true },
+                            )
+                        }
+                        className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                    >
+                        {status.pages.map((p) => (
+                            <option key={p.id} value={p.id}>
+                                {p.name}
+                                {p.ig_username ? ` · @${p.ig_username}` : ""}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            )}
+            <p
+                className={`rounded-lg px-2 py-1.5 ${status.publish_enabled_here ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}
+            >
+                {status.publish_enabled_here
+                    ? "Mesin posting otomatis aktif di server ini."
+                    : "Mesin posting otomatis tidak aktif di server ini. Aktifkan hanya di server hosting dengan SOCIAL_PUBLISH_ENABLED=true agar video tidak terposting dua kali."}
+            </p>
+            <div className="flex flex-wrap gap-2">
+                <a
+                    href="/settings/meta/connect"
+                    className={status.connected ? btn.secondary : btn.primary}
+                >
+                    <PlugZap className="h-3.5 w-3.5" />
+                    {status.connected ? "Sambungkan Ulang" : "Sambungkan Meta"}
+                </a>
+                {status.connected && (
+                    <button
+                        type="button"
+                        className={btn.ghost}
+                        onClick={() =>
+                            router.delete("/settings/meta", {
+                                preserveScroll: true,
+                            })
+                        }
+                    >
+                        Putuskan
+                    </button>
                 )}
             </div>
         </div>

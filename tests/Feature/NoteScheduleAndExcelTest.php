@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Enums\Permission;
+use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\UserRole;
 use App\Models\DailyTask;
@@ -239,5 +241,94 @@ class NoteScheduleAndExcelTest extends TestCase
         $response->assertOk();
         $this->assertStringContainsString('spreadsheetml', (string) $response->headers->get('Content-Type'));
         $this->assertStringContainsString('.xlsx', (string) $response->headers->get('Content-Disposition'));
+    }
+
+    public function test_week_and_timeline_allow_schedule_input_and_time_only_for_owner_and_permitted_staff(): void
+    {
+        $monday = now('Asia/Jakarta')->startOfWeek()->toDateString();
+
+        $planner = User::query()->create([
+            'name' => 'Koordinator Jadwal',
+            'email' => 'planner@example.test',
+            'role' => UserRole::Karyawan,
+            'password' => 'Rahasia1234',
+        ]);
+        $planner->syncPermissions([Permission::ScheduleManage], $this->owner);
+
+        // Karyawan biasa tanpa izin schedule.manage hanya melihat (can_edit=false) dan ditolak input/edit.
+        $this->actingAs($this->staff)->get("/tasks?mode=week&from={$monday}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.mode', 'week')
+                ->where('schedule.can_edit', false));
+
+        $this->actingAs($this->staff)->postJson('/tasks/schedule', [
+            'title' => 'Jadwal Tanpa Izin',
+            'start_date' => $monday,
+            'end_date' => $monday,
+            'start_time' => '09:00',
+            'due_time' => '11:00',
+        ])->assertForbidden()->assertJsonPath('permission', Permission::ScheduleManage->value);
+
+        // Staf yang diberi izin Admin dapat input data jadwal + jam di Minggu Ini / Timeline.
+        $this->actingAs($planner)->get("/tasks?mode=week&from={$monday}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('schedule.can_edit', true));
+
+        // Jam selesai sebelum jam mulai di hari yang sama ditolak validasi.
+        $this->actingAs($planner)->post('/tasks/schedule', [
+            'title' => 'Jam Terbalik',
+            'start_date' => $monday,
+            'end_date' => $monday,
+            'start_time' => '15:00',
+            'due_time' => '10:00',
+        ])->assertSessionHasErrors('due_time');
+
+        $this->actingAs($planner)->post('/tasks/schedule', [
+            'title' => 'Briefing Live Siang',
+            'description' => 'Cek rundown & host',
+            'start_date' => $monday,
+            'end_date' => $monday,
+            'start_time' => '10:00',
+            'due_time' => '12:30',
+            'category' => 'konten_live',
+            'priority' => TaskPriority::Urgent->value,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $created = DailyTask::query()->where('title', 'Briefing Live Siang')->firstOrFail();
+        $this->assertSame('10:00', $created->start_time);
+        $this->assertSame('12:30', $created->due_time);
+        $this->assertSame(TaskPriority::Urgent, $created->priority);
+
+        // Staf berizin & Owner dapat melihat + mengedit jadwal & jam di Timeline maupun Minggu Ini.
+        $this->actingAs($planner)->get("/tasks?mode=timeline&from={$monday}&span=7")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('schedule.can_edit', true)
+                ->where('schedule.items.0.start_time', '10:00')
+                ->where('schedule.items.0.due_time', '12:30')
+                ->where('schedule.items.0.can_schedule', true));
+
+        // Staf biasa tanpa izin tetap ditolak mengedit meskipun melihatnya di Timeline.
+        $this->actingAs($this->staff)->patch("/tasks/{$created->id}/schedule", [
+            'start_date' => $monday,
+            'end_date' => $monday,
+            'start_time' => '08:00',
+            'due_time' => '09:00',
+        ])->assertForbidden();
+
+        // Staf berizin boleh memperbarui jadwal & jam.
+        $this->actingAs($planner)->patch("/tasks/{$created->id}/schedule", [
+            'start_date' => $monday,
+            'end_date' => $monday,
+            'start_time' => '13:00',
+            'due_time' => '16:00',
+            'title' => 'Briefing Live Sore',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $created->refresh();
+        $this->assertSame('Briefing Live Sore', $created->title);
+        $this->assertSame('13:00', $created->start_time);
+        $this->assertSame('16:00', $created->due_time);
     }
 }

@@ -7,6 +7,7 @@ import {
     ChevronUp,
     ExternalLink,
     FileText,
+    Film,
     MapPin,
     MessageSquare,
     Paperclip,
@@ -22,6 +23,13 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { LiveCameraModal } from "@/components/live-camera-modal";
+import {
+    attachmentProblem,
+    formatBytes,
+    isVideoFile,
+    MAX_FILES,
+} from "@/components/not/file-rules";
+import { RecipientPicker } from "@/components/not/recipient-picker";
 import type {
     PinnedNoteItem,
     QuickAssigneeOption,
@@ -615,12 +623,14 @@ export function OwnerQuickNoteModal({
     onClose,
     currentUrl,
     assignees,
+    currentUserId = null,
     canPin = true,
 }: {
     open: boolean;
     onClose: () => void;
     currentUrl: string;
     assignees: QuickAssigneeOption[];
+    currentUserId?: number | null;
     canPin?: boolean;
 }) {
     const context = resolvePageContext(currentUrl);
@@ -628,7 +638,7 @@ export function OwnerQuickNoteModal({
     const form = useForm({
         title: "",
         description: "",
-        assigned_to: "",
+        recipient_ids: [] as number[],
         category: context.defaultCategory,
         priority: (canPin ? "high" : "normal") as TaskPriorityCode,
         task_date: getTodayWib(),
@@ -636,14 +646,59 @@ export function OwnerQuickNoteModal({
         is_pinned_note: canPin,
         source_path: context.path,
         source_label: context.label,
-        attachment: null as File | null,
+        attachments: [] as File[],
     });
     const [cameraOpen, setCameraOpen] = useState(false);
     const [showOptions, setShowOptions] = useState(false);
     const noteFileRef = useRef<HTMLInputElement | null>(null);
+    const [fileNotice, setFileNotice] = useState<string | null>(null);
+    const [sendError, setSendError] = useState<string | null>(null);
+    const [dragOver, setDragOver] = useState(false);
+    /** Status kirim per file: file ke berapa, dari berapa, dan persen unggahnya. */
+    const [sending, setSending] = useState<{
+        index: number;
+        total: number;
+        name: string;
+        pct: number;
+    } | null>(null);
+    /** NOT sudah dibuat tetapi sebagian file belum terkirim. Kirim lagi meneruskan ke NOT ini. */
+    const [pendingTaskId, setPendingTaskId] = useState<number | null>(null);
+    const cancelledRef = useRef(false);
+    const cancelRef = useRef<(() => void) | null>(null);
+
+    /** Tambah file ke Note, sampai MAX_FILES file. File bermasalah dilewati dan disebutkan. */
+    const addFiles = (picked: File[]) => {
+        const problems: string[] = [];
+        const ok = picked.filter((f) => {
+            const problem = attachmentProblem(f);
+            if (problem) problems.push(problem);
+            return !problem;
+        });
+        const room = Math.max(0, MAX_FILES - form.data.attachments.length);
+        if (ok.length > room) {
+            problems.push(
+                `Maksimal ${MAX_FILES} file sekali kirim. ${ok.length - room} file tidak ditambahkan.`,
+            );
+        }
+        const next = [...form.data.attachments, ...ok.slice(0, room)];
+        const totalMb =
+            next.reduce((sum, f) => sum + f.size, 0) / (1024 * 1024);
+        if (totalMb > 250) {
+            problems.push(
+                "Total file lebih dari 250 MB. Kirim sebagian dulu, sisanya lewat chat NOT.",
+            );
+            setFileNotice(problems.join(" "));
+            return;
+        }
+        setFileNotice(problems.length > 0 ? problems.join(" ") : null);
+        form.setData("attachments", next);
+    };
 
     useEffect(() => {
         if (!open) {
+            setPendingTaskId(null);
+            setSendError(null);
+            setDragOver(false);
             return;
         }
         const ctx = resolvePageContext(currentUrl);
@@ -675,33 +730,215 @@ export function OwnerQuickNoteModal({
         return null;
     }
 
+    const finishSend = () => {
+        setSending(null);
+        setPendingTaskId(null);
+        setSendError(null);
+        setFileNotice(null);
+        form.reset("title", "description", "attachments");
+        if (noteFileRef.current) noteFileRef.current.value = "";
+        onClose();
+    };
+
+    const httpProblem = (status: number) =>
+        status === 413
+            ? "Ukuran file melebihi batas server. Naikkan batas unggah PHP di hPanel, atau kirim file yang lebih kecil."
+            : status === 419
+              ? "Sesi login sudah habis. Muat ulang halaman lalu kirim lagi."
+              : `Server menolak kiriman, kode ${status}. Coba kirim lagi sebentar lagi.`;
+
+    /** Kirim satu file ke NOT yang sudah ada. Hasilnya null bila berhasil, atau pesan masalahnya. */
+    const uploadOne = (taskId: number, file: File) =>
+        new Promise<string | null>((resolve) => {
+            router.post(
+                `/tasks/${taskId}/messages`,
+                { message: "", attachment: file },
+                {
+                    forceFormData: true,
+                    preserveState: true,
+                    preserveScroll: true,
+                    onCancelToken: (token) => {
+                        cancelRef.current = () => token.cancel();
+                    },
+                    onProgress: (p) =>
+                        setSending((cur) =>
+                            cur
+                                ? {
+                                      ...cur,
+                                      pct: Math.round(p?.percentage ?? 0),
+                                  }
+                                : cur,
+                        ),
+                    onSuccess: () => resolve(null),
+                    onError: (errs) =>
+                        resolve(
+                            Object.values(errs)[0] ?? "File gagal dikirim.",
+                        ),
+                    onCancel: () => resolve("cancel"),
+                    onHttpException: (res) => {
+                        resolve(httpProblem(res.status));
+                        return false;
+                    },
+                    onNetworkError: () => {
+                        resolve("Koneksi internet terputus.");
+                        return false;
+                    },
+                    onFinish: () => resolve("Server tidak memberi jawaban."),
+                },
+            );
+        });
+
+    /** Kirim sisa file satu per satu ke NOT yang sama. Berhenti di file yang gagal. */
+    const runQueue = async (taskId: number, files: File[], done: number) => {
+        const total = done + files.length;
+        for (let i = 0; i < files.length; i++) {
+            if (cancelledRef.current) {
+                break;
+            }
+            setSending({
+                index: done + i + 1,
+                total,
+                name: files[i].name,
+                pct: 0,
+            });
+            const problem = await uploadOne(taskId, files[i]);
+            if (problem !== null || cancelledRef.current) {
+                const left = files.slice(i);
+                setSending(null);
+                setPendingTaskId(taskId);
+                form.setData("attachments", left);
+                setSendError(
+                    problem === "cancel" || problem === null
+                        ? `Pengiriman dihentikan. NOT sudah terkirim, ${left.length} file belum. Tekan Kirim untuk melanjutkan.`
+                        : `${files[i].name}: ${problem} NOT sudah terkirim, ${left.length} file belum. Tekan Kirim untuk mencoba lagi.`,
+                );
+                return;
+            }
+        }
+        finishSend();
+    };
+
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
+        if (sending) {
+            return;
+        }
+        const files = form.data.attachments;
+        cancelledRef.current = false;
+        setSendError(null);
+
+        // NOT sudah dibuat sebelumnya, tinggal lanjutkan file yang tersisa.
+        if (pendingTaskId !== null) {
+            if (files.length === 0) {
+                finishSend();
+                return;
+            }
+            void runQueue(pendingTaskId, files, 0);
+            return;
+        }
+
         if (
             !form.data.description.trim() &&
             !form.data.title.trim() &&
-            !form.data.attachment
+            files.length === 0
         ) {
             return;
         }
+        const [first, ...rest] = files;
         form.transform((data) => ({
             ...data,
-            assigned_to:
-                data.assigned_to === "" ? null : Number(data.assigned_to),
             due_time: showOptions ? data.due_time : "",
+            attachments: first ? [first] : [],
         }));
+        if (first) {
+            setSending({
+                index: 1,
+                total: files.length,
+                name: first.name,
+                pct: 0,
+            });
+        }
         form.post("/tasks", {
-            forceFormData: Boolean(form.data.attachment),
+            forceFormData: Boolean(first),
+            preserveState: true,
             preserveScroll: true,
-            onSuccess: () => {
-                form.reset("title", "description", "attachment");
-                if (noteFileRef.current) noteFileRef.current.value = "";
-                onClose();
+            onCancelToken: (token) => {
+                cancelRef.current = () => token.cancel();
+            },
+            onProgress: (p) =>
+                setSending((cur) =>
+                    cur ? { ...cur, pct: Math.round(p?.percentage ?? 0) } : cur,
+                ),
+            onSuccess: (page) => {
+                const flash = (
+                    page.props as {
+                        flash?: { created_task_id?: number | null };
+                    }
+                ).flash;
+                const taskId = flash?.created_task_id ?? null;
+                if (rest.length > 0 && taskId) {
+                    void runQueue(taskId, rest, 1);
+                    return;
+                }
+                finishSend();
+            },
+            onError: () => setSending(null),
+            onCancel: () => {
+                setSending(null);
+                setSendError(
+                    "Pengiriman dibatalkan. Semua file masih terpilih, bisa dikirim ulang.",
+                );
+            },
+            onHttpException: (res) => {
+                setSending(null);
+                setSendError(httpProblem(res.status));
+                return false;
+            },
+            onNetworkError: () => {
+                setSending(null);
+                setSendError(
+                    "Koneksi internet terputus. Semua file masih terpilih, bisa dikirim ulang.",
+                );
+                return false;
             },
         });
     };
 
+    const cancelSend = () => {
+        cancelledRef.current = true;
+        cancelRef.current?.();
+        form.cancel();
+    };
+
+    const onDropFiles = (e: React.DragEvent) => {
+        if (e.dataTransfer.files.length === 0) {
+            return;
+        }
+        e.preventDefault();
+        setDragOver(false);
+        if (!sending) {
+            addFiles(Array.from(e.dataTransfer.files));
+        }
+    };
+
     const noteError = form.errors.title || form.errors.description;
+    const allErrors = form.errors as Record<string, string | undefined>;
+    const attachmentError =
+        allErrors.attachments ??
+        allErrors.attachment ??
+        Object.entries(allErrors).find(([k]) =>
+            k.startsWith("attachments."),
+        )?.[1];
+    const recipientError = Object.entries(allErrors).find(([k]) =>
+        k.startsWith("recipient_ids"),
+    )?.[1];
+    const otherError = Object.entries(allErrors).find(
+        ([k]) =>
+            !["title", "description"].includes(k) &&
+            !k.startsWith("attachment") &&
+            !k.startsWith("recipient_ids"),
+    )?.[1];
+    const pct = sending?.pct ?? 0;
 
     return (
         <div
@@ -709,9 +946,33 @@ export function OwnerQuickNoteModal({
             role="dialog"
             aria-modal="true"
             aria-labelledby="owner-quick-note-title"
+            onDragOver={(e) => {
+                if (Array.from(e.dataTransfer.types).includes("Files")) {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = sending ? "none" : "copy";
+                    if (!sending) setDragOver(true);
+                }
+            }}
+            onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setDragOver(false);
+                }
+            }}
+            onDrop={onDropFiles}
         >
             <div className="fixed inset-0" onClick={onClose} />
             <div className="relative z-10 max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-border-subtle bg-surface p-5 shadow-2xl sm:rounded-2xl sm:p-6">
+                {dragOver && (
+                    <div className="pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-navy bg-surface/95 text-center">
+                        <Paperclip className="h-6 w-6 text-navy" />
+                        <p className="text-sm font-semibold text-navy">
+                            Lepas file di sini
+                        </p>
+                        <p className="text-[11px] text-text-muted">
+                            Sampai {MAX_FILES} file sekali kirim
+                        </p>
+                    </div>
+                )}
                 <div className="flex items-start justify-between gap-3">
                     <div>
                         <h2
@@ -734,12 +995,34 @@ export function OwnerQuickNoteModal({
                     </button>
                 </div>
 
-                <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
-                    <AssigneePicker
-                        assignees={assignees}
-                        value={form.data.assigned_to}
-                        onChange={(val) => form.setData("assigned_to", val)}
+                <form
+                    onSubmit={handleSubmit}
+                    onPaste={(e) => {
+                        const pasted = Array.from(e.clipboardData.files);
+                        if (pasted.length > 0 && !sending) {
+                            e.preventDefault();
+                            addFiles(pasted);
+                        }
+                    }}
+                    className="mt-4 space-y-3.5"
+                >
+                    {pendingTaskId !== null && (
+                        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900">
+                            NOT sudah terkirim. File yang tersisa akan masuk ke
+                            NOT yang sama.
+                        </p>
+                    )}
+                    <RecipientPicker
+                        people={assignees}
+                        value={form.data.recipient_ids}
+                        currentUserId={currentUserId}
+                        onChange={(ids) => form.setData("recipient_ids", ids)}
                     />
+                    {recipientError && (
+                        <p className="-mt-2 text-[11px] text-rose-600">
+                            {recipientError}
+                        </p>
+                    )}
 
                     <div>
                         <label
@@ -819,13 +1102,11 @@ export function OwnerQuickNoteModal({
                         <input
                             ref={noteFileRef}
                             type="file"
-                            accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,image/jpeg,image/png,image/webp"
-                            onChange={(e) =>
-                                form.setData(
-                                    "attachment",
-                                    e.target.files?.[0] ?? null,
-                                )
-                            }
+                            multiple
+                            onChange={(e) => {
+                                addFiles(Array.from(e.target.files ?? []));
+                                e.target.value = "";
+                            }}
                             className="hidden"
                         />
                         <div className="flex flex-wrap items-center gap-2">
@@ -845,30 +1126,92 @@ export function OwnerQuickNoteModal({
                                 <Paperclip className="h-3.5 w-3.5" />
                                 Pilih File
                             </button>
-                            {form.data.attachment && (
-                                <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-navy">
-                                    <span className="max-w-[160px] truncate">
-                                        {form.data.attachment.name}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            form.setData("attachment", null);
-                                            if (noteFileRef.current) {
-                                                noteFileRef.current.value = "";
-                                            }
-                                        }}
-                                        className="text-rose-600 hover:text-rose-800"
-                                    >
-                                        <X className="h-3 w-3" />
-                                    </button>
-                                </span>
-                            )}
+                            <span className="text-[11px] text-text-muted">
+                                Boleh banyak, sampai {MAX_FILES} file. Bisa juga
+                                tarik file ke sini.
+                            </span>
                         </div>
-                        {form.errors.attachment && (
+                        {form.data.attachments.length > 0 && (
+                            <ul className="mt-2 flex flex-wrap gap-1.5">
+                                {form.data.attachments.map((f, i) => (
+                                    <li
+                                        key={`${f.name}-${f.size}-${i}`}
+                                        className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-navy"
+                                    >
+                                        {isVideoFile(f) ? (
+                                            <Film className="h-3 w-3 shrink-0" />
+                                        ) : (
+                                            <FileText className="h-3 w-3 shrink-0" />
+                                        )}
+                                        <span className="max-w-[150px] truncate">
+                                            {f.name}
+                                        </span>
+                                        <span className="font-normal text-text-muted">
+                                            {formatBytes(f.size)}
+                                        </span>
+                                        {!sending && (
+                                            <button
+                                                type="button"
+                                                aria-label={`Hapus ${f.name}`}
+                                                onClick={() =>
+                                                    form.setData(
+                                                        "attachments",
+                                                        form.data.attachments.filter(
+                                                            (_, j) => j !== i,
+                                                        ),
+                                                    )
+                                                }
+                                                className="text-rose-600 hover:text-rose-800"
+                                            >
+                                                <X className="h-3 w-3" />
+                                            </button>
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        {(sendError ||
+                            fileNotice ||
+                            attachmentError ||
+                            otherError) && (
                             <p className="mt-1 text-[11px] text-rose-600">
-                                {form.errors.attachment}
+                                {sendError ||
+                                    fileNotice ||
+                                    attachmentError ||
+                                    otherError}
                             </p>
+                        )}
+                        {sending && (
+                            <div className="mt-2 flex items-center gap-2.5 rounded-xl border border-border-subtle p-2.5">
+                                <div className="min-w-0 flex-1">
+                                    <div className="flex justify-between text-[11px] font-semibold text-text-primary">
+                                        <span className="min-w-0 truncate">
+                                            {pct >= 100
+                                                ? "Menyimpan di server..."
+                                                : sending.total > 1
+                                                  ? `File ${sending.index} dari ${sending.total}: ${sending.name}`
+                                                  : `Mengirim ${sending.name}`}
+                                        </span>
+                                        <span className="text-text-muted tabular-nums">
+                                            {pct}%
+                                        </span>
+                                    </div>
+                                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-muted">
+                                        <div
+                                            className="h-full rounded-full bg-navy transition-[width]"
+                                            style={{ width: `${pct}%` }}
+                                        />
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={cancelSend}
+                                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                                >
+                                    <X className="h-3.5 w-3.5" />
+                                    Batal kirim
+                                </button>
+                            </div>
                         )}
                     </div>
 
@@ -989,14 +1332,18 @@ export function OwnerQuickNoteModal({
                                 type="submit"
                                 disabled={
                                     form.processing ||
-                                    (!form.data.description.trim() &&
+                                    sending !== null ||
+                                    (pendingTaskId === null &&
+                                        !form.data.description.trim() &&
                                         !form.data.title.trim() &&
-                                        !form.data.attachment)
+                                        form.data.attachments.length === 0)
                                 }
                                 className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                             >
                                 <Send className="h-3.5 w-3.5" />
-                                Kirim Note
+                                {pendingTaskId !== null
+                                    ? "Kirim sisa file"
+                                    : "Kirim Note"}
                             </button>
                         </div>
                     </div>
@@ -1007,7 +1354,7 @@ export function OwnerQuickNoteModal({
                 open={cameraOpen}
                 onClose={() => setCameraOpen(false)}
                 title="Kamera Lampiran Note"
-                onCapture={(file) => form.setData("attachment", file)}
+                onCapture={(file) => addFiles([file])}
             />
         </div>
     );

@@ -8,6 +8,7 @@ use App\Models\Channel;
 use App\Models\SystemAlert;
 use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
+use App\Services\Social\MetaConnectionService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -28,6 +29,7 @@ class TokenMonitorService
         private readonly ShopeeAdapter $shopee,
         private readonly TikTokShopAdapter $tiktok,
         private readonly SystemAlertService $alerts,
+        private readonly MetaConnectionService $meta,
     ) {}
 
     /**
@@ -417,7 +419,72 @@ class TokenMonitorService
             ];
         }
 
+        $meta = $this->metaToken();
+        if ($meta !== null) {
+            $out[] = $meta;
+        }
+
         return $out;
+    }
+
+    /**
+     * Sambungan Meta untuk posting otomatis ke Facebook dan Instagram. Tidak diperpanjang
+     * otomatis: bila ditolak Meta, Administrator perlu klik Sambungkan Ulang di Setelan API.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function metaToken(): ?array
+    {
+        $s = $this->meta->status();
+        if (! $s['configured'] && ! $s['connected']) {
+            return null;
+        }
+
+        $expiresAt = $s['user_token_expires_at'] ? Carbon::parse((string) $s['user_token_expires_at']) : null;
+        $remainingSec = $expiresAt !== null ? (int) now()->diffInSeconds($expiresAt, false) : null;
+        $health = is_array($s['health']) ? $s['health'] : null;
+        $rejected = $health !== null && ($health['ok'] ?? true) === false;
+
+        $status = 'unconfigured';
+        $label = 'Belum terhubung';
+        if ($s['connected']) {
+            if ($rejected) {
+                $status = 'expired';
+                $label = 'Ditolak Meta, perlu Sambungkan Ulang';
+            } elseif ($remainingSec !== null && $remainingSec <= 0) {
+                $status = 'expired';
+                $label = $this->formatRemaining(true, $remainingSec);
+            } elseif ($remainingSec !== null && $remainingSec <= 7 * 86400) {
+                $status = 'expiring_soon';
+                $label = $this->formatRemaining(true, $remainingSec);
+            } else {
+                $status = 'active';
+                $label = $remainingSec !== null ? $this->formatRemaining(true, $remainingSec) : 'Tidak kedaluwarsa selama sambungan valid';
+            }
+        }
+
+        $shop = $s['page_name'] ? 'Halaman '.$s['page_name'] : 'Belum memilih Halaman';
+        if ($s['ig_username']) {
+            $shop .= ' · @'.$s['ig_username'];
+        }
+
+        return [
+            'id' => 0,
+            'code' => 'meta',
+            'name' => 'Meta: Facebook dan Instagram',
+            'shop_name' => $shop,
+            'external_shop_id' => null,
+            'token_type' => 'Token Halaman Meta (Gratis · Login ulang manual)',
+            'is_configured' => (bool) $s['connected'],
+            'has_access_token' => (bool) $s['connected'],
+            'has_refresh_token' => false,
+            'can_refresh' => false,
+            'expires_at' => $expiresAt?->toIso8601String(),
+            'remaining_seconds' => $remainingSec,
+            'remaining_label' => $label,
+            'status' => $status,
+            'last_synced_at' => $health['checked_at'] ?? null,
+        ];
     }
 
     private function formatRemaining(bool $configured, ?int $seconds): string

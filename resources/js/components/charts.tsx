@@ -254,7 +254,7 @@ export function DualTrendAreaChart({
         <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 {chartType === "line" ? (
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
                         <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
                             <span className="h-2.5 w-2.5 rounded-full bg-[#2C3B7E]" />
                             Penjualan Kotor
@@ -711,8 +711,8 @@ export function ChannelShareDonut({
         hoveredId !== null ? slices.find((s) => s.id === hoveredId) : null;
 
     return (
-        <div className="flex items-center justify-between gap-4">
-            <div className="min-w-0 flex-1 space-y-2">
+        <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-between">
+            <div className="w-full min-w-0 flex-1 space-y-2">
                 {slices.map((s) => (
                     <div
                         key={s.id}
