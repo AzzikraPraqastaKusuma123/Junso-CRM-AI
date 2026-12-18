@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\UserRole;
 use App\Models\LoginAuditLog;
+use App\Models\SystemAlert;
 use App\Models\User;
+use App\Services\ActivityService;
 use App\Services\CaptchaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,6 +23,12 @@ class AuthController extends Controller
     private const MAX_ATTEMPTS = 5;
 
     private const LOCKOUT_SECONDS = 120;
+
+    private const MAX_EMAIL_ATTEMPTS = 8;
+
+    private const MAX_ADMIN_EMAIL_ATTEMPTS = 6;
+
+    private const EMAIL_LOCKOUT_SECONDS = 900;
 
     public function showLogin(): Response
     {
@@ -55,10 +64,22 @@ class AuthController extends Controller
 
         $email = Str::lower(trim($validated['email']));
         $throttleKey = $this->throttleKey($email, (string) $request->ip());
+        $emailKey = $this->emailThrottleKey($email);
+        $existingForLimit = User::query()->where('email', $email)->first();
+        $maxGlobal = $existingForLimit?->userRole() === UserRole::Administrator
+            ? self::MAX_ADMIN_EMAIL_ATTEMPTS
+            : self::MAX_EMAIL_ATTEMPTS;
 
-        if (RateLimiter::tooManyAttempts($throttleKey, self::MAX_ATTEMPTS)) {
-            $seconds = RateLimiter::availableIn($throttleKey);
-            $this->recordAudit($request, null, $email, null, 'locked_out', "Terkunci {$seconds} detik");
+        if (RateLimiter::tooManyAttempts($throttleKey, self::MAX_ATTEMPTS)
+            || RateLimiter::tooManyAttempts($emailKey, $maxGlobal)) {
+            $seconds = max(
+                RateLimiter::availableIn($throttleKey),
+                RateLimiter::availableIn($emailKey),
+            );
+            $this->recordAudit($request, $existingForLimit?->id, $email, $existingForLimit?->userRole()->value, 'locked_out', "Terkunci {$seconds} detik");
+            if ($existingForLimit?->userRole() === UserRole::Administrator) {
+                $this->raiseAdminLoginAlert($request, $existingForLimit, "Akun Administrator terkunci sementara karena percobaan login berulang dari IP {$request->ip()}.");
+            }
 
             return back()->withErrors([
                 'email' => "Terlalu banyak percobaan login gagal. Coba lagi dalam {$seconds} detik.",
@@ -67,6 +88,7 @@ class AuthController extends Controller
 
         if (! $captcha->verifyAndConsume($request->session(), $validated['captcha'], $validated['captcha_id'] ?? null)) {
             RateLimiter::hit($throttleKey, self::LOCKOUT_SECONDS);
+            RateLimiter::hit($emailKey, self::EMAIL_LOCKOUT_SECONDS);
             $this->recordAudit($request, null, $email, null, 'captcha_failed', 'Kode CAPTCHA salah atau kedaluwarsa');
 
             return back()->withErrors([
@@ -74,15 +96,16 @@ class AuthController extends Controller
             ])->onlyInput('email');
         }
 
-        $existingUser = User::query()->where('email', $email)->first();
+        $existingUser = $existingForLimit;
 
         if ($existingUser === null) {
             RateLimiter::hit($throttleKey, self::LOCKOUT_SECONDS);
+            RateLimiter::hit($emailKey, self::EMAIL_LOCKOUT_SECONDS);
             $remaining = RateLimiter::retriesLeft($throttleKey, self::MAX_ATTEMPTS);
             $this->recordAudit($request, null, $email, null, 'login_failed', 'Email tidak terdaftar');
 
             $suffix = $remaining > 0 && $remaining <= 2
-                ? " (Sisa {$remaining} percobaan sebelum akun dikunci sementara.)"
+                ? " (Sisa {$remaining} percobaan sebelum akses dikunci sementara.)"
                 : '';
 
             return back()->withErrors([
@@ -92,8 +115,17 @@ class AuthController extends Controller
 
         if (! Hash::check($validated['password'], (string) $existingUser->password)) {
             RateLimiter::hit($throttleKey, self::LOCKOUT_SECONDS);
-            $remaining = RateLimiter::retriesLeft($throttleKey, self::MAX_ATTEMPTS);
+            RateLimiter::hit($emailKey, self::EMAIL_LOCKOUT_SECONDS);
+            $remaining = min(
+                RateLimiter::retriesLeft($throttleKey, self::MAX_ATTEMPTS),
+                RateLimiter::retriesLeft($emailKey, $maxGlobal),
+            );
             $this->recordAudit($request, $existingUser->id, $email, $existingUser->userRole()->value, 'login_failed', 'Kata sandi salah');
+
+            if ($existingUser->userRole() === UserRole::Administrator
+                && RateLimiter::attempts($emailKey) >= 3) {
+                $this->raiseAdminLoginAlert($request, $existingUser, "Terdeteksi ".RateLimiter::attempts($emailKey)."x percobaan sandi salah ke akun Administrator ({$existingUser->email}) dari IP {$request->ip()}.");
+            }
 
             $suffix = $remaining > 0 && $remaining <= 2
                 ? " (Sisa {$remaining} percobaan sebelum akun dikunci sementara.)"
@@ -111,6 +143,7 @@ class AuthController extends Controller
 
         if (! Auth::attempt($credentials, $request->boolean('remember'))) {
             RateLimiter::hit($throttleKey, self::LOCKOUT_SECONDS);
+            RateLimiter::hit($emailKey, self::EMAIL_LOCKOUT_SECONDS);
 
             return back()->withErrors([
                 'password' => 'Gagal memverifikasi kata sandi akun.',
@@ -125,6 +158,7 @@ class AuthController extends Controller
             $request->session()->invalidate();
             $request->session()->regenerateToken();
             RateLimiter::hit($throttleKey, self::LOCKOUT_SECONDS);
+            RateLimiter::hit($emailKey, self::EMAIL_LOCKOUT_SECONDS);
             $this->recordAudit($request, $user->id, $email, $role, 'inactive_blocked', 'Login ditolak karena akun nonaktif');
 
             return back()->withErrors([
@@ -133,6 +167,7 @@ class AuthController extends Controller
         }
 
         RateLimiter::clear($throttleKey);
+        RateLimiter::clear($emailKey);
         $request->session()->regenerate();
 
         $user->forceFill([
@@ -163,6 +198,45 @@ class AuthController extends Controller
     private function throttleKey(string $email, string $ip): string
     {
         return 'login:'.Str::transliterate($email).'|'.$ip;
+    }
+
+    private function emailThrottleKey(string $email): string
+    {
+        return 'login-email:'.Str::transliterate($email);
+    }
+
+    private function raiseAdminLoginAlert(Request $request, User $adminUser, string $detail): void
+    {
+        $now = now();
+        $alert = SystemAlert::query()->firstOrNew([
+            'code' => 'admin_login_bruteforce',
+            'status' => SystemAlert::STATUS_OPEN,
+        ]);
+
+        $alert->fill([
+            'severity' => SystemAlert::SEVERITY_CRITICAL,
+            'title' => 'Percobaan Login Mencurigakan ke Akun Administrator',
+            'message' => $detail,
+            'action_hint' => 'Periksa tab Audit Login di menu Akun Tim dan segera ganti kata sandi Admin jika bukan aktivitas Anda.',
+            'action_url' => '/users',
+            'occurrences' => ($alert->exists ? (int) $alert->occurrences : 0) + 1,
+            'context' => [
+                'email' => $adminUser->email,
+                'ip' => $request->ip(),
+            ],
+            'first_occurred_at' => $alert->first_occurred_at ?? $now,
+            'last_occurred_at' => $now,
+        ]);
+        $alert->save();
+
+        app(ActivityService::class)->record(
+            actor: null,
+            module: 'Keamanan Admin',
+            message: $detail,
+            link: '/users',
+            targetRole: UserRole::Administrator,
+            action: 'admin.login.alert',
+        );
     }
 
     private function recordAudit(

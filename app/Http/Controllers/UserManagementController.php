@@ -9,6 +9,7 @@ use App\Models\LoginAuditLog;
 use App\Models\PasswordHelpRequest;
 use App\Models\User;
 use App\Models\UserPermission;
+use App\Support\PasswordPolicy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -107,24 +108,54 @@ class UserManagementController extends Controller
      */
     private function buildSecurityOverviewProps(Request $request): array
     {
+        $sessionCounts = [];
+        $sessionTable = config('session.table', 'sessions');
+        if (config('session.driver') === 'database' && Schema::hasTable($sessionTable)) {
+            $sessionCounts = DB::table($sessionTable)
+                ->whereNotNull('user_id')
+                ->selectRaw('user_id, COUNT(*) as cnt')
+                ->groupBy('user_id')
+                ->pluck('cnt', 'user_id')
+                ->map(fn ($v): int => (int) $v)
+                ->all();
+        }
+
+        $unrotatedCount = 0;
+        $agingCount = 0;
+        $adminCount = 0;
+
         $users = User::query()
             ->orderByRaw("CASE role WHEN 'administrator' THEN 1 WHEN 'owner' THEN 2 ELSE 3 END")
             ->orderBy('name')
             ->get()
-            ->map(fn (User $u): array => [
-                'id' => $u->id,
-                'name' => $u->name,
-                'email' => $u->email,
-                'role' => $u->userRole()->value,
-                'role_label' => $u->userRole()->label(),
-                'avatar_url' => $u->avatarUrl(),
-                'avatar_preset' => $u->resolvedAvatarPreset(),
-                'is_active' => $u->is_active,
-                'last_login_at' => $u->last_login_at?->toIso8601String(),
-                'last_login_ip' => $u->last_login_ip,
-                'password_changed_at' => $u->password_changed_at?->toIso8601String(),
-                'created_at' => $u->created_at?->toIso8601String(),
-            ])
+            ->map(function (User $u) use ($sessionCounts, &$unrotatedCount, &$agingCount, &$adminCount): array {
+                $health = PasswordPolicy::analyzeAccountMetadata($u);
+                if ($u->userRole() === UserRole::Administrator) {
+                    $adminCount++;
+                }
+                if ($u->password_changed_at === null) {
+                    $unrotatedCount++;
+                } elseif ($health['needs_rotation']) {
+                    $agingCount++;
+                }
+
+                return [
+                    'id' => $u->id,
+                    'name' => $u->name,
+                    'email' => $u->email,
+                    'role' => $u->userRole()->value,
+                    'role_label' => $u->userRole()->label(),
+                    'avatar_url' => $u->avatarUrl(),
+                    'avatar_preset' => $u->resolvedAvatarPreset(),
+                    'is_active' => $u->is_active,
+                    'last_login_at' => $u->last_login_at?->toIso8601String(),
+                    'last_login_ip' => $u->last_login_ip,
+                    'password_changed_at' => $u->password_changed_at?->toIso8601String(),
+                    'password_health' => $health,
+                    'active_sessions_count' => $sessionCounts[$u->id] ?? 0,
+                    'created_at' => $u->created_at?->toIso8601String(),
+                ];
+            })
             ->all();
 
         $auditLogs = LoginAuditLog::query()
@@ -143,9 +174,32 @@ class UserManagementController extends Controller
             ])
             ->all();
 
+        $since24h = now()->subDay();
+        $failed24h = LoginAuditLog::query()
+            ->where('created_at', '>=', $since24h)
+            ->whereIn('event', ['login_failed', 'locked_out', 'captcha_failed', 'inactive_blocked'])
+            ->count();
+        $adminFailed24h = LoginAuditLog::query()
+            ->where('created_at', '>=', $since24h)
+            ->where('role', UserRole::Administrator->value)
+            ->whereIn('event', ['login_failed', 'locked_out', 'inactive_blocked'])
+            ->count();
+
         return [
             'users' => $users,
             'auditLogs' => $auditLogs,
+            'securitySummary' => [
+                'bcrypt_rounds' => (int) config('hashing.bcrypt.rounds', 12),
+                'admin_count' => $adminCount,
+                'unrotated_count' => $unrotatedCount,
+                'aging_count' => $agingCount,
+                'failed_logins_24h' => $failed24h,
+                'admin_failed_24h' => $adminFailed24h,
+                'session_lifetime_minutes' => (int) config('session.lifetime', 120),
+                'session_encrypt' => (bool) config('session.encrypt', false),
+                'admin_min_password' => PasswordPolicy::ADMIN_MIN_LENGTH,
+                'staff_min_password' => PasswordPolicy::STAFF_MIN_LENGTH,
+            ],
             'roleOptions' => array_map(fn (UserRole $r): array => [
                 'value' => $r->value,
                 'label' => $r->label(),
@@ -156,24 +210,39 @@ class UserManagementController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
+        $base = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'string', 'email', 'max:150', 'unique:users,email'],
             'role' => ['required', Rule::enum(UserRole::class)],
-            'password' => ['required', 'string', Password::min(8)->letters()->numbers(), 'confirmed'],
         ]);
 
-        User::query()->create([
-            'name' => trim($validated['name']),
-            'email' => strtolower(trim($validated['email'])),
-            'role' => $validated['role'],
+        $targetRole = UserRole::from($base['role']);
+        if ($targetRole === UserRole::Administrator) {
+            $this->verifyCurrentAdminPassword($request, 'Membuat akun Administrator memerlukan konfirmasi kata sandi Admin Anda saat ini.');
+        }
+
+        $validated = $request->validate([
+            'password' => PasswordPolicy::rulesFor($targetRole, $base['name'], $base['email']),
+        ]);
+
+        $created = User::query()->create([
+            'name' => trim($base['name']),
+            'email' => strtolower(trim($base['email'])),
+            'role' => $targetRole,
             'is_active' => true,
             'password' => $validated['password'],
             'email_verified_at' => now(),
             'password_changed_at' => now(),
         ]);
 
-        return back()->with('success', "Akun {$validated['name']} ({$validated['role']}) berhasil dibuat.");
+        $this->recordSecurityAudit(
+            $request,
+            $created,
+            'admin_user_created',
+            "Akun {$created->name} ({$targetRole->label()}) dibuat oleh ".($request->user()?->name ?? 'Admin'),
+        );
+
+        return back()->with('success', "Akun {$base['name']} ({$targetRole->label()}) berhasil dibuat.");
     }
 
     public function update(Request $request, User $user): RedirectResponse
@@ -184,6 +253,8 @@ class UserManagementController extends Controller
             'is_active' => ['required', 'boolean'],
         ]);
 
+        $prevRole = $user->userRole();
+        $prevActive = (bool) $user->is_active;
         $nextRole = UserRole::from($validated['role']);
         $nextActive = (bool) $validated['is_active'];
 
@@ -196,7 +267,7 @@ class UserManagementController extends Controller
             }
         }
 
-        if ($user->userRole() === UserRole::Administrator && ($nextRole !== UserRole::Administrator || ! $nextActive)) {
+        if ($prevRole === UserRole::Administrator && ($nextRole !== UserRole::Administrator || ! $nextActive)) {
             $otherAdmins = User::query()
                 ->where('role', UserRole::Administrator->value)
                 ->where('is_active', true)
@@ -208,19 +279,43 @@ class UserManagementController extends Controller
             }
         }
 
+        $needsConfirm = $prevRole !== $nextRole && ($nextRole === UserRole::Administrator || $prevRole === UserRole::Administrator)
+            || (! $nextActive && $prevActive && in_array($prevRole, [UserRole::Administrator, UserRole::Owner], true));
+
+        if ($needsConfirm) {
+            $this->verifyCurrentAdminPassword($request, 'Perubahan role Administrator/Owner atau penonaktifan akun istimewa wajib dikonfirmasi dengan kata sandi Admin Anda.');
+        }
+
         $user->update([
             'name' => trim($validated['name']),
             'role' => $nextRole,
             'is_active' => $nextActive,
         ]);
 
+        if (! $nextActive || $prevRole !== $nextRole) {
+            $this->signOutSessions($user, $user->id === $request->user()?->id ? $request->session()->getId() : null);
+        }
+
+        if ($prevRole !== $nextRole || $prevActive !== $nextActive) {
+            $this->recordSecurityAudit(
+                $request,
+                $user,
+                'admin_role_changed',
+                "Role: {$prevRole->label()} -> {$nextRole->label()}, Status: ".($nextActive ? 'Aktif' : 'Nonaktif'),
+            );
+        }
+
         return back()->with('success', "Data dan role akun {$user->name} berhasil diperbarui.");
     }
 
     public function resetPassword(Request $request, User $user): RedirectResponse
     {
+        if (in_array($user->userRole(), [UserRole::Administrator, UserRole::Owner], true)) {
+            $this->verifyCurrentAdminPassword($request, 'Reset kata sandi akun Administrator atau Owner wajib dikonfirmasi dengan kata sandi Admin Anda.');
+        }
+
         $validated = $request->validate([
-            'password' => ['required', 'string', Password::min(8)->letters()->numbers(), 'confirmed'],
+            'password' => PasswordPolicy::rulesFor($user->userRole(), $user->name, $user->email, $user),
         ]);
 
         $user->forceFill([
@@ -230,12 +325,19 @@ class UserManagementController extends Controller
         // Sandi direset Admin: semua perangkat akun ini wajib login ulang.
         $this->signOutSessions($user, null);
 
+        $this->recordSecurityAudit(
+            $request,
+            $user,
+            'admin_password_reset',
+            "Kata sandi {$user->name} direset oleh Administrator ".($request->user()?->name ?? ''),
+        );
+
         // Permintaan "lupa sandi" akun ini otomatis selesai.
         if (Schema::hasTable('password_help_requests')) {
             PasswordHelpRequest::resolveFor($user, $request->user());
         }
 
-        return back()->with('success', "Kata sandi untuk {$user->name} berhasil direset.");
+        return back()->with('success', "Kata sandi untuk {$user->name} berhasil direset dan semua sesi perangkatnya dikeluarkan.");
     }
 
     public function destroy(Request $request, User $user): RedirectResponse
@@ -255,10 +357,34 @@ class UserManagementController extends Controller
             }
         }
 
+        $this->verifyCurrentAdminPassword($request, 'Menghapus akun pengguna memerlukan konfirmasi kata sandi Administrator Anda.');
+
+        $this->signOutSessions($user, null);
+        $this->recordSecurityAudit(
+            $request,
+            $user,
+            'admin_user_deleted',
+            "Akun {$user->name} ({$user->userRole()->label()}) dihapus oleh Admin ".($request->user()?->name ?? ''),
+        );
+
         $name = $user->name;
         $user->delete();
 
         return back()->with('success', "Akun {$name} telah dihapus.");
+    }
+
+    public function revokeUserSessions(Request $request, User $user): RedirectResponse
+    {
+        if (in_array($user->userRole(), [UserRole::Administrator, UserRole::Owner], true)
+            && $user->id !== $request->user()?->id) {
+            $this->verifyCurrentAdminPassword($request, 'Memutus paksa sesi Administrator/Owner lain memerlukan konfirmasi kata sandi Anda.');
+        }
+
+        $keep = $user->id === $request->user()?->id ? $request->session()->getId() : null;
+        $this->signOutSessions($user, $keep);
+        $this->recordSecurityAudit($request, $user, 'sessions_revoked', 'Seluruh sesi perangkat dikeluarkan oleh Administrator');
+
+        return back()->with('success', "Semua sesi login untuk {$user->name} telah dikeluarkan.");
     }
 
     public function security(Request $request): Response
@@ -283,6 +409,26 @@ class UserManagementController extends Controller
             ])
             ->all();
 
+        $sessionTable = config('session.table', 'sessions');
+        $currentSessionId = $request->session()->getId();
+        $activeSessions = [];
+        if (config('session.driver') === 'database' && Schema::hasTable($sessionTable)) {
+            $activeSessions = DB::table($sessionTable)
+                ->where('user_id', $user->id)
+                ->orderByDesc('last_activity')
+                ->limit(20)
+                ->get(['id', 'ip_address', 'user_agent', 'last_activity'])
+                ->map(fn (object $s): array => [
+                    'id' => substr((string) $s->id, 0, 12),
+                    'ip_address' => $s->ip_address,
+                    'user_agent' => Str::limit((string) $s->user_agent, 120),
+                    'last_activity_at' => now()->setTimestamp((int) $s->last_activity)->toIso8601String(),
+                    'is_current' => (string) $s->id === $currentSessionId,
+                ])
+                ->values()
+                ->all();
+        }
+
         return Inertia::render('account/security', [
             'profile' => [
                 'id' => $user->id,
@@ -296,8 +442,27 @@ class UserManagementController extends Controller
                 'last_login_ip' => $user->last_login_ip,
                 'password_changed_at' => $user->password_changed_at?->toIso8601String(),
             ],
+            'passwordPolicy' => [
+                'min_length' => $user->userRole() === UserRole::Administrator
+                    ? PasswordPolicy::ADMIN_MIN_LENGTH
+                    : PasswordPolicy::STAFF_MIN_LENGTH,
+                'requires_symbols' => $user->userRole() === UserRole::Administrator,
+                'requires_mixed_case' => $user->userRole() === UserRole::Administrator,
+            ],
+            'passwordHealth' => PasswordPolicy::analyzeAccountMetadata($user),
+            'activeSessions' => $activeSessions,
             'myLogs' => $myLogs,
         ]);
+    }
+
+    public function revokeOwnOtherSessions(Request $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $this->signOutSessions($user, $request->session()->getId());
+        $this->recordSecurityAudit($request, $user, 'sessions_revoked', 'Pengguna mengeluarkan semua perangkat lain');
+
+        return back()->with('success', 'Semua perangkat lain berhasil dikeluarkan. Hanya perangkat ini yang tetap aktif.');
     }
 
     public function updateOwnProfile(Request $request): RedirectResponse
@@ -364,13 +529,13 @@ class UserManagementController extends Controller
 
     public function updateOwnPassword(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'current_password' => ['required', 'string'],
-            'password' => ['required', 'string', Password::min(8)->letters()->numbers(), 'confirmed'],
-        ]);
-
         /** @var User $user */
         $user = $request->user();
+
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => PasswordPolicy::rulesFor($user->userRole(), $user->name, $user->email, $user),
+        ]);
 
         if (! Hash::check($validated['current_password'], $user->password)) {
             return back()->withErrors([
@@ -397,6 +562,33 @@ class UserManagementController extends Controller
         ]);
 
         return back()->with('success', 'Kata sandi Anda berhasil diperbarui.');
+    }
+
+    private function verifyCurrentAdminPassword(Request $request, string $message): void
+    {
+        /** @var User|null $actor */
+        $actor = $request->user();
+        $pwd = (string) $request->input('current_admin_password', '');
+
+        if ($actor === null || $pwd === '' || ! Hash::check($pwd, (string) $actor->password)) {
+            throw ValidationException::withMessages([
+                'current_admin_password' => $message,
+            ]);
+        }
+    }
+
+    private function recordSecurityAudit(Request $request, ?User $target, string $event, string $note): void
+    {
+        LoginAuditLog::query()->create([
+            'user_id' => $target?->id,
+            'email' => Str::limit((string) ($target?->email ?? $request->user()?->email ?? '-'), 150, ''),
+            'role' => $target?->userRole()->value,
+            'event' => $event,
+            'ip_address' => $request->ip(),
+            'user_agent' => Str::limit((string) $request->userAgent(), 250, ''),
+            'note' => Str::limit($note, 250, ''),
+            'created_at' => now(),
+        ]);
     }
 
     /**

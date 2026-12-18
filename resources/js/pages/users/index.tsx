@@ -1,8 +1,11 @@
 import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import {
     KeyRound,
+    Lock,
+    LogOut,
     ShieldAlert,
     ShieldCheck,
+    Sparkles,
     Trash2,
     UserPlus,
 } from "lucide-react";
@@ -19,6 +22,10 @@ import type {
     PasswordHelpRow,
 } from "@/components/user-permissions";
 import { formatDateTime } from "@/lib/format";
+import {
+    evaluatePasswordStrength,
+    generateStrongPassword,
+} from "@/lib/password-strength";
 import type {
     PermissionCode,
     PermissionOption,
@@ -38,9 +45,29 @@ type UserRow = {
     last_login_at: string | null;
     last_login_ip: string | null;
     password_changed_at: string | null;
+    password_health?: {
+        score: number;
+        label: string;
+        needs_rotation: boolean;
+        warnings: string[];
+    };
+    active_sessions_count?: number;
     created_at: string | null;
     permissions?: PermissionCode[];
     eligible_permissions?: PermissionCode[];
+};
+
+type SecuritySummary = {
+    bcrypt_rounds: number;
+    admin_count: number;
+    unrotated_count: number;
+    aging_count: number;
+    failed_logins_24h: number;
+    admin_failed_24h: number;
+    session_lifetime_minutes: number;
+    session_encrypt: boolean;
+    admin_min_password: number;
+    staff_min_password: number;
 };
 
 type AuditRow = {
@@ -57,6 +84,7 @@ type AuditRow = {
 type UsersPageProps = SharedProps & {
     users: UserRow[];
     auditLogs: AuditRow[];
+    securitySummary?: SecuritySummary;
     roleOptions: Array<{ value: UserRoleCode; label: string }>;
     currentUserId: number;
     permissionOptions?: PermissionOption[];
@@ -69,6 +97,7 @@ export default function UsersIndex() {
         auth,
         users,
         auditLogs,
+        securitySummary,
         roleOptions,
         currentUserId,
         permissionOptions = [],
@@ -78,6 +107,17 @@ export default function UsersIndex() {
 
     const canManageUsers = Boolean(auth.user?.can_manage_users);
     const [resetTarget, setResetTarget] = useState<UserRow | null>(null);
+    const [adminConfirmAction, setAdminConfirmAction] = useState<{
+        title: string;
+        description: string;
+        method: "patch" | "post" | "delete";
+        url: string;
+        payload?: Record<string, unknown>;
+        danger?: boolean;
+    } | null>(null);
+    const [confirmAdminPwd, setConfirmAdminPwd] = useState("");
+    const [confirmAdminErr, setConfirmAdminErr] = useState<string | null>(null);
+    const [confirmSubmitting, setConfirmSubmitting] = useState(false);
 
     const createForm = useForm({
         name: "",
@@ -85,11 +125,13 @@ export default function UsersIndex() {
         role: "karyawan" as UserRoleCode,
         password: "",
         password_confirmation: "",
+        current_admin_password: "",
     });
 
     const resetForm = useForm({
         password: "",
         password_confirmation: "",
+        current_admin_password: "",
     });
 
     const submitCreate = (e: React.FormEvent) => {
@@ -111,6 +153,122 @@ export default function UsersIndex() {
                 setResetTarget(null);
             },
         });
+    };
+
+    const submitAdminConfirm = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!adminConfirmAction) return;
+        setConfirmSubmitting(true);
+        setConfirmAdminErr(null);
+        const body = {
+            ...(adminConfirmAction.payload ?? {}),
+            current_admin_password: confirmAdminPwd,
+        };
+        const opts = {
+            preserveScroll: true,
+            onSuccess: () => {
+                setAdminConfirmAction(null);
+                setConfirmAdminPwd("");
+                setConfirmAdminErr(null);
+            },
+            onError: (errs: Record<string, string>) => {
+                setConfirmAdminErr(
+                    errs.current_admin_password ??
+                        Object.values(errs)[0] ??
+                        "Konfirmasi sandi Admin gagal.",
+                );
+            },
+            onFinish: () => setConfirmSubmitting(false),
+        };
+
+        if (adminConfirmAction.method === "patch") {
+            router.patch(adminConfirmAction.url, body as never, opts);
+        } else if (adminConfirmAction.method === "post") {
+            router.post(adminConfirmAction.url, body as never, opts);
+        } else {
+            router.delete(adminConfirmAction.url, { data: body, ...opts });
+        }
+    };
+
+    const handleRoleChange = (u: UserRow, nextRole: UserRoleCode) => {
+        if (nextRole === u.role) return;
+        if (nextRole === "administrator" || u.role === "administrator") {
+            setConfirmAdminPwd("");
+            setConfirmAdminErr(null);
+            setAdminConfirmAction({
+                title: `Ubah Role ${u.name}`,
+                description: `Konfirmasikan kata sandi Admin Anda untuk mengubah role ${u.name} menjadi ${nextRole}. Semua sesi akun tersebut akan dikeluarkan.`,
+                method: "patch",
+                url: `/users/${u.id}`,
+                payload: {
+                    name: u.name,
+                    role: nextRole,
+                    is_active: u.is_active,
+                },
+            });
+            return;
+        }
+        router.patch(`/users/${u.id}`, {
+            name: u.name,
+            role: nextRole,
+            is_active: u.is_active,
+        });
+    };
+
+    const handleToggleActive = (u: UserRow) => {
+        const nextActive = !u.is_active;
+        if (!nextActive && (u.role === "administrator" || u.role === "owner")) {
+            setConfirmAdminPwd("");
+            setConfirmAdminErr(null);
+            setAdminConfirmAction({
+                title: `Nonaktifkan ${u.name}`,
+                description: `Akun ${u.role_label} akan diblokir dan semua sesinya diputus. Masukkan kata sandi Admin Anda untuk konfirmasi.`,
+                method: "patch",
+                url: `/users/${u.id}`,
+                payload: {
+                    name: u.name,
+                    role: u.role,
+                    is_active: false,
+                },
+                danger: true,
+            });
+            return;
+        }
+        router.patch(`/users/${u.id}`, {
+            name: u.name,
+            role: u.role,
+            is_active: nextActive,
+        });
+    };
+
+    const handleDeleteUser = (u: UserRow) => {
+        setConfirmAdminPwd("");
+        setConfirmAdminErr(null);
+        setAdminConfirmAction({
+            title: `Hapus Akun ${u.name}`,
+            description: `Akun ${u.name} (${u.email}) akan dihapus permanen. Masukkan kata sandi Admin Anda untuk melanjutkan.`,
+            method: "delete",
+            url: `/users/${u.id}`,
+            danger: true,
+        });
+    };
+
+    const handleRevokeUserSessions = (u: UserRow) => {
+        if (
+            (u.role === "administrator" || u.role === "owner") &&
+            u.id !== currentUserId
+        ) {
+            setConfirmAdminPwd("");
+            setConfirmAdminErr(null);
+            setAdminConfirmAction({
+                title: `Putus Semua Sesi ${u.name}`,
+                description: `Semua perangkat yang login ke akun ${u.role_label} ini akan dikeluarkan paksa.`,
+                method: "post",
+                url: `/users/${u.id}/revoke-sessions`,
+            });
+            return;
+        }
+        router.post(`/users/${u.id}/revoke-sessions`, {}, { preserveScroll: true });
     };
 
     const roleBadge = (role: UserRoleCode) => {
@@ -187,11 +345,78 @@ export default function UsersIndex() {
                     </div>
                 </div>
 
+                {securitySummary && (
+                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5">
+                            <p className="text-[11px] font-semibold text-text-muted">
+                                Enkripsi Sandi
+                            </p>
+                            <p className="mt-1 text-base font-bold text-text-primary">
+                                Bcrypt Cost {securitySummary.bcrypt_rounds}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-emerald-700">
+                                Min. Admin {securitySummary.admin_min_password}{" "}
+                                kar + simbol
+                            </p>
+                        </div>
+                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5">
+                            <p className="text-[11px] font-semibold text-text-muted">
+                                Akun Belum Ganti Sandi Awal
+                            </p>
+                            <p
+                                className={`mt-1 text-base font-bold ${
+                                    securitySummary.unrotated_count > 0
+                                        ? "text-amber-700"
+                                        : "text-emerald-700"
+                                }`}
+                            >
+                                {securitySummary.unrotated_count} akun
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-text-muted">
+                                {securitySummary.aging_count} akun &gt; 90 hari
+                            </p>
+                        </div>
+                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5">
+                            <p className="text-[11px] font-semibold text-text-muted">
+                                Gagal Login (24 Jam)
+                            </p>
+                            <p
+                                className={`mt-1 text-base font-bold ${
+                                    securitySummary.admin_failed_24h > 0
+                                        ? "text-rose-700"
+                                        : "text-text-primary"
+                                }`}
+                            >
+                                {securitySummary.failed_logins_24h} percobaan
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-text-muted">
+                                Ke akun Admin: {securitySummary.admin_failed_24h}x
+                            </p>
+                        </div>
+                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5">
+                            <p className="text-[11px] font-semibold text-text-muted">
+                                Proteksi Sesi &amp; Brute-Force
+                            </p>
+                            <p className="mt-1 text-base font-bold text-text-primary">
+                                Maks. 6x / 15m (Admin)
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-text-muted">
+                                Timeout {securitySummary.session_lifetime_minutes}{" "}
+                                mnt · Step-up aktif
+                            </p>
+                        </div>
+                    </div>
+                )}
+
                 {/* Form Tambah Akun (Hanya Administrator) */}
                 {canManageUsers && (
                     <SectionCard
                         title="Tambah Akun Pengguna Baru"
-                        subtitle="Password wajib minimal 8 karakter dan mengandung kombinasi huruf serta angka"
+                        subtitle={
+                            createForm.data.role === "administrator"
+                                ? "Khusus Administrator: wajib minimal 12 karakter (huruf besar, kecil, angka, simbol) & konfirmasi sandi Anda"
+                                : "Password minimal 8 karakter (huruf & angka); khusus Administrator minimal 12 karakter + simbol"
+                        }
                     >
                         <form
                             onSubmit={submitCreate}
@@ -271,9 +496,31 @@ export default function UsersIndex() {
                             </div>
 
                             <div>
-                                <label className="mb-1 block text-xs font-semibold">
-                                    Kata Sandi
-                                </label>
+                                <div className="mb-1 flex items-center justify-between gap-1">
+                                    <label className="block text-xs font-semibold">
+                                        Kata Sandi
+                                    </label>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const gen = generateStrongPassword(
+                                                createForm.data.role ===
+                                                    "administrator"
+                                                    ? 16
+                                                    : 12,
+                                            );
+                                            createForm.setData((prev) => ({
+                                                ...prev,
+                                                password: gen,
+                                                password_confirmation: gen,
+                                            }));
+                                        }}
+                                        className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-navy hover:underline"
+                                    >
+                                        <Sparkles className="h-2.5 w-2.5" />
+                                        Acak Kuat
+                                    </button>
+                                </div>
                                 <input
                                     type="password"
                                     required
@@ -284,9 +531,34 @@ export default function UsersIndex() {
                                             e.target.value,
                                         )
                                     }
-                                    placeholder="Min. 8 huruf + angka"
+                                    placeholder={
+                                        createForm.data.role === "administrator"
+                                            ? "Min. 12 + simbol"
+                                            : "Min. 8 huruf + angka"
+                                    }
                                     className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                                 />
+                                {createForm.data.password.length > 0 && (() => {
+                                    const st = evaluatePasswordStrength(
+                                        createForm.data.password,
+                                        createForm.data.role ===
+                                            "administrator",
+                                    );
+                                    return (
+                                        <p
+                                            className={`mt-1 text-[10px] font-semibold ${
+                                                st.ok
+                                                    ? "text-emerald-700"
+                                                    : "text-amber-700"
+                                            }`}
+                                        >
+                                            {st.label}
+                                            {st.hints.length > 0
+                                                ? ` · ${st.hints[0]}`
+                                                : ""}
+                                        </p>
+                                    );
+                                })()}
                                 {createForm.errors.password && (
                                     <p className="mt-1 text-[11px] text-danger">
                                         {createForm.errors.password}
@@ -319,12 +591,45 @@ export default function UsersIndex() {
                                 <button
                                     type="submit"
                                     disabled={createForm.processing}
-                                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
+                                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                                 >
                                     <UserPlus className="h-3.5 w-3.5" />
                                     Buat Akun
                                 </button>
                             </div>
+
+                            {createForm.data.role === "administrator" && (
+                                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 sm:col-span-2 lg:col-span-5">
+                                    <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-amber-950">
+                                        <Lock className="h-3.5 w-3.5" />
+                                        Konfirmasi Kata Sandi Admin Anda (Wajib untuk menambah Administrator)
+                                    </label>
+                                    <input
+                                        type="password"
+                                        required
+                                        value={
+                                            createForm.data
+                                                .current_admin_password
+                                        }
+                                        onChange={(e) =>
+                                            createForm.setData(
+                                                "current_admin_password",
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="Masukkan kata sandi akun Administrator Anda saat ini..."
+                                        className="w-full max-w-md rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs outline-none focus:border-navy"
+                                    />
+                                    {createForm.errors.current_admin_password && (
+                                        <p className="mt-1 text-[11px] font-semibold text-rose-700">
+                                            {
+                                                createForm.errors
+                                                    .current_admin_password
+                                            }
+                                        </p>
+                                    )}
+                                </div>
+                            )}
                         </form>
                     </SectionCard>
                 )}
@@ -387,11 +692,11 @@ export default function UsersIndex() {
                                         <select
                                             value={u.role}
                                             onChange={(e) =>
-                                                router.patch(`/users/${u.id}`, {
-                                                    name: u.name,
-                                                    role: e.target.value,
-                                                    is_active: u.is_active,
-                                                })
+                                                handleRoleChange(
+                                                    u,
+                                                    e.target
+                                                        .value as UserRoleCode,
+                                                )
                                             }
                                             className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs font-semibold text-text-primary outline-none focus:border-navy"
                                         >
@@ -430,15 +735,7 @@ export default function UsersIndex() {
                                                 <button
                                                     type="button"
                                                     onClick={() =>
-                                                        router.patch(
-                                                            `/users/${u.id}`,
-                                                            {
-                                                                name: u.name,
-                                                                role: u.role,
-                                                                is_active:
-                                                                    !u.is_active,
-                                                            },
-                                                        )
+                                                        handleToggleActive(u)
                                                     }
                                                     className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-muted"
                                                 >
@@ -448,17 +745,20 @@ export default function UsersIndex() {
                                                 </button>
                                                 <button
                                                     type="button"
-                                                    onClick={() => {
-                                                        if (
-                                                            window.confirm(
-                                                                `Hapus akun ${u.name}?`,
-                                                            )
-                                                        ) {
-                                                            router.delete(
-                                                                `/users/${u.id}`,
-                                                            );
-                                                        }
-                                                    }}
+                                                    onClick={() =>
+                                                        handleRevokeUserSessions(
+                                                            u,
+                                                        )
+                                                    }
+                                                    className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-muted"
+                                                >
+                                                    Putus Sesi
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        handleDeleteUser(u)
+                                                    }
                                                     className="rounded-lg border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-600"
                                                 >
                                                     Hapus
@@ -527,15 +827,10 @@ export default function UsersIndex() {
                                                 <select
                                                     value={u.role}
                                                     onChange={(e) =>
-                                                        router.patch(
-                                                            `/users/${u.id}`,
-                                                            {
-                                                                name: u.name,
-                                                                role: e.target
-                                                                    .value,
-                                                                is_active:
-                                                                    u.is_active,
-                                                            },
+                                                        handleRoleChange(
+                                                            u,
+                                                            e.target
+                                                                .value as UserRoleCode,
                                                         )
                                                     }
                                                     className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs font-semibold outline-none focus:border-navy"
@@ -558,17 +853,55 @@ export default function UsersIndex() {
                                             )}
                                         </td>
                                         <td className="px-2 py-3">
-                                            <span
-                                                className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-                                                    u.is_active
-                                                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                                        : "border-rose-200 bg-rose-50 text-rose-700"
-                                                }`}
-                                            >
-                                                {u.is_active
-                                                    ? "Aktif"
-                                                    : "Nonaktif"}
-                                            </span>
+                                            <div className="flex flex-wrap items-center gap-1">
+                                                <span
+                                                    className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                                                        u.is_active
+                                                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                            : "border-rose-200 bg-rose-50 text-rose-700"
+                                                    }`}
+                                                >
+                                                    {u.is_active
+                                                        ? "Aktif"
+                                                        : "Nonaktif"}
+                                                </span>
+                                                {u.password_health && (
+                                                    <span
+                                                        title={
+                                                            u.password_health.warnings.join(
+                                                                " · ",
+                                                            ) || "Sandi sehat"
+                                                        }
+                                                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                                            u.password_health
+                                                                .label ===
+                                                            "Kuat"
+                                                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                                : u
+                                                                        .password_health
+                                                                        .label ===
+                                                                    "Perlu Perhatian"
+                                                                  ? "border-amber-200 bg-amber-50 text-amber-800"
+                                                                  : "border-rose-200 bg-rose-50 text-rose-700"
+                                                        }`}
+                                                    >
+                                                        Sandi:{" "}
+                                                        {
+                                                            u.password_health
+                                                                .label
+                                                        }
+                                                    </span>
+                                                )}
+                                                {(u.active_sessions_count ??
+                                                    0) > 0 && (
+                                                    <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-navy">
+                                                        {
+                                                            u.active_sessions_count
+                                                        }{" "}
+                                                        sesi
+                                                    </span>
+                                                )}
+                                            </div>
                                         </td>
                                         <td className="px-2 py-3 text-[11px] text-text-muted">
                                             <p>
@@ -599,14 +932,8 @@ export default function UsersIndex() {
                                                             <button
                                                                 type="button"
                                                                 onClick={() =>
-                                                                    router.patch(
-                                                                        `/users/${u.id}`,
-                                                                        {
-                                                                            name: u.name,
-                                                                            role: u.role,
-                                                                            is_active:
-                                                                                !u.is_active,
-                                                                        },
+                                                                    handleToggleActive(
+                                                                        u,
                                                                     )
                                                                 }
                                                                 className="rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-text-muted hover:text-text-primary"
@@ -617,17 +944,26 @@ export default function UsersIndex() {
                                                             </button>
                                                             <button
                                                                 type="button"
-                                                                onClick={() => {
-                                                                    if (
-                                                                        window.confirm(
-                                                                            `Hapus akun ${u.name}?`,
-                                                                        )
-                                                                    ) {
-                                                                        router.delete(
-                                                                            `/users/${u.id}`,
-                                                                        );
-                                                                    }
-                                                                }}
+                                                                onClick={() =>
+                                                                    handleRevokeUserSessions(
+                                                                        u,
+                                                                    )
+                                                                }
+                                                                title="Keluarkan semua sesi login akun ini"
+                                                                className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2 py-1 text-[11px] font-semibold text-text-muted hover:border-navy hover:text-navy"
+                                                            >
+                                                                <LogOut className="h-3 w-3" />
+                                                                <span>
+                                                                    Putus Sesi
+                                                                </span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    handleDeleteUser(
+                                                                        u,
+                                                                    )
+                                                                }
                                                                 className="rounded-lg border border-rose-200 px-2 py-1 text-rose-600 hover:bg-rose-50"
                                                                 aria-label="Hapus akun"
                                                             >
@@ -793,14 +1129,38 @@ export default function UsersIndex() {
                             </h3>
                         </div>
                         <p className="mt-1 text-xs text-text-muted">
-                            Minimal 8 karakter dengan kombinasi huruf dan angka.
+                            {resetTarget.role === "administrator"
+                                ? "Khusus Administrator: minimal 12 karakter (huruf besar, kecil, angka, simbol)."
+                                : "Minimal 8 karakter dengan kombinasi huruf dan angka."}
                         </p>
 
                         <div className="mt-4 space-y-3">
                             <div>
-                                <label className="mb-1 block text-xs font-semibold">
-                                    Kata Sandi Baru
-                                </label>
+                                <div className="mb-1 flex items-center justify-between">
+                                    <label className="block text-xs font-semibold">
+                                        Kata Sandi Baru
+                                    </label>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const gen = generateStrongPassword(
+                                                resetTarget.role ===
+                                                    "administrator"
+                                                    ? 16
+                                                    : 12,
+                                            );
+                                            resetForm.setData((prev) => ({
+                                                ...prev,
+                                                password: gen,
+                                                password_confirmation: gen,
+                                            }));
+                                        }}
+                                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy hover:underline"
+                                    >
+                                        <Sparkles className="h-3 w-3" />
+                                        Buat Sandi Kuat
+                                    </button>
+                                </div>
                                 <input
                                     type="password"
                                     required
@@ -813,6 +1173,26 @@ export default function UsersIndex() {
                                     }
                                     className="w-full rounded-xl border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
                                 />
+                                {resetForm.data.password.length > 0 && (() => {
+                                    const st = evaluatePasswordStrength(
+                                        resetForm.data.password,
+                                        resetTarget.role === "administrator",
+                                    );
+                                    return (
+                                        <p
+                                            className={`mt-1 text-[11px] font-semibold ${
+                                                st.ok
+                                                    ? "text-emerald-700"
+                                                    : "text-amber-700"
+                                            }`}
+                                        >
+                                            {st.label}
+                                            {st.hints.length > 0
+                                                ? ` · Kurang: ${st.hints.join(", ")}`
+                                                : ""}
+                                        </p>
+                                    );
+                                })()}
                                 {resetForm.errors.password && (
                                     <p className="mt-1 text-xs text-danger">
                                         {resetForm.errors.password}
@@ -836,6 +1216,40 @@ export default function UsersIndex() {
                                     className="w-full rounded-xl border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
                                 />
                             </div>
+
+                            {(resetTarget.role === "administrator" ||
+                                resetTarget.role === "owner") && (
+                                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+                                    <label className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-amber-950">
+                                        <Lock className="h-3.5 w-3.5" />
+                                        Konfirmasi Kata Sandi Admin Anda *
+                                    </label>
+                                    <input
+                                        type="password"
+                                        required
+                                        value={
+                                            resetForm.data
+                                                .current_admin_password
+                                        }
+                                        onChange={(e) =>
+                                            resetForm.setData(
+                                                "current_admin_password",
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="Sandi akun Administrator Anda saat ini..."
+                                        className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs outline-none focus:border-navy"
+                                    />
+                                    {resetForm.errors.current_admin_password && (
+                                        <p className="mt-1 text-[11px] font-semibold text-rose-700">
+                                            {
+                                                resetForm.errors
+                                                    .current_admin_password
+                                            }
+                                        </p>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
                         <div className="mt-5 flex justify-end gap-2">
@@ -855,6 +1269,81 @@ export default function UsersIndex() {
                                 className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover"
                             >
                                 Simpan Sandi Baru
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* Modal Konfirmasi Sandi Admin untuk Aksi Kritis */}
+            {adminConfirmAction && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+                    <form
+                        onSubmit={submitAdminConfirm}
+                        className="w-full max-w-md rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                    >
+                        <div className="flex items-center gap-2">
+                            <Lock
+                                className={`h-5 w-5 ${
+                                    adminConfirmAction.danger
+                                        ? "text-rose-600"
+                                        : "text-navy"
+                                }`}
+                            />
+                            <h3 className="text-sm font-semibold text-text-primary">
+                                {adminConfirmAction.title}
+                            </h3>
+                        </div>
+                        <p className="mt-1.5 text-xs text-text-muted">
+                            {adminConfirmAction.description}
+                        </p>
+
+                        <div className="mt-4">
+                            <label className="mb-1 block text-xs font-semibold">
+                                Kata Sandi Admin Anda Saat Ini *
+                            </label>
+                            <input
+                                type="password"
+                                required
+                                autoFocus
+                                value={confirmAdminPwd}
+                                onChange={(e) =>
+                                    setConfirmAdminPwd(e.target.value)
+                                }
+                                placeholder="Masukkan sandi Admin untuk melanjutkan..."
+                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                            />
+                            {confirmAdminErr && (
+                                <p className="mt-1 text-xs font-semibold text-rose-700">
+                                    {confirmAdminErr}
+                                </p>
+                            )}
+                        </div>
+
+                        <div className="mt-5 flex justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setAdminConfirmAction(null);
+                                    setConfirmAdminPwd("");
+                                    setConfirmAdminErr(null);
+                                }}
+                                className="rounded-xl border border-border-subtle px-4 py-2 text-xs font-semibold text-text-muted"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={confirmSubmitting}
+                                className={`rounded-xl px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 ${
+                                    adminConfirmAction.danger
+                                        ? "bg-rose-600 hover:bg-rose-700"
+                                        : "bg-navy hover:bg-navy-hover"
+                                }`}
+                            >
+                                {confirmSubmitting
+                                    ? "Memverifikasi..."
+                                    : "Konfirmasi & Jalankan"}
                             </button>
                         </div>
                     </form>

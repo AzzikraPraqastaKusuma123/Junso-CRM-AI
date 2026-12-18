@@ -13,12 +13,14 @@ export function RecipientPicker({
     onChange,
     currentUserId,
     label = "Untuk siapa?",
+    allowMulti = false,
 }: {
     people: QuickAssigneeOption[];
     value: number[];
     onChange: (ids: number[]) => void;
     currentUserId?: number | null;
     label?: string;
+    allowMulti?: boolean;
 }) {
     const [search, setSearch] = useState("");
     const options = useMemo(
@@ -37,10 +39,15 @@ export function RecipientPicker({
     const isTeam = value.length === 0;
     const picked = options.filter((p) => value.includes(p.id));
 
-    const toggle = (id: number) =>
+    const toggle = (id: number) => {
+        if (!allowMulti) {
+            onChange(value.includes(id) ? [] : [id]);
+            return;
+        }
         onChange(
             value.includes(id) ? value.filter((v) => v !== id) : [...value, id],
         );
+    };
 
     return (
         <div className="space-y-2">
@@ -63,7 +70,11 @@ export function RecipientPicker({
                     ) : (
                         <>
                             <Lock className="h-3 w-3" />
-                            Pribadi, {picked.length} penerima
+                            {allowMulti
+                                ? `Pribadi, ${picked.length} penerima`
+                                : picked[0]
+                                  ? `Chat Personal · ${picked[0].name}`
+                                  : "Chat Personal 1-ke-1"}
                         </>
                     )}
                 </span>
@@ -95,8 +106,9 @@ export function RecipientPicker({
                 <div className="flex items-center gap-2 border-b border-border-subtle px-3 py-2">
                     <Lock className="h-3.5 w-3.5 shrink-0 text-violet-700" />
                     <p className="min-w-0 flex-1 text-[11px] text-text-muted">
-                        Atau centang orang tertentu. Hanya Anda dan yang
-                        dicentang yang bisa melihat.
+                        {allowMulti
+                            ? "Atau centang orang tertentu. Hanya Anda dan yang dicentang yang bisa melihat."
+                            : "Atau pilih 1 orang untuk chat personal (otomatis lanjut di ruang yang sudah ada). Grup baru hanya dibuat oleh Admin."}
                     </p>
                 </div>
                 {options.length > 6 && (

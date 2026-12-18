@@ -1,5 +1,15 @@
-﻿import { Head, useForm, usePage } from "@inertiajs/react";
-import { Camera, KeyRound, Save, ShieldCheck, Trash2 } from "lucide-react";
+import { Head, router, useForm, usePage } from "@inertiajs/react";
+import {
+    AlertTriangle,
+    Camera,
+    KeyRound,
+    Laptop,
+    LogOut,
+    Save,
+    ShieldCheck,
+    Sparkles,
+    Trash2,
+} from "lucide-react";
 import { useRef, useState } from "react";
 import {
     AVATAR_PRESETS,
@@ -8,6 +18,10 @@ import {
 } from "@/components/owner-note-widgets";
 import { SectionCard } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
+import {
+    evaluatePasswordStrength,
+    generateStrongPassword,
+} from "@/lib/password-strength";
 import type { SharedProps } from "@/types";
 
 type SecurityProps = SharedProps & {
@@ -23,6 +37,24 @@ type SecurityProps = SharedProps & {
         last_login_ip: string | null;
         password_changed_at: string | null;
     };
+    passwordPolicy?: {
+        min_length: number;
+        requires_symbols: boolean;
+        requires_mixed_case: boolean;
+    };
+    passwordHealth?: {
+        score: number;
+        label: string;
+        needs_rotation: boolean;
+        warnings: string[];
+    };
+    activeSessions?: Array<{
+        id: string;
+        ip_address: string | null;
+        user_agent: string;
+        last_activity_at: string;
+        is_current: boolean;
+    }>;
     myLogs: Array<{
         id: number;
         event: string;
@@ -33,7 +65,14 @@ type SecurityProps = SharedProps & {
 };
 
 export default function AccountSecurity() {
-    const { profile, myLogs } = usePage<SecurityProps>().props;
+    const {
+        profile,
+        passwordPolicy,
+        passwordHealth,
+        activeSessions = [],
+        myLogs,
+    } = usePage<SecurityProps>().props;
+    const isAdmin = profile.role === "administrator";
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [photoPreview, setPhotoPreview] = useState<string | null>(
         profile.avatar_url,
@@ -275,9 +314,27 @@ export default function AccountSecurity() {
 
                     <SectionCard
                         title="Perbarui Kata Sandi"
-                        subtitle="Gunakan minimal 8 karakter dengan kombinasi huruf dan angka"
+                        subtitle={
+                            isAdmin
+                                ? `Standar Administrator: minimal ${passwordPolicy?.min_length ?? 12} karakter (huruf besar, kecil, angka, dan simbol)`
+                                : `Gunakan minimal ${passwordPolicy?.min_length ?? 8} karakter dengan kombinasi huruf dan angka`
+                        }
                         className="lg:col-span-7"
                     >
+                        {passwordHealth?.needs_rotation && (
+                            <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+                                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                                <div>
+                                    <p className="font-semibold">
+                                        {passwordHealth.warnings[0] ??
+                                            "Sandi akun perlu diperbarui."}
+                                    </p>
+                                    <p className="mt-0.5 text-[11px] text-amber-800">
+                                        Ganti kata sandi secara berkala untuk melindungi akses penuh akun {profile.role_label}.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
                         <form onSubmit={submit} className="space-y-4">
                             <div>
                                 <label className="mb-1.5 block text-xs font-semibold">
@@ -304,9 +361,29 @@ export default function AccountSecurity() {
 
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div>
-                                    <label className="mb-1.5 block text-xs font-semibold">
-                                        Kata Sandi Baru
-                                    </label>
+                                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                                        <label className="block text-xs font-semibold">
+                                            Kata Sandi Baru
+                                        </label>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const gen =
+                                                    generateStrongPassword(
+                                                        isAdmin ? 16 : 12,
+                                                    );
+                                                form.setData((prev) => ({
+                                                    ...prev,
+                                                    password: gen,
+                                                    password_confirmation: gen,
+                                                }));
+                                            }}
+                                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy hover:underline"
+                                        >
+                                            <Sparkles className="h-3 w-3" />
+                                            Buat Sandi Kuat
+                                        </button>
+                                    </div>
                                     <input
                                         type="password"
                                         required
@@ -317,9 +394,59 @@ export default function AccountSecurity() {
                                                 e.target.value,
                                             )
                                         }
-                                        placeholder="Min. 8 huruf + angka"
+                                        placeholder={
+                                            isAdmin
+                                                ? "Min. 12 huruf besar/kecil + angka + simbol"
+                                                : "Min. 8 huruf + angka"
+                                        }
                                         className="w-full rounded-xl border border-border-subtle px-3.5 py-2.5 text-sm outline-none focus:border-navy"
                                     />
+                                    {form.data.password.length > 0 && (() => {
+                                        const st = evaluatePasswordStrength(
+                                            form.data.password,
+                                            isAdmin,
+                                        );
+                                        return (
+                                            <div className="mt-1.5 space-y-1">
+                                                <div className="flex items-center justify-between text-[11px]">
+                                                    <span className="text-text-muted">
+                                                        Kekuatan:{" "}
+                                                        <strong
+                                                            className={
+                                                                st.ok
+                                                                    ? "text-emerald-700"
+                                                                    : "text-amber-700"
+                                                            }
+                                                        >
+                                                            {st.label}
+                                                        </strong>
+                                                    </span>
+                                                    {st.hints.length > 0 && (
+                                                        <span className="text-text-muted">
+                                                            Kurang:{" "}
+                                                            {st.hints.join(
+                                                                ", ",
+                                                            )}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="grid grid-cols-4 gap-1">
+                                                    {[1, 2, 3, 4].map((n) => (
+                                                        <span
+                                                            key={n}
+                                                            className={`h-1 rounded-full ${
+                                                                st.score >= n
+                                                                    ? st.ok
+                                                                        ? "bg-emerald-500"
+                                                                        : "bg-amber-500"
+                                                                    : "bg-border-subtle"
+                                                            }`}
+                                                        />
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        );
+                                    })()}
                                     {form.errors.password && (
                                         <p className="mt-1 text-xs text-danger">
                                             {form.errors.password}
@@ -357,6 +484,60 @@ export default function AccountSecurity() {
                         </form>
                     </SectionCard>
                 </div>
+
+                <SectionCard
+                    title="Perangkat & Sesi Login Aktif"
+                    subtitle="Kelola perangkat yang sedang terhubung dengan akun Anda"
+                    action={
+                        activeSessions.length > 1 ? (
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    router.post("/account/sessions/revoke-others")
+                                }
+                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                            >
+                                <LogOut className="h-3.5 w-3.5" />
+                                Keluarkan Perangkat Lain
+                            </button>
+                        ) : null
+                    }
+                >
+                    {activeSessions.length === 0 ? (
+                        <p className="py-4 text-xs text-text-muted">
+                            Hanya sesi aktif saat ini yang berjalan.
+                        </p>
+                    ) : (
+                        <ul className="divide-y divide-border-subtle text-xs">
+                            {activeSessions.map((s) => (
+                                <li
+                                    key={s.id}
+                                    className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+                                >
+                                    <div className="flex min-w-0 items-center gap-2.5">
+                                        <Laptop className="h-4 w-4 shrink-0 text-navy" />
+                                        <div className="min-w-0">
+                                            <p className="truncate font-semibold text-text-primary">
+                                                IP {s.ip_address || "—"}
+                                                {s.is_current && (
+                                                    <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                                        Perangkat Ini
+                                                    </span>
+                                                )}
+                                            </p>
+                                            <p className="truncate text-[11px] text-text-muted">
+                                                {s.user_agent || "Browser"}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <span className="tabular-nums text-[11px] text-text-muted">
+                                        Aktif: {formatDateTime(s.last_activity_at)}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </SectionCard>
 
                 <SectionCard
                     title="Riwayat Login Akun Anda"

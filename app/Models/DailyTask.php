@@ -9,15 +9,26 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 class DailyTask extends Model
 {
+    public const KIND_SYSTEM = 'system';
+
+    public const KIND_DIRECT = 'direct';
+
+    public const KIND_GROUP = 'group';
+
+    public const KIND_TASK = 'task';
+
     protected $fillable = [
         'created_by',
         'assigned_to',
         'is_private',
         'is_system_room',
+        'room_kind',
+        'direct_key',
         'is_daily_routine',
         'title',
         'description',
@@ -60,6 +71,11 @@ class DailyTask extends Model
     protected static function booted(): void
     {
         static::saving(function (DailyTask $task): void {
+            if ($task->is_system_room) {
+                $task->room_kind = self::KIND_SYSTEM;
+            } elseif ($task->room_kind === null || $task->room_kind === '') {
+                $task->room_kind = self::KIND_TASK;
+            }
             if ($task->start_date === null && $task->task_date !== null) {
                 $task->start_date = $task->task_date;
             }
@@ -70,7 +86,7 @@ class DailyTask extends Model
 
         // NOT untuk satu orang selalu pribadi: hanya pembuat dan penerimanya yang melihat.
         static::created(function (DailyTask $task): void {
-            if ($task->is_system_room || $task->assigned_to === null) {
+            if ($task->is_system_room || $task->room_kind === self::KIND_GROUP || $task->assigned_to === null) {
                 return;
             }
             $task->recipients()->syncWithoutDetaching([$task->assigned_to]);
@@ -81,6 +97,85 @@ class DailyTask extends Model
     }
 
     public const GLOBAL_ROOM_TITLE = 'Chat Semua Orang · Update Terbaru';
+
+    public static function directKeyFor(int $userA, int $userB): string
+    {
+        return min($userA, $userB).':'.max($userA, $userB);
+    }
+
+    /**
+     * Ambil 1 ruang chat personal permanen antara dua pengguna (seperti WhatsApp),
+     * atau pakai ulang ruang chat personal 1-ke-1 yang sudah pernah ada.
+     */
+    public static function findOrCreateDirectRoom(User $actor, User $peer, string $category = 'operasional'): self
+    {
+        $key = self::directKeyFor($actor->id, $peer->id);
+
+        $existing = static::query()->where('direct_key', $key)->first();
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        // Pakai ulang thread personal 1-ke-1 lama antara dua user ini bila ada.
+        $legacy = static::query()
+            ->where('is_system_room', false)
+            ->where('is_private', true)
+            ->where(function (Builder $q): void {
+                $q->whereNull('room_kind')->orWhereIn('room_kind', [self::KIND_TASK, self::KIND_DIRECT]);
+            })
+            ->where(function (Builder $q) use ($actor, $peer): void {
+                $q->where(fn (Builder $a) => $a->where('created_by', $actor->id)->where('assigned_to', $peer->id))
+                    ->orWhere(fn (Builder $b) => $b->where('created_by', $peer->id)->where('assigned_to', $actor->id));
+            })
+            ->with('recipients:id')
+            ->orderByDesc('id')
+            ->get()
+            ->first(fn (self $candidate): bool => $candidate->recipients->pluck('id')->diff([$actor->id, $peer->id])->isEmpty());
+
+        if ($legacy !== null) {
+            try {
+                $legacy->forceFill([
+                    'room_kind' => self::KIND_DIRECT,
+                    'direct_key' => $key,
+                ])->saveQuietly();
+                $legacy->recipients()->syncWithoutDetaching([$peer->id === $legacy->created_by ? $actor->id : $peer->id]);
+
+                return $legacy;
+            } catch (QueryException) {
+                $concurrent = static::query()->where('direct_key', $key)->first();
+                if ($concurrent !== null) {
+                    return $concurrent;
+                }
+            }
+        }
+
+        $today = now('Asia/Jakarta')->toDateString();
+
+        try {
+            $room = static::query()->create([
+                'created_by' => $actor->id,
+                'assigned_to' => $peer->id,
+                'is_private' => true,
+                'is_system_room' => false,
+                'room_kind' => self::KIND_DIRECT,
+                'direct_key' => $key,
+                'is_daily_routine' => false,
+                'title' => $peer->name,
+                'description' => null,
+                'category' => $category ?: 'operasional',
+                'priority' => TaskPriority::Normal->value,
+                'status' => TaskStatus::InProgress->value,
+                'task_date' => $today,
+                'start_date' => $today,
+                'end_date' => $today,
+            ]);
+            $room->recipients()->syncWithoutDetaching([$peer->id]);
+
+            return $room;
+        } catch (QueryException) {
+            return static::query()->where('direct_key', $key)->firstOrFail();
+        }
+    }
 
     public static function ensureGlobalRoom(): ?self
     {
@@ -106,6 +201,7 @@ class DailyTask extends Model
             'assigned_to' => null,
             'is_private' => false,
             'is_system_room' => true,
+            'room_kind' => self::KIND_SYSTEM,
             'title' => self::GLOBAL_ROOM_TITLE,
             'description' => 'Ruang update permanen untuk Owner, Admin, dan seluruh Karyawan. Ruang dan isi pesan tidak bisa dihapus — hanya bisa menambah update terbaru.',
             'category' => 'operasional',

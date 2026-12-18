@@ -157,7 +157,7 @@ export function ForwardModal({
                     {shownPeople.length > 0 && (
                         <Section
                             title="Kirim ke orang"
-                            hint="Masuk sebagai NOT pribadi baru"
+                            hint="Masuk ke chat personal masing-masing (seperti WA)"
                         >
                             {shownPeople.map((p) => (
                                 <Row
@@ -239,7 +239,7 @@ export function ForwardModal({
                             onChange={(e) => setOpenPrivate(e.target.checked)}
                             className="accent-navy"
                         />
-                        <span>Langsung buka chat pribadi 1-ke-1 setelah dikirim</span>
+                        <span>Langsung buka chat personal setelah dikirim</span>
                     </label>
                 )}
 

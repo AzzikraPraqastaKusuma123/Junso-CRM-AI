@@ -70,6 +70,14 @@ export type TaskRow = {
     assignee_name: string;
     assignee_avatar_url?: string | null;
     assignee_avatar_preset?: string | null;
+    /** Jenis ruang chat: system (Semua Orang), direct (1-ke-1), group (Admin), atau task (NOT). */
+    room_kind?: "system" | "direct" | "group" | "task";
+    is_group?: boolean;
+    member_count?: number | null;
+    peer_name?: string | null;
+    peer_role_label?: string | null;
+    peer_avatar_url?: string | null;
+    peer_avatar_preset?: string | null;
     /** NOT pribadi hanya terlihat oleh pembuat dan penerima yang dicentang. */
     is_private?: boolean;
     /** 1 ruang permanen "Semua Orang" (Admin, Owner, Karyawan), terkunci anti-hapus. */

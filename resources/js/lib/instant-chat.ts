@@ -205,3 +205,12 @@ export function mergeChatMessages(
     const extras = confirmedMessages.filter((m) => !seen.has(m.id));
     return [...serverMessages, ...extras, ...pendingMessages];
 }
+
+/** Ringkas label "Diteruskan dari ..." agar bubble pendek seperti WhatsApp tidak melebar. */
+export function formatForwardedLabel(origin: string): string {
+    const cleaned = origin
+        .replace(/,\s*dari\s+NOT\s+.+$/i, "")
+        .replace(/,\s*dari\s+.+$/i, "")
+        .trim();
+    return cleaned || "Diteruskan";
+}

@@ -4,11 +4,15 @@ namespace Tests\Feature;
 
 use App\Enums\UserRole;
 use App\Models\CrmSetting;
+use App\Models\LoginAuditLog;
+use App\Models\SystemAlert;
 use App\Models\User;
+use App\Services\CaptchaService;
 use App\Services\CrmSettingsService;
 use App\Support\CsvSafe;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class SecurityHardeningTest extends TestCase
@@ -90,5 +94,146 @@ class SecurityHardeningTest extends TestCase
         $this->assertSame('-1500', CsvSafe::cell('-1500'));
         $this->assertSame('Budi', CsvSafe::cell('Budi'));
         $this->assertSame(42, CsvSafe::cell(42));
+    }
+
+    public function test_user_model_defaults_to_karyawan_least_privilege(): void
+    {
+        $created = User::query()->create([
+            'name' => 'Tanpa Role',
+            'email' => 'default-role@junso.id',
+            'password' => 'AmanStaff99',
+        ]);
+
+        $this->assertSame(UserRole::Karyawan, $created->userRole());
+    }
+
+    public function test_administrator_requires_strong_12_char_complex_password_and_step_up_confirmation(): void
+    {
+        $admin = $this->user(UserRole::Administrator, 'admin-hard@junso.id');
+        $owner = $this->user(UserRole::Owner, 'owner-hard@junso.id');
+        $staff = $this->user(UserRole::Karyawan, 'staff-hard@junso.id');
+
+        // 1. Admin mengubah sandi sendiri: sandi < 12 atau tanpa simbol / sama dengan lama ditolak.
+        $this->actingAs($admin)->put('/account/password', [
+            'current_password' => 'Rahasia1234',
+            'password' => 'Pendek123!',
+            'password_confirmation' => 'Pendek123!',
+        ])->assertSessionHasErrors('password');
+
+        $this->actingAs($admin)->put('/account/password', [
+            'current_password' => 'Rahasia1234',
+            'password' => 'TanpaSimbol2026',
+            'password_confirmation' => 'TanpaSimbol2026',
+        ])->assertSessionHasErrors('password');
+
+        $this->actingAs($admin)->put('/account/password', [
+            'current_password' => 'Rahasia1234',
+            'password' => 'AdminHard@2026',
+            'password_confirmation' => 'AdminHard@2026',
+        ])->assertSessionHasErrors('password');
+
+        $this->actingAs($admin)->put('/account/password', [
+            'current_password' => 'Rahasia1234',
+            'password' => 'KunciUtama#2026!',
+            'password_confirmation' => 'KunciUtama#2026!',
+        ])->assertSessionHasNoErrors();
+        $this->assertTrue(Hash::check('KunciUtama#2026!', (string) $admin->fresh()->password));
+
+        // 2. Membuat akun Administrator tanpa konfirmasi sandi Admin ditolak; dengan konfirmasi berhasil & tercatat audit.
+        $this->actingAs($admin)->post('/users', [
+            'name' => 'Admin Kedua',
+            'email' => 'admin-dua@junso.id',
+            'role' => 'administrator',
+            'password' => 'Cadangan@2026!',
+            'password_confirmation' => 'Cadangan@2026!',
+        ])->assertSessionHasErrors('current_admin_password');
+
+        $this->actingAs($admin)->post('/users', [
+            'name' => 'Admin Kedua',
+            'email' => 'admin-dua@junso.id',
+            'role' => 'administrator',
+            'password' => 'Cadangan@2026!',
+            'password_confirmation' => 'Cadangan@2026!',
+            'current_admin_password' => 'KunciUtama#2026!',
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('login_audit_logs', ['event' => 'admin_user_created', 'email' => 'admin-dua@junso.id']);
+
+        // 3. Reset sandi Owner & promosi staff ke Admin wajib verifikasi sandi Admin + menolak sandi umum.
+        $this->actingAs($admin)->post("/users/{$owner->id}/reset-password", [
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
+            'current_admin_password' => 'KunciUtama#2026!',
+        ])->assertSessionHasErrors('password');
+
+        $this->actingAs($admin)->post("/users/{$owner->id}/reset-password", [
+            'password' => 'OwnerBaru#2026',
+            'password_confirmation' => 'OwnerBaru#2026',
+        ])->assertSessionHasErrors('current_admin_password');
+
+        $this->actingAs($admin)->patch("/users/{$staff->id}", [
+            'name' => $staff->name,
+            'role' => 'administrator',
+            'is_active' => true,
+        ])->assertSessionHasErrors('current_admin_password');
+
+        // 4. Menghapus akun tanpa sandi Admin ditolak; dengan sandi Admin berhasil & tercatat audit.
+        $this->actingAs($admin)->delete("/users/{$staff->id}")->assertSessionHasErrors('current_admin_password');
+        $this->actingAs($admin)->delete("/users/{$staff->id}", [
+            'current_admin_password' => 'KunciUtama#2026!',
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('users', ['id' => $staff->id]);
+        $this->assertDatabaseHas('login_audit_logs', ['event' => 'admin_user_deleted', 'email' => 'staff-hard@junso.id']);
+    }
+
+    public function test_distributed_bruteforce_against_admin_triggers_global_lockout_and_system_alert(): void
+    {
+        $admin = $this->user(UserRole::Administrator, 'admin-bf@junso.id');
+        $captcha = app(CaptchaService::class);
+
+        for ($i = 0; $i < 6; $i++) {
+            $code = $captcha->issue($this->app['session.store']);
+            $this->post('/login', [
+                'email' => $admin->email,
+                'password' => 'TebakanSalah99',
+                'captcha' => $code,
+            ], ['REMOTE_ADDR' => "10.0.1.{$i}"])->assertSessionHasErrors('password');
+        }
+
+        // Percobaan ke-7 dari IP baru sekalipun tetap terkunci oleh global email limiter Admin.
+        $code7 = $captcha->issue($this->app['session.store']);
+        $this->post('/login', [
+            'email' => $admin->email,
+            'password' => 'Rahasia1234',
+            'captcha' => $code7,
+        ], ['REMOTE_ADDR' => '10.0.9.99'])->assertSessionHasErrors('email');
+
+        $this->assertGuest();
+        $this->assertDatabaseHas('system_alerts', [
+            'code' => 'admin_login_bruteforce',
+            'status' => SystemAlert::STATUS_OPEN,
+        ]);
+        $this->assertGreaterThan(0, LoginAuditLog::query()->where('event', 'locked_out')->where('role', 'administrator')->count());
+    }
+
+    public function test_user_can_revoke_other_active_sessions(): void
+    {
+        config(['session.driver' => 'database']);
+        $admin = $this->user(UserRole::Administrator, 'admin-sess@junso.id');
+        DB::table('sessions')->insert([
+            'id' => 'perangkat-asing-1',
+            'user_id' => $admin->id,
+            'ip_address' => '203.0.113.9',
+            'user_agent' => 'Unknown Browser',
+            'payload' => '',
+            'last_activity' => time(),
+        ]);
+
+        $this->actingAs($admin)->post('/account/sessions/revoke-others')->assertSessionHasNoErrors();
+
+        $this->assertDatabaseMissing('sessions', ['id' => 'perangkat-asing-1']);
+        $this->assertDatabaseHas('login_audit_logs', [
+            'user_id' => $admin->id,
+            'event' => 'sessions_revoked',
+        ]);
     }
 }

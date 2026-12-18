@@ -15,7 +15,7 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $defaultPassword = (string) env('SEED_ADMIN_PASSWORD', 'password');
+        $defaultPassword = (string) env('SEED_ADMIN_PASSWORD', 'Junso#Aman2026!');
 
         $accounts = [
             [

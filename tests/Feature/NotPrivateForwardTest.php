@@ -48,33 +48,85 @@ class NotPrivateForwardTest extends TestCase
         ]);
     }
 
-    public function test_private_note_with_several_recipients_is_hidden_from_everyone_else_including_owner(): void
+    public function test_only_administrator_can_create_custom_multi_person_groups(): void
     {
+        $admin = User::query()->create(['name' => 'Admin Grup', 'email' => 'admin-grp@example.test', 'role' => UserRole::Administrator, 'password' => 'Rahasia1234']);
+
+        // Karyawan & Owner dilarang membuat grup baru (> 1 orang).
         $this->actingAs($this->budi)->post('/tasks', [
             'description' => 'Rencana kejutan ulang tahun Owner',
             'recipient_ids' => [$this->sari->id, $this->dika->id],
+        ])->assertForbidden();
+        $this->actingAs($this->owner)->post('/tasks', [
+            'description' => 'Grup buatan Owner',
+            'recipient_ids' => [$this->sari->id, $this->dika->id],
+        ])->assertForbidden();
+        $this->actingAs($this->owner)->post('/update-tim/groups', [
+            'name' => 'Grup Ditolak',
+            'member_ids' => [$this->sari->id, $this->dika->id],
+        ])->assertForbidden();
+
+        // Administrator berhasil membuat grup baru untuk Sari & Dika.
+        $this->actingAs($admin)->post('/update-tim/groups', [
+            'name' => 'Tim Promo Malam',
+            'description' => 'Koordinasi live & konten malam',
+            'member_ids' => [$this->sari->id, $this->dika->id],
         ])->assertRedirect()->assertSessionHasNoErrors();
 
-        $task = DailyTask::query()->firstOrFail();
-        $this->assertTrue($task->is_private);
-        $this->assertNull($task->assigned_to);
-        $this->assertEqualsCanonicalizing([$this->sari->id, $this->dika->id], $task->recipients()->pluck('users.id')->all());
+        $group = DailyTask::query()->where('room_kind', DailyTask::KIND_GROUP)->firstOrFail();
+        $this->assertTrue($group->is_private);
+        $this->assertEqualsCanonicalizing([$this->sari->id, $this->dika->id], $group->recipients()->pluck('users.id')->all());
 
-        foreach ([$this->budi, $this->sari, $this->dika] as $member) {
+        // Anggota grup (Sari & Dika) melihat grup di /tasks maupun /update-tim, dan bisa mengirim pesan.
+        foreach ([$this->sari, $this->dika] as $member) {
             $this->actingAs($member)->get('/tasks')->assertInertia(fn (Assert $page) => $page
                 ->has('tasks', 1)
-                ->where('tasks.0.is_private', true)
-                ->where('tasks.0.assignee_name', fn ($n) => str_contains($n, 'Sari') && str_contains($n, 'Dika')));
+                ->where('tasks.0.id', $group->id)
+                ->where('tasks.0.room_kind', DailyTask::KIND_GROUP)
+                ->where('tasks.0.is_group', true));
         }
-        $this->actingAs($this->sari)->post("/tasks/{$task->id}/messages", ['message' => 'Siap ikut'])->assertRedirect();
+        $this->actingAs($this->sari)->post("/update-tim/rooms/{$group->id}/messages", ['message' => 'Siap ikut'])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->actingAs($admin)->get("/update-tim?room={$group->id}")->assertInertia(fn (Assert $page) => $page
+            ->where('canCreateGroup', true)
+            ->has('groups', 1)
+            ->where('groups.0.messages.0.message', 'Siap ikut'));
 
-        // Owner bukan peserta: tidak melihat di daftar, pencarian, maupun lewat tautan langsung.
-        $this->actingAs($this->owner)->get("/tasks?task={$task->id}")->assertInertia(fn (Assert $page) => $page
+        // Owner & Budi bukan anggota grup: tidak melihat grup ini.
+        $this->actingAs($this->owner)->get("/tasks?task={$group->id}")->assertInertia(fn (Assert $page) => $page
             ->has('tasks', 0)
             ->where('selectedTaskId', null));
-        $this->actingAs($this->owner)->post("/tasks/{$task->id}/messages", ['message' => 'intip'])->assertNotFound();
-        $this->actingAs($this->owner)->getJson('/search?q=kejutan')->assertOk()
-            ->assertJsonPath('groups', []);
+        $this->actingAs($this->budi)->post("/update-tim/rooms/{$group->id}/messages", ['message' => 'intip'])->assertNotFound();
+    }
+
+    public function test_personal_chat_reuses_same_room_without_creating_duplicate_not(): void
+    {
+        // Kirim pesan personal pertama dari Budi ke Sari.
+        $this->actingAs($this->budi)->post('/tasks', [
+            'description' => 'Halo Sari, stok etalase aman?',
+            'recipient_ids' => [$this->sari->id],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        // Kirim lagi dari Sari ke Budi -> masuk ke ruang chat personal yang SAMA (tidak buat NOT baru).
+        $this->actingAs($this->sari)->post('/tasks', [
+            'description' => 'Aman Mas Budi, baru masuk 20 pcs.',
+            'recipient_ids' => [$this->budi->id],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame(1, DailyTask::query()->where('room_kind', DailyTask::KIND_DIRECT)->count());
+        $room = DailyTask::query()->where('room_kind', DailyTask::KIND_DIRECT)->firstOrFail();
+        $this->assertSame(2, $room->messages()->count());
+
+        // Di layar Budi tertulis nama Sari; di layar Sari tertulis nama Budi (seperti WhatsApp).
+        $this->actingAs($this->budi)->get('/tasks')->assertInertia(fn (Assert $page) => $page
+            ->has('tasks', 1)
+            ->where('tasks.0.id', $room->id)
+            ->where('tasks.0.room_kind', DailyTask::KIND_DIRECT)
+            ->where('tasks.0.title', 'Sari'));
+        $this->actingAs($this->sari)->get('/tasks')->assertInertia(fn (Assert $page) => $page
+            ->has('tasks', 1)
+            ->where('tasks.0.id', $room->id)
+            ->where('tasks.0.title', 'Budi'));
     }
 
     public function test_note_for_team_routes_directly_into_permanent_group_without_creating_new_group(): void

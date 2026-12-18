@@ -1008,20 +1008,26 @@ class OmnichannelHubTest extends TestCase
             'source_label' => 'Inventori & SKU',
         ])->assertRedirect();
 
-        // Owner membuat note bersama Karyawan A & B dari halaman /owner & memastikan path eksternal disanitasi
+        // Owner dilarang membuat grup baru (> 1 orang), jadi untuk seluruh tim pakai pinned NOT tim langsung.
         $this->actingAs($owner)->post('/tasks', [
             'title' => 'Prioritaskan paket ekspres hari ini',
             'recipient_ids' => [$karyawanA->id, $karyawanB->id],
+        ])->assertForbidden();
+
+        $teamNote = DailyTask::query()->create([
+            'created_by' => $owner->id,
+            'assigned_to' => null,
+            'title' => 'Prioritaskan paket ekspres hari ini',
             'category' => 'packing_order',
             'priority' => 'urgent',
+            'status' => TaskStatus::Pending,
             'task_date' => '2026-12-02',
             'is_pinned_note' => true,
-            'source_path' => '//evil.example.com/phish',
+            'source_path' => null,
             'source_label' => 'Laporan & Omzet',
-        ])->assertRedirect();
+        ]);
 
         $personalNote = DailyTask::query()->where('assigned_to', $karyawanA->id)->firstOrFail();
-        $teamNote = DailyTask::query()->where('title', 'Prioritaskan paket ekspres hari ini')->firstOrFail();
 
         $this->assertTrue($personalNote->is_pinned_note);
         $this->assertSame('/inventory', $personalNote->source_path);

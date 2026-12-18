@@ -64,6 +64,7 @@ import {
 } from "@/components/not/not-onboarding";
 import { RichMessage, VideoCard } from "@/components/not/rich-message";
 import { ForwardModal } from "@/components/not/forward-modal";
+import { MessageActionMenu } from "@/components/not/message-action-menu";
 import {
     attachmentProblem,
     DOC_MAX_MB,
@@ -96,6 +97,7 @@ import {
 } from "@/components/owner-note-widgets";
 import {
     buildOptimisticMessages,
+    formatForwardedLabel,
     mergeChatMessages,
     postInstantFormData,
 } from "@/lib/instant-chat";
@@ -300,6 +302,7 @@ export default function TasksIndex() {
     const [confirmDeleteMsgId, setConfirmDeleteMsgId] = useState<number | null>(
         null,
     );
+    const [actionsMsgId, setActionsMsgId] = useState<number | null>(null);
     const [selectMsgsMode, setSelectMsgsMode] = useState(false);
     const [selectedMsgIds, setSelectedMsgIds] = useState<number[]>([]);
     const [selectTasksMode, setSelectTasksMode] = useState(false);
@@ -424,6 +427,23 @@ export default function TasksIndex() {
             // Abaikan kuota storage penuh.
         }
     }, [drafts]);
+
+    useEffect(() => {
+        if (actionsMsgId === null) return;
+        const closeMenu = () => {
+            setActionsMsgId(null);
+            setConfirmDeleteMsgId(null);
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") closeMenu();
+        };
+        document.addEventListener("click", closeMenu);
+        document.addEventListener("keydown", onKey);
+        return () => {
+            document.removeEventListener("click", closeMenu);
+            document.removeEventListener("keydown", onKey);
+        };
+    }, [actionsMsgId]);
 
     useEffect(() => {
         const updateClock = () =>
@@ -644,6 +664,7 @@ export default function TasksIndex() {
         setSelectMsgsMode(false);
         setSelectedMsgIds([]);
         setConfirmDeleteMsgId(null);
+        setActionsMsgId(null);
         setConfirmBulkMsgs(false);
 
         const targetTask = allConversations.find((item) => item.id === taskId);
@@ -1836,15 +1857,28 @@ export default function TasksIndex() {
                                                     hasLocallyRead
                                                         ? 0
                                                         : t.unread_count;
+                                                const isDirectRoom =
+                                                    t.room_kind === "direct";
+                                                const isGroupRoom =
+                                                    t.room_kind === "group" ||
+                                                    Boolean(t.is_group);
                                                 const peerVariant:
                                                     | "owner"
                                                     | "karyawan"
-                                                    | "team" = isOwner
-                                                    ? t.assigned_to === null &&
-                                                      !t.is_private
-                                                        ? "team"
+                                                    | "team" = isDirectRoom
+                                                    ? t.peer_role_label ===
+                                                      "Owner"
+                                                        ? "owner"
                                                         : "karyawan"
-                                                    : "owner";
+                                                    : isGroupRoom
+                                                      ? "team"
+                                                      : isOwner
+                                                        ? t.assigned_to ===
+                                                              null &&
+                                                          !t.is_private
+                                                            ? "team"
+                                                            : "karyawan"
+                                                        : "owner";
                                                 const lastTime = formatSidebarDateTime(
                                                     lastMsg?.created_at ??
                                                         t.created_at,
@@ -1909,33 +1943,58 @@ export default function TasksIndex() {
                                                                 peerVariant
                                                             }
                                                             avatarUrl={
-                                                                isOwner
-                                                                    ? t.assignee_avatar_url
-                                                                    : t.creator_avatar_url
+                                                                isDirectRoom
+                                                                    ? t.peer_avatar_url
+                                                                    : isGroupRoom
+                                                                      ? null
+                                                                      : isOwner
+                                                                        ? t.assignee_avatar_url
+                                                                        : t.creator_avatar_url
                                                             }
                                                             preset={
-                                                                isOwner
-                                                                    ? t.assignee_avatar_preset
-                                                                    : t.creator_avatar_preset
+                                                                isDirectRoom
+                                                                    ? t.peer_avatar_preset
+                                                                    : isGroupRoom
+                                                                      ? null
+                                                                      : isOwner
+                                                                        ? t.assignee_avatar_preset
+                                                                        : t.creator_avatar_preset
                                                             }
                                                             size="md"
-                                                            dotClass={statusDotClass(
-                                                                t.status,
-                                                            )}
+                                                            dotClass={
+                                                                isDirectRoom ||
+                                                                isGroupRoom
+                                                                    ? undefined
+                                                                    : statusDotClass(
+                                                                          t.status,
+                                                                      )
+                                                            }
                                                             title={
-                                                                isOwner
-                                                                    ? `Untuk ${t.assignee_name}`
-                                                                    : `Dari ${t.creator_name}`
+                                                                isDirectRoom
+                                                                    ? `Chat personal dengan ${t.peer_name ?? t.title}`
+                                                                    : isGroupRoom
+                                                                      ? `Grup ${t.title}`
+                                                                      : isOwner
+                                                                        ? `Untuk ${t.assignee_name}`
+                                                                        : `Dari ${t.creator_name}`
                                                             }
                                                         />
 
                                                         <div className="min-w-0 flex-1">
                                                             <div className="flex items-center justify-between gap-2">
                                                                 <p className="flex min-w-0 items-center gap-1 text-[13px] font-semibold text-text-primary">
-                                                                    {t.is_private && (
-                                                                        <Lock
-                                                                            aria-label="NOT pribadi"
-                                                                            className="h-3 w-3 shrink-0 text-violet-700"
+                                                                    {t.is_private &&
+                                                                        !isDirectRoom &&
+                                                                        !isGroupRoom && (
+                                                                            <Lock
+                                                                                aria-label="NOT pribadi"
+                                                                                className="h-3 w-3 shrink-0 text-violet-700"
+                                                                            />
+                                                                        )}
+                                                                    {isGroupRoom && (
+                                                                        <Users
+                                                                            aria-label="Grup tim"
+                                                                            className="h-3 w-3 shrink-0 text-navy"
                                                                         />
                                                                     )}
                                                                     <span className="truncate">
@@ -1950,11 +2009,15 @@ export default function TasksIndex() {
                                                             </div>
 
                                                             <p className="mt-0.5 truncate text-[11px] text-text-muted">
-                                                                {t.is_private
-                                                                    ? `Pribadi · ${t.creator_name} dengan ${t.assignee_name}`
-                                                                    : isOwner
-                                                                      ? `Untuk ${t.assignee_name}`
-                                                                      : `Dari ${t.creator_name}`}
+                                                                {isDirectRoom
+                                                                    ? `Chat Personal · ${t.peer_role_label ?? "Tim"}`
+                                                                    : isGroupRoom
+                                                                      ? `Grup Admin · ${t.member_count ?? 0} anggota`
+                                                                      : t.is_private
+                                                                        ? `Pribadi · ${t.creator_name} dengan ${t.assignee_name}`
+                                                                        : isOwner
+                                                                          ? `Untuk ${t.assignee_name}`
+                                                                          : `Dari ${t.creator_name}`}
                                                             </p>
 
                                                             <p className="mt-0.5 truncate text-xs text-text-primary/80">
@@ -1963,21 +2026,33 @@ export default function TasksIndex() {
 
                                                             <div className="mt-1.5 flex items-center justify-between gap-1.5">
                                                                 <div className="flex items-center gap-1 overflow-hidden">
-                                                                    <span
-                                                                        className={`rounded-md border px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${statusPillClass(t.status)}`}
-                                                                    >
-                                                                        {
-                                                                            t.status_label
-                                                                        }
-                                                                    </span>
-                                                                    <span
-                                                                        className="truncate rounded-md border border-border-subtle bg-surface-muted/70 px-1.5 py-0.5 text-[11px] whitespace-nowrap text-text-muted"
-                                                                        title="Label NOT"
-                                                                    >
-                                                                        {
-                                                                            t.category_label
-                                                                        }
-                                                                    </span>
+                                                                    {isDirectRoom ? (
+                                                                        <span className="rounded-md border border-teal-200 bg-teal-50 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-teal-800">
+                                                                            Personal
+                                                                        </span>
+                                                                    ) : isGroupRoom ? (
+                                                                        <span className="rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-navy">
+                                                                            Grup
+                                                                        </span>
+                                                                    ) : (
+                                                                        <>
+                                                                            <span
+                                                                                className={`rounded-md border px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${statusPillClass(t.status)}`}
+                                                                            >
+                                                                                {
+                                                                                    t.status_label
+                                                                                }
+                                                                            </span>
+                                                                            <span
+                                                                                className="truncate rounded-md border border-border-subtle bg-surface-muted/70 px-1.5 py-0.5 text-[11px] whitespace-nowrap text-text-muted"
+                                                                                title="Label NOT"
+                                                                            >
+                                                                                {
+                                                                                    t.category_label
+                                                                                }
+                                                                            </span>
+                                                                        </>
+                                                                    )}
                                                                     {t.is_overdue && (
                                                                         <span className="shrink-0 rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-rose-700">
                                                                             Terlambat
@@ -2123,23 +2198,48 @@ export default function TasksIndex() {
 
                                             <RolePersonAvatar
                                                 variant={
-                                                    isOwner
-                                                        ? activeTask.assigned_to ===
-                                                              null &&
-                                                          !activeTask.is_private
-                                                            ? "team"
+                                                    activeTask.room_kind ===
+                                                    "direct"
+                                                        ? activeTask.peer_role_label ===
+                                                          "Owner"
+                                                            ? "owner"
                                                             : "karyawan"
-                                                        : "owner"
+                                                        : activeTask.room_kind ===
+                                                                "group" ||
+                                                            activeTask.is_group ||
+                                                            activeTask.is_system_room
+                                                          ? "team"
+                                                          : isOwner
+                                                            ? activeTask.assigned_to ===
+                                                                  null &&
+                                                              !activeTask.is_private
+                                                                ? "team"
+                                                                : "karyawan"
+                                                            : "owner"
                                                 }
                                                 avatarUrl={
-                                                    isOwner
-                                                        ? activeTask.assignee_avatar_url
-                                                        : activeTask.creator_avatar_url
+                                                    activeTask.room_kind ===
+                                                    "direct"
+                                                        ? activeTask.peer_avatar_url
+                                                        : activeTask.room_kind ===
+                                                                "group" ||
+                                                            activeTask.is_group
+                                                          ? null
+                                                          : isOwner
+                                                            ? activeTask.assignee_avatar_url
+                                                            : activeTask.creator_avatar_url
                                                 }
                                                 preset={
-                                                    isOwner
-                                                        ? activeTask.assignee_avatar_preset
-                                                        : activeTask.creator_avatar_preset
+                                                    activeTask.room_kind ===
+                                                    "direct"
+                                                        ? activeTask.peer_avatar_preset
+                                                        : activeTask.room_kind ===
+                                                                "group" ||
+                                                            activeTask.is_group
+                                                          ? null
+                                                          : isOwner
+                                                            ? activeTask.assignee_avatar_preset
+                                                            : activeTask.creator_avatar_preset
                                                 }
                                                 size="md"
                                             />
@@ -2151,45 +2251,71 @@ export default function TasksIndex() {
                                                     </h2>
                                                     <span
                                                         className={`hidden shrink-0 rounded border px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap sm:inline ${
-                                                            activeTask.is_system_room
+                                                            activeTask.is_system_room ||
+                                                            activeTask.room_kind ===
+                                                                "group" ||
+                                                            activeTask.is_group
                                                                 ? "border-indigo-200 bg-indigo-50 text-navy"
-                                                                : statusPillClass(
-                                                                      activeTask.status,
-                                                                  )
+                                                                : activeTask.room_kind ===
+                                                                    "direct"
+                                                                  ? "border-teal-200 bg-teal-50 text-teal-800"
+                                                                  : statusPillClass(
+                                                                        activeTask.status,
+                                                                    )
                                                         }`}
                                                     >
-                                                        {
-                                                            activeTask.status_label
-                                                        }
+                                                        {activeTask.room_kind ===
+                                                        "direct"
+                                                            ? "Personal"
+                                                            : activeTask.status_label}
                                                     </span>
                                                 </div>
                                                 <p className="flex min-w-0 items-center gap-1 truncate text-[11px] text-text-muted">
                                                     <span
                                                         className={`shrink-0 rounded border px-1 py-px font-semibold whitespace-nowrap sm:hidden ${
-                                                            activeTask.is_system_room
+                                                            activeTask.is_system_room ||
+                                                            activeTask.room_kind ===
+                                                                "group" ||
+                                                            activeTask.is_group
                                                                 ? "border-indigo-200 bg-indigo-50 text-navy"
-                                                                : statusPillClass(
-                                                                      activeTask.status,
-                                                                  )
+                                                                : activeTask.room_kind ===
+                                                                    "direct"
+                                                                  ? "border-teal-200 bg-teal-50 text-teal-800"
+                                                                  : statusPillClass(
+                                                                        activeTask.status,
+                                                                    )
                                                         }`}
                                                     >
-                                                        {
-                                                            activeTask.status_label
-                                                        }
+                                                        {activeTask.room_kind ===
+                                                        "direct"
+                                                            ? "Personal"
+                                                            : activeTask.status_label}
                                                     </span>
-                                                    {activeTask.is_private && (
-                                                        <span
-                                                            title="NOT pribadi: hanya pembuat dan penerima yang bisa melihat"
-                                                            className="inline-flex shrink-0 items-center gap-0.5 rounded bg-violet-50 px-1 py-px font-semibold text-violet-800"
-                                                        >
-                                                            <Lock className="h-2.5 w-2.5" />
-                                                            Pribadi
-                                                        </span>
-                                                    )}
+                                                    {activeTask.is_private &&
+                                                        activeTask.room_kind !==
+                                                            "direct" &&
+                                                        activeTask.room_kind !==
+                                                            "group" &&
+                                                        !activeTask.is_group && (
+                                                            <span
+                                                                title="NOT pribadi: hanya pembuat dan penerima yang bisa melihat"
+                                                                className="inline-flex shrink-0 items-center gap-0.5 rounded bg-violet-50 px-1 py-px font-semibold text-violet-800"
+                                                            >
+                                                                <Lock className="h-2.5 w-2.5" />
+                                                                Pribadi
+                                                            </span>
+                                                        )}
                                                     <span className="truncate">
                                                         {activeTask.is_system_room
                                                             ? `Owner, Admin & Karyawan · Pesan bisa dihapus pengirimnya & bisa dijadikan NOT`
-                                                            : `Dari ${activeTask.creator_name} untuk ${activeTask.assignee_name} ·${formatRange(activeTask.start_date, activeTask.end_date)}${activeTask.due_time ? `, batas ${activeTask.due_time} WIB` : ""}`}
+                                                            : activeTask.room_kind ===
+                                                                "direct"
+                                                              ? `Chat Personal 1-ke-1 · ${activeTask.peer_role_label ?? "Tim"}`
+                                                              : activeTask.room_kind ===
+                                                                      "group" ||
+                                                                  activeTask.is_group
+                                                                ? `Grup Tim (dibuat Admin) · ${activeTask.member_count ?? 0} anggota`
+                                                                : `Dari ${activeTask.creator_name} untuk ${activeTask.assignee_name} ·${formatRange(activeTask.start_date, activeTask.end_date)}${activeTask.due_time ? `, batas ${activeTask.due_time} WIB` : ""}`}
                                                         {activeTask.attachments_count >
                                                         0
                                                             ? ` · ${activeTask.attachments_count} lampiran`
@@ -2225,7 +2351,10 @@ export default function TasksIndex() {
                                                     </Link>
                                                 )}
 
-                                            {activeTask.is_system_room ? (
+                                            {activeTask.is_system_room ||
+                                            activeTask.room_kind === "direct" ||
+                                            activeTask.room_kind === "group" ||
+                                            activeTask.is_group ? (
                                                 <span
                                                     title={
                                                         liveClockWib ||
@@ -2472,62 +2601,95 @@ export default function TasksIndex() {
                                             backgroundSize: "18px 18px",
                                         }}
                                     >
-                                        <div className="flex justify-center">
-                                            <span className="rounded-full border border-border-subtle bg-surface/95 px-3 py-1 text-[11px] font-semibold text-text-muted shadow-2xs">
-                                                {formatRange(
-                                                    activeTask.start_date,
-                                                    activeTask.end_date,
-                                                )}{" "}
-                                                · {activeTask.category_label}
-                                                {activeTask.is_overdue && (
-                                                    <span className="ml-1.5 text-rose-600">
-                                                        · Terlambat
-                                                    </span>
-                                                )}
-                                            </span>
-                                        </div>
-
-                                        {/* Kartu Instruksi Awal */}
-                                        <div className="mx-auto max-w-xl rounded-2xl border border-indigo-200/70 bg-surface p-3.5 shadow-2xs">
-                                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                                <span className="inline-flex items-center gap-2 text-[11px] font-semibold text-navy">
-                                                    <RolePersonAvatar
-                                                        variant={
-                                                            activeTask.creator_role_label ===
-                                                            "Owner"
-                                                                ? "owner"
-                                                                : "karyawan"
-                                                        }
-                                                        avatarUrl={
-                                                            activeTask.creator_avatar_url
-                                                        }
-                                                        preset={
-                                                            activeTask.creator_avatar_preset
-                                                        }
-                                                        size="xs"
-                                                    />
-                                                    Instruksi{" "}
-                                                    {activeTask.creator_name}
-                                                </span>
-                                                <span
-                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${priorityPillClass(activeTask.priority)}`}
-                                                >
-                                                    {activeTask.priority_label}
+                                        {activeTask.room_kind === "direct" ? (
+                                            <div className="flex justify-center">
+                                                <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200/80 bg-surface/95 px-3 py-1 text-[11px] font-semibold text-teal-800 shadow-2xs">
+                                                    <Lock className="h-3 w-3" />
+                                                    Chat personal dengan{" "}
+                                                    {activeTask.peer_name ??
+                                                        activeTask.title}{" "}
+                                                    · Pribadi 1-ke-1
                                                 </span>
                                             </div>
-                                            <p className="mt-1 text-xs font-semibold text-text-primary">
-                                                {activeTask.title}
-                                            </p>
-                                            {activeTask.description && (
-                                                <RichMessage
-                                                    text={
-                                                        activeTask.description
-                                                    }
-                                                    collapseAfter={10}
-                                                    className="mt-1.5 text-text-primary"
-                                                />
-                                            )}
-                                        </div>
+                                        ) : activeTask.room_kind ===
+                                              "group" || activeTask.is_group ? (
+                                            <div className="flex justify-center">
+                                                <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/80 bg-surface/95 px-3 py-1 text-[11px] font-semibold text-navy shadow-2xs">
+                                                    <Users className="h-3 w-3" />
+                                                    Grup Tim ·{" "}
+                                                    {activeTask.title} (
+                                                    {activeTask.member_count ??
+                                                        0}{" "}
+                                                    anggota)
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <div className="flex justify-center">
+                                                    <span className="rounded-full border border-border-subtle bg-surface/95 px-3 py-1 text-[11px] font-semibold text-text-muted shadow-2xs">
+                                                        {formatRange(
+                                                            activeTask.start_date,
+                                                            activeTask.end_date,
+                                                        )}{" "}
+                                                        ·{" "}
+                                                        {
+                                                            activeTask.category_label
+                                                        }
+                                                        {activeTask.is_overdue && (
+                                                            <span className="ml-1.5 text-rose-600">
+                                                                · Terlambat
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                </div>
+
+                                                {/* Kartu Instruksi Awal */}
+                                                <div className="mx-auto max-w-xl rounded-2xl border border-indigo-200/70 bg-surface p-3.5 shadow-2xs">
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <span className="inline-flex items-center gap-2 text-[11px] font-semibold text-navy">
+                                                            <RolePersonAvatar
+                                                                variant={
+                                                                    activeTask.creator_role_label ===
+                                                                    "Owner"
+                                                                        ? "owner"
+                                                                        : "karyawan"
+                                                                }
+                                                                avatarUrl={
+                                                                    activeTask.creator_avatar_url
+                                                                }
+                                                                preset={
+                                                                    activeTask.creator_avatar_preset
+                                                                }
+                                                                size="xs"
+                                                            />
+                                                            Instruksi{" "}
+                                                            {
+                                                                activeTask.creator_name
+                                                            }
+                                                        </span>
+                                                        <span
+                                                            className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${priorityPillClass(activeTask.priority)}`}
+                                                        >
+                                                            {
+                                                                activeTask.priority_label
+                                                            }
+                                                        </span>
+                                                    </div>
+                                                    <p className="mt-1 text-xs font-semibold text-text-primary">
+                                                        {activeTask.title}
+                                                    </p>
+                                                    {activeTask.description && (
+                                                        <RichMessage
+                                                            text={
+                                                                activeTask.description
+                                                            }
+                                                            collapseAfter={10}
+                                                            className="mt-1.5 text-text-primary"
+                                                        />
+                                                    )}
+                                                </div>
+                                            </>
+                                        )}
 
                                         {/* Ringkasan Keputusan Penting */}
                                         {activeTask.messages.some(
@@ -2810,8 +2972,131 @@ export default function TasksIndex() {
                                                                 title={`${msg.sender_name} (${msg.sender_role_label})`}
                                                             />
                                                         )}
+                                                        {msg.is_mine && (
+                                                            <MessageActionMenu
+                                                                msg={msg}
+                                                                isOpen={
+                                                                    actionsMsgId ===
+                                                                    msg.id
+                                                                }
+                                                                onToggleOpen={() => {
+                                                                    setConfirmDeleteMsgId(
+                                                                        null,
+                                                                    );
+                                                                    setActionsMsgId(
+                                                                        actionsMsgId ===
+                                                                            msg.id
+                                                                            ? null
+                                                                            : msg.id,
+                                                                    );
+                                                                }}
+                                                                onClose={() => {
+                                                                    setActionsMsgId(
+                                                                        null,
+                                                                    );
+                                                                    setConfirmDeleteMsgId(
+                                                                        null,
+                                                                    );
+                                                                }}
+                                                                openUpward={
+                                                                    idx >=
+                                                                    activeMessages.length -
+                                                                        2
+                                                                }
+                                                                showReply={
+                                                                    msg.id > 0
+                                                                }
+                                                                showPromote={
+                                                                    msg.id >
+                                                                        0 &&
+                                                                    !msg.routed_task_id
+                                                                }
+                                                                showReplyPrivate={
+                                                                    canReplyPrivate &&
+                                                                    activeTask.room_kind !==
+                                                                        "direct"
+                                                                }
+                                                                showForward={
+                                                                    msg.id > 0
+                                                                }
+                                                                showToggleNote={
+                                                                    msg.id >
+                                                                        0 &&
+                                                                    (isOwner ||
+                                                                        msg.is_mine)
+                                                                }
+                                                                showToggleDecision={
+                                                                    Boolean(
+                                                                        activeTask.can_act,
+                                                                    )
+                                                                }
+                                                                showDelete={
+                                                                    canDeleteMsg
+                                                                }
+                                                                confirmDelete={
+                                                                    confirmDeleteMsgId ===
+                                                                    msg.id
+                                                                }
+                                                                onReply={() =>
+                                                                    startReplyMessage(
+                                                                        msg,
+                                                                    )
+                                                                }
+                                                                onPromote={() =>
+                                                                    setPromoteMsgId(
+                                                                        promoteMsgId ===
+                                                                            msg.id
+                                                                            ? null
+                                                                            : msg.id,
+                                                                    )
+                                                                }
+                                                                onReplyPrivate={() =>
+                                                                    replyPrivately(
+                                                                        activeTask.id,
+                                                                        msg.id,
+                                                                    )
+                                                                }
+                                                                onForward={() =>
+                                                                    setForwarding(
+                                                                        msg,
+                                                                    )
+                                                                }
+                                                                onToggleNote={() =>
+                                                                    router.patch(
+                                                                        `/tasks/${activeTask.id}/messages/${msg.id}/note`,
+                                                                        {},
+                                                                        {
+                                                                            preserveScroll: true,
+                                                                            preserveState: true,
+                                                                        },
+                                                                    )
+                                                                }
+                                                                onToggleDecision={() =>
+                                                                    toggleDecision(
+                                                                        activeTask.id,
+                                                                        msg.id,
+                                                                    )
+                                                                }
+                                                                onRequestDelete={() =>
+                                                                    setConfirmDeleteMsgId(
+                                                                        msg.id,
+                                                                    )
+                                                                }
+                                                                onConfirmDelete={() =>
+                                                                    deleteSingleMessage(
+                                                                        activeTask.id,
+                                                                        msg.id,
+                                                                    )
+                                                                }
+                                                                onCancelDelete={() =>
+                                                                    setConfirmDeleteMsgId(
+                                                                        null,
+                                                                    )
+                                                                }
+                                                            />
+                                                        )}
                                                         <div
-                                                            className={`max-w-[86%] rounded-2xl px-3.5 py-2.5 shadow-[0_1px_2px_rgba(17,24,39,0.06)] sm:max-w-[72%] ${
+                                                            className={`w-fit min-w-[92px] max-w-[85%] rounded-2xl px-3 py-2 shadow-[0_1px_2px_rgba(17,24,39,0.06)] sm:max-w-[70%] ${
                                                                 msg.is_mine
                                                                     ? `${bubbleMine} rounded-br-sm`
                                                                     : "rounded-bl-sm border border-border-subtle bg-surface text-text-primary"
@@ -2825,6 +3110,7 @@ export default function TasksIndex() {
                                                         >
                                                             {msg.forwarded_from && (
                                                                 <p
+                                                                    title={`Diteruskan dari ${msg.forwarded_from}`}
                                                                     className={`mb-1 flex items-center gap-1 text-[11px] italic ${
                                                                         msg.is_mine
                                                                             ? "text-white/80"
@@ -2832,12 +3118,12 @@ export default function TasksIndex() {
                                                                     }`}
                                                                 >
                                                                     <Forward className="h-3 w-3 shrink-0" />
-                                                                    <span className="truncate">
+                                                                    <span className="max-w-[200px] truncate">
                                                                         Diteruskan
-                                                                        dari{" "}
-                                                                        {
-                                                                            msg.forwarded_from
-                                                                        }
+                                                                        ·{" "}
+                                                                        {formatForwardedLabel(
+                                                                            msg.forwarded_from,
+                                                                        )}
                                                                     </span>
                                                                 </p>
                                                             )}
@@ -3001,231 +3287,12 @@ export default function TasksIndex() {
                                                              ) : null}
 
                                                             <div
-                                                                className={`mt-1 flex flex-wrap items-center justify-end gap-1 text-[11px] ${
+                                                                className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
                                                                     msg.is_mine
                                                                         ? "text-white/75"
                                                                         : "text-text-muted"
                                                                 }`}
                                                             >
-                                                                {activeTask.can_act && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() =>
-                                                                            toggleDecision(
-                                                                                activeTask.id,
-                                                                                msg.id,
-                                                                            )
-                                                                        }
-                                                                        title={
-                                                                            msg.is_decision
-                                                                                ? "Batalkan tanda keputusan"
-                                                                                : "Tandai sebagai keputusan penting"
-                                                                        }
-                                                                        aria-label={
-                                                                            msg.is_decision
-                                                                                ? "Batalkan tanda keputusan"
-                                                                                : "Tandai sebagai keputusan penting"
-                                                                        }
-                                                                        className={`mr-auto inline-flex items-center gap-0.5 rounded px-1 py-0.5 transition-opacity ${
-                                                                            msg.is_decision
-                                                                                ? "opacity-100"
-                                                                                : "opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
-                                                                        } hover:bg-black/10`}
-                                                                    >
-                                                                        <Flag
-                                                                            className={`h-3 w-3 ${msg.is_decision ? "fill-current" : ""}`}
-                                                                        />
-                                                                        <span>
-                                                                            {msg.is_decision
-                                                                                ? "Keputusan"
-                                                                                : "Tandai"}
-                                                                        </span>
-                                                                    </button>
-                                                                )}
-                                                                {msg.id > 0 &&
-                                                                    (isOwner ||
-                                                                        msg.is_mine) && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() =>
-                                                                            router.patch(
-                                                                                `/tasks/${activeTask.id}/messages/${msg.id}/note`,
-                                                                                {},
-                                                                                {
-                                                                                    preserveScroll: true,
-                                                                                    preserveState: true,
-                                                                                },
-                                                                            )
-                                                                        }
-                                                                        title={
-                                                                            msg.is_daily_note
-                                                                                ? "Lepas dari Note"
-                                                                                : "Simpan ke Note"
-                                                                        }
-                                                                        aria-label={
-                                                                            msg.is_daily_note
-                                                                                ? "Lepas dari Note"
-                                                                                : "Simpan ke Note"
-                                                                        }
-                                                                        className={`inline-flex items-center rounded px-1 py-0.5 transition-opacity hover:bg-black/10 ${
-                                                                            msg.is_daily_note
-                                                                                ? "opacity-100"
-                                                                                : "opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
-                                                                        }`}
-                                                                    >
-                                                                        <StickyNote
-                                                                            className={`h-3 w-3 ${msg.is_daily_note ? "fill-current" : ""}`}
-                                                                        />
-                                                                    </button>
-                                                                )}
-                                                                {msg.id > 0 &&
-                                                                    !msg.routed_task_id && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={(
-                                                                            e,
-                                                                        ) => {
-                                                                            e.stopPropagation();
-                                                                            setPromoteMsgId(
-                                                                                promoteMsgId ===
-                                                                                    msg.id
-                                                                                    ? null
-                                                                                    : msg.id,
-                                                                            );
-                                                                        }}
-                                                                        title="Jadikan NOT ke bagian (jika urgen)"
-                                                                        aria-label="Jadikan NOT"
-                                                                        className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-80 transition-opacity hover:bg-black/10 focus:opacity-100 sm:opacity-60 sm:group-hover:opacity-100"
-                                                                    >
-                                                                        <Plus className="h-3 w-3" />
-                                                                        <span className="hidden sm:inline">
-                                                                            NOT
-                                                                        </span>
-                                                                    </button>
-                                                                )}
-                                                                {msg.id > 0 && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={(
-                                                                            e,
-                                                                        ) => {
-                                                                            e.stopPropagation();
-                                                                            startReplyMessage(
-                                                                                msg,
-                                                                            );
-                                                                        }}
-                                                                        title="Balas pesan ini"
-                                                                        aria-label="Balas pesan ini"
-                                                                        className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-80 transition-opacity hover:bg-black/10 focus:opacity-100 sm:opacity-60 sm:group-hover:opacity-100"
-                                                                    >
-                                                                        <Reply className="h-3 w-3" />
-                                                                        <span className="hidden sm:inline">
-                                                                            Balas
-                                                                        </span>
-                                                                    </button>
-                                                                )}
-                                                                {canReplyPrivate && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={(
-                                                                            e,
-                                                                        ) => {
-                                                                            e.stopPropagation();
-                                                                            replyPrivately(
-                                                                                activeTask.id,
-                                                                                msg.id,
-                                                                            );
-                                                                        }}
-                                                                        title={`Balas pribadi 1-ke-1 ke ${msg.sender_name}`}
-                                                                        aria-label={`Balas pribadi ke ${msg.sender_name}`}
-                                                                        className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-80 transition-opacity hover:bg-black/10 focus:opacity-100 sm:opacity-60 sm:group-hover:opacity-100"
-                                                                    >
-                                                                        <Lock className="h-3 w-3" />
-                                                                        <span className="hidden sm:inline">
-                                                                            1-ke-1
-                                                                        </span>
-                                                                    </button>
-                                                                )}
-                                                                {msg.id > 0 && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={(
-                                                                            e,
-                                                                        ) => {
-                                                                            e.stopPropagation();
-                                                                            setForwarding(
-                                                                                msg,
-                                                                            );
-                                                                        }}
-                                                                        title="Teruskan ke NOT lain atau ke orang"
-                                                                        aria-label="Teruskan pesan"
-                                                                        className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-80 transition-opacity hover:bg-black/10 focus:opacity-100 sm:opacity-60 sm:group-hover:opacity-100"
-                                                                    >
-                                                                        <Forward className="h-3 w-3" />
-                                                                        <span className="hidden sm:inline">
-                                                                            Teruskan
-                                                                        </span>
-                                                                    </button>
-                                                                )}
-                                                                {canDeleteMsg &&
-                                                                    (confirmDeleteMsgId ===
-                                                                    msg.id ? (
-                                                                        <span
-                                                                            onClick={(
-                                                                                e,
-                                                                            ) =>
-                                                                                e.stopPropagation()
-                                                                            }
-                                                                            className="inline-flex items-center gap-1 rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white"
-                                                                        >
-                                                                            <span>
-                                                                                Hapus?
-                                                                            </span>
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={() =>
-                                                                                    deleteSingleMessage(
-                                                                                        activeTask.id,
-                                                                                        msg.id,
-                                                                                    )
-                                                                                }
-                                                                                className="underline hover:opacity-85"
-                                                                            >
-                                                                                Ya
-                                                                            </button>
-                                                                            <button
-                                                                                type="button"
-                                                                                onClick={() =>
-                                                                                    setConfirmDeleteMsgId(
-                                                                                        null,
-                                                                                    )
-                                                                                }
-                                                                                className="opacity-80 hover:opacity-100"
-                                                                            >
-                                                                                Batal
-                                                                            </button>
-                                                                        </span>
-                                                                    ) : (
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={(
-                                                                                e,
-                                                                            ) => {
-                                                                                e.stopPropagation();
-                                                                                setConfirmDeleteMsgId(
-                                                                                    msg.id,
-                                                                                );
-                                                                            }}
-                                                                            title="Hapus pesan chat ini"
-                                                                            aria-label="Hapus pesan chat"
-                                                                            className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-90 transition-opacity hover:bg-rose-500/20 focus:opacity-100 sm:opacity-85 sm:group-hover:opacity-100"
-                                                                        >
-                                                                            <Trash2 className="h-3 w-3" />
-                                                                            <span>
-                                                                                Hapus
-                                                                            </span>
-                                                                        </button>
-                                                                    ))}
                                                                 <span
                                                                     title={
                                                                         msgFullWib
@@ -3358,6 +3425,129 @@ export default function TasksIndex() {
                                                                 </div>
                                                             )}
                                                         </div>
+                                                        {!msg.is_mine && (
+                                                            <MessageActionMenu
+                                                                msg={msg}
+                                                                isOpen={
+                                                                    actionsMsgId ===
+                                                                    msg.id
+                                                                }
+                                                                onToggleOpen={() => {
+                                                                    setConfirmDeleteMsgId(
+                                                                        null,
+                                                                    );
+                                                                    setActionsMsgId(
+                                                                        actionsMsgId ===
+                                                                            msg.id
+                                                                            ? null
+                                                                            : msg.id,
+                                                                    );
+                                                                }}
+                                                                onClose={() => {
+                                                                    setActionsMsgId(
+                                                                        null,
+                                                                    );
+                                                                    setConfirmDeleteMsgId(
+                                                                        null,
+                                                                    );
+                                                                }}
+                                                                openUpward={
+                                                                    idx >=
+                                                                    activeMessages.length -
+                                                                        2
+                                                                }
+                                                                showReply={
+                                                                    msg.id > 0
+                                                                }
+                                                                showPromote={
+                                                                    msg.id >
+                                                                        0 &&
+                                                                    !msg.routed_task_id
+                                                                }
+                                                                showReplyPrivate={
+                                                                    canReplyPrivate &&
+                                                                    activeTask.room_kind !==
+                                                                        "direct"
+                                                                }
+                                                                showForward={
+                                                                    msg.id > 0
+                                                                }
+                                                                showToggleNote={
+                                                                    msg.id >
+                                                                        0 &&
+                                                                    (isOwner ||
+                                                                        msg.is_mine)
+                                                                }
+                                                                showToggleDecision={
+                                                                    Boolean(
+                                                                        activeTask.can_act,
+                                                                    )
+                                                                }
+                                                                showDelete={
+                                                                    canDeleteMsg
+                                                                }
+                                                                confirmDelete={
+                                                                    confirmDeleteMsgId ===
+                                                                    msg.id
+                                                                }
+                                                                onReply={() =>
+                                                                    startReplyMessage(
+                                                                        msg,
+                                                                    )
+                                                                }
+                                                                onPromote={() =>
+                                                                    setPromoteMsgId(
+                                                                        promoteMsgId ===
+                                                                            msg.id
+                                                                            ? null
+                                                                            : msg.id,
+                                                                    )
+                                                                }
+                                                                onReplyPrivate={() =>
+                                                                    replyPrivately(
+                                                                        activeTask.id,
+                                                                        msg.id,
+                                                                    )
+                                                                }
+                                                                onForward={() =>
+                                                                    setForwarding(
+                                                                        msg,
+                                                                    )
+                                                                }
+                                                                onToggleNote={() =>
+                                                                    router.patch(
+                                                                        `/tasks/${activeTask.id}/messages/${msg.id}/note`,
+                                                                        {},
+                                                                        {
+                                                                            preserveScroll: true,
+                                                                            preserveState: true,
+                                                                        },
+                                                                    )
+                                                                }
+                                                                onToggleDecision={() =>
+                                                                    toggleDecision(
+                                                                        activeTask.id,
+                                                                        msg.id,
+                                                                    )
+                                                                }
+                                                                onRequestDelete={() =>
+                                                                    setConfirmDeleteMsgId(
+                                                                        msg.id,
+                                                                    )
+                                                                }
+                                                                onConfirmDelete={() =>
+                                                                    deleteSingleMessage(
+                                                                        activeTask.id,
+                                                                        msg.id,
+                                                                    )
+                                                                }
+                                                                onCancelDelete={() =>
+                                                                    setConfirmDeleteMsgId(
+                                                                        null,
+                                                                    )
+                                                                }
+                                                            />
+                                                        )}
                                                         {msg.is_mine && (
                                                             <RolePersonAvatar
                                                                 variant={

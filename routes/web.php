@@ -82,6 +82,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     Route::get('/account/security', [UserManagementController::class, 'security'])->name('account.security');
     Route::post('/account/profile', [UserManagementController::class, 'updateOwnProfile'])->name('account.profile');
     Route::put('/account/password', [UserManagementController::class, 'updateOwnPassword'])->name('account.password');
+    Route::post('/account/sessions/revoke-others', [UserManagementController::class, 'revokeOwnOtherSessions'])->name('account.sessions.revoke');
     Route::get('/users/{user}/avatar', [UserManagementController::class, 'showAvatar'])->name('users.avatar.show');
 
     // Asisten chat (semua peran; data dibatasi sesuai peran di AssistantService).
@@ -105,7 +106,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     Route::get('/live/insight', [LivePageController::class, 'insight'])->middleware('throttle:20,1')->name('live.insight');
     Route::get('/live/sessions/{liveSession}', [LivePageController::class, 'show'])->middleware('throttle:120,1')->name('live.show');
 
-    // 1 ruang chat permanen "Semua Orang" untuk Admin, Owner, dan Karyawan: ruangnya permanen, pesan bisa dihapus pengirimnya dan bisa dijadikan NOT.
+    // 1 ruang chat permanen "Semua Orang" + grup buatan Admin (Admin, Owner, dan Karyawan).
     Route::get('/update-tim', [DailyTaskController::class, 'teamChat'])->name('team-chat.index');
     Route::get('/update-tim/live-pulse', [DailyTaskController::class, 'livePulse'])->middleware('throttle:180,1')->name('team-chat.live-pulse');
     Route::post('/update-tim/messages', [DailyTaskController::class, 'storeTeamMessage'])->middleware('throttle:60,1')->name('team-chat.messages.store');
@@ -113,6 +114,16 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     Route::post('/update-tim/messages/{message}/promote', [DailyTaskController::class, 'promoteTeamMessage'])->middleware('throttle:60,1')->name('team-chat.messages.promote');
     Route::post('/update-tim/read', [DailyTaskController::class, 'markTeamRead'])->name('team-chat.read');
     Route::get('/update-tim/messages/{message}/attachment', [DailyTaskController::class, 'showTeamAttachment'])->name('team-chat.attachments.show');
+    Route::post('/update-tim/rooms/{dailyTask}/messages', [DailyTaskController::class, 'storeTeamRoomMessage'])->middleware('throttle:60,1')->name('team-chat.rooms.messages.store');
+    Route::delete('/update-tim/rooms/{dailyTask}/messages/{message}', [DailyTaskController::class, 'destroyTeamRoomMessage'])->middleware('throttle:60,1')->name('team-chat.rooms.messages.destroy');
+    Route::post('/update-tim/rooms/{dailyTask}/messages/{message}/promote', [DailyTaskController::class, 'promoteTeamRoomMessage'])->middleware('throttle:60,1')->name('team-chat.rooms.messages.promote');
+    Route::post('/update-tim/rooms/{dailyTask}/read', [DailyTaskController::class, 'markTeamRoomRead'])->name('team-chat.rooms.read');
+    Route::get('/update-tim/rooms/{dailyTask}/messages/{message}/attachment', [DailyTaskController::class, 'showTeamRoomAttachment'])->name('team-chat.rooms.attachments.show');
+    Route::middleware('role:administrator')->group(function (): void {
+        Route::post('/update-tim/groups', [DailyTaskController::class, 'storeGroup'])->middleware('throttle:30,1')->name('team-chat.groups.store');
+        Route::patch('/update-tim/groups/{dailyTask}', [DailyTaskController::class, 'updateGroup'])->middleware('throttle:30,1')->name('team-chat.groups.update');
+        Route::delete('/update-tim/groups/{dailyTask}', [DailyTaskController::class, 'destroyGroup'])->middleware('throttle:30,1')->name('team-chat.groups.destroy');
+    });
     Route::post('/access-requests', [AccessController::class, 'store'])->middleware('throttle:10,1')->name('access-requests.store');
     Route::get('/activity', [AccessController::class, 'feed'])->name('activity.feed');
     Route::post('/activity/read', [AccessController::class, 'markRead'])->name('activity.read');
@@ -127,6 +138,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/users', [UserManagementController::class, 'store'])->name('users.store');
         Route::patch('/users/{user}', [UserManagementController::class, 'update'])->name('users.update');
         Route::post('/users/{user}/reset-password', [UserManagementController::class, 'resetPassword'])->name('users.reset-password');
+        Route::post('/users/{user}/revoke-sessions', [UserManagementController::class, 'revokeUserSessions'])->name('users.revoke-sessions');
         Route::patch('/password-help/{passwordHelpRequest}/resolve', [PasswordHelpController::class, 'resolve'])->name('password-help.resolve');
         Route::delete('/users/{user}', [UserManagementController::class, 'destroy'])->name('users.destroy');
         Route::put('/users/{user}/permissions', [AccessController::class, 'updatePermissions'])->name('users.permissions.update');

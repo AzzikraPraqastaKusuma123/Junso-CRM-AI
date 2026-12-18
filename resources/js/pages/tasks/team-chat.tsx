@@ -1,11 +1,16 @@
-import { Head, router, usePage } from "@inertiajs/react";
+import { Head, router, useForm, usePage } from "@inertiajs/react";
 import {
+    ArrowLeft,
     Camera,
+    Check,
+    CheckCheck,
     Download,
     FileText,
     Film,
+    Forward,
     Lock,
     Paperclip,
+    Pencil,
     Plus,
     Reply,
     Search,
@@ -33,19 +38,26 @@ import {
     MAX_FILES,
     VIDEO_MAX_MB,
 } from "@/components/not/file-rules";
+import { MessageActionMenu } from "@/components/not/message-action-menu";
 import { RichMessage, VideoCard } from "@/components/not/rich-message";
 import { findUrls, isShortTikTok, videosInText } from "@/components/not/video-links";
 import { RolePersonAvatar } from "@/components/owner-note-widgets";
+import { SidePanel } from "@/components/side-panel";
 import CrmLayout from "@/layouts/crm-layout";
 import {
     buildOptimisticMessages,
+    formatForwardedLabel,
     mergeChatMessages,
     postInstantFormData,
 } from "@/lib/instant-chat";
-import type { SharedProps } from "@/types";
+import type { QuickAssigneeOption, SharedProps } from "@/types";
 
 type TeamChatProps = SharedProps & {
     room: TaskRow;
+    groups?: TaskRow[];
+    selectedRoomId?: number | null;
+    canCreateGroup?: boolean;
+    groupMembers?: QuickAssigneeOption[];
     todayDate: string;
     memberCount: number;
     categories?: Array<{ value: string; label: string }>;
@@ -54,6 +66,10 @@ type TeamChatProps = SharedProps & {
 
 export default function TeamUpdateChatPage({
     room,
+    groups = [],
+    selectedRoomId = null,
+    canCreateGroup = false,
+    groupMembers = [],
     todayDate,
     memberCount,
     categories = [],
@@ -67,6 +83,30 @@ export default function TeamUpdateChatPage({
             : "bg-navy hover:bg-navy-hover";
     const bubbleMine =
         role === "karyawan" ? "bg-teal-700 text-white" : "bg-navy text-white";
+
+    const allRooms = useMemo(() => [room, ...groups], [room, groups]);
+    const [activeRoomId, setActiveRoomId] = useState<number>(
+        selectedRoomId && allRooms.some((r) => r.id === selectedRoomId)
+            ? selectedRoomId
+            : room.id,
+    );
+    const [mobileChatOpen, setMobileChatOpen] = useState<boolean>(
+        Boolean(selectedRoomId),
+    );
+    const showSidebar = canCreateGroup || groups.length > 0;
+
+    useEffect(() => {
+        if (selectedRoomId && allRooms.some((r) => r.id === selectedRoomId)) {
+            setActiveRoomId(selectedRoomId);
+            setMobileChatOpen(true);
+        }
+    }, [selectedRoomId, allRooms]);
+
+    const activeRoom = useMemo(
+        () => allRooms.find((r) => r.id === activeRoomId) ?? room,
+        [allRooms, activeRoomId, room],
+    );
+    const isSystemRoom = activeRoom.id === room.id;
 
     const [search, setSearch] = useState("");
     const [draft, setDraft] = useState<string>(() => {
@@ -94,11 +134,10 @@ export default function TeamUpdateChatPage({
     const [permPriority, setPermPriority] = useState<"normal" | "urgent">(
         "normal",
     );
+    const [actionsMsgId, setActionsMsgId] = useState<number | null>(null);
     const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
     const [promoteMsgId, setPromoteMsgId] = useState<number | null>(null);
-    const [promoteScope, setPromoteScope] = useState<"today" | "daily">(
-        "today",
-    );
+    const [promoteScope] = useState<"today" | "daily">("today");
     const [promoteCategory, setPromoteCategory] = useState<string>(
         categories[0]?.value ?? "operasional",
     );
@@ -111,12 +150,12 @@ export default function TeamUpdateChatPage({
     const [draggingFile, setDraggingFile] = useState(false);
     const [sending, setSending] = useState(false);
     const [fileNotice, setFileNotice] = useState<string | null>(null);
-    const [pendingMessages, setPendingMessages] = useState<TaskMessageRow[]>(
-        [],
-    );
-    const [confirmedMessages, setConfirmedMessages] = useState<
-        TaskMessageRow[]
-    >([]);
+    const [pendingByRoom, setPendingByRoom] = useState<
+        Record<number, TaskMessageRow[]>
+    >({});
+    const [confirmedByRoom, setConfirmedByRoom] = useState<
+        Record<number, TaskMessageRow[]>
+    >({});
     const [uploadPct, setUploadPct] = useState<number | null>(null);
     const [uploadStep, setUploadStep] = useState<{
         index: number;
@@ -128,6 +167,13 @@ export default function TeamUpdateChatPage({
         url: string;
         name: string;
     } | null>(null);
+    const [groupModal, setGroupModal] = useState<{
+        mode: "create" | "edit";
+        group?: TaskRow;
+    } | null>(null);
+    const [confirmDeleteGroupId, setConfirmDeleteGroupId] = useState<
+        number | null
+    >(null);
 
     const sendingRef = useRef(false);
     const cancelUploadRef = useRef<{ cancel: () => void } | null>(null);
@@ -135,6 +181,23 @@ export default function TeamUpdateChatPage({
     const chatEndRef = useRef<HTMLDivElement | null>(null);
     const inputRef = useRef<HTMLTextAreaElement | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+    useEffect(() => {
+        if (actionsMsgId === null) return;
+        const closeMenu = () => {
+            setActionsMsgId(null);
+            setConfirmDeleteId(null);
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") closeMenu();
+        };
+        document.addEventListener("click", closeMenu);
+        document.addEventListener("keydown", onKey);
+        return () => {
+            document.removeEventListener("click", closeMenu);
+            document.removeEventListener("keydown", onKey);
+        };
+    }, [actionsMsgId]);
 
     const filePreviewUrls = useMemo(
         () =>
@@ -153,11 +216,11 @@ export default function TeamUpdateChatPage({
     const mergedMessages = useMemo(
         () =>
             mergeChatMessages(
-                room.messages,
-                confirmedMessages,
-                pendingMessages,
+                activeRoom.messages,
+                confirmedByRoom[activeRoom.id] ?? [],
+                pendingByRoom[activeRoom.id] ?? [],
             ),
-        [room.messages, confirmedMessages, pendingMessages],
+        [activeRoom.id, activeRoom.messages, confirmedByRoom, pendingByRoom],
     );
 
     const visibleMessages = useMemo(() => {
@@ -204,7 +267,7 @@ export default function TeamUpdateChatPage({
                 box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
             }
         }
-    }, [mergedMessages.length]);
+    }, [activeRoom.id, mergedMessages.length]);
 
     // Real-time delta sync setiap 2.5 detik + langsung saat tab aktif / koneksi pulih.
     useEffect(() => {
@@ -215,6 +278,7 @@ export default function TeamUpdateChatPage({
                 document.visibilityState !== "visible" ||
                 lightbox ||
                 cameraOpen ||
+                groupModal ||
                 sendingRef.current
             ) {
                 return;
@@ -240,7 +304,7 @@ export default function TeamUpdateChatPage({
                 ) {
                     pulseFingerprintRef.current = data.fingerprint;
                     router.reload({
-                        only: ["room", "navStats"],
+                        only: ["room", "groups", "navStats"],
                         showProgress: false,
                         async: true,
                     });
@@ -265,7 +329,34 @@ export default function TeamUpdateChatPage({
             window.removeEventListener("focus", onWake);
             window.removeEventListener("online", onWake);
         };
-    }, [lightbox, cameraOpen]);
+    }, [lightbox, cameraOpen, groupModal]);
+
+    const selectRoom = (target: TaskRow) => {
+        setActiveRoomId(target.id);
+        setMobileChatOpen(true);
+        setActionsMsgId(null);
+        setConfirmDeleteId(null);
+        setPromoteMsgId(null);
+        setReplyTo(null);
+        setConfirmDeleteGroupId(null);
+        nearBottomRef.current = true;
+
+        if (target.unread_count > 0) {
+            const readUrl =
+                target.id === room.id
+                    ? "/update-tim/read"
+                    : `/update-tim/rooms/${target.id}/read`;
+            router.post(
+                readUrl,
+                {},
+                {
+                    preserveState: true,
+                    preserveScroll: true,
+                    only: ["room", "groups", "navStats"],
+                },
+            );
+        }
+    };
 
     const handlePickedFiles = (picked: File[]) => {
         if (picked.length === 0) return;
@@ -295,6 +386,8 @@ export default function TeamUpdateChatPage({
     };
 
     const sendQueue = async (
+        targetRoomId: number,
+        endpoint: string,
         queue: File[],
         text: string,
         replyToId: number | null,
@@ -314,7 +407,7 @@ export default function TeamUpdateChatPage({
         const sendTogether = queue.length > 1 && totalBytes <= 12 * 1024 * 1024;
         const batch = sendTogether ? queue : queue.slice(0, 1);
         const file = batch[0] ?? null;
-        const consumedCount = sendTogether ? batch.length : file ? 1 : 1;
+        const consumedCount = sendTogether ? batch.length : 1;
         const batchTempIds = tempIds.slice(0, consumedCount);
         const restTempIds = tempIds.slice(consumedCount);
 
@@ -351,15 +444,21 @@ export default function TeamUpdateChatPage({
             }
         }
 
-        const res = await postInstantFormData("/update-tim/messages", fd);
-        setPendingMessages((prev) =>
-            prev.filter((m) => !batchTempIds.includes(m.id)),
-        );
+        const res = await postInstantFormData(endpoint, fd);
+        setPendingByRoom((prev) => ({
+            ...prev,
+            [targetRoomId]: (prev[targetRoomId] ?? []).filter(
+                (m) => !batchTempIds.includes(m.id),
+            ),
+        }));
 
         if (!res.ok) {
-            setPendingMessages((prev) =>
-                prev.filter((m) => !restTempIds.includes(m.id)),
-            );
+            setPendingByRoom((prev) => ({
+                ...prev,
+                [targetRoomId]: (prev[targetRoomId] ?? []).filter(
+                    (m) => !restTempIds.includes(m.id),
+                ),
+            }));
             blobUrls.forEach((u) => URL.revokeObjectURL(u));
             if (text && index === 0) {
                 setDraft((cur) => (cur.trim() === "" ? text : cur));
@@ -370,12 +469,17 @@ export default function TeamUpdateChatPage({
         }
 
         if (res.messages && res.messages.length > 0) {
-            setConfirmedMessages((prev) => [...prev, ...res.messages!]);
+            setConfirmedByRoom((prev) => ({
+                ...prev,
+                [targetRoomId]: [...(prev[targetRoomId] ?? []), ...res.messages!],
+            }));
         }
 
         const rest = sendTogether ? [] : queue.slice(1);
         if (!cancelledRef.current && rest.length > 0) {
             await sendQueue(
+                targetRoomId,
+                endpoint,
                 rest,
                 "",
                 null,
@@ -392,7 +496,7 @@ export default function TeamUpdateChatPage({
         setFileNotice(null);
         endUpload();
         router.reload({
-            only: ["room", "navStats"],
+            only: ["room", "groups", "navStats"],
             showProgress: false,
             async: true,
         });
@@ -403,15 +507,21 @@ export default function TeamUpdateChatPage({
         const msg = draft.trim();
         if (!msg && files.length === 0) return;
 
+        const targetRoomId = activeRoom.id;
+        const endpoint =
+            targetRoomId === room.id
+                ? "/update-tim/messages"
+                : `/update-tim/rooms/${targetRoomId}/messages`;
+
         const queuedFiles = files;
         const curReply = replyTo;
         const scopeOpts = {
             note: isDailyNote,
-            scope: permScope,
+            scope: targetRoomId === room.id ? permScope : ("none" as const),
             category: permCategory,
             priority: permPriority,
             batchKey:
-                permScope !== "none"
+                targetRoomId === room.id && permScope !== "none"
                     ? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
                     : null,
         };
@@ -422,13 +532,15 @@ export default function TeamUpdateChatPage({
             text: msg,
             files: queuedFiles,
             replyTo: curReply,
-            isDailyNote: isDailyNote || permScope !== "none",
+            isDailyNote: isDailyNote || scopeOpts.scope !== "none",
             tempBase,
         });
 
-        // Langsung tampilkan pesan di chat & bersihkan kotak ketik tanpa menunggu loading.
         nearBottomRef.current = true;
-        setPendingMessages((prev) => [...prev, ...optimistic]);
+        setPendingByRoom((prev) => ({
+            ...prev,
+            [targetRoomId]: [...(prev[targetRoomId] ?? []), ...optimistic],
+        }));
         setDraft("");
         setFiles([]);
         setReplyTo(null);
@@ -446,6 +558,8 @@ export default function TeamUpdateChatPage({
         cancelledRef.current = false;
 
         void sendQueue(
+            targetRoomId,
+            endpoint,
             queuedFiles,
             msg,
             curReply?.id ?? null,
@@ -455,733 +569,1023 @@ export default function TeamUpdateChatPage({
         );
     };
 
+    const deleteMessage = (msgId: number) => {
+        const url = isSystemRoom
+            ? `/update-tim/messages/${msgId}`
+            : `/update-tim/rooms/${activeRoom.id}/messages/${msgId}`;
+        router.delete(url, {
+            preserveScroll: true,
+            onSuccess: () => setConfirmDeleteId(null),
+        });
+    };
+
+    const promoteMessage = (msgId: number) => {
+        const url = isSystemRoom
+            ? `/update-tim/messages/${msgId}/promote`
+            : `/update-tim/rooms/${activeRoom.id}/messages/${msgId}/promote`;
+        router.post(
+            url,
+            {
+                scope: promoteScope,
+                category: promoteCategory,
+                priority: promotePriority,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => setPromoteMsgId(null),
+            },
+        );
+    };
+
     return (
         <CrmLayout>
             <Head title="Update Tim — Junso CRM" />
 
-            <section
-                onDragOver={(e) => {
-                    e.preventDefault();
-                    if (!draggingFile) setDraggingFile(true);
-                }}
-                onDragLeave={(e) => {
-                    if (
-                        !e.currentTarget.contains(e.relatedTarget as Node)
-                    ) {
-                        setDraggingFile(false);
-                    }
-                }}
-                onDrop={(e) => {
-                    e.preventDefault();
-                    setDraggingFile(false);
-                    handlePickedFiles(Array.from(e.dataTransfer.files ?? []));
-                }}
-                className="relative flex h-[calc(100dvh-11.75rem)] min-h-[380px] flex-col overflow-hidden rounded-2xl border border-border-subtle bg-[#F3F5F9] shadow-2xs sm:h-[calc(100dvh-10.5rem)] sm:min-h-[460px]"
+            <div
+                className={`h-[calc(100dvh-11.75rem)] min-h-[380px] overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-2xs sm:h-[calc(100dvh-10.5rem)] sm:min-h-[460px] ${
+                    showSidebar
+                        ? "grid grid-cols-1 lg:grid-cols-[276px_minmax(0,1fr)]"
+                        : "flex flex-col"
+                }`}
             >
-                {draggingFile && (
-                    <div className="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-navy bg-indigo-50/90 text-center">
-                        <Paperclip className="mb-2 h-7 w-7 text-navy" />
-                        <p className="text-sm font-semibold text-navy">
-                            Lepaskan file di sini
-                        </p>
-                        <p className="text-xs text-text-muted">
-                            Sampai {MAX_FILES} file. File maks. {DOC_MAX_MB} MB,
-                            video maks. {VIDEO_MAX_MB} MB
-                        </p>
-                    </div>
-                )}
-
-                {/* Header ruang permanen */}
-                <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-surface px-4 py-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-navy">
-                            <Users className="h-5 w-5" />
-                        </span>
-                        <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                <h1 className="truncate text-sm font-semibold text-text-primary">
-                                    {room.title}
-                                </h1>
-                                <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-navy">
-                                    <Lock className="h-3 w-3" />
-                                    Permanen · Anti-Hapus
-                                </span>
-                                <span
-                                    title={liveClockWib}
-                                    className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800"
-                                >
-                                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                                    Live WIB
-                                </span>
+                {showSidebar && (
+                    <aside
+                        className={`${
+                            mobileChatOpen ? "hidden lg:flex" : "flex"
+                        } min-h-0 flex-col border-b border-border-subtle bg-surface lg:border-r lg:border-b-0`}
+                    >
+                        <div className="flex items-center justify-between gap-2 border-b border-border-subtle px-3.5 py-3">
+                            <div>
+                                <p className="text-xs font-semibold text-text-primary">
+                                    Ruang Chat Tim
+                                </p>
+                                <p className="text-[11px] text-text-muted">
+                                    {allRooms.length} ruang aktif
+                                </p>
                             </div>
-                            <p className="line-clamp-2 text-[11px] text-text-muted sm:truncate">
-                                Owner, Admin &amp; Karyawan ({memberCount} akun
-                                aktif) · Pesan urut hari &amp; jam WIB, ruang
-                                permanen &amp; pengirim dapat hapus pesannya
-                                sendiri
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="relative w-full sm:w-64">
-                        <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
-                        <input
-                            type="search"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Cari update di ruang ini..."
-                            className="h-8 w-full rounded-xl border border-border-subtle bg-surface-muted/60 pr-3 pl-8 text-xs text-text-primary outline-none focus:border-navy focus:bg-surface"
-                        />
-                    </div>
-                </header>
-
-                {/* Area pesan */}
-                <div
-                    onScroll={(e) => {
-                        const el = e.currentTarget;
-                        nearBottomRef.current =
-                            el.scrollHeight - el.scrollTop - el.clientHeight <
-                            110;
-                    }}
-                    className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5 sm:p-4"
-                    style={{
-                        backgroundImage:
-                            "radial-gradient(#DFE3EC 1px, transparent 1px)",
-                        backgroundSize: "18px 18px",
-                    }}
-                >
-                    <div className="mx-auto max-w-xl rounded-2xl border border-indigo-200/80 bg-white/95 px-4 py-3 text-center shadow-2xs">
-                        <p className="text-xs font-semibold text-text-primary">
-                            Ruang Update Terbaru Semua Tim
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-text-muted">
-                            {room.description}
-                        </p>
-                    </div>
-
-                    {visibleMessages.length === 0 ? (
-                        <div className="py-8 text-center text-xs text-text-muted">
-                            {search.trim()
-                                ? "Tidak ada pesan yang cocok dengan pencarian."
-                                : "Belum ada update. Kirim update terbaru di bawah."}
-                        </div>
-                    ) : (
-                        visibleMessages.map((msg, idx) => {
-                            const curDateKey = getWibDateKey(msg.created_at);
-                            const prevDateKey =
-                                idx > 0
-                                    ? getWibDateKey(
-                                          visibleMessages[idx - 1].created_at,
-                                      )
-                                    : "";
-                            const showDateDivider =
-                                Boolean(curDateKey) &&
-                                curDateKey !== prevDateKey;
-                            const msgClock = formatClock(msg.created_at);
-                            const msgFullWib =
-                                msg.created_full_label ||
-                                formatFullDateTimeWib(msg.created_at);
-
-                            return (
-                                <Fragment key={msg.id}>
-                                    {showDateDivider && (
-                                        <div className="my-1 flex justify-center">
-                                            <span className="rounded-full border border-border-subtle bg-surface/95 px-3 py-0.5 text-[11px] font-semibold text-text-muted shadow-2xs">
-                                                {formatChatDateDivider(
-                                                    curDateKey,
-                                                    todayDate,
-                                                )}
-                                            </span>
-                                        </div>
-                                    )}
-                                    <div
-                                        className={`flex items-end gap-2 ${
-                                    msg.is_mine
-                                        ? "justify-end"
-                                        : "justify-start"
-                                }`}
-                            >
-                                {!msg.is_mine && (
-                                    <RolePersonAvatar
-                                        variant={
-                                            msg.sender_role === "owner"
-                                                ? "owner"
-                                                : "karyawan"
-                                        }
-                                        avatarUrl={msg.sender_avatar_url}
-                                        preset={msg.sender_avatar_preset}
-                                        size="sm"
-                                        title={`${msg.sender_name} (${msg.sender_role_label})`}
-                                    />
-                                )}
-                                <div
-                                    className={`group max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs shadow-2xs sm:max-w-[74%] ${
-                                        msg.is_mine
-                                            ? `${bubbleMine} rounded-br-sm`
-                                            : "rounded-bl-sm border border-border-subtle bg-surface text-text-primary"
-                                    }`}
-                                >
-                                    {!msg.is_mine && (
-                                        <p className="mb-1 text-[11px] font-semibold text-text-muted">
-                                            {msg.sender_name}{" "}
-                                            <span className="font-normal">
-                                                ({msg.sender_role_label})
-                                            </span>
-                                        </p>
-                                    )}
-
-                                    {msg.reply_to && (
-                                        <div
-                                            className={`mb-1.5 rounded-lg border-l-2 px-2.5 py-1.5 text-[11px] ${
-                                                msg.is_mine
-                                                    ? "border-white/70 bg-white/15 text-white"
-                                                    : "border-navy bg-surface-muted text-text-primary"
-                                            }`}
-                                        >
-                                            <p className="font-semibold">
-                                                {msg.reply_to.sender_name}
-                                            </p>
-                                            <p className="line-clamp-2 opacity-85">
-                                                {msg.reply_to.excerpt}
-                                            </p>
-                                        </div>
-                                    )}
-
-                                    {msg.attachment_url && (
-                                        <div className="mb-1.5">
-                                            <AttachmentBlock
-                                                msg={msg}
-                                                mine={msg.is_mine}
-                                                onZoom={(url, name) =>
-                                                    setLightbox({ url, name })
-                                                }
-                                            />
-                                        </div>
-                                    )}
-
-                                    <RichMessage
-                                        text={msg.message}
-                                        tone={msg.is_mine ? "dark" : "light"}
-                                    />
-
-                                    {msg.routed_task_id ? (
-                                        <a
-                                            href={`/tasks?task=${msg.routed_task_id}`}
-                                            className={`mt-1.5 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition ${
-                                                msg.is_mine
-                                                    ? "border-white/35 bg-white/15 text-white hover:bg-white/25"
-                                                    : "border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"
-                                            }`}
-                                        >
-                                            Masuk NOT
-                                            {msg.routed_category_label
-                                                ? ` · ${msg.routed_category_label}`
-                                                : ""}{" "}
-                                            → Buka di NOT
-                                        </a>
-                                    ) : null}
-
-                                    <div
-                                        className={`mt-1 flex flex-wrap items-center justify-end gap-1.5 text-[11px] ${
-                                            msg.is_mine
-                                                ? "text-white/75"
-                                                : "text-text-muted"
-                                        }`}
-                                    >
-                                        {msg.id > 0 &&
-                                            !msg.routed_task_id &&
-                                            categories.length > 0 && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setPromoteMsgId(
-                                                            promoteMsgId ===
-                                                                msg.id
-                                                                ? null
-                                                                : msg.id,
-                                                        )
-                                                    }
-                                                    title="Jadikan NOT ke bagian (jika urgen)"
-                                                    className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-85 transition-opacity hover:bg-black/10 sm:opacity-70 sm:group-hover:opacity-100"
-                                                >
-                                                    <Plus className="h-3 w-3" />
-                                                    <span>NOT</span>
-                                                </button>
-                                            )}
-                                        {msg.id > 0 && (
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setReplyTo(msg);
-                                                    inputRef.current?.focus();
-                                                }}
-                                                className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-80 transition-opacity hover:bg-black/10 sm:opacity-60 sm:group-hover:opacity-100"
-                                            >
-                                                <Reply className="h-3 w-3" />
-                                                <span>Balas</span>
-                                            </button>
-                                        )}
-                                        {msg.id > 0 && msg.can_delete &&
-                                            (confirmDeleteId === msg.id ? (
-                                                <span className="inline-flex items-center gap-1 rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                                                    <span>Hapus?</span>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            router.delete(
-                                                                `/update-tim/messages/${msg.id}`,
-                                                                {
-                                                                    preserveScroll: true,
-                                                                    onSuccess:
-                                                                        () =>
-                                                                            setConfirmDeleteId(
-                                                                                null,
-                                                                            ),
-                                                                },
-                                                            )
-                                                        }
-                                                        className="underline"
-                                                    >
-                                                        Ya
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            setConfirmDeleteId(
-                                                                null,
-                                                            )
-                                                        }
-                                                    >
-                                                        Batal
-                                                    </button>
-                                                </span>
-                                            ) : (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setConfirmDeleteId(
-                                                            msg.id,
-                                                        )
-                                                    }
-                                                    title="Hapus pesan Anda"
-                                                    className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-90 transition-opacity hover:bg-rose-500/20 sm:opacity-85 sm:group-hover:opacity-100"
-                                                >
-                                                    <Trash2 className="h-3 w-3" />
-                                                    <span>Hapus</span>
-                                                </button>
-                                            ))}
-                                        <span
-                                            title={msgFullWib}
-                                            className="tabular-nums"
-                                        >
-                                            {msgClock ? `${msgClock} WIB` : ""}
-                                        </span>
-                                    </div>
-                                    {promoteMsgId === msg.id && (
-                                        <div className="mt-2 space-y-1.5 rounded-xl border border-amber-200 bg-amber-50 p-2 text-[11px] text-slate-900">
-                                            <p className="font-bold text-amber-950">
-                                                Masukkan pesan ini ke NOT:
-                                            </p>
-                                            <div className="flex flex-wrap gap-1.5">
-                                                <select
-                                                    value={promoteCategory}
-                                                    onChange={(e) =>
-                                                        setPromoteCategory(
-                                                            e.target.value,
-                                                        )
-                                                    }
-                                                    className="rounded-lg border border-amber-300 bg-white px-2 py-1 text-[11px] font-semibold"
-                                                >
-                                                    {categories.map((cat) => (
-                                                        <option
-                                                            key={cat.value}
-                                                            value={cat.value}
-                                                        >
-                                                            {cat.label}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                                <select
-                                                    value={promotePriority}
-                                                    onChange={(e) =>
-                                                        setPromotePriority(
-                                                            e.target.value as
-                                                                | "normal"
-                                                                | "high"
-                                                                | "urgent",
-                                                        )
-                                                    }
-                                                    className="rounded-lg border border-amber-300 bg-white px-2 py-1 text-[11px] font-semibold"
-                                                >
-                                                    <option value="urgent">
-                                                        Urgen / Mendesak
-                                                    </option>
-                                                    <option value="high">
-                                                        Prioritas Tinggi
-                                                    </option>
-                                                    <option value="normal">
-                                                        Normal
-                                                    </option>
-                                                </select>
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        router.post(
-                                                            `/update-tim/messages/${msg.id}/promote`,
-                                                            {
-                                                                scope: promoteScope,
-                                                                category:
-                                                                    promoteCategory,
-                                                                priority:
-                                                                    promotePriority,
-                                                            },
-                                                            {
-                                                                preserveScroll: true,
-                                                                onSuccess: () =>
-                                                                    setPromoteMsgId(
-                                                                        null,
-                                                                    ),
-                                                            },
-                                                        )
-                                                    }
-                                                    className="rounded-lg bg-navy px-2.5 py-1 font-semibold text-white"
-                                                >
-                                                    Kirim ke NOT
-                                                </button>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                                </Fragment>
-                            );
-                        })
-                    )}
-
-                    <div ref={chatEndRef} />
-                </div>
-
-                {replyTo && (
-                    <div className="flex items-center justify-between gap-2 border-t border-indigo-200 bg-indigo-50/75 px-3.5 py-2 text-xs">
-                        <div className="min-w-0 border-l-2 border-navy pl-2.5">
-                            <p className="flex items-center gap-1 font-semibold text-navy">
-                                <Reply className="h-3 w-3 shrink-0" />
-                                Membalas {replyTo.sender_name}
-                            </p>
-                            <p className="line-clamp-2 text-[11px] text-text-muted sm:truncate">
-                                {replyTo.message ||
-                                    replyTo.attachment_name ||
-                                    "Lampiran"}
-                            </p>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setReplyTo(null)}
-                            aria-label="Batalkan balasan"
-                            className="shrink-0 rounded-lg p-1 text-text-muted hover:bg-surface hover:text-text-primary"
-                        >
-                            <X className="h-3.5 w-3.5" />
-                        </button>
-                    </div>
-                )}
-
-                {(fileNotice || errors.attachment || errors.message) && (
-                    <div className="border-t border-rose-200 bg-rose-50 px-3.5 py-2 text-[11px] font-semibold text-rose-700">
-                        {fileNotice || errors.attachment || errors.message}
-                    </div>
-                )}
-
-                {uploadPct !== null && uploadStep && (
-                    <div className="flex items-center gap-3 border-t border-border-subtle bg-surface px-3.5 py-2.5">
-                        <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2 text-[11px]">
-                                <span className="truncate font-semibold text-text-primary">
-                                    {uploadStep.total > 1
-                                        ? `File ${uploadStep.index} dari ${uploadStep.total} · `
-                                        : ""}
-                                    {uploadPct >= 100
-                                        ? "Menyimpan di server..."
-                                        : `Mengirim ${uploadStep.video ? "video" : uploadStep.name}...`}
-                                </span>
-                                <span className="tabular-nums font-semibold text-text-muted">
-                                    {uploadPct}%
-                                </span>
-                            </div>
-                            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-muted">
-                                <div
-                                    className="h-full rounded-full bg-navy transition-[width]"
-                                    style={{ width: `${uploadPct}%` }}
-                                />
-                            </div>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                cancelledRef.current = true;
-                                cancelUploadRef.current?.cancel();
-                            }}
-                            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100"
-                        >
-                            <X className="h-3.5 w-3.5" />
-                            Batal
-                        </button>
-                    </div>
-                )}
-
-                {files.length > 0 && (
-                    <div className="border-t border-border-subtle bg-surface-muted/70 px-3.5 py-2">
-                        <div className="mb-1.5 flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-semibold text-text-muted">
-                                {files.length} file siap dikirim
-                            </span>
-                            {!sending && (
+                            {canCreateGroup && (
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        setFiles([]);
-                                        setFileNotice(null);
-                                        if (fileInputRef.current) {
-                                            fileInputRef.current.value = "";
-                                        }
-                                    }}
-                                    className="rounded-lg px-2 py-1 text-[11px] font-semibold text-text-muted hover:bg-surface hover:text-rose-600"
+                                    onClick={() =>
+                                        setGroupModal({ mode: "create" })
+                                    }
+                                    className="inline-flex h-8 items-center gap-1 rounded-xl bg-navy px-2.5 text-[11px] font-semibold text-white hover:bg-navy-hover"
                                 >
-                                    Hapus antrean
+                                    <Plus className="h-3.5 w-3.5" />
+                                    <span>Buat Grup</span>
                                 </button>
                             )}
                         </div>
-                        <ul className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
-                            {files.map((f, i) => (
-                                <li
-                                    key={`${f.name}-${f.size}-${i}`}
-                                    className="relative flex w-44 shrink-0 items-center gap-2 rounded-xl border border-border-subtle bg-surface p-1.5 pr-7"
+
+                        <div className="min-h-0 flex-1 divide-y divide-border-subtle overflow-y-auto">
+                            {allRooms.map((item) => {
+                                const selected = item.id === activeRoom.id;
+                                const itemSys = item.id === room.id;
+                                const last =
+                                    item.messages.length > 0
+                                        ? item.messages[item.messages.length - 1]
+                                        : null;
+                                const preview = last
+                                    ? `${last.is_mine ? "Anda: " : `${last.sender_name}: `}${last.message}`
+                                    : item.description || "Belum ada pesan";
+
+                                return (
+                                    <button
+                                        key={item.id}
+                                        type="button"
+                                        onClick={() => selectRoom(item)}
+                                        className={`flex w-full items-start gap-2.5 px-3.5 py-3 text-left transition-colors ${
+                                            selected
+                                                ? "border-l-[3px] border-l-navy bg-indigo-50/75"
+                                                : "hover:bg-surface-muted/60"
+                                        }`}
+                                    >
+                                        <span
+                                            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                                                itemSys
+                                                    ? "bg-indigo-100 text-navy"
+                                                    : "bg-sky-100 text-sky-800"
+                                            }`}
+                                        >
+                                            <Users className="h-4 w-4" />
+                                        </span>
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-center justify-between gap-1.5">
+                                                <p className="flex min-w-0 items-center gap-1 text-xs font-semibold text-text-primary">
+                                                    {itemSys && (
+                                                        <Lock className="h-3 w-3 shrink-0 text-navy" />
+                                                    )}
+                                                    <span className="truncate">
+                                                        {item.title}
+                                                    </span>
+                                                </p>
+                                                {last && (
+                                                    <span className="tabular-nums shrink-0 text-[10px] text-text-muted">
+                                                        {formatClock(
+                                                            last.created_at,
+                                                        )}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <p className="mt-0.5 truncate text-[11px] text-text-muted">
+                                                {itemSys
+                                                    ? `Semua tim · ${memberCount} akun`
+                                                    : `Grup · ${item.member_count ?? 0} anggota`}
+                                            </p>
+                                            <div className="mt-0.5 flex items-center justify-between gap-1.5">
+                                                <p className="truncate text-[11px] text-text-primary/80">
+                                                    {preview}
+                                                </p>
+                                                {item.unread_count > 0 && (
+                                                    <span className="tabular-nums inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded-full bg-navy px-1 text-[10px] font-semibold text-white">
+                                                        {item.unread_count}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </aside>
+                )}
+
+                <section
+                    onDragOver={(e) => {
+                        e.preventDefault();
+                        if (!draggingFile) setDraggingFile(true);
+                    }}
+                    onDragLeave={(e) => {
+                        if (
+                            !e.currentTarget.contains(e.relatedTarget as Node)
+                        ) {
+                            setDraggingFile(false);
+                        }
+                    }}
+                    onDrop={(e) => {
+                        e.preventDefault();
+                        setDraggingFile(false);
+                        handlePickedFiles(Array.from(e.dataTransfer.files ?? []));
+                    }}
+                    className={`relative min-h-0 flex-1 flex-col overflow-hidden bg-[#F3F5F9] ${
+                        showSidebar && !mobileChatOpen ? "hidden lg:flex" : "flex"
+                    }`}
+                >
+                    {draggingFile && (
+                        <div className="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-navy bg-indigo-50/90 text-center">
+                            <Paperclip className="mb-2 h-7 w-7 text-navy" />
+                            <p className="text-sm font-semibold text-navy">
+                                Lepaskan file di sini
+                            </p>
+                            <p className="text-xs text-text-muted">
+                                Sampai {MAX_FILES} file. File maks. {DOC_MAX_MB}{" "}
+                                MB, video maks. {VIDEO_MAX_MB} MB
+                            </p>
+                        </div>
+                    )}
+
+                    {/* Header ruang aktif */}
+                    <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-surface px-4 py-3">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                            {showSidebar && (
+                                <button
+                                    type="button"
+                                    onClick={() => setMobileChatOpen(false)}
+                                    aria-label="Kembali ke daftar grup"
+                                    className="rounded-xl border border-border-subtle p-1.5 text-text-primary hover:bg-surface-muted lg:hidden"
                                 >
-                                    {filePreviewUrls[i] ? (
-                                        <img
-                                            src={filePreviewUrls[i] ?? ""}
-                                            alt={f.name}
-                                            className="h-9 w-9 shrink-0 rounded-lg object-cover"
-                                        />
+                                    <ArrowLeft className="h-4 w-4" />
+                                </button>
+                            )}
+                            <span
+                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                                    isSystemRoom
+                                        ? "bg-indigo-100 text-navy"
+                                        : "bg-sky-100 text-sky-800"
+                                }`}
+                            >
+                                <Users className="h-4 w-4" />
+                            </span>
+                            <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <h1 className="truncate text-sm font-semibold text-text-primary">
+                                        {activeRoom.title}
+                                    </h1>
+                                    {isSystemRoom ? (
+                                        <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-navy">
+                                            <Lock className="h-3 w-3" />
+                                            Permanen · Anti-Hapus
+                                        </span>
                                     ) : (
-                                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-navy">
-                                            {isVideoFile(f) ? (
-                                                <Film className="h-4 w-4" />
-                                            ) : (
-                                                <FileText className="h-4 w-4" />
-                                            )}
+                                        <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
+                                            Grup · {activeRoom.member_count ?? 0}{" "}
+                                            anggota
                                         </span>
                                     )}
-                                    <span className="min-w-0">
-                                        <span className="block truncate text-[11px] font-semibold text-text-primary">
-                                            {f.name}
-                                        </span>
-                                        <span className="block text-[11px] text-text-muted">
-                                            {formatBytes(f.size)}
-                                        </span>
+                                    <span
+                                        title={liveClockWib}
+                                        className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800"
+                                    >
+                                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                                        Live WIB
                                     </span>
-                                    {!sending && (
+                                </div>
+                                <p className="line-clamp-1 text-[11px] text-text-muted">
+                                    {isSystemRoom
+                                        ? `Owner, Admin & Karyawan (${memberCount} akun aktif) · Pengirim dapat hapus pesannya sendiri`
+                                        : `Grup Tim (dibuat Admin) · ${(activeRoom.recipients ?? []).map((r) => r.name).join(", ") || `${activeRoom.member_count ?? 0} anggota`}`}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex w-full flex-wrap items-center justify-end gap-1.5 sm:w-auto">
+                            {canCreateGroup && !isSystemRoom && (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setGroupModal({
+                                                mode: "edit",
+                                                group: activeRoom,
+                                            })
+                                        }
+                                        className="inline-flex h-8 items-center gap-1 rounded-xl border border-border-subtle bg-surface px-2.5 text-[11px] font-semibold text-text-primary hover:bg-surface-muted"
+                                    >
+                                        <Pencil className="h-3 w-3" />
+                                        <span>Edit Grup</span>
+                                    </button>
+                                    {confirmDeleteGroupId === activeRoom.id ? (
+                                        <span className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-rose-600 px-2.5 text-[11px] font-semibold text-white">
+                                            <span>Hapus grup?</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    router.delete(
+                                                        `/update-tim/groups/${activeRoom.id}`,
+                                                        {
+                                                            onSuccess: () => {
+                                                                setConfirmDeleteGroupId(
+                                                                    null,
+                                                                );
+                                                                setActiveRoomId(
+                                                                    room.id,
+                                                                );
+                                                            },
+                                                        },
+                                                    );
+                                                }}
+                                                className="underline"
+                                            >
+                                                Ya
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setConfirmDeleteGroupId(null)
+                                                }
+                                            >
+                                                Batal
+                                            </button>
+                                        </span>
+                                    ) : (
                                         <button
                                             type="button"
                                             onClick={() =>
-                                                setFiles((prev) =>
-                                                    prev.filter(
-                                                        (_, idx) => idx !== i,
+                                                setConfirmDeleteGroupId(
+                                                    activeRoom.id,
+                                                )
+                                            }
+                                            className="inline-flex h-8 items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100"
+                                        >
+                                            <Trash2 className="h-3 w-3" />
+                                            <span>Hapus</span>
+                                        </button>
+                                    )}
+                                </>
+                            )}
+
+                            <div className="relative w-full sm:w-56">
+                                <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+                                <input
+                                    type="search"
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    placeholder="Cari update di ruang ini..."
+                                    className="h-8 w-full rounded-xl border border-border-subtle bg-surface-muted/60 pr-3 pl-8 text-xs text-text-primary outline-none focus:border-navy focus:bg-surface"
+                                />
+                            </div>
+                        </div>
+                    </header>
+
+                    {/* Area pesan */}
+                    <div
+                        onScroll={(e) => {
+                            const el = e.currentTarget;
+                            nearBottomRef.current =
+                                el.scrollHeight -
+                                    el.scrollTop -
+                                    el.clientHeight <
+                                110;
+                        }}
+                        className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5 sm:p-4"
+                        style={{
+                            backgroundImage:
+                                "radial-gradient(#DFE3EC 1px, transparent 1px)",
+                            backgroundSize: "18px 18px",
+                        }}
+                    >
+                        <div className="mx-auto max-w-xl rounded-2xl border border-indigo-200/80 bg-white/95 px-4 py-2.5 text-center shadow-2xs">
+                            <p className="text-xs font-semibold text-text-primary">
+                                {isSystemRoom
+                                    ? "Ruang Update Terbaru Semua Tim"
+                                    : activeRoom.title}
+                            </p>
+                            {activeRoom.description && (
+                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                    {activeRoom.description}
+                                </p>
+                            )}
+                        </div>
+
+                        {visibleMessages.length === 0 ? (
+                            <div className="py-8 text-center text-xs text-text-muted">
+                                {search.trim()
+                                    ? "Tidak ada pesan yang cocok dengan pencarian."
+                                    : "Belum ada update. Kirim update terbaru di bawah."}
+                            </div>
+                        ) : (
+                            visibleMessages.map((msg, idx) => {
+                                const curDateKey = getWibDateKey(
+                                    msg.created_at,
+                                );
+                                const prevDateKey =
+                                    idx > 0
+                                        ? getWibDateKey(
+                                              visibleMessages[idx - 1]
+                                                  .created_at,
+                                          )
+                                        : "";
+                                const showDateDivider =
+                                    Boolean(curDateKey) &&
+                                    curDateKey !== prevDateKey;
+                                const msgClock = formatClock(msg.created_at);
+                                const msgFullWib =
+                                    msg.created_full_label ||
+                                    formatFullDateTimeWib(msg.created_at);
+
+                                const menuNode = (
+                                    <MessageActionMenu
+                                        msg={msg}
+                                        isOpen={actionsMsgId === msg.id}
+                                        onToggleOpen={() => {
+                                            setConfirmDeleteId(null);
+                                            setActionsMsgId(
+                                                actionsMsgId === msg.id
+                                                    ? null
+                                                    : msg.id,
+                                            );
+                                        }}
+                                        onClose={() => {
+                                            setActionsMsgId(null);
+                                            setConfirmDeleteId(null);
+                                        }}
+                                        openUpward={
+                                            idx >= visibleMessages.length - 2
+                                        }
+                                        showReply={msg.id > 0}
+                                        showPromote={
+                                            msg.id > 0 &&
+                                            !msg.routed_task_id &&
+                                            categories.length > 0
+                                        }
+                                        showForward={false}
+                                        showDelete={
+                                            msg.id > 0 &&
+                                            Boolean(msg.can_delete)
+                                        }
+                                        confirmDelete={
+                                            confirmDeleteId === msg.id
+                                        }
+                                        onReply={() => {
+                                            setReplyTo(msg);
+                                            inputRef.current?.focus();
+                                        }}
+                                        onPromote={() =>
+                                            setPromoteMsgId(
+                                                promoteMsgId === msg.id
+                                                    ? null
+                                                    : msg.id,
+                                            )
+                                        }
+                                        onRequestDelete={() =>
+                                            setConfirmDeleteId(msg.id)
+                                        }
+                                        onConfirmDelete={() =>
+                                            deleteMessage(msg.id)
+                                        }
+                                        onCancelDelete={() =>
+                                            setConfirmDeleteId(null)
+                                        }
+                                    />
+                                );
+
+                                return (
+                                    <Fragment key={msg.id}>
+                                        {showDateDivider && (
+                                            <div className="my-1 flex justify-center">
+                                                <span className="rounded-full border border-border-subtle bg-surface/95 px-3 py-0.5 text-[11px] font-semibold text-text-muted shadow-2xs">
+                                                    {formatChatDateDivider(
+                                                        curDateKey,
+                                                        todayDate,
+                                                    )}
+                                                </span>
+                                            </div>
+                                        )}
+                                        <div
+                                            className={`group flex items-end gap-1.5 ${
+                                                msg.is_mine
+                                                    ? "justify-end"
+                                                    : "justify-start"
+                                            }`}
+                                        >
+                                            {!msg.is_mine && (
+                                                <RolePersonAvatar
+                                                    variant={
+                                                        msg.sender_role ===
+                                                        "owner"
+                                                            ? "owner"
+                                                            : "karyawan"
+                                                    }
+                                                    avatarUrl={
+                                                        msg.sender_avatar_url
+                                                    }
+                                                    preset={
+                                                        msg.sender_avatar_preset
+                                                    }
+                                                    size="sm"
+                                                    title={`${msg.sender_name} (${msg.sender_role_label})`}
+                                                />
+                                            )}
+
+                                            {msg.is_mine && menuNode}
+
+                                            <div
+                                                className={`w-fit min-w-[92px] max-w-[85%] rounded-2xl px-3 py-2 text-xs shadow-2xs sm:max-w-[70%] ${
+                                                    msg.is_mine
+                                                        ? `${bubbleMine} rounded-br-sm`
+                                                        : "rounded-bl-sm border border-border-subtle bg-surface text-text-primary"
+                                                }`}
+                                            >
+                                                {msg.forwarded_from && (
+                                                    <p
+                                                        title={`Diteruskan dari ${msg.forwarded_from}`}
+                                                        className={`mb-1 flex items-center gap-1 text-[11px] italic ${
+                                                            msg.is_mine
+                                                                ? "text-white/80"
+                                                                : "text-text-muted"
+                                                        }`}
+                                                    >
+                                                        <Forward className="h-3 w-3 shrink-0" />
+                                                        <span className="max-w-[200px] truncate">
+                                                            Diteruskan ·{" "}
+                                                            {formatForwardedLabel(
+                                                                msg.forwarded_from,
+                                                            )}
+                                                        </span>
+                                                    </p>
+                                                )}
+
+                                                {!msg.is_mine && (
+                                                    <p className="mb-1 text-[11px] font-semibold text-text-muted">
+                                                        {msg.sender_name}{" "}
+                                                        <span className="font-normal">
+                                                            (
+                                                            {
+                                                                msg.sender_role_label
+                                                            }
+                                                            )
+                                                        </span>
+                                                    </p>
+                                                )}
+
+                                                {msg.reply_to && (
+                                                    <div
+                                                        className={`mb-1.5 rounded-lg border-l-2 px-2.5 py-1.5 text-[11px] ${
+                                                            msg.is_mine
+                                                                ? "border-white/70 bg-white/15 text-white"
+                                                                : "border-navy bg-surface-muted text-text-primary"
+                                                        }`}
+                                                    >
+                                                        <p className="font-semibold">
+                                                            {
+                                                                msg.reply_to
+                                                                    .sender_name
+                                                            }
+                                                        </p>
+                                                        <p className="line-clamp-2 opacity-85">
+                                                            {
+                                                                msg.reply_to
+                                                                    .excerpt
+                                                            }
+                                                        </p>
+                                                    </div>
+                                                )}
+
+                                                {msg.attachment_url && (
+                                                    <div className="mb-1.5">
+                                                        <AttachmentBlock
+                                                            msg={msg}
+                                                            mine={msg.is_mine}
+                                                            onZoom={(
+                                                                url,
+                                                                name,
+                                                            ) =>
+                                                                setLightbox({
+                                                                    url,
+                                                                    name,
+                                                                })
+                                                            }
+                                                        />
+                                                    </div>
+                                                )}
+
+                                                <RichMessage
+                                                    text={msg.message}
+                                                    tone={
+                                                        msg.is_mine
+                                                            ? "dark"
+                                                            : "light"
+                                                    }
+                                                />
+
+                                                {msg.routed_task_id ? (
+                                                    <a
+                                                        href={`/tasks?task=${msg.routed_task_id}`}
+                                                        className={`mt-1.5 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition ${
+                                                            msg.is_mine
+                                                                ? "border-white/35 bg-white/15 text-white hover:bg-white/25"
+                                                                : "border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"
+                                                        }`}
+                                                    >
+                                                        Masuk NOT
+                                                        {msg.routed_category_label
+                                                            ? ` · ${msg.routed_category_label}`
+                                                            : ""}{" "}
+                                                        → Buka di NOT
+                                                    </a>
+                                                ) : null}
+
+                                                <div
+                                                    className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${
+                                                        msg.is_mine
+                                                            ? "text-white/75"
+                                                            : "text-text-muted"
+                                                    }`}
+                                                >
+                                                    <span
+                                                        title={msgFullWib}
+                                                        className="tabular-nums"
+                                                    >
+                                                        {msgClock
+                                                            ? `${msgClock} WIB`
+                                                            : ""}
+                                                    </span>
+                                                    {msg.is_mine &&
+                                                        (msg.id > 0 ? (
+                                                            <CheckCheck className="h-3.5 w-3.5" />
+                                                        ) : (
+                                                            <Check className="h-3.5 w-3.5 opacity-75" />
+                                                        ))}
+                                                </div>
+
+                                                {promoteMsgId === msg.id && (
+                                                    <div className="mt-2 space-y-1.5 rounded-xl border border-amber-200 bg-amber-50 p-2 text-[11px] text-slate-900">
+                                                        <p className="font-bold text-amber-950">
+                                                            Masukkan pesan ini
+                                                            ke NOT:
+                                                        </p>
+                                                        <div className="flex flex-wrap gap-1.5">
+                                                            <select
+                                                                value={
+                                                                    promoteCategory
+                                                                }
+                                                                onChange={(e) =>
+                                                                    setPromoteCategory(
+                                                                        e.target
+                                                                            .value,
+                                                                    )
+                                                                }
+                                                                className="rounded-lg border border-amber-300 bg-white px-2 py-1 text-[11px] font-semibold"
+                                                            >
+                                                                {categories.map(
+                                                                    (cat) => (
+                                                                        <option
+                                                                            key={
+                                                                                cat.value
+                                                                            }
+                                                                            value={
+                                                                                cat.value
+                                                                            }
+                                                                        >
+                                                                            {
+                                                                                cat.label
+                                                                            }
+                                                                        </option>
+                                                                    ),
+                                                                )}
+                                                            </select>
+                                                            <select
+                                                                value={
+                                                                    promotePriority
+                                                                }
+                                                                onChange={(e) =>
+                                                                    setPromotePriority(
+                                                                        e.target
+                                                                            .value as
+                                                                            | "normal"
+                                                                            | "high"
+                                                                            | "urgent",
+                                                                    )
+                                                                }
+                                                                className="rounded-lg border border-amber-300 bg-white px-2 py-1 text-[11px] font-semibold"
+                                                            >
+                                                                <option value="urgent">
+                                                                    Urgen /
+                                                                    Mendesak
+                                                                </option>
+                                                                <option value="high">
+                                                                    Prioritas
+                                                                    Tinggi
+                                                                </option>
+                                                                <option value="normal">
+                                                                    Normal
+                                                                </option>
+                                                            </select>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    promoteMessage(
+                                                                        msg.id,
+                                                                    )
+                                                                }
+                                                                className="rounded-lg bg-navy px-2.5 py-1 font-semibold text-white"
+                                                            >
+                                                                Kirim ke NOT
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            {!msg.is_mine && menuNode}
+                                        </div>
+                                    </Fragment>
+                                );
+                            })
+                        )}
+
+                        <div ref={chatEndRef} />
+                    </div>
+
+                    {replyTo && (
+                        <div className="flex items-center justify-between gap-2 border-t border-indigo-200 bg-indigo-50/75 px-3.5 py-2 text-xs">
+                            <div className="min-w-0 border-l-2 border-navy pl-2.5">
+                                <p className="flex items-center gap-1 font-semibold text-navy">
+                                    <Reply className="h-3 w-3 shrink-0" />
+                                    Membalas {replyTo.sender_name}
+                                </p>
+                                <p className="line-clamp-2 text-[11px] text-text-muted sm:truncate">
+                                    {replyTo.message ||
+                                        replyTo.attachment_name ||
+                                        "Lampiran"}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setReplyTo(null)}
+                                aria-label="Batalkan balasan"
+                                className="shrink-0 rounded-lg p-1 text-text-muted hover:bg-surface hover:text-text-primary"
+                            >
+                                <X className="h-3.5 w-3.5" />
+                            </button>
+                        </div>
+                    )}
+
+                    {(fileNotice || errors.attachment || errors.message) && (
+                        <div className="border-t border-rose-200 bg-rose-50 px-3.5 py-2 text-[11px] font-semibold text-rose-700">
+                            {fileNotice || errors.attachment || errors.message}
+                        </div>
+                    )}
+
+                    {uploadPct !== null && uploadStep && (
+                        <div className="flex items-center gap-3 border-t border-border-subtle bg-surface px-3.5 py-2.5">
+                            <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2 text-[11px]">
+                                    <span className="truncate font-semibold text-text-primary">
+                                        {uploadStep.total > 1
+                                            ? `File ${uploadStep.index} dari ${uploadStep.total} · `
+                                            : ""}
+                                        {uploadPct >= 100
+                                            ? "Menyimpan di server..."
+                                            : `Mengirim ${uploadStep.video ? "video" : uploadStep.name}...`}
+                                    </span>
+                                    <span className="tabular-nums font-semibold text-text-muted">
+                                        {uploadPct}%
+                                    </span>
+                                </div>
+                                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-muted">
+                                    <div
+                                        className="h-full rounded-full bg-navy transition-[width]"
+                                        style={{ width: `${uploadPct}%` }}
+                                    />
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    cancelledRef.current = true;
+                                    cancelUploadRef.current?.cancel();
+                                }}
+                                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                            >
+                                <X className="h-3.5 w-3.5" />
+                                Batal
+                            </button>
+                        </div>
+                    )}
+
+                    {files.length > 0 && (
+                        <div className="border-t border-border-subtle bg-surface-muted/70 px-3.5 py-2">
+                            <div className="mb-1.5 flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-semibold text-text-muted">
+                                    {files.length} file siap dikirim
+                                </span>
+                                {!sending && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setFiles([]);
+                                            setFileNotice(null);
+                                            if (fileInputRef.current) {
+                                                fileInputRef.current.value = "";
+                                            }
+                                        }}
+                                        className="rounded-lg px-2 py-1 text-[11px] font-semibold text-text-muted hover:bg-surface hover:text-rose-600"
+                                    >
+                                        Hapus antrean
+                                    </button>
+                                )}
+                            </div>
+                            <ul className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
+                                {files.map((f, i) => (
+                                    <li
+                                        key={`${f.name}-${f.size}-${i}`}
+                                        className="relative flex w-44 shrink-0 items-center gap-2 rounded-xl border border-border-subtle bg-surface p-1.5 pr-7"
+                                    >
+                                        {filePreviewUrls[i] ? (
+                                            <img
+                                                src={filePreviewUrls[i]!}
+                                                alt={f.name}
+                                                className="h-9 w-9 shrink-0 rounded-lg object-cover"
+                                            />
+                                        ) : (
+                                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-navy">
+                                                {isVideoFile(f) ? (
+                                                    <Film className="h-4 w-4" />
+                                                ) : (
+                                                    <FileText className="h-4 w-4" />
+                                                )}
+                                            </div>
+                                        )}
+                                        <div className="min-w-0">
+                                            <p className="truncate text-[11px] font-semibold text-text-primary">
+                                                {f.name}
+                                            </p>
+                                            <p className="text-[10px] text-text-muted">
+                                                {formatBytes(f.size)}
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setFiles(
+                                                    files.filter(
+                                                        (_, j) => j !== i,
                                                     ),
                                                 )
                                             }
                                             aria-label={`Hapus ${f.name}`}
-                                            className="absolute top-1 right-1 rounded-md p-0.5 text-text-muted hover:bg-surface-muted hover:text-rose-600"
+                                            className="absolute top-1 right-1 rounded-md p-1 text-text-muted hover:bg-rose-50 hover:text-rose-600"
                                         >
-                                            <X className="h-3.5 w-3.5" />
+                                            <X className="h-3 w-3" />
                                         </button>
-                                    )}
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
-                )}
-
-                {draftVideos.length > 0 && (
-                    <div className="border-t border-border-subtle bg-surface-muted/60 px-3.5 py-2.5">
-                        <div className="no-scrollbar flex gap-2 overflow-x-auto">
-                            {draftVideos.map((v) => (
-                                <VideoCard key={v.url} video={v} compact />
-                            ))}
+                                    </li>
+                                ))}
+                            </ul>
                         </div>
-                    </div>
-                )}
-                {draftVideos.length === 0 && draftHasShortTikTok && (
-                    <div className="border-t border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-[11px] text-text-muted">
-                        Link pendek TikTok terdeteksi. Videonya disiapkan
-                        otomatis setelah pesan dikirim.
-                    </div>
-                )}
+                    )}
 
-                {categories.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1.5 border-t border-indigo-200/70 bg-indigo-50/40 px-3 py-1.5 text-[11px]">
-                        <span className="font-semibold text-navy">
-                            Instruksi ke Bagian:
-                        </span>
-                        {(
-                            [
-                                ["none", "Chat Biasa"],
-                                ["today", "+ Masuk NOT"],
-                            ] as const
-                        ).map(([val, lbl]) => (
-                            <button
-                                key={val}
-                                type="button"
-                                onClick={() => setPermScope(val)}
-                                className={`rounded-lg border px-2 py-0.5 font-semibold transition ${
-                                    (val === "none" && permScope === "none") ||
-                                    (val !== "none" && permScope !== "none")
-                                        ? "border-navy bg-navy text-white"
-                                        : "border-border-subtle bg-surface text-text-muted hover:text-text-primary"
-                                }`}
-                            >
-                                {lbl}
-                            </button>
-                        ))}
-                        {permScope !== "none" && (
-                            <>
-                                <select
-                                    value={permCategory}
-                                    onChange={(e) =>
-                                        setPermCategory(e.target.value)
-                                    }
-                                    aria-label="Masuk ke bagian"
-                                    className="h-6 rounded-lg border border-navy/30 bg-surface px-2 text-[11px] font-semibold text-text-primary outline-none"
-                                >
-                                    {categories.map((cat) => (
-                                        <option
-                                            key={cat.value}
-                                            value={cat.value}
-                                        >
-                                            Masuk: {cat.label}
-                                        </option>
-                                    ))}
-                                </select>
+                    {draftVideos.length > 0 && (
+                        <div className="border-t border-border-subtle bg-surface-muted/70 px-3.5 py-2">
+                            <p className="mb-1.5 text-[11px] font-semibold text-text-muted">
+                                Pratinjau video yang akan dikirim (
+                                {draftVideos.length}):
+                            </p>
+                            <div className="grid max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
+                                {draftVideos.slice(0, 2).map((video) => (
+                                    <VideoCard
+                                        key={video.url}
+                                        video={video}
+                                    />
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                    {draftVideos.length === 0 && draftHasShortTikTok && (
+                        <div className="border-t border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-[11px] text-text-muted">
+                            Link pendek TikTok terdeteksi. Videonya disiapkan
+                            otomatis setelah pesan dikirim.
+                        </div>
+                    )}
+
+                    {isSystemRoom && categories.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 border-t border-indigo-200/70 bg-indigo-50/40 px-3 py-1.5 text-[11px]">
+                            <span className="font-semibold text-navy">
+                                Instruksi ke Bagian:
+                            </span>
+                            {(
+                                [
+                                    ["none", "Chat Biasa"],
+                                    ["today", "+ Masuk NOT"],
+                                ] as const
+                            ).map(([val, lbl]) => (
                                 <button
+                                    key={val}
                                     type="button"
-                                    onClick={() =>
-                                        setPermPriority((p) =>
-                                            p === "urgent"
-                                                ? "normal"
-                                                : "urgent",
-                                        )
-                                    }
-                                    className={`h-6 rounded-lg border px-2 font-semibold transition ${
-                                        permPriority === "urgent"
-                                            ? "border-rose-600 bg-rose-600 text-white"
-                                            : "border-border-subtle bg-surface text-text-muted hover:text-rose-700"
+                                    onClick={() => setPermScope(val)}
+                                    className={`rounded-lg border px-2 py-0.5 font-semibold transition ${
+                                        (val === "none" &&
+                                            permScope === "none") ||
+                                        (val !== "none" &&
+                                            permScope !== "none")
+                                            ? "border-navy bg-navy text-white"
+                                            : "border-border-subtle bg-surface text-text-muted hover:text-text-primary"
                                     }`}
                                 >
-                                    {permPriority === "urgent"
-                                        ? "Urgen"
-                                        : "Normal"}
+                                    {lbl}
                                 </button>
-                            </>
-                        )}
-                    </div>
-                )}
+                            ))}
+                            {permScope !== "none" && (
+                                <>
+                                    <select
+                                        value={permCategory}
+                                        onChange={(e) =>
+                                            setPermCategory(e.target.value)
+                                        }
+                                        aria-label="Masuk ke bagian"
+                                        className="h-6 rounded-lg border border-navy/30 bg-surface px-2 text-[11px] font-semibold text-text-primary outline-none"
+                                    >
+                                        {categories.map((cat) => (
+                                            <option
+                                                key={cat.value}
+                                                value={cat.value}
+                                            >
+                                                Masuk: {cat.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setPermPriority((p) =>
+                                                p === "urgent"
+                                                    ? "normal"
+                                                    : "urgent",
+                                            )
+                                        }
+                                        className={`h-6 rounded-lg border px-2 font-semibold transition ${
+                                            permPriority === "urgent"
+                                                ? "border-rose-600 bg-rose-600 text-white"
+                                                : "border-border-subtle bg-surface text-text-muted hover:text-rose-700"
+                                        }`}
+                                    >
+                                        {permPriority === "urgent"
+                                            ? "Urgen"
+                                            : "Normal"}
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    )}
 
-                <form
-                    onSubmit={submit}
-                    className="flex flex-col gap-2 border-t border-border-subtle bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3"
-                >
-                    <input
-                        ref={fileInputRef}
-                        type="file"
-                        multiple
-                        className="hidden"
-                        onChange={(e) =>
-                            handlePickedFiles(Array.from(e.target.files ?? []))
-                        }
-                    />
-                    <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
-                        <button
-                            type="button"
-                            onClick={() => setCameraOpen(true)}
-                            className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-teal-200 bg-teal-50/80 px-2.5 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 sm:h-[38px]"
-                        >
-                            <Camera className="h-3.5 w-3.5" />
-                            <span>Kamera</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => fileInputRef.current?.click()}
-                            title="Pilih banyak foto, video, atau dokumen sekaligus (maks. 20 file)"
-                            className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
-                        >
-                            <Paperclip className="h-3.5 w-3.5" />
-                            <span>Foto / Video</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                const next = !isDailyNote;
-                                setIsDailyNote(next);
-                                if (next && permScope === "none") {
-                                    setPermScope("today");
-                                } else if (!next) {
-                                    setPermScope("none");
-                                }
-                            }}
-                            title="Tandai pesan urgen agar masuk ke bagian NOT & Note"
-                            aria-pressed={isDailyNote || permScope !== "none"}
-                            className={`inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold sm:h-[38px] ${
-                                isDailyNote || permScope !== "none"
-                                    ? "border-amber-400 bg-amber-50 text-amber-900"
-                                    : "border-border-subtle bg-surface-muted/60 text-text-muted hover:text-text-primary"
-                            }`}
-                        >
-                            <StickyNote className="h-3.5 w-3.5" />
-                            <span>NOT</span>
-                        </button>
-                    </div>
-
-                    <div className="flex min-w-0 flex-1 items-end gap-1.5">
-                        <textarea
-                            ref={inputRef}
-                            rows={1}
-                            value={draft}
-                            onChange={(e) => setDraft(e.target.value)}
-                            onPaste={(e) => {
-                                const pasted = Array.from(
-                                    e.clipboardData?.files ?? [],
-                                );
-                                if (pasted.length > 0) {
-                                    e.preventDefault();
-                                    handlePickedFiles(pasted);
-                                }
-                            }}
-                            onKeyDown={(e) => {
-                                if (e.key === "Enter" && !e.shiftKey) {
-                                    e.preventDefault();
-                                    submit();
-                                }
-                            }}
-                            placeholder="Tulis update terbaru untuk semua tim..."
-                            className="max-h-28 min-h-[38px] min-w-0 flex-1 resize-none rounded-2xl border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-xs text-text-primary outline-none focus:border-navy focus:bg-surface"
+                    <form
+                        onSubmit={submit}
+                        className="flex flex-col gap-2 border-t border-border-subtle bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3"
+                    >
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            multiple
+                            className="hidden"
+                            onChange={(e) =>
+                                handlePickedFiles(
+                                    Array.from(e.target.files ?? []),
+                                )
+                            }
                         />
+                        <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => setCameraOpen(true)}
+                                className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-teal-200 bg-teal-50/80 px-2.5 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 sm:h-[38px]"
+                            >
+                                <Camera className="h-3.5 w-3.5" />
+                                <span>Kamera</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => fileInputRef.current?.click()}
+                                title="Pilih banyak foto, video, atau dokumen sekaligus (maks. 20 file)"
+                                className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
+                            >
+                                <Paperclip className="h-3.5 w-3.5" />
+                                <span>Foto / Video</span>
+                            </button>
+                            {isSystemRoom && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const next = !isDailyNote;
+                                        setIsDailyNote(next);
+                                        if (next && permScope === "none") {
+                                            setPermScope("today");
+                                        } else if (!next) {
+                                            setPermScope("none");
+                                        }
+                                    }}
+                                    title="Tandai pesan urgen agar masuk ke bagian NOT & Note"
+                                    aria-pressed={
+                                        isDailyNote || permScope !== "none"
+                                    }
+                                    className={`inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold sm:h-[38px] ${
+                                        isDailyNote || permScope !== "none"
+                                            ? "border-amber-400 bg-amber-50 text-amber-900"
+                                            : "border-border-subtle bg-surface-muted/60 text-text-muted hover:text-text-primary"
+                                    }`}
+                                >
+                                    <StickyNote className="h-3.5 w-3.5" />
+                                    <span>NOT</span>
+                                </button>
+                            )}
+                        </div>
 
-                        <button
-                            type="submit"
-                            disabled={!draft.trim() && files.length === 0}
-                            className={`inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-2xl px-3.5 text-xs font-semibold text-white disabled:opacity-50 sm:px-4 ${accentBg}`}
-                        >
-                            <Send className="h-3.5 w-3.5" />
-                            <span>
-                                Kirim
-                                <span className="hidden sm:inline">
-                                    {" "}
-                                    Update
+                        <div className="flex min-w-0 flex-1 items-end gap-1.5">
+                            <textarea
+                                ref={inputRef}
+                                rows={1}
+                                value={draft}
+                                onChange={(e) => setDraft(e.target.value)}
+                                onPaste={(e) => {
+                                    const pasted = Array.from(
+                                        e.clipboardData?.files ?? [],
+                                    );
+                                    if (pasted.length > 0) {
+                                        e.preventDefault();
+                                        handlePickedFiles(pasted);
+                                    }
+                                }}
+                                onKeyDown={(e) => {
+                                    if (e.key === "Enter" && !e.shiftKey) {
+                                        e.preventDefault();
+                                        submit();
+                                    }
+                                }}
+                                placeholder={
+                                    isSystemRoom
+                                        ? "Tulis update terbaru untuk semua tim..."
+                                        : `Kirim pesan ke ${activeRoom.title}...`
+                                }
+                                className="max-h-28 min-h-[38px] min-w-0 flex-1 resize-none rounded-2xl border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-xs text-text-primary outline-none focus:border-navy focus:bg-surface"
+                            />
+
+                            <button
+                                type="submit"
+                                disabled={!draft.trim() && files.length === 0}
+                                className={`inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-2xl px-3.5 text-xs font-semibold text-white disabled:opacity-50 sm:px-4 ${accentBg}`}
+                            >
+                                <Send className="h-3.5 w-3.5" />
+                                <span>
+                                    Kirim
+                                    <span className="hidden sm:inline">
+                                        {" "}
+                                        Update
+                                    </span>
                                 </span>
-                            </span>
-                        </button>
-                    </div>
-                </form>
-            </section>
+                            </button>
+                        </div>
+                    </form>
+                </section>
+            </div>
 
             {lightbox && (
                 <div
@@ -1229,6 +1633,220 @@ export default function TeamUpdateChatPage({
                 onCapture={(f) => handlePickedFiles([f])}
                 onCaptureMany={(picked) => handlePickedFiles(picked)}
             />
+
+            {canCreateGroup && groupModal && (
+                <GroupFormModal
+                    mode={groupModal.mode}
+                    group={groupModal.group}
+                    members={groupMembers}
+                    onClose={() => setGroupModal(null)}
+                />
+            )}
         </CrmLayout>
+    );
+}
+
+function GroupFormModal({
+    mode,
+    group,
+    members,
+    onClose,
+}: {
+    mode: "create" | "edit";
+    group?: TaskRow;
+    members: QuickAssigneeOption[];
+    onClose: () => void;
+}) {
+    const [search, setSearch] = useState("");
+    const form = useForm({
+        name: mode === "edit" && group ? group.title : "",
+        description: mode === "edit" && group ? (group.description ?? "") : "",
+        member_ids:
+            mode === "edit" && group
+                ? (group.recipients ?? []).map((r) => r.id)
+                : ([] as number[]),
+    });
+
+    const q = search.trim().toLowerCase();
+    const filtered = q
+        ? members.filter(
+              (m) =>
+                  m.name.toLowerCase().includes(q) ||
+                  m.role_label.toLowerCase().includes(q),
+          )
+        : members;
+
+    const toggleMember = (id: number) => {
+        form.setData(
+            "member_ids",
+            form.data.member_ids.includes(id)
+                ? form.data.member_ids.filter((v) => v !== id)
+                : [...form.data.member_ids, id],
+        );
+    };
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (mode === "edit" && group) {
+            form.patch(`/update-tim/groups/${group.id}`, {
+                onSuccess: () => onClose(),
+            });
+        } else {
+            form.post("/update-tim/groups", {
+                onSuccess: () => onClose(),
+            });
+        }
+    };
+
+    return (
+        <SidePanel
+            title={mode === "edit" ? "Edit Grup Chat" : "Buat Grup Baru"}
+            description="Khusus Administrator. Anggota yang dipilih dapat langsung berdiskusi dan membuat NOT dari pesan grup."
+            onClose={onClose}
+        >
+            <form onSubmit={submit} className="space-y-4">
+                <div>
+                    <label
+                        htmlFor="group-name-input"
+                        className="mb-1 block text-xs font-semibold text-text-primary"
+                    >
+                        Nama Grup *
+                    </label>
+                    <input
+                        id="group-name-input"
+                        type="text"
+                        required
+                        autoFocus
+                        value={form.data.name}
+                        onChange={(e) => form.setData("name", e.target.value)}
+                        placeholder="Misal: Tim Gudang & Event"
+                        className="h-9 w-full rounded-xl border border-border-subtle px-3 text-xs outline-none focus:border-navy"
+                    />
+                    {form.errors.name && (
+                        <p className="mt-1 text-[11px] text-rose-600">
+                            {form.errors.name}
+                        </p>
+                    )}
+                </div>
+
+                {mode === "create" && (
+                    <div>
+                        <label
+                            htmlFor="group-desc-input"
+                            className="mb-1 block text-xs font-semibold text-text-primary"
+                        >
+                            Keterangan Grup (opsional)
+                        </label>
+                        <input
+                            id="group-desc-input"
+                            type="text"
+                            value={form.data.description}
+                            onChange={(e) =>
+                                form.setData("description", e.target.value)
+                            }
+                            placeholder="Topik singkat atau tujuan grup..."
+                            className="h-9 w-full rounded-xl border border-border-subtle px-3 text-xs outline-none focus:border-navy"
+                        />
+                    </div>
+                )}
+
+                <div>
+                    <div className="mb-1.5 flex items-center justify-between">
+                        <span className="text-xs font-semibold text-text-primary">
+                            Pilih Anggota ({form.data.member_ids.length} dipilih)
+                        </span>
+                    </div>
+                    <div className="relative mb-2">
+                        <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+                        <input
+                            type="search"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="Cari nama atau peran..."
+                            className="h-8 w-full rounded-lg border border-border-subtle bg-surface-muted/60 pr-2.5 pl-8 text-xs outline-none focus:border-navy focus:bg-surface"
+                        />
+                    </div>
+                    <ul className="max-h-60 divide-y divide-border-subtle overflow-y-auto rounded-xl border border-border-subtle">
+                        {filtered.map((m) => {
+                            const checked = form.data.member_ids.includes(m.id);
+                            return (
+                                <li key={m.id}>
+                                    <button
+                                        type="button"
+                                        onClick={() => toggleMember(m.id)}
+                                        className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs ${
+                                            checked
+                                                ? "bg-indigo-50/70"
+                                                : "hover:bg-surface-muted/60"
+                                        }`}
+                                    >
+                                        <RolePersonAvatar
+                                            variant={
+                                                m.role_label === "Owner"
+                                                    ? "owner"
+                                                    : "karyawan"
+                                            }
+                                            avatarUrl={m.avatar_url}
+                                            preset={m.avatar_preset}
+                                            size="sm"
+                                        />
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block truncate font-semibold text-text-primary">
+                                                {m.name}
+                                            </span>
+                                            <span className="block text-[11px] text-text-muted">
+                                                {m.role_label}
+                                            </span>
+                                        </span>
+                                        <span
+                                            aria-hidden
+                                            className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border ${
+                                                checked
+                                                    ? "border-navy bg-navy text-white"
+                                                    : "border-border-subtle bg-surface"
+                                            }`}
+                                        >
+                                            {checked && (
+                                                <Check className="h-3 w-3" />
+                                            )}
+                                        </span>
+                                    </button>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                    {form.errors.member_ids && (
+                        <p className="mt-1 text-[11px] text-rose-600">
+                            {form.errors.member_ids}
+                        </p>
+                    )}
+                </div>
+
+                <div className="flex items-center justify-end gap-2 border-t border-border-subtle pt-3">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="h-9 rounded-xl border border-border-subtle px-3.5 text-xs font-semibold text-text-muted hover:text-text-primary"
+                    >
+                        Batal
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={
+                            form.processing ||
+                            !form.data.name.trim() ||
+                            form.data.member_ids.length === 0
+                        }
+                        className="h-9 rounded-xl bg-navy px-4 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-50"
+                    >
+                        {form.processing
+                            ? "Menyimpan..."
+                            : mode === "edit"
+                              ? "Simpan Perubahan"
+                              : "Buat Grup"}
+                    </button>
+                </div>
+            </form>
+        </SidePanel>
     );
 }

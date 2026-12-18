@@ -24,7 +24,7 @@ class User extends Authenticatable
      * @var array<string, mixed>
      */
     protected $attributes = [
-        'role' => UserRole::Administrator->value,
+        'role' => UserRole::Karyawan->value,
         'is_active' => true,
     ];
 
