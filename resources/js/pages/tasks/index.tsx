@@ -94,6 +94,11 @@ import {
     isStaffNavigablePath,
     RolePersonAvatar,
 } from "@/components/owner-note-widgets";
+import {
+    buildOptimisticMessages,
+    mergeChatMessages,
+    postInstantFormData,
+} from "@/lib/instant-chat";
 import type {
     QuickAssigneeOption,
     SharedProps,
@@ -311,6 +316,12 @@ export default function TasksIndex() {
     } | null>(null);
     const [draggingFile, setDraggingFile] = useState(false);
     const [sending, setSending] = useState(false);
+    const [pendingMessages, setPendingMessages] = useState<
+        Record<number, TaskMessageRow[]>
+    >({});
+    const [confirmedMessages, setConfirmedMessages] = useState<
+        Record<number, TaskMessageRow[]>
+    >({});
     const [locallyReadMsgId, setLocallyReadMsgId] = useState<
         Record<number, number>
     >({});
@@ -389,7 +400,18 @@ export default function TasksIndex() {
         [allConversations, filteredTasks, activeId],
     );
 
-    const activeMessageCount = activeTask?.messages.length ?? 0;
+    const activeMessages = useMemo(
+        () =>
+            activeTask
+                ? mergeChatMessages(
+                      activeTask.messages,
+                      confirmedMessages[activeTask.id] ?? [],
+                      pendingMessages[activeTask.id] ?? [],
+                  )
+                : [],
+        [activeTask, confirmedMessages, pendingMessages],
+    );
+    const activeMessageCount = activeMessages.length;
 
     useEffect(() => {
         if (typeof window === "undefined") return;
@@ -752,7 +774,7 @@ export default function TasksIndex() {
      * File yang sudah terkirim dikeluarkan dari antrean, jadi bila dibatalkan
      * sisanya tetap terpilih dan bisa dikirim ulang.
      */
-    const sendQueue = (
+    const sendQueue = async (
         taskId: number,
         files: File[],
         text: string,
@@ -765,13 +787,19 @@ export default function TasksIndex() {
             instructionPriority?: "normal" | "urgent";
             batchKey?: string | null;
         },
+        tempIds: number[],
+        blobUrls: string[],
         index = 0,
         total = files.length,
-    ) => {
+    ): Promise<void> => {
         const totalBytes = files.reduce((s, f) => s + f.size, 0);
         const sendTogether = files.length > 1 && totalBytes <= 12 * 1024 * 1024;
         const batch = sendTogether ? files : files.slice(0, 1);
         const file = batch[0] ?? null;
+        const consumedCount = sendTogether ? batch.length : file ? 1 : 1;
+        const batchTempIds = tempIds.slice(0, consumedCount);
+        const restTempIds = tempIds.slice(consumedCount);
+
         if (file) {
             setUploadStep({
                 index: index + 1,
@@ -782,117 +810,170 @@ export default function TasksIndex() {
                 video: batch.some(isVideoFile),
             });
         }
-        let failed = false;
-        router.post(
-            `/tasks/${taskId}/messages`,
-            {
-                message: text,
-                ...(sendTogether
-                    ? { attachments: batch }
-                    : { attachment: file }),
-                is_proof: Boolean(file && opts.proof),
-                is_daily_note: opts.note,
-                reply_to_message_id:
-                    index === 0 ? (opts.replyToId ?? null) : null,
-                ...(opts.instructionScope && opts.instructionScope !== "none"
-                    ? {
-                          instruction_scope: opts.instructionScope,
-                          instruction_category:
-                              opts.instructionCategory ?? "operasional",
-                          instruction_priority:
-                              opts.instructionPriority ?? "normal",
-                          instruction_batch_key: opts.batchKey ?? null,
-                      }
-                    : {}),
-            },
-            {
-                forceFormData: Boolean(file),
-                preserveScroll: true,
-                preserveState: true,
-                ...uploadCallbacks(Boolean(file)),
-                onError: () => {
-                    failed = true;
-                },
-                onSuccess: () => {
-                    if (index === 0) {
-                        setDrafts((prev) => ({ ...prev, [taskId]: "" }));
-                        setMarkAsDailyNote((prev) => ({
-                            ...prev,
-                            [taskId]: false,
-                        }));
-                        setReplyingTo((prev) => ({
-                            ...prev,
-                            [taskId]: null,
-                        }));
-                    }
-                    setDraftFiles((prev) => ({
-                        ...prev,
-                        [taskId]: sendTogether
-                            ? []
-                            : (prev[taskId] ?? []).slice(1),
-                    }));
-                },
-                onFinish: () => {
-                    const rest = sendTogether ? [] : files.slice(1);
-                    if (!failed && !cancelledRef.current && rest.length > 0) {
-                        sendQueue(
-                            taskId,
-                            rest,
-                            "",
-                            { ...opts, note: false },
-                            index + 1,
-                            total,
-                        );
-                        return;
-                    }
-                    if (cancelledRef.current) {
-                        setFileNotice(
-                            `Pengiriman dibatalkan. ${index} dari ${total} file sudah terkirim, sisanya masih terpilih.`,
-                        );
-                    } else if (!failed) {
-                        setFileNotice(null);
-                        setMarkAsProof((prev) => ({
-                            ...prev,
-                            [taskId]: false,
-                        }));
-                        if (opts.instructionScope && opts.instructionScope !== "none") {
-                            setPermScope("none");
-                            setPermPriority("normal");
-                        }
-                        leftListRef.current?.scrollTo({
-                            top: 0,
-                            behavior: "smooth",
-                        });
-                    }
-                    endUpload();
-                },
-            },
-        );
+
+        const fd = new FormData();
+        fd.append("message", text);
+        if (sendTogether) {
+            batch.forEach((f) => fd.append("attachments[]", f));
+        } else if (file) {
+            fd.append("attachment", file);
+        }
+        if (file && opts.proof) {
+            fd.append("is_proof", "1");
+        }
+        if (opts.note) {
+            fd.append("is_daily_note", "1");
+        }
+        if (index === 0 && opts.replyToId) {
+            fd.append("reply_to_message_id", String(opts.replyToId));
+        }
+        if (opts.instructionScope && opts.instructionScope !== "none") {
+            fd.append("instruction_scope", opts.instructionScope);
+            fd.append(
+                "instruction_category",
+                opts.instructionCategory ?? "operasional",
+            );
+            fd.append("instruction_priority", opts.instructionPriority ?? "normal");
+            if (opts.batchKey) {
+                fd.append("instruction_batch_key", opts.batchKey);
+            }
+        }
+
+        const res = await postInstantFormData(`/tasks/${taskId}/messages`, fd);
+        setPendingMessages((prev) => ({
+            ...prev,
+            [taskId]: (prev[taskId] ?? []).filter(
+                (m) => !batchTempIds.includes(m.id),
+            ),
+        }));
+
+        if (!res.ok) {
+            setPendingMessages((prev) => ({
+                ...prev,
+                [taskId]: (prev[taskId] ?? []).filter(
+                    (m) => !restTempIds.includes(m.id),
+                ),
+            }));
+            blobUrls.forEach((u) => URL.revokeObjectURL(u));
+            if (text && index === 0) {
+                setDrafts((prev) => ({
+                    ...prev,
+                    [taskId]: (prev[taskId] ?? "").trim()
+                        ? prev[taskId]
+                        : text,
+                }));
+            }
+            setFileNotice(res.error ?? "Gagal mengirim pesan.");
+            endUpload();
+            return;
+        }
+
+        if (res.messages && res.messages.length > 0) {
+            setConfirmedMessages((prev) => ({
+                ...prev,
+                [taskId]: [...(prev[taskId] ?? []), ...res.messages!],
+            }));
+        }
+
+        const rest = sendTogether ? [] : files.slice(1);
+        if (!cancelledRef.current && rest.length > 0) {
+            await sendQueue(
+                taskId,
+                rest,
+                "",
+                { ...opts, note: false },
+                restTempIds,
+                blobUrls,
+                index + 1,
+                total,
+            );
+            return;
+        }
+
+        blobUrls.forEach((u) => URL.revokeObjectURL(u));
+        setFileNotice(null);
+        endUpload();
+        leftListRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+        router.reload({
+            only: [
+                "globalRoom",
+                "tasks",
+                "stats",
+                "notes",
+                "notesCount",
+                "navStats",
+            ],
+            showProgress: false,
+            async: true,
+        });
     };
 
     const sendChatMessage = (e?: React.FormEvent) => {
         if (e) e.preventDefault();
-        if (!activeTask || sending) return;
+        if (!activeTask) return;
         const msg = currentDraft.trim();
         if (!msg && currentFiles.length === 0) return;
 
-        setSending(true);
-        sendingRef.current = true;
-        cancelledRef.current = false;
-        setFileNotice(null);
-        const batchKey =
-            activeTask.is_system_room && permScope !== "none"
-                ? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-                : null;
-        sendQueue(activeTask.id, currentFiles, msg, {
+        const taskId = activeTask.id;
+        const queuedFiles = currentFiles;
+        const reply = currentReply;
+        const opts = {
             proof: !activeTask.is_system_room && isProofChecked,
             note: Boolean(isDailyNoteChecked),
-            replyToId: currentReply?.id ?? null,
+            replyToId: reply?.id ?? null,
             instructionScope: activeTask.is_system_room ? permScope : "none",
             instructionCategory: permCategory,
             instructionPriority: permPriority,
-            batchKey,
+            batchKey:
+                activeTask.is_system_room && permScope !== "none"
+                    ? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+                    : null,
+        } as const;
+
+        const tempBase = Math.floor(Date.now() * 10 + Math.random() * 100);
+        const { items: optimistic, blobUrls } = buildOptimisticMessages({
+            user: auth?.user ?? null,
+            text: msg,
+            files: queuedFiles,
+            replyTo: reply,
+            isProof: opts.proof,
+            isDailyNote: opts.note || opts.instructionScope !== "none",
+            tempBase,
         });
+
+        // Langsung tampilkan pesan di thread & kosongkan input tanpa loading.
+        nearBottomRef.current = true;
+        setPendingMessages((prev) => ({
+            ...prev,
+            [taskId]: [...(prev[taskId] ?? []), ...optimistic],
+        }));
+        setDrafts((prev) => ({ ...prev, [taskId]: "" }));
+        setDraftFiles((prev) => ({ ...prev, [taskId]: [] }));
+        setReplyingTo((prev) => ({ ...prev, [taskId]: null }));
+        setMarkAsDailyNote((prev) => ({ ...prev, [taskId]: false }));
+        setMarkAsProof((prev) => ({ ...prev, [taskId]: false }));
+        if (opts.instructionScope !== "none") {
+            setPermScope("none");
+            setPermPriority("normal");
+        }
+        setFileNotice(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        chatInputRef.current?.focus();
+
+        if (queuedFiles.length > 0) {
+            setSending(true);
+            sendingRef.current = true;
+        }
+        cancelledRef.current = false;
+
+        void sendQueue(
+            taskId,
+            queuedFiles,
+            msg,
+            opts,
+            optimistic.map((m) => m.id),
+            blobUrls,
+        );
     };
 
     const toggleMsgSelection = (msgId: number) => {
@@ -1040,11 +1121,13 @@ export default function TasksIndex() {
             },
             onFinish: () => {
                 if (!failed && !cancelledRef.current && restFiles.length > 0) {
-                    sendQueue(
+                    void sendQueue(
                         taskId,
                         restFiles,
                         "",
                         { proof: true, note: false },
+                        [],
+                        [],
                         1,
                         restFiles.length + 1,
                     );
@@ -1065,6 +1148,7 @@ export default function TasksIndex() {
                 },
                 {
                     forceFormData: true,
+                    showProgress: false,
                     ...onDone,
                     ...uploadCallbacks(true),
                 },
@@ -1075,7 +1159,7 @@ export default function TasksIndex() {
         router.patch(
             `/tasks/${activeTask.id}/status`,
             { status: nextStatus, note: attachedNote || null },
-            onDone,
+            { showProgress: false, ...onDone },
         );
     };
 
@@ -2520,14 +2604,14 @@ export default function TasksIndex() {
                                         )}
 
                                         {/* Pesan dan Lampiran */}
-                                        {activeTask.messages.length === 0 ? (
+                                        {activeMessages.length === 0 ? (
                                             <div className="py-6 text-center text-xs text-text-muted">
                                                 Belum ada pesan. Kirim arahan,
                                                 foto bukti, atau dokumen di
                                                 bawah.
                                             </div>
                                         ) : (
-                                            activeTask.messages.map((msg, idx) => {
+                                            activeMessages.map((msg, idx) => {
                                                 const curDateKey =
                                                     getWibDateKey(
                                                         msg.created_at,
@@ -2535,8 +2619,7 @@ export default function TasksIndex() {
                                                 const prevDateKey =
                                                     idx > 0
                                                         ? getWibDateKey(
-                                                              activeTask
-                                                                  .messages[
+                                                              activeMessages[
                                                                   idx - 1
                                                               ].created_at,
                                                           )
@@ -2553,13 +2636,16 @@ export default function TasksIndex() {
                                                         msg.created_at,
                                                     );
                                                 const canDeleteMsg =
-                                                    msg.can_delete ??
-                                                    (!activeTask.is_system_room
-                                                        ? isOwner || msg.is_mine
-                                                        : msg.is_mine);
+                                                    msg.id > 0 &&
+                                                    (msg.can_delete ??
+                                                        (!activeTask.is_system_room
+                                                            ? isOwner ||
+                                                              msg.is_mine
+                                                            : msg.is_mine));
                                                 const canReplyPrivate =
-                                                    msg.can_reply_private ??
-                                                    !msg.is_mine;
+                                                    msg.id > 0 &&
+                                                    (msg.can_reply_private ??
+                                                        !msg.is_mine);
                                                 const msgPicked =
                                                     selectedMsgIds.includes(
                                                         msg.id,
@@ -2956,8 +3042,9 @@ export default function TasksIndex() {
                                                                         </span>
                                                                     </button>
                                                                 )}
-                                                                {(isOwner ||
-                                                                    msg.is_mine) && (
+                                                                {msg.id > 0 &&
+                                                                    (isOwner ||
+                                                                        msg.is_mine) && (
                                                                     <button
                                                                         type="button"
                                                                         onClick={() =>
@@ -2991,7 +3078,8 @@ export default function TasksIndex() {
                                                                         />
                                                                     </button>
                                                                 )}
-                                                                {!msg.routed_task_id && (
+                                                                {msg.id > 0 &&
+                                                                    !msg.routed_task_id && (
                                                                     <button
                                                                         type="button"
                                                                         onClick={(
@@ -3015,25 +3103,27 @@ export default function TasksIndex() {
                                                                         </span>
                                                                     </button>
                                                                 )}
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={(
-                                                                        e,
-                                                                    ) => {
-                                                                        e.stopPropagation();
-                                                                        startReplyMessage(
-                                                                            msg,
-                                                                        );
-                                                                    }}
-                                                                    title="Balas pesan ini"
-                                                                    aria-label="Balas pesan ini"
-                                                                    className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-80 transition-opacity hover:bg-black/10 focus:opacity-100 sm:opacity-60 sm:group-hover:opacity-100"
-                                                                >
-                                                                    <Reply className="h-3 w-3" />
-                                                                    <span className="hidden sm:inline">
-                                                                        Balas
-                                                                    </span>
-                                                                </button>
+                                                                {msg.id > 0 && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(
+                                                                            e,
+                                                                        ) => {
+                                                                            e.stopPropagation();
+                                                                            startReplyMessage(
+                                                                                msg,
+                                                                            );
+                                                                        }}
+                                                                        title="Balas pesan ini"
+                                                                        aria-label="Balas pesan ini"
+                                                                        className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-80 transition-opacity hover:bg-black/10 focus:opacity-100 sm:opacity-60 sm:group-hover:opacity-100"
+                                                                    >
+                                                                        <Reply className="h-3 w-3" />
+                                                                        <span className="hidden sm:inline">
+                                                                            Balas
+                                                                        </span>
+                                                                    </button>
+                                                                )}
                                                                 {canReplyPrivate && (
                                                                     <button
                                                                         type="button"
@@ -3056,25 +3146,27 @@ export default function TasksIndex() {
                                                                         </span>
                                                                     </button>
                                                                 )}
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={(
-                                                                        e,
-                                                                    ) => {
-                                                                        e.stopPropagation();
-                                                                        setForwarding(
-                                                                            msg,
-                                                                        );
-                                                                    }}
-                                                                    title="Teruskan ke NOT lain atau ke orang"
-                                                                    aria-label="Teruskan pesan"
-                                                                    className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-80 transition-opacity hover:bg-black/10 focus:opacity-100 sm:opacity-60 sm:group-hover:opacity-100"
-                                                                >
-                                                                    <Forward className="h-3 w-3" />
-                                                                    <span className="hidden sm:inline">
-                                                                        Teruskan
-                                                                    </span>
-                                                                </button>
+                                                                {msg.id > 0 && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(
+                                                                            e,
+                                                                        ) => {
+                                                                            e.stopPropagation();
+                                                                            setForwarding(
+                                                                                msg,
+                                                                            );
+                                                                        }}
+                                                                        title="Teruskan ke NOT lain atau ke orang"
+                                                                        aria-label="Teruskan pesan"
+                                                                        className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-80 transition-opacity hover:bg-black/10 focus:opacity-100 sm:opacity-60 sm:group-hover:opacity-100"
+                                                                    >
+                                                                        <Forward className="h-3 w-3" />
+                                                                        <span className="hidden sm:inline">
+                                                                            Teruskan
+                                                                        </span>
+                                                                    </button>
+                                                                )}
                                                                 {canDeleteMsg &&
                                                                     (confirmDeleteMsgId ===
                                                                     msg.id ? (
@@ -3144,9 +3236,13 @@ export default function TasksIndex() {
                                                                         ? `${msgClock} WIB`
                                                                         : ""}
                                                                 </span>
-                                                                {msg.is_mine && (
-                                                                    <CheckCheck className="h-3.5 w-3.5" />
-                                                                )}
+                                                                {msg.is_mine &&
+                                                                    (msg.id >
+                                                                    0 ? (
+                                                                        <CheckCheck className="h-3.5 w-3.5" />
+                                                                    ) : (
+                                                                        <Check className="h-3.5 w-3.5 opacity-75" />
+                                                                    ))}
                                                             </div>
                                                             {promoteMsgId ===
                                                                 msg.id && (
@@ -3850,19 +3946,13 @@ export default function TasksIndex() {
                                             <button
                                                 type="submit"
                                                 disabled={
-                                                    sending ||
-                                                    (!currentDraft.trim() &&
-                                                        currentFiles.length ===
-                                                            0)
+                                                    !currentDraft.trim() &&
+                                                    currentFiles.length === 0
                                                 }
                                                 className={`inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-2xl px-3.5 text-xs font-semibold text-white disabled:opacity-50 sm:px-4 ${accentBg}`}
                                             >
                                                 <Send className="h-3.5 w-3.5" />
-                                                <span>
-                                                    {sending
-                                                        ? "Mengirim"
-                                                        : "Kirim"}
-                                                </span>
+                                                <span>Kirim</span>
                                             </button>
                                         </div>
                                     </form>
@@ -3936,8 +4026,13 @@ export default function TasksIndex() {
                     priorities={priorities}
                     todayDate={todayDate}
                     canPin={isOwner}
-                    onCreated={() => {
-                        selectNewestRef.current = true;
+                    onCreated={(isTeam) => {
+                        if (isTeam && globalRoom) {
+                            setActiveId(globalRoom.id);
+                            setMobileChatOpen(true);
+                        } else {
+                            selectNewestRef.current = true;
+                        }
                         setShowCreateModal(false);
                     }}
                     onClose={() => setShowCreateModal(false)}
@@ -4096,7 +4191,7 @@ function CreateTaskModal({
     priorities: Array<{ value: TaskPriorityCode; label: string }>;
     todayDate: string;
     canPin?: boolean;
-    onCreated: () => void;
+    onCreated: (isTeam: boolean) => void;
     onClose: () => void;
 }) {
     const form = useForm({
@@ -4140,10 +4235,12 @@ function CreateTaskModal({
         }));
         form.post("/tasks", {
             forceFormData: form.data.attachments.length > 0,
+            showProgress: false,
             onSuccess: () => {
+                const isTeam = form.data.recipient_ids.length === 0;
                 form.reset("title", "description", "attachments");
                 if (modalFileRef.current) modalFileRef.current.value = "";
-                onCreated();
+                onCreated(isTeam);
             },
         });
     };
@@ -4321,7 +4418,7 @@ function CreateTaskModal({
                             })}
                         </div>
 
-                        {canPin && (
+                        {canPin && form.data.recipient_ids.length > 0 && (
                             <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 px-2.5 py-1 text-[11px] font-semibold text-teal-900">
                                 <input
                                     type="checkbox"

@@ -77,9 +77,9 @@ class NotPrivateForwardTest extends TestCase
             ->assertJsonPath('groups', []);
     }
 
-    public function test_note_for_team_stays_open_and_multiple_files_become_separate_messages(): void
+    public function test_note_for_team_routes_directly_into_permanent_group_without_creating_new_group(): void
     {
-        $this->actingAs($this->budi)->post('/tasks', [
+        $response = $this->actingAs($this->budi)->post('/tasks', [
             'description' => 'Foto rak dan laporan',
             'attachments' => [
                 UploadedFile::fake()->image('rak.jpg'),
@@ -88,12 +88,19 @@ class NotPrivateForwardTest extends TestCase
             ],
         ])->assertRedirect()->assertSessionHasNoErrors();
 
-        $task = DailyTask::query()->firstOrFail();
-        $this->assertFalse($task->is_private);
-        $this->assertSame(3, $task->messages()->whereNotNull('attachment_path')->count());
-        $this->assertSame('Foto rak dan laporan', $task->messages()->orderBy('id')->first()->message);
+        $room = DailyTask::ensureGlobalRoom();
+        $this->assertNotNull($room);
+        $response->assertSessionHas('created_task_id', $room->id);
 
-        $this->actingAs($this->dika)->get('/tasks')->assertInertia(fn (Assert $page) => $page->has('tasks', 1));
+        // Tidak membuat grup baru: hanya ada 1 ruang permanen "Chat Semua Orang · Update Terbaru".
+        $this->assertSame(0, DailyTask::query()->regular()->count());
+        $this->assertSame(3, $room->messages()->whereNotNull('attachment_path')->count());
+        $this->assertSame('Foto rak dan laporan', $room->messages()->orderBy('id')->first()->message);
+
+        $this->actingAs($this->dika)->get('/tasks')->assertInertia(fn (Assert $page) => $page
+            ->has('tasks', 0)
+            ->where('globalRoom.id', $room->id)
+            ->has('globalRoom.messages', 3));
     }
 
     public function test_quick_note_sends_first_file_then_rest_one_by_one_into_same_note(): void
@@ -175,7 +182,10 @@ class NotPrivateForwardTest extends TestCase
         $this->actingAs($this->budi)->get('/tasks')->assertInertia(fn (Assert $page) => $page->has('tasks', 1));
 
         $this->actingAs($this->budi)->delete("/tasks/{$task->id}")->assertForbidden();
-        $this->actingAs($this->sari)->post('/tasks', ['description' => 'Catatan Sari'])->assertRedirect();
+        $this->actingAs($this->sari)->post('/tasks', [
+            'description' => 'Catatan Sari',
+            'recipient_ids' => [$this->budi->id],
+        ])->assertRedirect();
         $mine = DailyTask::query()->where('created_by', $this->sari->id)->firstOrFail();
         $this->actingAs($this->sari)->delete("/tasks/{$mine->id}")->assertRedirect();
         $this->assertModelMissing($mine);

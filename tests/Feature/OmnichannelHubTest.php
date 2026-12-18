@@ -869,7 +869,7 @@ class OmnichannelHubTest extends TestCase
             'password' => 'StaffB123',
         ]);
 
-        // Karyawan dapat membuat NOT/chat baru (tanpa bisa pin ke layar semua staf)
+        // Karyawan dapat mengirim Note tim -> langsung masuk ke Chat Semua Orang · Update Terbaru tanpa membuat grup baru
         $this->actingAs($karyawanA)->post('/tasks', [
             'title' => 'Koordinasi stok bubble wrap',
             'category' => 'operasional',
@@ -878,9 +878,14 @@ class OmnichannelHubTest extends TestCase
             'is_pinned_note' => true,
         ])->assertRedirect();
 
-        $staffNote = DailyTask::query()->where('title', 'Koordinasi stok bubble wrap')->firstOrFail();
-        $this->assertFalse((bool) $staffNote->is_pinned_note);
-        $staffNote->delete();
+        $globalRoom = DailyTask::ensureGlobalRoom();
+        $this->assertNotNull($globalRoom);
+        $this->assertSame(0, DailyTask::query()->regular()->count());
+        $this->assertDatabaseHas('daily_task_messages', [
+            'daily_task_id' => $globalRoom->id,
+            'message' => 'Koordinasi stok bubble wrap',
+            'is_daily_note' => true,
+        ]);
 
         // Owner membuat tugas harian untuk Karyawan A
         $this->actingAs($owner)->post('/tasks', [
@@ -893,7 +898,7 @@ class OmnichannelHubTest extends TestCase
             'due_time' => '15:00',
         ])->assertRedirect();
 
-        $task = DailyTask::query()->firstOrFail();
+        $task = DailyTask::query()->regular()->firstOrFail();
         $this->assertSame(TaskStatus::Pending, $task->status);
 
         // Tugas untuk Karyawan A bersifat pribadi: Karyawan B tidak bisa melihat, mengubah, atau ikut chat.
@@ -1003,9 +1008,10 @@ class OmnichannelHubTest extends TestCase
             'source_label' => 'Inventori & SKU',
         ])->assertRedirect();
 
-        // Owner membuat note tim dari halaman /owner & memastikan path eksternal disanitasi
+        // Owner membuat note bersama Karyawan A & B dari halaman /owner & memastikan path eksternal disanitasi
         $this->actingAs($owner)->post('/tasks', [
             'title' => 'Prioritaskan paket ekspres hari ini',
+            'recipient_ids' => [$karyawanA->id, $karyawanB->id],
             'category' => 'packing_order',
             'priority' => 'urgent',
             'task_date' => '2026-12-02',
@@ -1015,7 +1021,7 @@ class OmnichannelHubTest extends TestCase
         ])->assertRedirect();
 
         $personalNote = DailyTask::query()->where('assigned_to', $karyawanA->id)->firstOrFail();
-        $teamNote = DailyTask::query()->whereNull('assigned_to')->firstOrFail();
+        $teamNote = DailyTask::query()->where('title', 'Prioritaskan paket ekspres hari ini')->firstOrFail();
 
         $this->assertTrue($personalNote->is_pinned_note);
         $this->assertSame('/inventory', $personalNote->source_path);
@@ -1340,7 +1346,7 @@ class OmnichannelHubTest extends TestCase
                 ->where('tasks.0.id', $task->id)
                 ->where('pinnedNotes.0.id', $task->id));
 
-        // Owner dapat mengirim Note cepat cukup 1 kolom isi catatan tanpa field opsional
+        // Owner dapat mengirim Note cepat Semua Tim -> langsung masuk ke Chat Semua Orang tanpa membuat grup baru
         $this->actingAs($owner)
             ->post('/tasks', [
                 'description' => 'Cek stok kemasan botol toner sebelum packing sore.',
@@ -1348,12 +1354,16 @@ class OmnichannelHubTest extends TestCase
             ])
             ->assertRedirect();
 
-        $quickNoteTask = DailyTask::query()
-            ->where('title', 'Cek stok kemasan botol toner sebelum packing sore.')
-            ->firstOrFail();
-        $this->assertTrue($quickNoteTask->is_pinned_note);
-        $this->assertSame('operasional', $quickNoteTask->category);
-        $this->actingAs($owner)->delete("/tasks/{$quickNoteTask->id}")->assertRedirect();
+        $globalRoom = DailyTask::ensureGlobalRoom();
+        $this->assertNotNull($globalRoom);
+        $this->assertDatabaseHas('daily_task_messages', [
+            'daily_task_id' => $globalRoom->id,
+            'message' => 'Cek stok kemasan botol toner sebelum packing sore.',
+            'is_daily_note' => true,
+        ]);
+        $this->assertNull(
+            DailyTask::query()->where('title', 'Cek stok kemasan botol toner sebelum packing sore.')->first()
+        );
 
         // Menghapus tugas membersihkan file lampiran dari disk
         $savedPath = $proofMsg->attachment_path;

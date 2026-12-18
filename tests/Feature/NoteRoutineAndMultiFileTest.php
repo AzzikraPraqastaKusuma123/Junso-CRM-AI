@@ -50,6 +50,7 @@ class NoteRoutineAndMultiFileTest extends TestCase
                 'title' => 'Cek stok gudang setiap pagi',
                 'description' => 'Pastikan angka Lt.2 sampai Lt.5 cocok.',
                 'category' => 'cek_stok',
+                'recipient_ids' => [$this->staff->id],
                 'is_daily_routine' => true,
                 'task_date' => $yesterday,
                 'start_date' => $yesterday,
@@ -277,5 +278,42 @@ class NoteRoutineAndMultiFileTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('room.messages.0.message', 'Pesan asli jam kerja aman.')
                 ->where('room.messages.0.created_full_label', fn ($v) => is_string($v) && str_contains($v, 'WIB')));
+    }
+
+    public function test_instant_json_chat_and_broadcast_note_send_without_inertia_redirect(): void
+    {
+        $room = DailyTask::ensureGlobalRoom();
+        $this->assertNotNull($room);
+
+        // 1. Kirim pesan instan JSON langsung ke /update-tim/messages dan /tasks/{id}/messages.
+        $this->actingAs($this->staff)
+            ->postJson('/update-tim/messages', ['message' => 'Kirim instan tanpa loading 1'])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('task_id', $room->id)
+            ->assertJsonPath('messages.0.message', 'Kirim instan tanpa loading 1')
+            ->assertJsonPath('messages.0.is_mine', true);
+
+        $this->actingAs($this->owner)
+            ->postJson("/tasks/{$room->id}/messages", ['message' => 'Balasan instan owner'])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('messages.0.message', 'Balasan instan owner');
+
+        // 2. Tambah Note baru untuk Semua tim lewat /tasks langsung masuk ke Chat Semua Orang tanpa membuat grup baru.
+        $this->actingAs($this->owner)
+            ->postJson('/tasks', [
+                'description' => 'Update stok event sudah siap dikirim semua.',
+                'recipient_ids' => [],
+                'category' => 'operasional',
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('task_id', $room->id)
+            ->assertJsonPath('is_system_room', true)
+            ->assertJsonPath('messages.0.is_daily_note', true);
+
+        $this->assertSame(0, DailyTask::query()->regular()->count());
+        $this->assertSame(3, $room->messages()->count());
     }
 }

@@ -37,6 +37,11 @@ import { RichMessage, VideoCard } from "@/components/not/rich-message";
 import { findUrls, isShortTikTok, videosInText } from "@/components/not/video-links";
 import { RolePersonAvatar } from "@/components/owner-note-widgets";
 import CrmLayout from "@/layouts/crm-layout";
+import {
+    buildOptimisticMessages,
+    mergeChatMessages,
+    postInstantFormData,
+} from "@/lib/instant-chat";
 import type { SharedProps } from "@/types";
 
 type TeamChatProps = SharedProps & {
@@ -106,6 +111,12 @@ export default function TeamUpdateChatPage({
     const [draggingFile, setDraggingFile] = useState(false);
     const [sending, setSending] = useState(false);
     const [fileNotice, setFileNotice] = useState<string | null>(null);
+    const [pendingMessages, setPendingMessages] = useState<TaskMessageRow[]>(
+        [],
+    );
+    const [confirmedMessages, setConfirmedMessages] = useState<
+        TaskMessageRow[]
+    >([]);
     const [uploadPct, setUploadPct] = useState<number | null>(null);
     const [uploadStep, setUploadStep] = useState<{
         index: number;
@@ -139,16 +150,26 @@ export default function TeamUpdateChatPage({
         };
     }, [filePreviewUrls]);
 
+    const mergedMessages = useMemo(
+        () =>
+            mergeChatMessages(
+                room.messages,
+                confirmedMessages,
+                pendingMessages,
+            ),
+        [room.messages, confirmedMessages, pendingMessages],
+    );
+
     const visibleMessages = useMemo(() => {
         const q = search.trim().toLowerCase();
-        if (!q) return room.messages;
-        return room.messages.filter(
+        if (!q) return mergedMessages;
+        return mergedMessages.filter(
             (m) =>
                 m.message.toLowerCase().includes(q) ||
                 m.sender_name.toLowerCase().includes(q) ||
                 (m.attachment_name ?? "").toLowerCase().includes(q),
         );
-    }, [room.messages, search]);
+    }, [mergedMessages, search]);
 
     const draftVideos = useMemo(() => videosInText(draft), [draft]);
     const draftHasShortTikTok = useMemo(
@@ -183,7 +204,7 @@ export default function TeamUpdateChatPage({
                 box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
             }
         }
-    }, [room.messages.length]);
+    }, [mergedMessages.length]);
 
     // Real-time delta sync setiap 2.5 detik + langsung saat tab aktif / koneksi pulih.
     useEffect(() => {
@@ -273,7 +294,7 @@ export default function TeamUpdateChatPage({
         cancelUploadRef.current = null;
     };
 
-    const sendQueue = (
+    const sendQueue = async (
         queue: File[],
         text: string,
         replyToId: number | null,
@@ -284,13 +305,19 @@ export default function TeamUpdateChatPage({
             priority: "normal" | "urgent";
             batchKey: string | null;
         },
+        tempIds: number[],
+        blobUrls: string[],
         index = 0,
         total = queue.length,
-    ) => {
+    ): Promise<void> => {
         const totalBytes = queue.reduce((s, f) => s + f.size, 0);
         const sendTogether = queue.length > 1 && totalBytes <= 12 * 1024 * 1024;
         const batch = sendTogether ? queue : queue.slice(0, 1);
         const file = batch[0] ?? null;
+        const consumedCount = sendTogether ? batch.length : file ? 1 : 1;
+        const batchTempIds = tempIds.slice(0, consumedCount);
+        const restTempIds = tempIds.slice(consumedCount);
+
         if (file) {
             setUploadStep({
                 index: index + 1,
@@ -301,110 +328,131 @@ export default function TeamUpdateChatPage({
                 video: batch.some(isVideoFile),
             });
         }
-        let failed = false;
-        router.post(
-            "/update-tim/messages",
-            {
-                message: text,
-                ...(sendTogether
-                    ? { attachments: batch }
-                    : { attachment: file }),
-                reply_to_message_id: index === 0 ? replyToId : null,
-                is_daily_note: index === 0 ? scopeOpts.note : false,
-                ...(scopeOpts.scope !== "none"
-                    ? {
-                          instruction_scope: scopeOpts.scope,
-                          instruction_category: scopeOpts.category,
-                          instruction_priority: scopeOpts.priority,
-                          instruction_batch_key: scopeOpts.batchKey,
-                      }
-                    : {}),
-            },
-            {
-                forceFormData: Boolean(file),
-                preserveScroll: true,
-                preserveState: true,
-                ...(file
-                    ? {
-                          onCancelToken: (token: { cancel: () => void }) => {
-                              cancelUploadRef.current = token;
-                          },
-                          onStart: () => setUploadPct(0),
-                          onProgress: (p?: { percentage?: number }) => {
-                              setUploadPct(
-                                  Math.min(
-                                      100,
-                                      Math.round(p?.percentage ?? 0),
-                                  ),
-                              );
-                          },
-                          onCancel: () => {
-                              cancelledRef.current = true;
-                          },
-                      }
-                    : {}),
-                onError: () => {
-                    failed = true;
-                },
-                onSuccess: () => {
-                    if (index === 0) {
-                        setDraft("");
-                        setIsDailyNote(false);
-                        setReplyTo(null);
-                    }
-                    setFiles((prev) => (sendTogether ? [] : prev.slice(1)));
-                },
-                onFinish: () => {
-                    const rest = sendTogether ? [] : queue.slice(1);
-                    if (!failed && !cancelledRef.current && rest.length > 0) {
-                        sendQueue(
-                            rest,
-                            "",
-                            null,
-                            scopeOpts,
-                            index + 1,
-                            total,
-                        );
-                        return;
-                    }
-                    if (cancelledRef.current) {
-                        setFileNotice(
-                            `Pengiriman dibatalkan. ${index} dari ${total} file sudah terkirim.`,
-                        );
-                    } else if (!failed) {
-                        setFileNotice(null);
-                        if (scopeOpts.scope !== "none") {
-                            setPermScope("none");
-                            setPermPriority("normal");
-                        }
-                    }
-                    endUpload();
-                },
-            },
+
+        const fd = new FormData();
+        fd.append("message", text);
+        if (sendTogether) {
+            batch.forEach((f) => fd.append("attachments[]", f));
+        } else if (file) {
+            fd.append("attachment", file);
+        }
+        if (index === 0 && replyToId) {
+            fd.append("reply_to_message_id", String(replyToId));
+        }
+        if (index === 0 && scopeOpts.note) {
+            fd.append("is_daily_note", "1");
+        }
+        if (scopeOpts.scope !== "none") {
+            fd.append("instruction_scope", scopeOpts.scope);
+            fd.append("instruction_category", scopeOpts.category);
+            fd.append("instruction_priority", scopeOpts.priority);
+            if (scopeOpts.batchKey) {
+                fd.append("instruction_batch_key", scopeOpts.batchKey);
+            }
+        }
+
+        const res = await postInstantFormData("/update-tim/messages", fd);
+        setPendingMessages((prev) =>
+            prev.filter((m) => !batchTempIds.includes(m.id)),
         );
+
+        if (!res.ok) {
+            setPendingMessages((prev) =>
+                prev.filter((m) => !restTempIds.includes(m.id)),
+            );
+            blobUrls.forEach((u) => URL.revokeObjectURL(u));
+            if (text && index === 0) {
+                setDraft((cur) => (cur.trim() === "" ? text : cur));
+            }
+            setFileNotice(res.error ?? "Gagal mengirim pesan.");
+            endUpload();
+            return;
+        }
+
+        if (res.messages && res.messages.length > 0) {
+            setConfirmedMessages((prev) => [...prev, ...res.messages!]);
+        }
+
+        const rest = sendTogether ? [] : queue.slice(1);
+        if (!cancelledRef.current && rest.length > 0) {
+            await sendQueue(
+                rest,
+                "",
+                null,
+                scopeOpts,
+                restTempIds,
+                blobUrls,
+                index + 1,
+                total,
+            );
+            return;
+        }
+
+        blobUrls.forEach((u) => URL.revokeObjectURL(u));
+        setFileNotice(null);
+        endUpload();
+        router.reload({
+            only: ["room", "navStats"],
+            showProgress: false,
+            async: true,
+        });
     };
 
     const submit = (e?: React.FormEvent) => {
         if (e) e.preventDefault();
-        if (sending) return;
         const msg = draft.trim();
         if (!msg && files.length === 0) return;
 
-        setSending(true);
-        sendingRef.current = true;
-        cancelledRef.current = false;
-        setFileNotice(null);
-        const batchKey =
-            permScope !== "none"
-                ? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-                : null;
-        sendQueue(files, msg, replyTo?.id ?? null, {
+        const queuedFiles = files;
+        const curReply = replyTo;
+        const scopeOpts = {
             note: isDailyNote,
             scope: permScope,
             category: permCategory,
             priority: permPriority,
-            batchKey,
+            batchKey:
+                permScope !== "none"
+                    ? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+                    : null,
+        };
+
+        const tempBase = Math.floor(Date.now() * 10 + Math.random() * 100);
+        const { items: optimistic, blobUrls } = buildOptimisticMessages({
+            user: auth?.user ?? null,
+            text: msg,
+            files: queuedFiles,
+            replyTo: curReply,
+            isDailyNote: isDailyNote || permScope !== "none",
+            tempBase,
         });
+
+        // Langsung tampilkan pesan di chat & bersihkan kotak ketik tanpa menunggu loading.
+        nearBottomRef.current = true;
+        setPendingMessages((prev) => [...prev, ...optimistic]);
+        setDraft("");
+        setFiles([]);
+        setReplyTo(null);
+        setIsDailyNote(false);
+        setPermScope("none");
+        setPermPriority("normal");
+        setFileNotice(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        inputRef.current?.focus();
+
+        if (queuedFiles.length > 0) {
+            setSending(true);
+            sendingRef.current = true;
+        }
+        cancelledRef.current = false;
+
+        void sendQueue(
+            queuedFiles,
+            msg,
+            curReply?.id ?? null,
+            scopeOpts,
+            optimistic.map((m) => m.id),
+            blobUrls,
+        );
     };
 
     return (
@@ -640,7 +688,8 @@ export default function TeamUpdateChatPage({
                                                 : "text-text-muted"
                                         }`}
                                     >
-                                        {!msg.routed_task_id &&
+                                        {msg.id > 0 &&
+                                            !msg.routed_task_id &&
                                             categories.length > 0 && (
                                                 <button
                                                     type="button"
@@ -659,18 +708,20 @@ export default function TeamUpdateChatPage({
                                                     <span>NOT</span>
                                                 </button>
                                             )}
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setReplyTo(msg);
-                                                inputRef.current?.focus();
-                                            }}
-                                            className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-80 transition-opacity hover:bg-black/10 sm:opacity-60 sm:group-hover:opacity-100"
-                                        >
-                                            <Reply className="h-3 w-3" />
-                                            <span>Balas</span>
-                                        </button>
-                                        {msg.can_delete &&
+                                        {msg.id > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setReplyTo(msg);
+                                                    inputRef.current?.focus();
+                                                }}
+                                                className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 opacity-80 transition-opacity hover:bg-black/10 sm:opacity-60 sm:group-hover:opacity-100"
+                                            >
+                                                <Reply className="h-3 w-3" />
+                                                <span>Balas</span>
+                                            </button>
+                                        )}
+                                        {msg.id > 0 && msg.can_delete &&
                                             (confirmDeleteId === msg.id ? (
                                                 <span className="inline-flex items-center gap-1 rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                                                     <span>Hapus?</span>
@@ -1116,24 +1167,16 @@ export default function TeamUpdateChatPage({
 
                         <button
                             type="submit"
-                            disabled={
-                                sending || (!draft.trim() && files.length === 0)
-                            }
+                            disabled={!draft.trim() && files.length === 0}
                             className={`inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-2xl px-3.5 text-xs font-semibold text-white disabled:opacity-50 sm:px-4 ${accentBg}`}
                         >
                             <Send className="h-3.5 w-3.5" />
                             <span>
-                                {sending ? (
-                                    "Mengirim"
-                                ) : (
-                                    <>
-                                        Kirim
-                                        <span className="hidden sm:inline">
-                                            {" "}
-                                            Update
-                                        </span>
-                                    </>
-                                )}
+                                Kirim
+                                <span className="hidden sm:inline">
+                                    {" "}
+                                    Update
+                                </span>
                             </span>
                         </button>
                     </div>

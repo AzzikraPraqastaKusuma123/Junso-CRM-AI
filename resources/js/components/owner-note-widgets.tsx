@@ -757,6 +757,7 @@ export function OwnerQuickNoteModal({
                     forceFormData: true,
                     preserveState: true,
                     preserveScroll: true,
+                    showProgress: false,
                     onCancelToken: (token) => {
                         cancelRef.current = () => token.cancel();
                     },
@@ -862,6 +863,7 @@ export function OwnerQuickNoteModal({
             forceFormData: Boolean(first),
             preserveState: true,
             preserveScroll: true,
+            showProgress: false,
             onCancelToken: (token) => {
                 cancelRef.current = () => token.cancel();
             },
@@ -1080,7 +1082,7 @@ export function OwnerQuickNoteModal({
                             })}
                         </div>
 
-                        {canPin && (
+                        {canPin && form.data.recipient_ids.length > 0 && (
                             <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 px-2.5 py-1 text-[11px] font-semibold text-teal-900">
                                 <input
                                     type="checkbox"

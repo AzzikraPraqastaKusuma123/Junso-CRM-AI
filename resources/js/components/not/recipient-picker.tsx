@@ -58,7 +58,7 @@ export function RecipientPicker({
                     {isTeam ? (
                         <>
                             <Users className="h-3 w-3" />
-                            Terbuka untuk semua tim
+                            Masuk Chat Semua Orang
                         </>
                     ) : (
                         <>
@@ -85,7 +85,7 @@ export function RecipientPicker({
                         Semua tim
                     </span>
                     <span className="block text-[11px] text-text-muted">
-                        Semua Owner dan Karyawan bisa membaca dan membalas
+                        Langsung masuk ke Chat Semua Orang · Update Terbaru (tanpa buat grup baru)
                     </span>
                 </span>
                 <CheckBox on={isTeam} />

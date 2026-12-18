@@ -248,7 +248,7 @@ class DailyTaskController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $validated = $request->validate([
             'title' => ['nullable', 'string', 'max:180', 'required_without_all:description,attachment,attachments'],
@@ -320,6 +320,84 @@ class DailyTaskController extends Controller
             ->unique()
             ->values();
         $isPrivate = $recipientIds->isNotEmpty();
+        $files = array_values(array_filter([$request->file('attachment'), ...((array) $request->file('attachments', []))]));
+
+        // Untuk Semua tim: langsung kirim ke grup permanen "Chat Semua Orang · Update Terbaru" tanpa membuat grup baru.
+        if (! $isPrivate) {
+            $globalRoom = DailyTask::ensureGlobalRoom();
+            if ($globalRoom !== null) {
+                $inputTitle = trim((string) ($validated['title'] ?? ''));
+                $inputDesc = trim((string) ($validated['description'] ?? ''));
+                $fullText = $inputTitle !== '' && $inputDesc !== '' && ! str_starts_with($inputDesc, $inputTitle)
+                    ? "{$inputTitle}\n{$inputDesc}"
+                    : ($inputDesc !== '' ? $inputDesc : $inputTitle);
+                $fullText = app(VideoLinkService::class)->expandShortLinks($fullText);
+                $category = (string) ($validated['category'] ?? 'operasional');
+                $itemsToCreate = $files !== [] ? $files : [null];
+                $createdMessages = [];
+                $lastMsgId = null;
+
+                foreach ($itemsToCreate as $i => $file) {
+                    $attachment = $this->storeAttachment($file, $globalRoom->id);
+                    $curText = ($i === 0 && $fullText !== '')
+                        ? $fullText
+                        : ('Lampiran: '.($attachment['attachment_name'] ?? 'file'));
+
+                    $msg = DailyTaskMessage::query()->create([
+                        'daily_task_id' => $globalRoom->id,
+                        'user_id' => $user->id,
+                        'message' => $curText,
+                        'message_type' => $user->userRole() === UserRole::Karyawan ? 'feedback' : 'reply',
+                        'is_daily_note' => $i === 0,
+                        'routed_category' => $i === 0 ? $category : null,
+                        ...$attachment,
+                    ]);
+                    $createdMessages[] = $msg;
+                    $lastMsgId = $msg->id;
+                }
+
+                if ($lastMsgId !== null) {
+                    $this->markTaskReadForUser($globalRoom, $user->id, $lastMsgId);
+                }
+
+                $request->attributes->set('activity_skip', true);
+                $firstText = $createdMessages[0]->message ?? 'Note baru';
+                app(ActivityService::class)->record(
+                    actor: $user,
+                    module: 'Update Tim',
+                    message: 'Note di Chat Semua Orang: '.Str::limit($firstText, 90),
+                    link: "/tasks?task={$globalRoom->id}",
+                    action: 'team-chat.messages.store',
+                );
+
+                if ($request->expectsJson()) {
+                    $isOp = $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan);
+                    $loaded = DailyTaskMessage::query()
+                        ->with([
+                            'sender:id,name,role,is_active,avatar_path,avatar_preset,updated_at',
+                            'replyTo.sender:id,name',
+                            'decisionMarker:id,name',
+                        ])
+                        ->whereIn('id', array_map(fn (DailyTaskMessage $m): int => $m->id, $createdMessages))
+                        ->orderBy('id')
+                        ->get();
+
+                    return response()->json([
+                        'ok' => true,
+                        'task_id' => $globalRoom->id,
+                        'is_system_room' => true,
+                        'messages' => $loaded->map(
+                            fn (DailyTaskMessage $m): array => $this->presentMessage($m, $user, $globalRoom, true, $isOp)
+                        )->values()->all(),
+                        'flash_success' => 'Note langsung masuk ke Chat Semua Orang · Update Terbaru.',
+                    ]);
+                }
+
+                return back()
+                    ->with('created_task_id', $globalRoom->id)
+                    ->with('success', 'Note langsung masuk ke Chat Semua Orang · Update Terbaru.');
+            }
+        }
 
         $task = DailyTask::query()->create([
             'created_by' => $user->id,
@@ -346,7 +424,6 @@ class DailyTaskController extends Controller
         }
 
         // Setiap file menjadi satu pesan, pesan pertama membawa isi catatan.
-        $files = array_values(array_filter([$request->file('attachment'), ...((array) $request->file('attachments', []))]));
         $lastMsgId = null;
         foreach ($files as $i => $file) {
             $lastMsgId = DailyTaskMessage::query()->create([
@@ -368,14 +445,22 @@ class DailyTaskController extends Controller
             ? ' untuk '.User::query()->whereIn('id', $recipientIds)->orderBy('name')->pluck('name')->implode(', ')
             : '';
 
-        return back()->with('created_task_id', $task->id)->with(
-            'success',
-            $isPinned
-                ? "Note \"{$title}\" berhasil dikirim{$to}."
-                : ($isOwner
-                    ? "Tugas \"{$title}\" berhasil dibuat{$to}."
-                    : "Note / chat \"{$title}\" berhasil dikirim{$to}.")
-        );
+        $successText = $isPinned
+            ? "Note \"{$title}\" berhasil dikirim{$to}."
+            : ($isOwner
+                ? "Tugas \"{$title}\" berhasil dibuat{$to}."
+                : "Note / chat \"{$title}\" berhasil dikirim{$to}.");
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'task_id' => $task->id,
+                'is_system_room' => false,
+                'flash_success' => $successText,
+            ]);
+        }
+
+        return back()->with('created_task_id', $task->id)->with('success', $successText);
     }
 
     /** Owner membuat ulang ringkasan minggu lalu (mis. setelah ada NOT yang telat ditutup). */
@@ -427,7 +512,7 @@ class DailyTaskController extends Controller
     }
 
     /** Tambah update terbaru ke ruang permanen "Semua Orang" (Admin, Owner, Karyawan). */
-    public function storeTeamMessage(Request $request): RedirectResponse
+    public function storeTeamMessage(Request $request): RedirectResponse|JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
@@ -694,7 +779,7 @@ class DailyTaskController extends Controller
         return back()->with('success', "Status tugas diubah menjadi \"{$nextStatus->label()}\".");
     }
 
-    public function storeMessage(Request $request, DailyTask $dailyTask): RedirectResponse
+    public function storeMessage(Request $request, DailyTask $dailyTask): RedirectResponse|JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
@@ -1514,62 +1599,79 @@ class DailyTaskController extends Controller
             'unread_count' => $unreadCount,
             'can_act' => $canAct,
             'can_chat' => true,
-            'messages' => $task->messages->map(function (DailyTaskMessage $msg) use ($user, $task, $isSystemRoom, $useTeamAttachmentRoute, $isOperationalMember): array {
-                $attachmentUrl = null;
-                if ($msg->attachment_path !== null) {
-                    $attachmentUrl = ($isSystemRoom || $useTeamAttachmentRoute)
-                        ? route('team-chat.attachments.show', ['message' => $msg->id])
-                        : route('tasks.attachments.show', ['dailyTask' => $task->id, 'message' => $msg->id]);
-                }
-
-                return [
-                    'id' => $msg->id,
-                    'user_id' => $msg->user_id,
-                    'sender_name' => $msg->sender?->name ?? 'Pengguna',
-                    'sender_role' => $msg->sender?->userRole()->value ?? 'karyawan',
-                    'sender_role_label' => $msg->sender?->userRole()->label() ?? 'Karyawan',
-                    'sender_avatar_url' => $msg->sender?->avatarUrl(),
-                    'sender_avatar_preset' => $msg->sender?->resolvedAvatarPreset() ?? 'staff_casual',
-                    'is_mine' => $msg->user_id === $user->id,
-                    'can_delete' => $this->canDeleteMessage($user, $msg, $task),
-                    'can_reply_private' => $isOperationalMember
-                        && $msg->user_id !== $user->id
-                        && ($msg->sender?->is_active ?? false)
-                        && in_array($msg->sender?->userRole(), [UserRole::Owner, UserRole::Karyawan], true),
-                    'message' => $msg->message,
-                    'forwarded_from' => $msg->forwarded_from,
-                    'reply_to' => $msg->replyTo ? [
-                        'id' => $msg->replyTo->id,
-                        'sender_name' => $msg->replyTo->sender?->name ?? 'Pengguna',
-                        'excerpt' => Str::limit(trim((string) ($msg->replyTo->message ?: ($msg->replyTo->attachment_name ? 'Lampiran: '.$msg->replyTo->attachment_name : ''))), 120),
-                        'has_attachment' => $msg->replyTo->attachment_path !== null,
-                    ] : null,
-                    'message_type' => $msg->message_type,
-                    'routed_task_id' => $msg->routed_task_id ? (int) $msg->routed_task_id : null,
-                    'routed_scope' => $msg->routed_scope,
-                    'routed_category' => $msg->routed_category,
-                    'routed_category_label' => $msg->routed_category ? $this->categoryLabel($msg->routed_category) : null,
-                    'attachment_url' => $attachmentUrl,
-                    'attachment_name' => $msg->attachment_name,
-                    'attachment_mime' => $msg->attachment_mime,
-                    'attachment_size' => $msg->attachment_size,
-                    'attachment_is_image' => $msg->isImageAttachment(),
-                    'attachment_is_video' => $msg->isVideoAttachment(),
-                    'is_proof' => (bool) $msg->is_proof,
-                    'is_daily_note' => (bool) $msg->is_daily_note,
-                    'is_decision' => (bool) $msg->is_decision,
-                    'decision_marked_by' => $msg->decisionMarker?->name,
-                    'decision_marked_at' => $msg->decision_marked_at?->copy()->timezone(self::TZ)->toIso8601String(),
-                    'created_at' => $msg->created_at?->copy()->timezone(self::TZ)->toIso8601String(),
-                    'created_full_label' => $msg->created_at
-                        ? $msg->created_at->copy()->timezone(self::TZ)->locale('id')->translatedFormat('l, d M Y · H:i:s').' WIB'
-                        : null,
-                ];
-            })->values()->all(),
+            'messages' => $task->messages->map(
+                fn (DailyTaskMessage $msg): array => $this->presentMessage(
+                    $msg,
+                    $user,
+                    $task,
+                    $isSystemRoom || $useTeamAttachmentRoute,
+                    $isOperationalMember,
+                )
+            )->values()->all(),
         ];
     }
 
-    private function appendMessageToTask(Request $request, User $user, DailyTask $dailyTask, bool $allowAdmin): RedirectResponse
+    /** @return array<string, mixed> */
+    private function presentMessage(
+        DailyTaskMessage $msg,
+        User $user,
+        DailyTask $task,
+        bool $useTeamAttachmentRoute,
+        bool $isOperationalMember,
+    ): array {
+        $attachmentUrl = null;
+        if ($msg->attachment_path !== null) {
+            $attachmentUrl = $useTeamAttachmentRoute
+                ? route('team-chat.attachments.show', ['message' => $msg->id])
+                : route('tasks.attachments.show', ['dailyTask' => $task->id, 'message' => $msg->id]);
+        }
+
+        return [
+            'id' => $msg->id,
+            'user_id' => $msg->user_id,
+            'sender_name' => $msg->sender?->name ?? 'Pengguna',
+            'sender_role' => $msg->sender?->userRole()->value ?? 'karyawan',
+            'sender_role_label' => $msg->sender?->userRole()->label() ?? 'Karyawan',
+            'sender_avatar_url' => $msg->sender?->avatarUrl(),
+            'sender_avatar_preset' => $msg->sender?->resolvedAvatarPreset() ?? 'staff_casual',
+            'is_mine' => $msg->user_id === $user->id,
+            'can_delete' => $this->canDeleteMessage($user, $msg, $task),
+            'can_reply_private' => $isOperationalMember
+                && $msg->user_id !== $user->id
+                && ($msg->sender?->is_active ?? false)
+                && in_array($msg->sender?->userRole(), [UserRole::Owner, UserRole::Karyawan], true),
+            'message' => $msg->message,
+            'forwarded_from' => $msg->forwarded_from,
+            'reply_to' => $msg->replyTo ? [
+                'id' => $msg->replyTo->id,
+                'sender_name' => $msg->replyTo->sender?->name ?? 'Pengguna',
+                'excerpt' => Str::limit(trim((string) ($msg->replyTo->message ?: ($msg->replyTo->attachment_name ? 'Lampiran: '.$msg->replyTo->attachment_name : ''))), 120),
+                'has_attachment' => $msg->replyTo->attachment_path !== null,
+            ] : null,
+            'message_type' => $msg->message_type,
+            'routed_task_id' => $msg->routed_task_id ? (int) $msg->routed_task_id : null,
+            'routed_scope' => $msg->routed_scope,
+            'routed_category' => $msg->routed_category,
+            'routed_category_label' => $msg->routed_category ? $this->categoryLabel($msg->routed_category) : null,
+            'attachment_url' => $attachmentUrl,
+            'attachment_name' => $msg->attachment_name,
+            'attachment_mime' => $msg->attachment_mime,
+            'attachment_size' => $msg->attachment_size,
+            'attachment_is_image' => $msg->isImageAttachment(),
+            'attachment_is_video' => $msg->isVideoAttachment(),
+            'is_proof' => (bool) $msg->is_proof,
+            'is_daily_note' => (bool) $msg->is_daily_note,
+            'is_decision' => (bool) $msg->is_decision,
+            'decision_marked_by' => $msg->decisionMarker?->name,
+            'decision_marked_at' => $msg->decision_marked_at?->copy()->timezone(self::TZ)->toIso8601String(),
+            'created_at' => $msg->created_at?->copy()->timezone(self::TZ)->toIso8601String(),
+            'created_full_label' => $msg->created_at
+                ? $msg->created_at->copy()->timezone(self::TZ)->locale('id')->translatedFormat('l, d M Y · H:i:s').' WIB'
+                : null,
+        ];
+    }
+
+    private function appendMessageToTask(Request $request, User $user, DailyTask $dailyTask, bool $allowAdmin): RedirectResponse|JsonResponse
     {
         if ($allowAdmin) {
             abort_unless(
@@ -1663,6 +1765,7 @@ class DailyTaskController extends Controller
         }
 
         $itemsToCreate = $files !== [] ? $files : [null];
+        $createdMessages = [];
         $lastMsgId = null;
         $messageBody = $rawText;
         $isProof = false;
@@ -1698,6 +1801,7 @@ class DailyTaskController extends Controller
                 'is_daily_note' => $curDailyNote,
                 ...$attachment,
             ]);
+            $createdMessages[] = $msg;
             $lastMsgId = $msg->id;
 
             if ($routedTask !== null && $attachment['attachment_path'] !== null) {
@@ -1726,15 +1830,39 @@ class DailyTaskController extends Controller
         if ($routedTask !== null) {
             $scopeText = $instructionScope === 'daily' ? 'Harian' : 'Hari Ini';
             $catText = $this->categoryLabel($instructionCategory);
-
-            return back()->with('success', "Update terkirim ke Chat Permanen dan masuk ke NOT {$scopeText} ({$catText}).");
+            $successText = "Update terkirim ke Chat Permanen dan masuk ke NOT {$scopeText} ({$catText}).";
+        } else {
+            $successText = $isSystemRoom
+                ? 'Update terbaru berhasil dikirim ke semua tim.'
+                : ($isProof
+                    ? 'Bukti kerja berhasil dikirim.'
+                    : ($isDailyNote ? 'Pesan dikirim dan disimpan di Note.' : 'Pesan berhasil dikirim.'));
         }
 
-        return back()->with('success', $isSystemRoom
-            ? 'Update terbaru berhasil dikirim ke semua tim.'
-            : ($isProof
-                ? 'Bukti kerja berhasil dikirim.'
-                : ($isDailyNote ? 'Pesan dikirim dan disimpan di Note.' : 'Pesan berhasil dikirim.')));
+        if ($request->expectsJson()) {
+            $isOp = $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan);
+            $loaded = DailyTaskMessage::query()
+                ->with([
+                    'sender:id,name,role,is_active,avatar_path,avatar_preset,updated_at',
+                    'replyTo.sender:id,name',
+                    'decisionMarker:id,name',
+                ])
+                ->whereIn('id', array_map(fn (DailyTaskMessage $m): int => $m->id, $createdMessages))
+                ->orderBy('id')
+                ->get();
+
+            return response()->json([
+                'ok' => true,
+                'task_id' => $dailyTask->id,
+                'routed_task_id' => $routedTask?->id,
+                'messages' => $loaded->map(
+                    fn (DailyTaskMessage $m): array => $this->presentMessage($m, $user, $dailyTask, $isSystemRoom || $allowAdmin, $isOp)
+                )->values()->all(),
+                'flash_success' => $successText,
+            ]);
+        }
+
+        return back()->with('success', $successText);
     }
 
     private function streamAttachmentResponse(Request $request, DailyTask $dailyTask, DailyTaskMessage $message): BinaryFileResponse
