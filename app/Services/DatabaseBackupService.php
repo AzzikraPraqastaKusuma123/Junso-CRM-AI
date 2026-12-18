@@ -14,7 +14,7 @@ use ZipArchive;
  */
 class DatabaseBackupService
 {
-    public const FILE_PATTERN = '/^junso-(backup-\d{8}-\d{6}\.sql\.gz|lengkap-\d{8}-\d{6}\.zip)$/';
+    public const FILE_PATTERN = '/^junso-(backup-\d{8}-\d{6}\.sql(?:\.gz)?|lengkap-\d{8}-\d{6}\.zip)$/';
 
     /** Tabel sementara: strukturnya ikut, isinya tidak perlu dipindah. */
     private const SKIP_DATA_TABLES = ['cache', 'cache_locks', 'sessions'];
@@ -32,14 +32,23 @@ class DatabaseBackupService
     /**
      * @return array{filename: string, size_bytes: int, tables_count: int, rows_count: int, created_at: string}
      */
-    public function createBackup(): array
+    public function createBackup(bool $compress = true): array
     {
-        $filename = 'junso-backup-'.now('Asia/Jakarta')->format('Ymd-His').'.sql.gz';
+        $ext = $compress ? '.sql.gz' : '.sql';
+        $filename = 'junso-backup-'.now('Asia/Jakarta')->format('Ymd-His').$ext;
         $fullPath = $this->directory().DIRECTORY_SEPARATOR.$filename;
-        $gz = gzopen($fullPath, 'wb9');
-        if ($gz === false) {
+        $handle = $compress ? gzopen($fullPath, 'wb9') : fopen($fullPath, 'wb');
+        if ($handle === false) {
             throw new RuntimeException('Gagal membuka file backup untuk ditulis.');
         }
+
+        $write = static function (string $chunk) use ($handle, $compress): void {
+            if ($compress) {
+                gzwrite($handle, $chunk);
+            } else {
+                fwrite($handle, $chunk);
+            }
+        };
 
         $driver = DB::getDriverName();
         $pdo = DB::connection()->getPdo();
@@ -48,33 +57,33 @@ class DatabaseBackupService
         $rowsCount = 0;
 
         try {
-            gzwrite($gz, "-- Junso CRM AI Database Backup\n");
-            gzwrite($gz, '-- Generated: '.now('Asia/Jakarta')->toIso8601String()."\n");
-            gzwrite($gz, "-- Driver: {$driver}\n\n");
+            $write("-- Junso CRM AI Database Backup\n");
+            $write('-- Generated: '.now('Asia/Jakarta')->toIso8601String()."\n");
+            $write("-- Driver: {$driver}\n\n");
             if ($driver === 'mysql') {
-                gzwrite($gz, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\nSET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n\n");
+                $write("SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\nSET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n\n");
             }
 
             foreach ($tables as $table) {
                 $tablesCount++;
                 $quotedTable = $this->quoteIdentifier($table, $driver);
-                gzwrite($gz, "-- Table: {$table}\n");
+                $write("-- Table: {$table}\n");
 
                 if ($driver === 'mysql') {
                     $create = DB::select("SHOW CREATE TABLE {$quotedTable}");
                     $createSql = $create[0]->{'Create Table'} ?? null;
                     if (is_string($createSql)) {
-                        gzwrite($gz, "DROP TABLE IF EXISTS {$quotedTable};\n{$createSql};\n\n");
+                        $write("DROP TABLE IF EXISTS {$quotedTable};\n{$createSql};\n\n");
                     }
                 } elseif ($driver === 'sqlite') {
                     $create = DB::selectOne('SELECT sql FROM sqlite_master WHERE type = ? AND name = ?', ['table', $table]);
                     if (isset($create->sql) && is_string($create->sql)) {
-                        gzwrite($gz, "DROP TABLE IF EXISTS {$quotedTable};\n{$create->sql};\n\n");
+                        $write("DROP TABLE IF EXISTS {$quotedTable};\n{$create->sql};\n\n");
                     }
                 }
 
                 if (in_array($table, self::SKIP_DATA_TABLES, true)) {
-                    gzwrite($gz, "\n");
+                    $write("\n");
 
                     continue;
                 }
@@ -106,19 +115,23 @@ class DatabaseBackupService
 
                             return $pdo->quote((string) $v);
                         }, array_values($arr)));
-                        gzwrite($gz, "INSERT INTO {$quotedTable} ({$cols}) VALUES ({$vals});\n");
+                        $write("INSERT INTO {$quotedTable} ({$cols}) VALUES ({$vals});\n");
                         $rowsCount++;
                     }
                     $offset += $chunkSize;
                 }
-                gzwrite($gz, "\n");
+                $write("\n");
             }
 
             if ($driver === 'mysql') {
-                gzwrite($gz, "SET FOREIGN_KEY_CHECKS=1;\n");
+                $write("SET FOREIGN_KEY_CHECKS=1;\n");
             }
         } finally {
-            gzclose($gz);
+            if ($compress) {
+                gzclose($handle);
+            } else {
+                fclose($handle);
+            }
         }
 
         $this->pruneOld(14);

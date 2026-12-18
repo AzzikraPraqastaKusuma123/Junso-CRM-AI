@@ -13,6 +13,7 @@ import {
     X,
 } from "lucide-react";
 import { useState } from "react";
+import { PasswordInput } from "@/components/password-input";
 import { PageHeader, WorkflowStepsBar } from "@/components/ui";
 import { channelBadgeClass, formatDateTime } from "@/lib/format";
 import type { SharedProps } from "@/types";
@@ -658,8 +659,7 @@ function EditChannelModal({
                         <label className="mb-1 block text-xs font-semibold text-text-primary">
                             Access Token, kosongkan bila tidak diubah
                         </label>
-                        <input
-                            type="password"
+                        <PasswordInput
                             value={form.data.access_token}
                             onChange={(e) =>
                                 form.setData("access_token", e.target.value)

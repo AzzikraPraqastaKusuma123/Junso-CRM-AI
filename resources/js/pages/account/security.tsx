@@ -16,6 +16,7 @@ import {
     type AvatarPresetKey,
     RolePersonAvatar,
 } from "@/components/owner-note-widgets";
+import { PasswordInput } from "@/components/password-input";
 import { SectionCard } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import {
@@ -340,8 +341,7 @@ export default function AccountSecurity() {
                                 <label className="mb-1.5 block text-xs font-semibold">
                                     Kata Sandi Saat Ini
                                 </label>
-                                <input
-                                    type="password"
+                                <PasswordInput
                                     required
                                     value={form.data.current_password}
                                     onChange={(e) =>
@@ -384,8 +384,7 @@ export default function AccountSecurity() {
                                             Buat Sandi Kuat
                                         </button>
                                     </div>
-                                    <input
-                                        type="password"
+                                    <PasswordInput
                                         required
                                         value={form.data.password}
                                         onChange={(e) =>
@@ -458,8 +457,7 @@ export default function AccountSecurity() {
                                     <label className="mb-1.5 block text-xs font-semibold">
                                         Konfirmasi Kata Sandi Baru
                                     </label>
-                                    <input
-                                        type="password"
+                                    <PasswordInput
                                         required
                                         value={form.data.password_confirmation}
                                         onChange={(e) =>

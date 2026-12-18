@@ -10,6 +10,7 @@ import {
     UserPlus,
 } from "lucide-react";
 import { useState } from "react";
+import { PasswordInput } from "@/components/password-input";
 import { RolePersonAvatar } from "@/components/owner-note-widgets";
 import { SectionCard } from "@/components/ui";
 import {
@@ -521,8 +522,7 @@ export default function UsersIndex() {
                                         Acak Kuat
                                     </button>
                                 </div>
-                                <input
-                                    type="password"
+                                <PasswordInput
                                     required
                                     value={createForm.data.password}
                                     onChange={(e) =>
@@ -571,8 +571,7 @@ export default function UsersIndex() {
                                     <label className="mb-1 block text-xs font-semibold">
                                         Konfirmasi Sandi
                                     </label>
-                                    <input
-                                        type="password"
+                                    <PasswordInput
                                         required
                                         value={
                                             createForm.data
@@ -604,9 +603,9 @@ export default function UsersIndex() {
                                         <Lock className="h-3.5 w-3.5" />
                                         Konfirmasi Kata Sandi Admin Anda (Wajib untuk menambah Administrator)
                                     </label>
-                                    <input
-                                        type="password"
+                                    <PasswordInput
                                         required
+                                        wrapperClassName="max-w-md"
                                         value={
                                             createForm.data
                                                 .current_admin_password
@@ -618,7 +617,7 @@ export default function UsersIndex() {
                                             )
                                         }
                                         placeholder="Masukkan kata sandi akun Administrator Anda saat ini..."
-                                        className="w-full max-w-md rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs outline-none focus:border-navy"
+                                        className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs outline-none focus:border-navy"
                                     />
                                     {createForm.errors.current_admin_password && (
                                         <p className="mt-1 text-[11px] font-semibold text-rose-700">
@@ -1161,8 +1160,7 @@ export default function UsersIndex() {
                                         Buat Sandi Kuat
                                     </button>
                                 </div>
-                                <input
-                                    type="password"
+                                <PasswordInput
                                     required
                                     value={resetForm.data.password}
                                     onChange={(e) =>
@@ -1203,8 +1201,7 @@ export default function UsersIndex() {
                                 <label className="mb-1 block text-xs font-semibold">
                                     Ulangi Kata Sandi Baru
                                 </label>
-                                <input
-                                    type="password"
+                                <PasswordInput
                                     required
                                     value={resetForm.data.password_confirmation}
                                     onChange={(e) =>
@@ -1224,8 +1221,7 @@ export default function UsersIndex() {
                                         <Lock className="h-3.5 w-3.5" />
                                         Konfirmasi Kata Sandi Admin Anda *
                                     </label>
-                                    <input
-                                        type="password"
+                                    <PasswordInput
                                         required
                                         value={
                                             resetForm.data
@@ -1302,8 +1298,7 @@ export default function UsersIndex() {
                             <label className="mb-1 block text-xs font-semibold">
                                 Kata Sandi Admin Anda Saat Ini *
                             </label>
-                            <input
-                                type="password"
+                            <PasswordInput
                                 required
                                 autoFocus
                                 value={confirmAdminPwd}

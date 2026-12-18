@@ -4,6 +4,7 @@ import {
     CalendarClock,
     Database,
     Download,
+    FileCode2,
     Loader2,
     ShieldCheck,
     Trash2,
@@ -17,7 +18,7 @@ type BackupItem = {
     filename: string;
     size_bytes: number;
     created_at: string;
-    type: "database" | "lengkap";
+    type: "database" | "sql" | "lengkap";
 };
 
 type Props = SharedProps & {
@@ -43,10 +44,12 @@ const HOSTING_STEPS = [
 
 export default function AdminBackupsPage() {
     const { backups, schedule, keepDays } = usePage<Props>().props;
-    const [busy, setBusy] = useState<"database" | "lengkap" | null>(null);
+    const [busy, setBusy] = useState<"database" | "sql" | "lengkap" | null>(
+        null,
+    );
     const latest = backups[0] ?? null;
 
-    const create = (type: "database" | "lengkap") => {
+    const create = (type: "database" | "sql" | "lengkap") => {
         setBusy(type);
         router.post(
             "/admin/backups",
@@ -86,7 +89,7 @@ export default function AdminBackupsPage() {
                         </p>
                         <p className="mt-0.5 text-[12px] text-text-muted">
                             {latest
-                                ? `${latest.type === "lengkap" ? "Backup lengkap" : "Database"}, ${formatSize(latest.size_bytes)}`
+                                ? `${latest.type === "lengkap" ? "Backup lengkap" : latest.type === "sql" ? "Backup SQL" : "Database"}, ${formatSize(latest.size_bytes)}`
                                 : "Buat backup pertama sekarang."}
                         </p>
                     </div>
@@ -117,10 +120,30 @@ export default function AdminBackupsPage() {
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                     <SectionCard
-                        title="Backup Database"
-                        subtitle="Semua tabel dan data CRM dalam satu file .sql.gz. Cepat, cocok untuk salinan harian."
+                        title="Backup SQL Polos (.sql)"
+                        subtitle="Seluruh tabel & data database dalam file .sql siap impor langsung di phpMyAdmin."
+                    >
+                        <button
+                            type="button"
+                            disabled={busy !== null}
+                            onClick={() => create("sql")}
+                            className={btn.secondary}
+                        >
+                            {busy === "sql" ? (
+                                <Loader2 className="animate-spin" />
+                            ) : (
+                                <FileCode2 />
+                            )}
+                            {busy === "sql"
+                                ? "Membuat SQL..."
+                                : "Buat Backup SQL (.sql)"}
+                        </button>
+                    </SectionCard>
+                    <SectionCard
+                        title="Backup Database (.sql.gz)"
+                        subtitle="Semua tabel & data terkompresi .sql.gz. Cepat & hemat ruang untuk salinan harian."
                     >
                         <button
                             type="button"
@@ -135,12 +158,12 @@ export default function AdminBackupsPage() {
                             )}
                             {busy === "database"
                                 ? "Membuat backup..."
-                                : "Buat Backup Database"}
+                                : "Buat Backup Terkompresi"}
                         </button>
                     </SectionCard>
                     <SectionCard
-                        title="Backup Lengkap"
-                        subtitle="Database ditambah foto profil, lampiran NOT, dan file asisten dalam satu ZIP. Pakai ini untuk pindah hosting."
+                        title="Backup Lengkap (.zip)"
+                        subtitle="Database ditambah foto profil, lampiran NOT, dan file asisten dalam satu ZIP untuk pindah hosting."
                     >
                         <button
                             type="button"
@@ -181,6 +204,8 @@ export default function AdminBackupsPage() {
                                         >
                                             {b.type === "lengkap" ? (
                                                 <Archive className="h-4 w-4" />
+                                            ) : b.type === "sql" ? (
+                                                <FileCode2 className="h-4 w-4" />
                                             ) : (
                                                 <Database className="h-4 w-4" />
                                             )}
@@ -192,7 +217,9 @@ export default function AdminBackupsPage() {
                                             <p className="text-[11.5px] text-text-muted">
                                                 {b.type === "lengkap"
                                                     ? "Backup lengkap"
-                                                    : "Database"}{" "}
+                                                    : b.type === "sql"
+                                                      ? "Database SQL"
+                                                      : "Database terkompresi"}{" "}
                                                 · {formatSize(b.size_bytes)} ·{" "}
                                                 {formatDateTime(b.created_at)}
                                             </p>

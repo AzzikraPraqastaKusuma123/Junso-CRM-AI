@@ -88,5 +88,14 @@ class BackupAndCleanTextTest extends TestCase
         $this->assertEmpty(array_filter($names, fn ($n) => str_contains($n, 'files/private/backups/')));
 
         $this->actingAs($admin)->get('/admin/backups/'.$zipName)->assertOk();
+
+        // Buat & unduh backup SQL polos siap impor phpMyAdmin.
+        $this->actingAs($admin)->post('/admin/backups', ['type' => 'sql'])
+            ->assertSessionHas('success');
+        $afterSql = array_values(array_diff(array_column($service->listBackups(), 'filename'), $before));
+        $this->created = $afterSql;
+        $sqlName = collect($afterSql)->first(fn ($n) => str_ends_with($n, '.sql'));
+        $this->assertNotNull($sqlName);
+        $this->actingAs($admin)->get('/admin/backups/'.$sqlName)->assertOk();
     }
 }

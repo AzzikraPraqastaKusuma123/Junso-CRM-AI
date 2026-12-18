@@ -22,7 +22,9 @@ class BackupController extends Controller
         return Inertia::render('admin/backups', [
             'backups' => array_map(fn (array $b): array => [
                 ...$b,
-                'type' => str_ends_with($b['filename'], '.zip') ? 'lengkap' : 'database',
+                'type' => str_ends_with($b['filename'], '.zip')
+                    ? 'lengkap'
+                    : (str_ends_with($b['filename'], '.sql') ? 'sql' : 'database'),
             ], $backups->listBackups()),
             'schedule' => '02:30 WIB setiap hari',
             'keepDays' => 14,
@@ -31,7 +33,7 @@ class BackupController extends Controller
 
     public function store(Request $request, DatabaseBackupService $backups): RedirectResponse
     {
-        $type = $request->validate(['type' => ['required', 'in:database,lengkap']])['type'];
+        $type = $request->validate(['type' => ['required', 'in:database,sql,lengkap']])['type'];
 
         try {
             if ($type === 'lengkap') {
@@ -41,10 +43,11 @@ class BackupController extends Controller
                 return back()->with('success', "Backup lengkap selesai: database dan {$res['files_count']} file unggahan, ukuran {$mb} MB.");
             }
 
-            $res = $backups->createBackup();
+            $res = $backups->createBackup(compress: $type === 'database');
             $kb = number_format($res['size_bytes'] / 1024, 1, ',', '.');
+            $label = $type === 'sql' ? 'Backup SQL' : 'Backup database';
 
-            return back()->with('success', "Backup database selesai: {$res['tables_count']} tabel, {$res['rows_count']} baris, ukuran {$kb} KB.");
+            return back()->with('success', "{$label} selesai: {$res['tables_count']} tabel, {$res['rows_count']} baris, ukuran {$kb} KB.");
         } catch (Throwable $e) {
             Log::error('Backup gagal', ['type' => $type, 'error' => $e->getMessage()]);
 
@@ -58,7 +61,9 @@ class BackupController extends Controller
         abort_if($path === null, 404, 'File backup tidak ditemukan.');
 
         return response()->download($path, $filename, [
-            'Content-Type' => str_ends_with($filename, '.zip') ? 'application/zip' : 'application/gzip',
+            'Content-Type' => str_ends_with($filename, '.zip')
+                ? 'application/zip'
+                : (str_ends_with($filename, '.sql') ? 'application/sql' : 'application/gzip'),
         ]);
     }
 
