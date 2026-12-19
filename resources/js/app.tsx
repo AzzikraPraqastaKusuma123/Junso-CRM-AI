@@ -1,5 +1,7 @@
 import { createInertiaApp, router } from "@inertiajs/react";
 import CrmLayout from "@/layouts/crm-layout";
+import NotAppLayout from "@/layouts/not-app-layout";
+import { isNotAppMode } from "@/lib/not-app-mode";
 
 // Layar muat saat pindah halaman / menyimpan data. Muncul hanya bila proses
 // lebih dari 200 ms supaya perpindahan cepat tidak berkedip. Pembaruan latar
@@ -90,12 +92,20 @@ if (
 createInertiaApp({
     title: (title) => {
         if (title && title.includes("JUNSO Official")) return title;
+        if (isNotAppMode() && window.location.pathname.startsWith("/tasks"))
+            return "NOT Junso";
         return "CRM Junso";
     },
-    layout: (name) =>
-        name.startsWith("auth/") || name.startsWith("public/")
-            ? undefined
-            : CrmLayout,
+    layout: (name) => {
+        if (name.startsWith("auth/") || name.startsWith("public/")) {
+            return undefined;
+        }
+        // Aplikasi HP NOT Junso: halaman NOT tanpa menu CRM lain.
+        if (name === "tasks/index" && isNotAppMode()) {
+            return NotAppLayout;
+        }
+        return CrmLayout;
+    },
     progress: {
         color: "#2C3B7E",
     },

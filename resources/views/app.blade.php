@@ -10,10 +10,11 @@
         <meta name="theme-color" content="#09103A" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="CRM Junso" />
+        @php($isNotApp = request()->is('not-app') || (request()->is('tasks') && request()->query('app') === 'not'))
+        <meta name="apple-mobile-web-app-title" content="{{ $isNotApp ? 'NOT Junso' : 'CRM Junso' }}" />
         <meta name="mobile-web-app-capable" content="yes" />
         <title inertia>CRM Junso</title>
-        <link rel="manifest" href="/manifest.webmanifest" />
+        <link rel="manifest" href="{{ $isNotApp ? '/not-app.webmanifest' : '/manifest.webmanifest' }}" />
         <link rel="icon" type="image/svg+xml" href="/icons/junso-app-icon.svg" />
         <link rel="apple-touch-icon" href="/icons/icon-192.png" />
         <link rel="preconnect" href="https://fonts.bunny.net" />

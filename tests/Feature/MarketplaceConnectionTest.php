@@ -219,4 +219,121 @@ class MarketplaceConnectionTest extends TestCase
 
         $this->assertSame('b', $shopee->refresh()->access_token);
     }
+
+    public function test_marketplace_warehouse_api_keys_fetch_and_stock_push_use_warehouse_and_location_ids(): void
+    {
+        $this->configure();
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->put('/settings', [
+            'shopee_partner_id' => '998877',
+            'shopee_env' => 'production',
+            'shopee_warehouse_partner_id' => '887766',
+            'shopee_warehouse_partner_key' => 'wh-shopee-secret',
+            'shopee_warehouse_location_id' => 'IDZ',
+            'tiktok_app_key' => 'tt-key',
+            'tiktok_env' => 'production',
+            'tiktok_warehouse_app_key' => 'tt-wh-key',
+            'tiktok_warehouse_app_secret' => 'wh-tiktok-secret',
+            'tiktok_warehouse_service_id' => '730011223344',
+            'tiktok_warehouse_id' => '7068517275539719942',
+            'ai_provider' => 'local',
+            'auto_sync_stock' => true,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->actingAs($admin)->get('/settings')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('settings.tiktok_warehouse_app_key', 'tt-wh-key')
+            ->where('settings.tiktok_warehouse_app_secret', '')
+            ->where('settings.tiktok_warehouse_id', '7068517275539719942')
+            ->where('settings.shopee_warehouse_partner_id', '887766')
+            ->where('settings.shopee_warehouse_partner_key', '')
+            ->where('settings.shopee_warehouse_location_id', 'IDZ')
+            ->where('secretsSet.tiktok_warehouse_app_secret', true)
+            ->where('secretsSet.shopee_warehouse_partner_key', true));
+
+        $tiktok = $this->channel(ChannelCode::TikTok);
+        $tiktok->update([
+            'external_shop_id' => '749999888777',
+            'access_token' => 'tt-token',
+            'refresh_token' => 'tt-refresh',
+            'token_expires_at' => now()->addHours(4),
+            'credentials' => ['shop_cipher' => 'CIPHER_WH'],
+        ]);
+
+        $shopee = $this->channel(ChannelCode::Shopee);
+        $shopee->update([
+            'external_shop_id' => '556677',
+            'access_token' => 'sp-token',
+            'refresh_token' => 'sp-refresh',
+            'token_expires_at' => now()->addHours(4),
+        ]);
+
+        Http::fake([
+            '*logistics/202309/warehouses*' => Http::response([
+                'code' => 0,
+                'message' => 'Success',
+                'data' => [
+                    'warehouses' => [[
+                        'id' => '7068517275539719942',
+                        'name' => 'Gudang Utama Junso',
+                        'type' => 'SALES_WAREHOUSE',
+                        'effect_status' => 'ENABLED',
+                        'is_default' => true,
+                    ]],
+                ],
+            ]),
+            '*shop/get_warehouse_detail*' => Http::response([
+                'error' => '',
+                'response' => [[
+                    'warehouse_id' => 9001,
+                    'location_id' => 'IDZ',
+                    'warehouse_name' => 'Gudang Shopee Jakarta',
+                    'address' => 'Jakarta Barat',
+                ]],
+            ]),
+            '*product/202309/products/172999/inventory/update*' => Http::response(['code' => 0, 'message' => 'Success']),
+            '*product/update_stock*' => Http::response(['error' => '', 'message' => '']),
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson('/settings/marketplace-warehouse/tiktok/check')
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('warehouses.0.id', '7068517275539719942');
+
+        $this->actingAs($admin)
+            ->postJson('/settings/marketplace-warehouse/shopee/check')
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('warehouses.0.location_id', 'IDZ');
+
+        $ttListing = new \App\Models\ChannelListing([
+            'external_product_id' => '172999',
+            'external_variant_id' => '172999001',
+        ]);
+        $spListing = new \App\Models\ChannelListing([
+            'external_product_id' => '888111',
+            'external_variant_id' => '88811101',
+        ]);
+
+        $this->assertTrue(app(\App\Services\Channels\TikTokShopAdapter::class)->pushStock($tiktok, $ttListing, 42));
+        $this->assertTrue(app(\App\Services\Channels\ShopeeAdapter::class)->pushStock($shopee, $spListing, 42));
+
+        Http::assertSent(function (\Illuminate\Http\Client\Request $req): bool {
+            if (str_contains($req->url(), 'inventory/update')) {
+                $inv = $req->data()['skus'][0]['inventory'][0] ?? [];
+
+                return ($inv['warehouse_id'] ?? null) === '7068517275539719942'
+                    && ($inv['quantity'] ?? null) === 42;
+            }
+            if (str_contains($req->url(), 'update_stock')) {
+                $seller = $req->data()['stock_list'][0]['seller_stock'][0] ?? [];
+
+                return ($seller['location_id'] ?? null) === 'IDZ'
+                    && ($seller['stock'] ?? null) === 42;
+            }
+
+            return true;
+        });
+    }
 }

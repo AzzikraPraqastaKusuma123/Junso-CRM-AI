@@ -633,7 +633,7 @@ class ShopeeAdapter implements MarketplaceChannelInterface
 
     public function pushStock(Channel $channel, ChannelListing $listing, int $availableStock): bool
     {
-        if (! $this->isConfigured($channel)) {
+        if (! $this->hasWarehouseCredentials($channel)) {
             return false;
         }
 
@@ -642,15 +642,115 @@ class ShopeeAdapter implements MarketplaceChannelInterface
             return false;
         }
 
-        $res = $this->callShopApi($channel, 'POST', '/api/v2/product/update_stock', [], [
-            'item_id' => (int) $productId,
-            'stock_list' => [[
-                'model_id' => $listing->external_variant_id !== '' ? (int) $listing->external_variant_id : 0,
-                'seller_stock' => [['stock' => max(0, $availableStock)]],
-            ]],
-        ]);
+        $sellerStock = ['stock' => max(0, $availableStock)];
+        $locationId = trim((string) $this->settings->get('shopee_warehouse_location_id'));
+        if ($locationId !== '') {
+            $sellerStock['location_id'] = $locationId;
+        }
+
+        [$partnerId, $partnerKey] = $this->warehousePartnerPair();
+        $res = $this->callShopApi(
+            $channel,
+            'POST',
+            '/api/v2/product/update_stock',
+            [],
+            [
+                'item_id' => (int) $productId,
+                'stock_list' => [[
+                    'model_id' => $listing->external_variant_id !== '' ? (int) $listing->external_variant_id : 0,
+                    'seller_stock' => [$sellerStock],
+                ]],
+            ],
+            $partnerId,
+            $partnerKey,
+        );
 
         return empty($res['error']);
+    }
+
+    /**
+     * Tarik daftar gudang & location_id dari Shopee Open Platform (`GET /api/v2/shop/get_warehouse_detail`).
+     *
+     * @return array{ok: bool, message: string, warehouses: list<array{location_id: string, warehouse_id: string, warehouse_name: string, address: string}>}
+     */
+    public function fetchWarehouses(Channel $channel): array
+    {
+        if (! $this->hasWarehouseCredentials($channel)) {
+            return [
+                'ok' => false,
+                'message' => 'Partner ID/Key atau koneksi toko Shopee belum aktif. Simpan API Key lalu sambungkan akun Shopee di Kanal & Toko.',
+                'warehouses' => [],
+            ];
+        }
+
+        try {
+            [$partnerId, $partnerKey] = $this->warehousePartnerPair();
+            $res = $this->callShopApi($channel, 'GET', '/api/v2/shop/get_warehouse_detail', [], null, $partnerId, $partnerKey);
+
+            if (! empty($res['error'])) {
+                return [
+                    'ok' => false,
+                    'message' => 'Shopee menolak ambil gudang: '.(string) ($res['message'] ?? $res['error']),
+                    'warehouses' => [],
+                ];
+            }
+
+            $rows = $res['response'] ?? [];
+            $items = is_array($rows) && array_is_list($rows) ? $rows : (is_array($rows) ? [$rows] : []);
+            $warehouses = [];
+
+            foreach ($items as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $locId = trim((string) ($row['location_id'] ?? ''));
+                $whId = (string) ($row['warehouse_id'] ?? '');
+                if ($locId === '' && $whId === '') {
+                    continue;
+                }
+                $warehouses[] = [
+                    'location_id' => $locId,
+                    'warehouse_id' => $whId,
+                    'warehouse_name' => trim((string) ($row['warehouse_name'] ?? 'Gudang Shopee')) ?: 'Gudang Shopee',
+                    'address' => trim((string) ($row['address'] ?? '')),
+                ];
+            }
+
+            return [
+                'ok' => true,
+                'message' => count($warehouses) > 0
+                    ? 'Berhasil menarik '.count($warehouses).' lokasi gudang dari Shopee.'
+                    : 'Terhubung ke Shopee (single warehouse / belum ada lokasi tambahan).',
+                'warehouses' => $warehouses,
+            ];
+        } catch (Throwable $e) {
+            return [
+                'ok' => false,
+                'message' => 'Gagal menghubungi API Gudang Shopee: '.$e->getMessage(),
+                'warehouses' => [],
+            ];
+        }
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function warehousePartnerPair(): array
+    {
+        $whId = trim((string) $this->settings->get('shopee_warehouse_partner_id'));
+        $whKey = trim((string) $this->settings->get('shopee_warehouse_partner_key'));
+
+        return [
+            $whId !== '' ? $whId : trim((string) $this->settings->get('shopee_partner_id')),
+            $whKey !== '' ? $whKey : trim((string) $this->settings->get('shopee_partner_key')),
+        ];
+    }
+
+    private function hasWarehouseCredentials(Channel $channel): bool
+    {
+        [$partnerId, $partnerKey] = $this->warehousePartnerPair();
+
+        return $partnerId !== '' && $partnerKey !== '' && (string) $channel->access_token !== '' && (string) $channel->external_shop_id !== '';
     }
 
     public function shipOrder(Channel $channel, OmnichannelOrder $order, array $options = []): array
@@ -766,12 +866,12 @@ class ShopeeAdapter implements MarketplaceChannelInterface
      * @param  array<string, mixed>|null  $body
      * @return array<string, mixed>
      */
-    private function callShopApi(Channel $channel, string $method, string $path, array $query = [], ?array $body = null): array
+    private function callShopApi(Channel $channel, string $method, string $path, array $query = [], ?array $body = null, ?string $partnerIdOverride = null, ?string $partnerKeyOverride = null): array
     {
         $this->ensureFreshToken($channel);
 
-        $partnerId = (string) $this->settings->get('shopee_partner_id');
-        $partnerKey = (string) $this->settings->get('shopee_partner_key');
+        $partnerId = trim((string) ($partnerIdOverride ?? $this->settings->get('shopee_partner_id')));
+        $partnerKey = trim((string) ($partnerKeyOverride ?? $this->settings->get('shopee_partner_key')));
         $accessToken = (string) $channel->access_token;
         $shopId = (string) $channel->external_shop_id;
         $timestamp = time();

@@ -1,0 +1,22 @@
+<?php
+
+use App\Http\Controllers\NotAppController;
+use Illuminate\Support\Facades\Route;
+
+/*
+| Aplikasi HP NOT Junso: halaman NOT website yang asli dalam bingkai aplikasi HP, plus notifikasi.
+| Semua fitur NOT dan hak akses per akun memakai rute NOT yang sudah ada.
+| Dipisah dari web.php agar tidak bentrok dengan perubahan lain di file itu.
+*/
+
+Route::middleware(['auth', 'role'])->group(function (): void {
+    Route::middleware('role:owner,karyawan')
+        ->prefix('/not-app')
+        ->name('not-app.')
+        ->group(function (): void {
+            Route::get('/', [NotAppController::class, 'show'])->name('show');
+            Route::get('/push', [NotAppController::class, 'pushKey'])->middleware('throttle:60,1')->name('push.key');
+            Route::post('/push', [NotAppController::class, 'subscribe'])->middleware('throttle:20,1')->name('push.subscribe');
+            Route::delete('/push', [NotAppController::class, 'unsubscribe'])->middleware('throttle:20,1')->name('push.unsubscribe');
+        });
+});

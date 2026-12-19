@@ -284,6 +284,29 @@ class HandleInertiaRequests extends Middleware
                     ])
                     ->all();
             },
+            'quickChatGroups' => function () use ($user, $role): array {
+                if ($user === null || ! in_array($role, [UserRole::Owner, UserRole::Karyawan], true) || ! $this->hasAppTables()) {
+                    return [];
+                }
+                if (! Schema::hasColumn('daily_tasks', 'room_kind')) {
+                    return [];
+                }
+
+                return DailyTask::query()
+                    ->where('room_kind', DailyTask::KIND_GROUP)
+                    ->where('is_system_room', false)
+                    ->visibleTo($user)
+                    ->withCount('recipients')
+                    ->orderByLatestActivity()
+                    ->get(['id', 'title', 'created_by'])
+                    ->map(fn (DailyTask $g): array => [
+                        'id' => $g->id,
+                        'title' => $g->title,
+                        'member_count' => (int) $g->recipients_count + 1,
+                    ])
+                    ->values()
+                    ->all();
+            },
             'pinnedNotes' => function () use ($user, $role): array {
                 if ($user === null || ! in_array($role, [UserRole::Owner, UserRole::Karyawan], true) || ! $this->hasAppTables()) {
                     return [];

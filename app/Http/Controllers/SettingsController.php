@@ -2,11 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ChannelCode;
+use App\Models\Channel;
+use App\Services\Channels\ShopeeAdapter;
+use App\Services\Channels\TikTokShopAdapter;
 use App\Services\CrmSettingsService;
 use App\Services\OmnichannelSyncService;
 use App\Services\ShopeeContentLiveService;
 use App\Services\Social\MetaConnectionService;
 use App\Services\TikTokContentService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -22,6 +27,8 @@ class SettingsController extends Controller
         MetaConnectionService $meta,
     ): Response {
         $display = $settings->forDisplay();
+        $tiktokChannel = Channel::query()->where('code', ChannelCode::TikTok->value)->first();
+        $shopeeChannel = Channel::query()->where('code', ChannelCode::Shopee->value)->first();
 
         return Inertia::render('settings/index', [
             'settings' => $display['settings'],
@@ -34,6 +41,24 @@ class SettingsController extends Controller
             'metaConnection' => $meta->status(),
             'shopeeVideo' => $shopeeMedia->videoStatus(),
             'shopeeLive' => $shopeeMedia->liveStatus(),
+            'marketplaceWarehouse' => [
+                'tiktok' => [
+                    'shop_connected' => $tiktokChannel !== null && (string) $tiktokChannel->access_token !== '' && (string) $tiktokChannel->external_shop_id !== '',
+                    'shop_id' => $tiktokChannel?->external_shop_id,
+                    'shop_name' => $tiktokChannel?->shop_name ?: $tiktokChannel?->name,
+                    'uses_separate_key' => trim((string) ($display['settings']['tiktok_warehouse_app_key'] ?? '')) !== ''
+                        || ! empty($display['secrets_set']['tiktok_warehouse_app_secret']),
+                    'warehouse_id' => (string) ($display['settings']['tiktok_warehouse_id'] ?? ''),
+                ],
+                'shopee' => [
+                    'shop_connected' => $shopeeChannel !== null && (string) $shopeeChannel->access_token !== '' && (string) $shopeeChannel->external_shop_id !== '',
+                    'shop_id' => $shopeeChannel?->external_shop_id,
+                    'shop_name' => $shopeeChannel?->shop_name ?: $shopeeChannel?->name,
+                    'uses_separate_key' => trim((string) ($display['settings']['shopee_warehouse_partner_id'] ?? '')) !== ''
+                        || ! empty($display['secrets_set']['shopee_warehouse_partner_key']),
+                    'location_id' => (string) ($display['settings']['shopee_warehouse_location_id'] ?? ''),
+                ],
+            ],
             'callbackUrls' => [
                 'shopee' => url('/channels/shopee/callback'),
                 'tiktok' => url('/channels/tiktok/callback'),
@@ -54,6 +79,9 @@ class SettingsController extends Controller
             'shopee_partner_id' => ['nullable', 'string', 'max:64'],
             'shopee_partner_key' => ['nullable', 'string', 'max:255'],
             'shopee_env' => ['required', 'in:sandbox,production'],
+            'shopee_warehouse_partner_id' => ['nullable', 'string', 'max:64'],
+            'shopee_warehouse_partner_key' => ['nullable', 'string', 'max:255'],
+            'shopee_warehouse_location_id' => ['nullable', 'string', 'max:64'],
             'shopee_video_partner_id' => ['nullable', 'string', 'max:64'],
             'shopee_video_partner_key' => ['nullable', 'string', 'max:255'],
             'shopee_live_partner_id' => ['nullable', 'string', 'max:64'],
@@ -62,6 +90,10 @@ class SettingsController extends Controller
             'tiktok_app_secret' => ['nullable', 'string', 'max:255'],
             'tiktok_env' => ['required', 'in:sandbox,production'],
             'tiktok_service_id' => ['nullable', 'string', 'max:64'],
+            'tiktok_warehouse_app_key' => ['nullable', 'string', 'max:100'],
+            'tiktok_warehouse_app_secret' => ['nullable', 'string', 'max:255'],
+            'tiktok_warehouse_service_id' => ['nullable', 'string', 'max:64'],
+            'tiktok_warehouse_id' => ['nullable', 'string', 'max:80'],
             'tiktok_auto_sync_analytics' => ['nullable', 'boolean'],
             'tiktok_content_client_key' => ['nullable', 'string', 'max:100'],
             'tiktok_content_client_secret' => ['nullable', 'string', 'max:255'],
@@ -104,5 +136,36 @@ class SettingsController extends Controller
         $settings->update($validated);
 
         return back()->with('success', 'Pengaturan Hub Omnichannel dan AI berhasil disimpan.');
+    }
+
+    /** Cek koneksi & tarik daftar gudang resmi TikTok Shop (`GET /logistics/202309/warehouses`). */
+    public function checkTikTokWarehouses(TikTokShopAdapter $tiktok): JsonResponse
+    {
+        $channel = Channel::query()->where('code', ChannelCode::TikTok->value)->first();
+        if ($channel === null) {
+            return response()->json([
+                'ok' => false,
+                'scope_missing' => false,
+                'message' => 'Kanal TikTok Shop belum tersedia di daftar Kanal & Toko.',
+                'warehouses' => [],
+            ]);
+        }
+
+        return response()->json($tiktok->fetchWarehouses($channel));
+    }
+
+    /** Cek koneksi & tarik daftar gudang & location_id resmi Shopee (`GET /api/v2/shop/get_warehouse_detail`). */
+    public function checkShopeeWarehouses(ShopeeAdapter $shopee): JsonResponse
+    {
+        $channel = Channel::query()->where('code', ChannelCode::Shopee->value)->first();
+        if ($channel === null) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Kanal Shopee belum tersedia di daftar Kanal & Toko.',
+                'warehouses' => [],
+            ]);
+        }
+
+        return response()->json($shopee->fetchWarehouses($channel));
     }
 }

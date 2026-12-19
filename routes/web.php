@@ -146,6 +146,8 @@ Route::middleware(['auth', 'role'])->group(function (): void {
 
         Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
         Route::put('/settings', [SettingsController::class, 'update'])->name('settings.update');
+        Route::post('/settings/marketplace-warehouse/tiktok/check', [SettingsController::class, 'checkTikTokWarehouses'])->middleware('throttle:15,1')->name('settings.marketplace-warehouse.tiktok.check');
+        Route::post('/settings/marketplace-warehouse/shopee/check', [SettingsController::class, 'checkShopeeWarehouses'])->middleware('throttle:15,1')->name('settings.marketplace-warehouse.shopee.check');
         Route::get('/settings/tiktok-content/connect', [TikTokContentController::class, 'connect'])->name('tiktok-content.connect');
         Route::get('/settings/tiktok-content/callback', [TikTokContentController::class, 'callback'])->name('tiktok-content.callback');
         Route::post('/settings/tiktok-content/sync', [TikTokContentController::class, 'sync'])->middleware('throttle:10,1')->name('tiktok-content.sync');

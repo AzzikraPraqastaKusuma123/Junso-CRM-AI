@@ -71,7 +71,7 @@ class DailyTaskController extends Controller
         $listView = in_array($view, ['archive', 'hidden'], true) ? $view : 'active';
         $mode = in_array($request->query('mode'), ['week', 'timeline', 'live', 'content'], true) ? (string) $request->query('mode') : 'chat';
         $category = (string) $request->query('category', 'all');
-        if ($category !== 'all' && ! in_array($category, array_column(self::CATEGORIES, 'value'), true)) {
+        if ($category !== 'all' && !in_array($category, array_column(self::CATEGORIES, 'value'), true)) {
             $category = 'all';
         }
         $archiveCutoff = now()->subDays(self::ARCHIVE_DAYS);
@@ -87,7 +87,7 @@ class DailyTaskController extends Controller
         // NOT pribadi hanya terlihat oleh pembuat dan penerima yang dicentang, termasuk bagi Owner.
         // Perubahan status dan tanda keputusan untuk Owner, pembuat, penerima, atau NOT tim.
         $hiddenByMe = function ($q) use ($user): void {
-            $q->whereHas('reads', fn ($r) => $r->where('user_id', $user->id)->whereNotNull('hidden_at'));
+            $q->whereHas('reads', fn($r) => $r->where('user_id', $user->id)->whereNotNull('hidden_at'));
         };
         $relations = $this->taskRelations($user);
         $baseQuery = DailyTask::query()
@@ -97,8 +97,8 @@ class DailyTaskController extends Controller
         $mine = function ($q) use ($user): void {
             $q->where(function ($sub) use ($user): void {
                 $sub->where('created_by', $user->id)
-                    ->orWhere(fn ($team) => $team->whereNull('assigned_to')->where('is_private', false))
-                    ->orWhereHas('recipients', fn ($r) => $r->whereKey($user->id));
+                    ->orWhere(fn($team) => $team->whereNull('assigned_to')->where('is_private', false))
+                    ->orWhereHas('recipients', fn($r) => $r->whereKey($user->id));
             });
         };
 
@@ -118,35 +118,36 @@ class DailyTaskController extends Controller
         }
 
         // Angka ringkasan karyawan tetap menghitung NOT miliknya sendiri (tidak termasuk ruang permanen).
-        $statsTasks = DailyTask::query()->visibleTo($user)->regular()->when(! $canAssign, $mine)->get(['id', 'status', 'task_date', 'start_date', 'end_date', 'is_daily_routine']);
-        $todayStats = $statsTasks->filter(fn (DailyTask $t): bool => $this->coversDate($t, $todayWib));
+        $statsTasks = DailyTask::query()->visibleTo($user)->regular()->when(!$canAssign, $mine)->get(['id', 'status', 'task_date', 'start_date', 'end_date', 'is_daily_routine']);
+        $todayStats = $statsTasks->filter(fn(DailyTask $t): bool => $this->coversDate($t, $todayWib));
 
-        // "Hari Ini" = gabungan NOT bertanggal hari ini & NOT rutin yang masih aktif.
+        // "Hari Ini" = gabungan NOT bertanggal hari ini, NOT rutin, dan grup tim yang sedang aktif.
         $onDate = function ($q, string $day): void {
             $q->whereDate('start_date', '<=', $day)->whereDate('end_date', '>=', $day);
         };
 
-        $present = fn (DailyTask $task): array => $this->presentTask($task, $user, $todayWib);
+        $present = fn(DailyTask $task): array => $this->presentTask($task, $user, $todayWib);
 
         $tasks = (clone $baseQuery)
-            ->when($date === 'today', fn ($q) => $q->where(fn ($sub) => $sub
+            ->when($date === 'today', fn($q) => $q->where(fn($sub) => $sub
                 ->where('is_daily_routine', true)
-                ->orWhere(fn ($d) => $onDate($d, $todayWib))))
+                ->orWhere('room_kind', DailyTask::KIND_GROUP)
+                ->orWhere(fn($d) => $onDate($d, $todayWib))))
             ->when($date !== 'all' && $date !== 'today' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1, function ($q) use ($date, $onDate): void {
                 $onDate($q, $date);
             })
-            ->when($status !== 'all', fn ($q) => $q->where('status', $status))
-            ->when($listView === 'archive', fn ($q) => $q->where($archived)->whereNot($hiddenByMe))
-            ->when($listView === 'active', fn ($q) => $q->whereNot($archived)->whereNot($hiddenByMe))
+            ->when($status !== 'all', fn($q) => $q->where('status', $status))
+            ->when($listView === 'archive', fn($q) => $q->where($archived)->whereNot($hiddenByMe))
+            ->when($listView === 'active', fn($q) => $q->whereNot($archived)->whereNot($hiddenByMe))
             ->when($listView === 'hidden', $hiddenByMe)
-            ->when($category !== 'all', fn ($q) => $q->where('category', $category))
+            ->when($category !== 'all', fn($q) => $q->where('category', $category))
             ->when($assignee === 'mine', $mine)
-            ->when($assignee === 'private', fn ($q) => $q->where('is_private', true))
-            ->when(! in_array($assignee, ['all', 'mine', 'private'], true), function ($q) use ($assignee): void {
+            ->when($assignee === 'private', fn($q) => $q->where('is_private', true))
+            ->when(!in_array($assignee, ['all', 'mine', 'private'], true), function ($q) use ($assignee): void {
                 if ($assignee === 'team') {
                     $q->whereNull('assigned_to')->where('is_private', false);
                 } else {
-                    $q->whereHas('recipients', fn ($r) => $r->whereKey((int) $assignee));
+                    $q->whereHas('recipients', fn($r) => $r->whereKey((int) $assignee));
                 }
             })
             ->orderByLatestActivity()
@@ -156,7 +157,7 @@ class DailyTaskController extends Controller
             ->all();
 
         // NOT yang dibuka dari Note atau Timeline tetap tampil walau di luar filter, misalnya sudah diarsip.
-        if ($selectedTaskId !== null && $selectedTaskId !== $globalRoom?->id && ! in_array($selectedTaskId, array_column($tasks, 'id'), true)) {
+        if ($selectedTaskId !== null && $selectedTaskId !== $globalRoom?->id && !in_array($selectedTaskId, array_column($tasks, 'id'), true)) {
             $extra = (clone $baseQuery)->whereKey($selectedTaskId)->first();
             if ($extra !== null) {
                 array_unshift($tasks, $present($extra));
@@ -170,13 +171,13 @@ class DailyTaskController extends Controller
                 ->whereIn(
                     'role',
                     $canAssign
-                        ? [UserRole::Karyawan->value]
-                        : [UserRole::Owner->value, UserRole::Karyawan->value]
+                    ? [UserRole::Karyawan->value]
+                    : [UserRole::Owner->value, UserRole::Karyawan->value]
                 )
                 ->orderByRaw("CASE WHEN role = 'owner' THEN 0 ELSE 1 END")
                 ->orderBy('name')
                 ->get(['id', 'name', 'email', 'role', 'avatar_path', 'avatar_preset', 'updated_at'])
-                ->map(fn (User $u): array => [
+                ->map(fn(User $u): array => [
                     'id' => $u->id,
                     'name' => $u->name,
                     'email' => $u->email,
@@ -219,9 +220,9 @@ class DailyTaskController extends Controller
             ) : null,
             'notes' => $view === 'notes' ? $this->notesFeed($user) : [],
             'notesCount' => DailyTaskMessage::query()->where('is_daily_note', true)
-                ->whereHas('task', fn ($q) => $q->visibleTo($user))->count(),
+                ->whereHas('task', fn($q) => $q->visibleTo($user))->count(),
             'weeklyRecaps' => WeeklyRecap::query()->orderByDesc('week_start')->limit(12)->get()
-                ->map(fn (WeeklyRecap $r): array => $recaps->present($r))->all(),
+                ->map(fn(WeeklyRecap $r): array => $recaps->present($r))->all(),
             'selectedRecapId' => $request->filled('recap') ? (int) $request->query('recap') : null,
             'archiveDays' => self::ARCHIVE_DAYS,
             'archivedCount' => DailyTask::query()->visibleTo($user)->regular()->where($archived)->whereNot($hiddenByMe)->count(),
@@ -236,11 +237,11 @@ class DailyTaskController extends Controller
                 'completed' => $statsTasks->where('status', TaskStatus::Completed)->count(),
                 'revision' => $statsTasks->where('status', TaskStatus::Revision)->count(),
             ],
-            'statuses' => array_map(fn (TaskStatus $s): array => [
+            'statuses' => array_map(fn(TaskStatus $s): array => [
                 'value' => $s->value,
                 'label' => $s->label(),
             ], TaskStatus::cases()),
-            'priorities' => array_map(fn (TaskPriority $p): array => [
+            'priorities' => array_map(fn(TaskPriority $p): array => [
                 'value' => $p->value,
                 'label' => $p->label(),
             ], TaskPriority::cases()),
@@ -254,12 +255,18 @@ class DailyTaskController extends Controller
             'title' => ['nullable', 'string', 'max:180', 'required_without_all:description,attachment,attachments'],
             'description' => ['nullable', 'string', 'max:3000'],
             'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
+            // Opsional: kirim langsung ke grup tim yang sudah ada (tanpa membuat grup/NOT baru).
+            'group_id' => ['nullable', 'integer', Rule::exists('daily_tasks', 'id')],
             // Penerima NOT pribadi, boleh lebih dari satu. Kosong berarti untuk semua tim.
             'recipient_ids' => ['nullable', 'array', 'max:50'],
-            'recipient_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')
-                ->where('is_active', true)
-                ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])],
-            'attachments' => ['nullable', 'array', 'max:'.self::MAX_FILES_PER_SEND],
+            'recipient_ids.*' => [
+                'integer',
+                'distinct',
+                Rule::exists('users', 'id')
+                    ->where('is_active', true)
+                    ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])
+            ],
+            'attachments' => ['nullable', 'array', 'max:' . self::MAX_FILES_PER_SEND],
             'attachments.*' => $this->attachmentRules(),
             'category' => ['nullable', Rule::in(array_column(self::CATEGORIES, 'value'))],
             'priority' => ['nullable', Rule::enum(TaskPriority::class)],
@@ -276,7 +283,7 @@ class DailyTaskController extends Controller
         ], [
             'title.required_without_all' => 'Tulis isi catatan, judul tugas, atau pilih file terlebih dahulu.',
             ...self::ATTACHMENT_MESSAGES,
-            'attachments.max' => 'Maksimal '.self::MAX_FILES_PER_SEND.' file sekali kirim.',
+            'attachments.max' => 'Maksimal ' . self::MAX_FILES_PER_SEND . ' file sekali kirim.',
             'attachments.*.uploaded' => self::ATTACHMENT_MESSAGES['attachment.uploaded'],
             'attachments.*.file' => self::ATTACHMENT_MESSAGES['attachment.file'],
             'recipient_ids.*.exists' => 'Penerima tidak ditemukan atau sudah tidak aktif.',
@@ -320,13 +327,59 @@ class DailyTaskController extends Controller
 
         // Penerima yang dicentang, tanpa pembuatnya sendiri.
         $recipientIds = collect($validated['recipient_ids'] ?? [])
-            ->when(isset($validated['assigned_to']), fn ($c) => $c->push($validated['assigned_to']))
-            ->map(fn ($id): int => (int) $id)
-            ->reject(fn (int $id): bool => $id === $user->id)
+            ->when(isset($validated['assigned_to']), fn($c) => $c->push($validated['assigned_to']))
+            ->map(fn($id): int => (int) $id)
+            ->reject(fn(int $id): bool => $id === $user->id)
             ->unique()
             ->values();
         $isPrivate = $recipientIds->isNotEmpty();
         $files = array_values(array_filter([$request->file('attachment'), ...((array) $request->file('attachments', []))]));
+
+        $buildRoomMessageText = function () use ($validated): string {
+            $inputTitle = trim((string) ($validated['title'] ?? ''));
+            $inputDesc = trim((string) ($validated['description'] ?? ''));
+            $fullText = $inputTitle !== '' && $inputDesc !== '' && ! str_starts_with($inputDesc, $inputTitle)
+                ? "{$inputTitle}\n{$inputDesc}"
+                : ($inputDesc !== '' ? $inputDesc : $inputTitle);
+
+            return app(VideoLinkService::class)->expandShortLinks($fullText);
+        };
+
+        // Kirim langsung ke grup tim yang sudah ada bila dipilih.
+        if (isset($validated['group_id'])) {
+            /** @var DailyTask $targetGroup */
+            $targetGroup = DailyTask::query()->findOrFail((int) $validated['group_id']);
+            abort_unless(
+                $targetGroup->room_kind === DailyTask::KIND_GROUP
+                    && ! $targetGroup->is_system_room
+                    && $targetGroup->isVisibleTo($user),
+                404
+            );
+
+            DailyTaskRead::query()
+                ->where('daily_task_id', $targetGroup->id)
+                ->whereNotNull('hidden_at')
+                ->update(['hidden_at' => null]);
+
+            $fullText = $buildRoomMessageText();
+            [$response, $firstMessage] = $this->postIntoExistingRoom(
+                request: $request,
+                user: $user,
+                room: $targetGroup,
+                fullText: $fullText,
+                files: $files,
+                roomKind: DailyTask::KIND_GROUP,
+                isSystemRoom: false,
+                isDailyNote: $isPinned,
+                routedCategory: null,
+                successText: "Pesan masuk ke grup \"{$targetGroup->title}\".",
+            );
+
+            $snippet = Str::limit($firstMessage?->message ?? 'Pesan baru', 75);
+            $this->notifyPrivate($request, $targetGroup, "Mengirim update ke grup \"{$targetGroup->title}\": \"{$snippet}\"");
+
+            return $response;
+        }
 
         // Hanya Administrator yang boleh membuat grup baru (> 1 orang).
         if ($recipientIds->count() > 1 && $user->userRole() !== UserRole::Administrator) {
@@ -334,85 +387,41 @@ class DailyTaskController extends Controller
         }
 
         // Untuk Semua tim: langsung kirim ke grup permanen "Chat Semua Orang · Update Terbaru" tanpa membuat grup baru.
-        if (! $isPrivate) {
+        if (!$isPrivate) {
             $globalRoom = DailyTask::ensureGlobalRoom();
             if ($globalRoom !== null) {
-                $inputTitle = trim((string) ($validated['title'] ?? ''));
-                $inputDesc = trim((string) ($validated['description'] ?? ''));
-                $fullText = $inputTitle !== '' && $inputDesc !== '' && ! str_starts_with($inputDesc, $inputTitle)
-                    ? "{$inputTitle}\n{$inputDesc}"
-                    : ($inputDesc !== '' ? $inputDesc : $inputTitle);
-                $fullText = app(VideoLinkService::class)->expandShortLinks($fullText);
+                $fullText = $buildRoomMessageText();
                 $category = (string) ($validated['category'] ?? 'operasional');
-                $itemsToCreate = $files !== [] ? $files : [null];
-                $createdMessages = [];
-                $lastMsgId = null;
-
-                foreach ($itemsToCreate as $i => $file) {
-                    $attachment = $this->storeAttachment($file, $globalRoom->id);
-                    $curText = ($i === 0 && $fullText !== '')
-                        ? $fullText
-                        : ('Lampiran: '.($attachment['attachment_name'] ?? 'file'));
-
-                    $msg = DailyTaskMessage::query()->create([
-                        'daily_task_id' => $globalRoom->id,
-                        'user_id' => $user->id,
-                        'message' => $curText,
-                        'message_type' => $user->userRole() === UserRole::Karyawan ? 'feedback' : 'reply',
-                        'is_daily_note' => $i === 0,
-                        'routed_category' => $i === 0 ? $category : null,
-                        ...$attachment,
-                    ]);
-                    $createdMessages[] = $msg;
-                    $lastMsgId = $msg->id;
-                }
-
-                if ($lastMsgId !== null) {
-                    $this->markTaskReadForUser($globalRoom, $user->id, $lastMsgId);
-                }
+                [$response, $firstMessage] = $this->postIntoExistingRoom(
+                    request: $request,
+                    user: $user,
+                    room: $globalRoom,
+                    fullText: $fullText,
+                    files: $files,
+                    roomKind: DailyTask::KIND_SYSTEM,
+                    isSystemRoom: true,
+                    isDailyNote: true,
+                    routedCategory: $category,
+                    successText: 'Note langsung masuk ke Chat Semua Orang · Update Terbaru.',
+                );
 
                 $request->attributes->set('activity_skip', true);
-                $firstText = $createdMessages[0]->message ?? 'Note baru';
+                $firstText = $firstMessage?->message ?? 'Note baru';
                 app(ActivityService::class)->record(
                     actor: $user,
                     module: 'Update Tim',
-                    message: 'Note di Chat Semua Orang: '.Str::limit($firstText, 90),
+                    message: 'Note di Chat Semua Orang: ' . Str::limit($firstText, 90),
                     link: "/tasks?task={$globalRoom->id}",
                     action: 'team-chat.messages.store',
                 );
 
-                if ($request->expectsJson()) {
-                    $isOp = $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan);
-                    $loaded = DailyTaskMessage::query()
-                        ->with([
-                            'sender:id,name,role,is_active,avatar_path,avatar_preset,updated_at',
-                            'replyTo.sender:id,name',
-                            'decisionMarker:id,name',
-                        ])
-                        ->whereIn('id', array_map(fn (DailyTaskMessage $m): int => $m->id, $createdMessages))
-                        ->orderBy('id')
-                        ->get();
-
-                    return response()->json([
-                        'ok' => true,
-                        'task_id' => $globalRoom->id,
-                        'is_system_room' => true,
-                        'messages' => $loaded->map(
-                            fn (DailyTaskMessage $m): array => $this->presentMessage($m, $user, $globalRoom, true, $isOp)
-                        )->values()->all(),
-                        'flash_success' => 'Note langsung masuk ke Chat Semua Orang · Update Terbaru.',
-                    ]);
-                }
-
-                return back()
-                    ->with('created_task_id', $globalRoom->id)
-                    ->with('success', 'Note langsung masuk ke Chat Semua Orang · Update Terbaru.');
+                return $response;
             }
         }
 
         // Chat personal 1-ke-1: pakai ulang room personal yang sudah ada (tidak buat NOT baru setiap chat).
         // NOT terjadwal / bertajuk tugas tetap dibuat sebagai kartu tugas agar jadwal & statusnya tercatat.
-        if ($recipientIds->count() === 1 && ! $isScheduledNot) {
+        if ($recipientIds->count() === 1 && !$isScheduledNot) {
             /** @var User $peer */
             $peer = User::query()->where('is_active', true)->findOrFail($recipientIds->first());
             $category = (string) ($validated['category'] ?? 'operasional');
@@ -423,68 +432,24 @@ class DailyTaskController extends Controller
                 ->whereNotNull('hidden_at')
                 ->update(['hidden_at' => null]);
 
-            $inputTitle = trim((string) ($validated['title'] ?? ''));
-            $inputDesc = trim((string) ($validated['description'] ?? ''));
-            $fullText = $inputTitle !== '' && $inputDesc !== '' && ! str_starts_with($inputDesc, $inputTitle)
-                ? "{$inputTitle}\n{$inputDesc}"
-                : ($inputDesc !== '' ? $inputDesc : $inputTitle);
-            $fullText = app(VideoLinkService::class)->expandShortLinks($fullText);
+            $fullText = $buildRoomMessageText();
+            [$response, $firstMessage] = $this->postIntoExistingRoom(
+                request: $request,
+                user: $user,
+                room: $directRoom,
+                fullText: $fullText,
+                files: $files,
+                roomKind: DailyTask::KIND_DIRECT,
+                isSystemRoom: false,
+                isDailyNote: $isPinned,
+                routedCategory: null,
+                successText: "Pesan masuk ke chat personal {$peer->name}.",
+            );
 
-            $itemsToCreate = $files !== [] ? $files : [null];
-            $createdMessages = [];
-            $lastMsgId = null;
-
-            foreach ($itemsToCreate as $i => $file) {
-                $attachment = $this->storeAttachment($file, $directRoom->id);
-                $curText = ($i === 0 && $fullText !== '')
-                    ? $fullText
-                    : ('Lampiran: '.($attachment['attachment_name'] ?? 'file'));
-
-                $msg = DailyTaskMessage::query()->create([
-                    'daily_task_id' => $directRoom->id,
-                    'user_id' => $user->id,
-                    'message' => $curText,
-                    'message_type' => $user->userRole() === UserRole::Karyawan ? 'feedback' : 'reply',
-                    'is_daily_note' => $isPinned && $i === 0,
-                    ...$attachment,
-                ]);
-                $createdMessages[] = $msg;
-                $lastMsgId = $msg->id;
-            }
-
-            if ($lastMsgId !== null) {
-                $this->markTaskReadForUser($directRoom, $user->id, $lastMsgId);
-            }
-
-            $snippet = Str::limit($createdMessages[0]->message ?? 'Pesan baru', 75);
+            $snippet = Str::limit($firstMessage?->message ?? 'Pesan baru', 75);
             $this->notifyPrivate($request, $directRoom, "Mengirim pesan personal: \"{$snippet}\"");
 
-            $successText = "Pesan masuk ke chat personal {$peer->name}.";
-            if ($request->expectsJson()) {
-                $isOp = $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan);
-                $loaded = DailyTaskMessage::query()
-                    ->with([
-                        'sender:id,name,role,is_active,avatar_path,avatar_preset,updated_at',
-                        'replyTo.sender:id,name',
-                        'decisionMarker:id,name',
-                    ])
-                    ->whereIn('id', array_map(fn (DailyTaskMessage $m): int => $m->id, $createdMessages))
-                    ->orderBy('id')
-                    ->get();
-
-                return response()->json([
-                    'ok' => true,
-                    'task_id' => $directRoom->id,
-                    'room_kind' => DailyTask::KIND_DIRECT,
-                    'is_system_room' => false,
-                    'messages' => $loaded->map(
-                        fn (DailyTaskMessage $m): array => $this->presentMessage($m, $user, $directRoom, false, $isOp)
-                    )->values()->all(),
-                    'flash_success' => $successText,
-                ]);
-            }
-
-            return back()->with('created_task_id', $directRoom->id)->with('success', $successText);
+            return $response;
         }
 
         $task = DailyTask::query()->create([
@@ -518,7 +483,7 @@ class DailyTaskController extends Controller
             $lastMsgId = DailyTaskMessage::query()->create([
                 'daily_task_id' => $task->id,
                 'user_id' => $user->id,
-                'message' => $i === 0 ? ($rawDesc !== '' ? $rawDesc : $rawTitle) : 'Lampiran: '.$file->getClientOriginalName(),
+                'message' => $i === 0 ? ($rawDesc !== '' ? $rawDesc : $rawTitle) : 'Lampiran: ' . $file->getClientOriginalName(),
                 'message_type' => 'reply',
                 'is_daily_note' => $isPinned && $i === 0,
                 ...$this->storeAttachment($file, $task->id),
@@ -531,7 +496,7 @@ class DailyTaskController extends Controller
         $title = $rawTitle;
         $this->notifyPrivate($request, $task, "Mengirim NOT pribadi \"{$title}\" untuk Anda");
         $to = $isPrivate
-            ? ' untuk '.User::query()->whereIn('id', $recipientIds)->orderBy('name')->pluck('name')->implode(', ')
+            ? ' untuk ' . User::query()->whereIn('id', $recipientIds)->orderBy('name')->pluck('name')->implode(', ')
             : '';
 
         $successText = $isPinned
@@ -583,7 +548,7 @@ class DailyTaskController extends Controller
             ->with($relations)
             ->orderByLatestActivity()
             ->get()
-            ->map(fn (DailyTask $g): array => $this->presentTask($g, $user, $todayWib, useTeamAttachmentRoute: true))
+            ->map(fn(DailyTask $g): array => $this->presentTask($g, $user, $todayWib, useTeamAttachmentRoute: true))
             ->values()
             ->all();
 
@@ -595,7 +560,7 @@ class DailyTaskController extends Controller
                 ->orderByRaw("CASE role WHEN 'owner' THEN 0 WHEN 'administrator' THEN 1 ELSE 2 END")
                 ->orderBy('name')
                 ->get(['id', 'name', 'role', 'avatar_path', 'avatar_preset', 'updated_at'])
-                ->map(fn (User $u): array => [
+                ->map(fn(User $u): array => [
                     'id' => $u->id,
                     'name' => $u->name,
                     'role_label' => $u->userRole()->label(),
@@ -623,7 +588,7 @@ class DailyTaskController extends Controller
                     ->orderByRaw("CASE WHEN role = 'owner' THEN 0 ELSE 1 END")
                     ->orderBy('name')
                     ->get(['id', 'name', 'role', 'avatar_path', 'avatar_preset', 'updated_at'])
-                    ->map(fn (User $u): array => [
+                    ->map(fn(User $u): array => [
                         'id' => $u->id,
                         'name' => $u->name,
                         'role_label' => $u->userRole()->label(),
@@ -655,8 +620,8 @@ class DailyTaskController extends Controller
 
         $today = now(self::TZ)->toDateString();
         $memberIds = collect($validated['member_ids'])
-            ->map(fn ($id): int => (int) $id)
-            ->reject(fn (int $id): bool => $id === $user->id)
+            ->map(fn($id): int => (int) $id)
+            ->reject(fn(int $id): bool => $id === $user->id)
             ->unique()
             ->values();
 
@@ -705,7 +670,7 @@ class DailyTaskController extends Controller
         /** @var User $user */
         $user = $request->user();
         abort_unless($user->userRole() === UserRole::Administrator, 403);
-        abort_unless($dailyTask->room_kind === DailyTask::KIND_GROUP && ! $dailyTask->is_system_room, 404);
+        abort_unless($dailyTask->room_kind === DailyTask::KIND_GROUP && !$dailyTask->is_system_room, 404);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
@@ -714,8 +679,8 @@ class DailyTaskController extends Controller
         ]);
 
         $memberIds = collect($validated['member_ids'])
-            ->map(fn ($id): int => (int) $id)
-            ->reject(fn (int $id): bool => $id === $dailyTask->created_by)
+            ->map(fn($id): int => (int) $id)
+            ->reject(fn(int $id): bool => $id === $dailyTask->created_by)
             ->unique()
             ->values();
 
@@ -731,7 +696,7 @@ class DailyTaskController extends Controller
         /** @var User $user */
         $user = $request->user();
         abort_unless($user->userRole() === UserRole::Administrator, 403);
-        abort_unless($dailyTask->room_kind === DailyTask::KIND_GROUP && ! $dailyTask->is_system_room, 404);
+        abort_unless($dailyTask->room_kind === DailyTask::KIND_GROUP && !$dailyTask->is_system_room, 404);
 
         $title = $dailyTask->title;
         $this->deleteTaskAndFiles($request, $dailyTask);
@@ -840,7 +805,7 @@ class DailyTaskController extends Controller
 
         if ($isAdminOnly) {
             DailyTask::ensureGlobalRoom();
-            $adminRoomScope = fn ($q) => $q->visibleTo($user)->where(fn ($sub) => $sub
+            $adminRoomScope = fn($q) => $q->visibleTo($user)->where(fn($sub) => $sub
                 ->where('is_system_room', true)
                 ->orWhere('room_kind', DailyTask::KIND_GROUP));
             $taskAgg = DailyTask::query()
@@ -863,7 +828,7 @@ class DailyTaskController extends Controller
                 ->selectRaw('COUNT(*) as cnt, COALESCE(MAX(updated_at), "") as max_upd')
                 ->first();
             $msgAgg = DailyTaskMessage::query()
-                ->whereHas('task', fn ($q) => $q->visibleTo($user))
+                ->whereHas('task', fn($q) => $q->visibleTo($user))
                 ->selectRaw('COUNT(*) as cnt, COALESCE(MAX(id), 0) as max_id')
                 ->first();
 
@@ -879,7 +844,7 @@ class DailyTaskController extends Controller
         return response()->json([
             'fingerprint' => $fingerprint,
             'server_now_iso' => $nowWib->toIso8601String(),
-            'server_clock' => $nowWib->copy()->locale('id')->translatedFormat('l, d M Y · H:i:s').' WIB',
+            'server_clock' => $nowWib->copy()->locale('id')->translatedFormat('l, d M Y · H:i:s') . ' WIB',
         ]);
     }
 
@@ -917,7 +882,7 @@ class DailyTaskController extends Controller
         $user = $request->user();
         $this->ensureVisible($user, $dailyTask);
         abort_if($message->daily_task_id !== $dailyTask->id, 404);
-        if (! $dailyTask->is_system_room && $dailyTask->room_kind !== DailyTask::KIND_GROUP) {
+        if (!$dailyTask->is_system_room && $dailyTask->room_kind !== DailyTask::KIND_GROUP) {
             abort_unless($user->hasAnyRole(UserRole::Owner, UserRole::Karyawan), 403);
         }
 
@@ -931,7 +896,7 @@ class DailyTaskController extends Controller
         $todayWib = now(self::TZ)->toDateString();
         $rawText = trim((string) ($message->message ?? ''));
         $firstLine = trim((string) preg_split('/\r?\n/', $rawText)[0]);
-        $fallbackTitle = $message->attachment_name ? 'Urgensi lampiran '.$message->attachment_name : 'Instruksi dari Chat';
+        $fallbackTitle = $message->attachment_name ? 'Urgensi lampiran ' . $message->attachment_name : 'Instruksi dari Chat';
         $taskTitle = Str::limit($firstLine !== '' ? $firstLine : $fallbackTitle, 140, '...');
         $isDaily = $scope === 'daily';
 
@@ -975,14 +940,14 @@ class DailyTaskController extends Controller
         $user = $request->user();
         $this->ensureVisible($user, $dailyTask);
         abort_if($dailyTask->is_system_room, 403, 'Ruang chat Semua Orang sudah terpasang permanen.');
-        $nextPinned = ! $dailyTask->is_pinned_note;
+        $nextPinned = !$dailyTask->is_pinned_note;
         $dailyTask->update(['is_pinned_note' => $nextPinned]);
 
         return back()->with(
             'success',
             $nextPinned
-                ? "Tugas \"{$dailyTask->title}\" ditempel sebagai Note Halaman Karyawan."
-                : "Note \"{$dailyTask->title}\" dilepas dari banner atas Karyawan."
+            ? "Tugas \"{$dailyTask->title}\" ditempel sebagai Note Halaman Karyawan."
+            : "Note \"{$dailyTask->title}\" dilepas dari banner atas Karyawan."
         );
     }
 
@@ -1015,7 +980,7 @@ class DailyTaskController extends Controller
             $copy->recipients()->syncWithoutDetaching(
                 $dailyTask->recipients()->pluck('users.id')
                     ->push($dailyTask->created_by)
-                    ->filter(fn ($id): bool => $id !== null && (int) $id !== $user->id)
+                    ->filter(fn($id): bool => $id !== null && (int) $id !== $user->id)
                     ->unique()->values()->all()
             );
         }
@@ -1044,7 +1009,7 @@ class DailyTaskController extends Controller
 
         $nextStatus = TaskStatus::from($validated['status']);
 
-        if (! $user->canViewFinancialReports() && ! in_array($nextStatus, [TaskStatus::InProgress, TaskStatus::Submitted], true)) {
+        if (!$user->canViewFinancialReports() && !in_array($nextStatus, [TaskStatus::InProgress, TaskStatus::Submitted], true)) {
             abort(403, 'Karyawan hanya dapat memperbarui status menjadi Dikerjakan atau Dilaporkan Selesai.');
         }
 
@@ -1113,9 +1078,13 @@ class DailyTaskController extends Controller
             'is_daily_routine' => ['nullable', 'boolean'],
             'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
             'recipient_ids' => ['nullable', 'array', 'max:50'],
-            'recipient_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')
-                ->where('is_active', true)
-                ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])],
+            'recipient_ids.*' => [
+                'integer',
+                'distinct',
+                Rule::exists('users', 'id')
+                    ->where('is_active', true)
+                    ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])
+            ],
         ], [
             'title.required_without' => 'Tulis judul atau catatan jadwal terlebih dahulu.',
             'end_date.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
@@ -1143,9 +1112,9 @@ class DailyTaskController extends Controller
         }
 
         $recipientIds = collect($validated['recipient_ids'] ?? [])
-            ->when(isset($validated['assigned_to']), fn ($c) => $c->push($validated['assigned_to']))
-            ->map(fn ($id): int => (int) $id)
-            ->reject(fn (int $id): bool => $id === $user->id)
+            ->when(isset($validated['assigned_to']), fn($c) => $c->push($validated['assigned_to']))
+            ->map(fn($id): int => (int) $id)
+            ->reject(fn(int $id): bool => $id === $user->id)
             ->unique()
             ->values();
         $isPrivate = $recipientIds->isNotEmpty();
@@ -1197,9 +1166,13 @@ class DailyTaskController extends Controller
             'priority' => ['nullable', Rule::enum(TaskPriority::class)],
             'is_daily_routine' => ['nullable', 'boolean'],
             'recipient_ids' => ['nullable', 'array', 'max:50'],
-            'recipient_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')
-                ->where('is_active', true)
-                ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])],
+            'recipient_ids.*' => [
+                'integer',
+                'distinct',
+                Rule::exists('users', 'id')
+                    ->where('is_active', true)
+                    ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])
+            ],
         ], [
             'end_date.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
             'recipient_ids.*.exists' => 'Penerima tidak ditemukan atau sudah tidak aktif.',
@@ -1241,8 +1214,8 @@ class DailyTaskController extends Controller
 
         if ($request->has('recipient_ids')) {
             $recipientIds = collect($validated['recipient_ids'] ?? [])
-                ->map(fn ($id): int => (int) $id)
-                ->reject(fn (int $id): bool => $id === $dailyTask->created_by)
+                ->map(fn($id): int => (int) $id)
+                ->reject(fn(int $id): bool => $id === $dailyTask->created_by)
                 ->unique()
                 ->values();
             $updates['is_private'] = $recipientIds->isNotEmpty();
@@ -1266,7 +1239,7 @@ class DailyTaskController extends Controller
         abort_unless($user->canViewFinancialReports() || $message->user_id === $user->id, 403);
 
         $message->timestamps = false;
-        $message->forceFill(['is_daily_note' => ! $message->is_daily_note])->saveQuietly();
+        $message->forceFill(['is_daily_note' => !$message->is_daily_note])->saveQuietly();
 
         return back()->with('success', $message->is_daily_note ? 'Pesan disimpan di Note.' : 'Pesan dilepas dari Note.');
     }
@@ -1294,21 +1267,21 @@ class DailyTaskController extends Controller
             ->visibleTo($user)
             ->regular()
             ->with(['assignee:id,name', 'creator:id,name', 'recipients:id,name'])
-            ->where(fn ($q) => $q
-                ->where(fn ($r) => $r->whereDate('start_date', '<=', $to->toDateString())->whereDate('end_date', '>=', $from->toDateString()))
+            ->where(fn($q) => $q
+                ->where(fn($r) => $r->whereDate('start_date', '<=', $to->toDateString())->whereDate('end_date', '>=', $from->toDateString()))
                 ->orWhere('is_daily_routine', true))
-            ->when($assignee === 'team', fn ($q) => $q->whereNull('assigned_to')->where('is_private', false))
-            ->when($assignee === 'private', fn ($q) => $q->where('is_private', true))
-            ->when($assignee === 'mine', fn ($q) => $q->where(fn ($s) => $s
-                ->where(fn ($team) => $team->whereNull('assigned_to')->where('is_private', false))
-                ->orWhereHas('recipients', fn ($r) => $r->whereKey($user->id))))
-            ->when(ctype_digit($assignee), fn ($q) => $q->whereHas('recipients', fn ($r) => $r->whereKey((int) $assignee)))
+            ->when($assignee === 'team', fn($q) => $q->whereNull('assigned_to')->where('is_private', false))
+            ->when($assignee === 'private', fn($q) => $q->where('is_private', true))
+            ->when($assignee === 'mine', fn($q) => $q->where(fn($s) => $s
+                ->where(fn($team) => $team->whereNull('assigned_to')->where('is_private', false))
+                ->orWhereHas('recipients', fn($r) => $r->whereKey($user->id))))
+            ->when(ctype_digit($assignee), fn($q) => $q->whereHas('recipients', fn($r) => $r->whereKey((int) $assignee)))
             ->orderBy('start_date')
             ->orderByRaw('CASE WHEN COALESCE(start_time, due_time) IS NULL THEN 1 ELSE 0 END')
             ->orderByRaw('COALESCE(start_time, due_time)')
             ->limit(400)
             ->get()
-            ->map(fn (DailyTask $t): array => [
+            ->map(fn(DailyTask $t): array => [
                 'id' => $t->id,
                 'title' => $t->title,
                 'description' => $t->description,
@@ -1323,7 +1296,7 @@ class DailyTaskController extends Controller
                 'due_time' => $t->due_time,
                 'assigned_to' => $t->assigned_to,
                 'assignee_name' => $this->audienceLabel($t),
-                'recipient_ids' => $t->recipients->pluck('id')->map(fn ($id): int => (int) $id)->values()->all(),
+                'recipient_ids' => $t->recipients->pluck('id')->map(fn($id): int => (int) $id)->values()->all(),
                 'is_daily_routine' => (bool) $t->is_daily_routine,
                 'is_private' => (bool) $t->is_private,
                 'creator_name' => $t->creator?->name ?? 'Owner',
@@ -1355,13 +1328,13 @@ class DailyTaskController extends Controller
         $messages = DailyTaskMessage::query()
             ->with(['sender:id,name,role,avatar_path,avatar_preset,updated_at', 'task:id,title,status'])
             ->where('is_daily_note', true)
-            ->whereHas('task', fn ($q) => $q->visibleTo($user))
+            ->whereHas('task', fn($q) => $q->visibleTo($user))
             ->latest('id')
             ->limit(200)
             ->get()
-            ->filter(fn (DailyTaskMessage $m): bool => $m->task !== null)
-            ->map(fn (DailyTaskMessage $m): array => [
-                'key' => 'm'.$m->id,
+            ->filter(fn(DailyTaskMessage $m): bool => $m->task !== null)
+            ->map(fn(DailyTaskMessage $m): array => [
+                'key' => 'm' . $m->id,
                 'kind' => 'message',
                 'message_id' => $m->id,
                 'task_id' => $m->daily_task_id,
@@ -1385,8 +1358,8 @@ class DailyTaskController extends Controller
             ->latest('id')
             ->limit(50)
             ->get()
-            ->map(fn (DailyTask $t): array => [
-                'key' => 't'.$t->id,
+            ->map(fn(DailyTask $t): array => [
+                'key' => 't' . $t->id,
                 'kind' => 'pinned',
                 'message_id' => null,
                 'task_id' => $t->id,
@@ -1394,7 +1367,7 @@ class DailyTaskController extends Controller
                 // Judul tidak diulang bila isi catatan sudah diawali judul yang sama.
                 'text' => str_starts_with(trim((string) $t->description), $t->title)
                     ? trim((string) $t->description)
-                    : trim($t->title."\n".($t->description ?? '')),
+                    : trim($t->title . "\n" . ($t->description ?? '')),
                 'attachment_name' => null,
                 'sender_id' => $t->created_by,
                 'sender_name' => $t->creator?->name ?? 'Owner',
@@ -1428,7 +1401,7 @@ class DailyTaskController extends Controller
 
         return $end !== null
             && $end < $todayWib
-            && ! in_array($task->status, [TaskStatus::Completed, TaskStatus::Submitted], true);
+            && !in_array($task->status, [TaskStatus::Completed, TaskStatus::Submitted], true);
     }
 
     private function canManageSchedule(User $user): bool
@@ -1439,7 +1412,7 @@ class DailyTaskController extends Controller
     /** Jadwal Minggu Ini & Timeline boleh diatur Owner atau staf berizin khusus. */
     private function canSchedule(User $user, DailyTask $task): bool
     {
-        return ! $task->is_system_room && $this->canManageSchedule($user);
+        return !$task->is_system_room && $this->canManageSchedule($user);
     }
 
     /**
@@ -1456,7 +1429,7 @@ class DailyTaskController extends Controller
         abort_if($message->daily_task_id !== $dailyTask->id, 404);
         abort_if($message->message_type === 'status_update' && trim((string) $message->message) === '', 422);
 
-        $on = ! $message->is_decision;
+        $on = !$message->is_decision;
         // Tanpa updated_at/touch: menandai tidak boleh menggeser urutan chat.
         $message->timestamps = false;
         $message->forceFill([
@@ -1557,9 +1530,13 @@ class DailyTaskController extends Controller
             'task_ids' => ['nullable', 'array', 'max:20', 'required_without:user_ids'],
             'task_ids.*' => ['integer', 'distinct'],
             'user_ids' => ['nullable', 'array', 'max:50'],
-            'user_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')
-                ->where('is_active', true)
-                ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])],
+            'user_ids.*' => [
+                'integer',
+                'distinct',
+                Rule::exists('users', 'id')
+                    ->where('is_active', true)
+                    ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])
+            ],
             'open_private' => ['nullable', 'boolean'],
         ], [
             'task_ids.required_without' => 'Pilih minimal satu NOT atau orang tujuan.',
@@ -1574,10 +1551,10 @@ class DailyTaskController extends Controller
         }
 
         $origin = $message->forwarded_from
-            ?? Str::limit(($message->sender?->name ?? 'Pengguna').', dari NOT '.$dailyTask->title, 200, '');
+            ?? Str::limit(($message->sender?->name ?? 'Pengguna') . ', dari NOT ' . $dailyTask->title, 200, '');
 
-        $people = collect($validated['user_ids'] ?? [])->map(fn ($id): int => (int) $id)
-            ->reject(fn (int $id): bool => $id === $user->id)->unique()->values();
+        $people = collect($validated['user_ids'] ?? [])->map(fn($id): int => (int) $id)
+            ->reject(fn(int $id): bool => $id === $user->id)->unique()->values();
         $directRooms = collect();
         if ($people->isNotEmpty()) {
             $peers = User::query()->where('is_active', true)->whereIn('id', $people->all())->get();
@@ -1600,10 +1577,10 @@ class DailyTaskController extends Controller
             if ($t->room_kind === DailyTask::KIND_DIRECT) {
                 $peerName = $t->created_by === $user->id ? ($t->assignee?->name ?? $t->title) : ($t->creator?->name ?? $t->title);
 
-                return '"'.Str::limit((string) $peerName, 40).'"';
+                return '"' . Str::limit((string) $peerName, 40) . '"';
             }
 
-            return '"'.Str::limit((string) $t->title, 40).'"';
+            return '"' . Str::limit((string) $t->title, 40) . '"';
         })->implode(', ');
 
         if ($directRooms->count() === 1 && $taskIds === [] && $request->boolean('open_private')) {
@@ -1650,7 +1627,7 @@ class DailyTaskController extends Controller
             ->update(['hidden_at' => null]);
 
         $origin = $message->forwarded_from
-            ?? Str::limit(($recipient->name ?? 'Pengguna').', dari NOT '.$dailyTask->title, 200, '');
+            ?? Str::limit(($recipient->name ?? 'Pengguna') . ', dari NOT ' . $dailyTask->title, 200, '');
         $copied = $this->copyMessageToTask($message, $private, $user, $origin);
 
         $replyText = trim((string) ($validated['message'] ?? ''));
@@ -1682,8 +1659,8 @@ class DailyTaskController extends Controller
             $this->canDeleteMessage($user, $message, $dailyTask),
             403,
             $dailyTask->is_system_room
-                ? 'Di grup chat permanen, pesan hanya bisa dihapus oleh orang yang mengirimnya.'
-                : 'Pesan hanya bisa dihapus oleh pengirimnya atau Owner.'
+            ? 'Di grup chat permanen, pesan hanya bisa dihapus oleh orang yang mengirimnya.'
+            : 'Pesan hanya bisa dihapus oleh pengirimnya atau Owner.'
         );
 
         $this->deleteMessagesBatch($dailyTask, collect([$message]), $request);
@@ -1714,7 +1691,7 @@ class DailyTaskController extends Controller
         if ($messages->count() !== count($ids)) {
             return back()->withErrors(['message_ids' => 'Sebagian pesan tidak ditemukan di NOT ini.']);
         }
-        if ($messages->contains(fn (DailyTaskMessage $m): bool => ! $this->canDeleteMessage($user, $m, $dailyTask))) {
+        if ($messages->contains(fn(DailyTaskMessage $m): bool => !$this->canDeleteMessage($user, $m, $dailyTask))) {
             abort(403, 'Hanya Owner atau pengirim pesan yang dapat menghapus pesan terpilih.');
         }
 
@@ -1755,10 +1732,10 @@ class DailyTaskController extends Controller
         if ($tasks->count() !== count($ids)) {
             return back()->withErrors(['task_ids' => 'Sebagian NOT tidak ditemukan atau bukan untuk Anda.']);
         }
-        if ($tasks->contains(fn (DailyTask $t): bool => (bool) $t->is_system_room)) {
+        if ($tasks->contains(fn(DailyTask $t): bool => (bool) $t->is_system_room)) {
             abort(403, 'Ruang chat Semua Orang bersifat permanen dan tidak bisa dihapus.');
         }
-        if ($tasks->contains(fn (DailyTask $t): bool => ! $this->canDelete($user, $t))) {
+        if ($tasks->contains(fn(DailyTask $t): bool => !$this->canDelete($user, $t))) {
             abort(403, 'NOT hanya bisa dihapus oleh pembuatnya atau Owner.');
         }
 
@@ -1785,7 +1762,7 @@ class DailyTaskController extends Controller
             'created_by' => $creator->id,
             'assigned_to' => count($recipientIds) === 1 ? $recipientIds[0] : null,
             'is_private' => true,
-            'title' => Str::limit($titlePrefix.$snippet, 75, '...'),
+            'title' => Str::limit($titlePrefix . $snippet, 75, '...'),
             'category' => $sourceTask->category,
             'priority' => TaskPriority::Normal->value,
             'status' => TaskStatus::Pending,
@@ -1803,7 +1780,7 @@ class DailyTaskController extends Controller
         $copy = [];
         if ($message->attachment_path !== null && Storage::disk('local')->exists($message->attachment_path)) {
             $ext = pathinfo((string) $message->attachment_path, PATHINFO_EXTENSION);
-            $newPath = "task-attachments/{$target->id}/".Str::random(40).($ext !== '' ? '.'.$ext : '');
+            $newPath = "task-attachments/{$target->id}/" . Str::random(40) . ($ext !== '' ? '.' . $ext : '');
             Storage::disk('local')->copy($message->attachment_path, $newPath);
             $copy = [
                 'attachment_path' => $newPath,
@@ -1816,7 +1793,7 @@ class DailyTaskController extends Controller
         $msg = DailyTaskMessage::query()->create([
             'daily_task_id' => $target->id,
             'user_id' => $actor->id,
-            'message' => (string) ($message->message ?: ($message->attachment_name ? 'Lampiran: '.$message->attachment_name : '')),
+            'message' => (string) ($message->message ?: ($message->attachment_name ? 'Lampiran: ' . $message->attachment_name : '')),
             'forwarded_from' => $origin,
             'message_type' => $actor->userRole() === UserRole::Karyawan ? 'feedback' : 'reply',
             ...$copy,
@@ -1851,7 +1828,7 @@ class DailyTaskController extends Controller
             'messages.sender:id,name,role,is_active,avatar_path,avatar_preset,updated_at',
             'messages.replyTo.sender:id,name',
             'messages.decisionMarker:id,name',
-            'reads' => fn ($q) => $q->where('user_id', $user->id),
+            'reads' => fn($q) => $q->where('user_id', $user->id),
         ];
     }
 
@@ -1870,18 +1847,18 @@ class DailyTaskController extends Controller
             if ((int) $task->created_by !== (int) $user->id && $task->creator !== null) {
                 $peer = $task->creator;
             } else {
-                $peer = $task->recipients->first(fn (User $r): bool => (int) $r->id !== (int) $user->id)
+                $peer = $task->recipients->first(fn(User $r): bool => (int) $r->id !== (int) $user->id)
                     ?? $task->assignee;
             }
         }
 
-        $canAct = ! $isSystemRoom && ! $isDirect && ! $isGroup && $this->canActOnTask($user, $task);
+        $canAct = !$isSystemRoom && !$isDirect && !$isGroup && $this->canActOnTask($user, $task);
         $lastReadId = (int) ($task->reads->first()?->last_read_message_id ?? 0);
         $lastMineId = (int) ($task->messages->where('user_id', $user->id)->max('id') ?? 0);
         $cutoffId = max($lastReadId, $lastMineId);
         $unreadCount = ($isSystemRoom || $isDirect || $isGroup || $canAct || $lastMineId > 0)
             ? $task->messages
-                ->filter(fn (DailyTaskMessage $m): bool => $m->id > $cutoffId && $m->user_id !== $user->id)
+                ->filter(fn(DailyTaskMessage $m): bool => $m->id > $cutoffId && $m->user_id !== $user->id)
                 ->count()
             : 0;
         $isOperationalMember = $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan);
@@ -1914,8 +1891,8 @@ class DailyTaskController extends Controller
             'task_date' => $task->task_date->toDateString(),
             'start_date' => ($task->start_date ?? $task->task_date)->toDateString(),
             'end_date' => ($task->end_date ?? $task->task_date)->toDateString(),
-            'is_overdue' => ! $isSystemRoom && ! $isDirect && ! $isGroup && $this->isOverdue($task, $todayWib),
-            'can_schedule' => ! $isSystemRoom && ! $isDirect && ! $isGroup && $this->canSchedule($user, $task),
+            'is_overdue' => !$isSystemRoom && !$isDirect && !$isGroup && $this->isOverdue($task, $todayWib),
+            'can_schedule' => !$isSystemRoom && !$isDirect && !$isGroup && $this->canSchedule($user, $task),
             'start_time' => $task->start_time,
             'due_time' => $task->due_time,
             'is_pinned_note' => (bool) $task->is_pinned_note,
@@ -1934,14 +1911,14 @@ class DailyTaskController extends Controller
             'is_private' => (bool) $task->is_private,
             'is_system_room' => $isSystemRoom,
             'is_daily_routine' => (bool) $task->is_daily_routine,
-            'recipients' => $task->recipients->map(fn (User $r): array => [
+            'recipients' => $task->recipients->map(fn(User $r): array => [
                 'id' => $r->id,
                 'name' => $r->name,
                 'avatar_url' => $r->avatarUrl(),
                 'avatar_preset' => $r->resolvedAvatarPreset(),
             ])->values()->all(),
-            'is_hidden' => ! $isSystemRoom && ($task->reads->first()?->hidden_at !== null),
-            'can_hide' => ! $isSystemRoom,
+            'is_hidden' => !$isSystemRoom && ($task->reads->first()?->hidden_at !== null),
+            'can_hide' => !$isSystemRoom,
             'can_delete' => $this->canDelete($user, $task),
             'submitted_at' => $task->submitted_at?->copy()->timezone(self::TZ)->toIso8601String(),
             'completed_at' => $task->completed_at?->copy()->timezone(self::TZ)->toIso8601String(),
@@ -1953,7 +1930,7 @@ class DailyTaskController extends Controller
             'can_act' => $canAct,
             'can_chat' => true,
             'messages' => $task->messages->map(
-                fn (DailyTaskMessage $msg): array => $this->presentMessage(
+                fn(DailyTaskMessage $msg): array => $this->presentMessage(
                     $msg,
                     $user,
                     $task,
@@ -1974,7 +1951,7 @@ class DailyTaskController extends Controller
     ): array {
         $attachmentUrl = null;
         if ($msg->attachment_path !== null) {
-            if ($useTeamAttachmentRoute && ! $task->is_system_room && $task->room_kind === DailyTask::KIND_GROUP) {
+            if ($useTeamAttachmentRoute && !$task->is_system_room && $task->room_kind === DailyTask::KIND_GROUP) {
                 $attachmentUrl = route('team-chat.rooms.attachments.show', ['dailyTask' => $task->id, 'message' => $msg->id]);
             } elseif ($useTeamAttachmentRoute) {
                 $attachmentUrl = route('team-chat.attachments.show', ['message' => $msg->id]);
@@ -2002,7 +1979,7 @@ class DailyTaskController extends Controller
             'reply_to' => $msg->replyTo ? [
                 'id' => $msg->replyTo->id,
                 'sender_name' => $msg->replyTo->sender?->name ?? 'Pengguna',
-                'excerpt' => Str::limit(trim((string) ($msg->replyTo->message ?: ($msg->replyTo->attachment_name ? 'Lampiran: '.$msg->replyTo->attachment_name : ''))), 120),
+                'excerpt' => Str::limit(trim((string) ($msg->replyTo->message ?: ($msg->replyTo->attachment_name ? 'Lampiran: ' . $msg->replyTo->attachment_name : ''))), 120),
                 'has_attachment' => $msg->replyTo->attachment_path !== null,
             ] : null,
             'message_type' => $msg->message_type,
@@ -2023,7 +2000,7 @@ class DailyTaskController extends Controller
             'decision_marked_at' => $msg->decision_marked_at?->copy()->timezone(self::TZ)->toIso8601String(),
             'created_at' => $msg->created_at?->copy()->timezone(self::TZ)->toIso8601String(),
             'created_full_label' => $msg->created_at
-                ? $msg->created_at->copy()->timezone(self::TZ)->locale('id')->translatedFormat('l, d M Y · H:i:s').' WIB'
+                ? $msg->created_at->copy()->timezone(self::TZ)->locale('id')->translatedFormat('l, d M Y · H:i:s') . ' WIB'
                 : null,
         ];
     }
@@ -2033,7 +2010,7 @@ class DailyTaskController extends Controller
         if ($allowAdmin) {
             abort_unless(
                 ($dailyTask->is_system_room || $dailyTask->room_kind === DailyTask::KIND_GROUP)
-                    && $user->hasAnyRole(UserRole::Administrator, UserRole::Owner, UserRole::Karyawan),
+                && $user->hasAnyRole(UserRole::Administrator, UserRole::Owner, UserRole::Karyawan),
                 403
             );
         } else {
@@ -2043,7 +2020,7 @@ class DailyTaskController extends Controller
         $validated = $request->validate([
             'message' => ['nullable', 'string', 'required_without_all:attachment,attachments', 'max:2000'],
             'attachment' => $this->attachmentRules(),
-            'attachments' => ['nullable', 'array', 'max:'.self::MAX_FILES_PER_SEND],
+            'attachments' => ['nullable', 'array', 'max:' . self::MAX_FILES_PER_SEND],
             'attachments.*' => $this->attachmentRules(),
             'is_proof' => ['nullable', 'boolean'],
             'is_daily_note' => ['nullable', 'boolean'],
@@ -2053,13 +2030,17 @@ class DailyTaskController extends Controller
             'instruction_priority' => ['nullable', Rule::enum(TaskPriority::class)],
             'instruction_batch_key' => ['nullable', 'string', 'max:64'],
             'instruction_recipient_ids' => ['nullable', 'array', 'max:50'],
-            'instruction_recipient_ids.*' => ['integer', 'distinct', Rule::exists('users', 'id')
-                ->where('is_active', true)
-                ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])],
+            'instruction_recipient_ids.*' => [
+                'integer',
+                'distinct',
+                Rule::exists('users', 'id')
+                    ->where('is_active', true)
+                    ->whereIn('role', [UserRole::Owner->value, UserRole::Karyawan->value])
+            ],
         ], [
             'message.required_without_all' => 'Tulis pesan atau pilih file lampiran terlebih dahulu.',
             'reply_to_message_id.exists' => 'Pesan yang ingin dibalas tidak ditemukan di ruang chat ini.',
-            'attachments.max' => 'Maksimal '.self::MAX_FILES_PER_SEND.' file sekali kirim.',
+            'attachments.max' => 'Maksimal ' . self::MAX_FILES_PER_SEND . ' file sekali kirim.',
             'attachments.*.uploaded' => self::ATTACHMENT_MESSAGES['attachment.uploaded'],
             'attachments.*.file' => self::ATTACHMENT_MESSAGES['attachment.file'],
             ...self::ATTACHMENT_MESSAGES,
@@ -2088,12 +2069,12 @@ class DailyTaskController extends Controller
             if ($routedTask === null) {
                 $todayWib = now(self::TZ)->toDateString();
                 $recIds = collect($validated['instruction_recipient_ids'] ?? [])
-                    ->map(fn ($id): int => (int) $id)
-                    ->reject(fn (int $id): bool => $id === $user->id)
+                    ->map(fn($id): int => (int) $id)
+                    ->reject(fn(int $id): bool => $id === $user->id)
                     ->unique()
                     ->values();
                 $firstLine = trim((string) preg_split('/\r?\n/', $rawText)[0]);
-                $fallbackName = isset($files[0]) ? 'Instruksi lampiran '.$files[0]->getClientOriginalName() : 'Instruksi dari Chat Permanen';
+                $fallbackName = isset($files[0]) ? 'Instruksi lampiran ' . $files[0]->getClientOriginalName() : 'Instruksi dari Chat Permanen';
                 $taskTitle = Str::limit($firstLine !== '' ? $firstLine : $fallbackName, 140, '...');
 
                 $routedTask = DailyTask::query()->create([
@@ -2131,7 +2112,7 @@ class DailyTaskController extends Controller
 
         foreach ($itemsToCreate as $idx => $file) {
             $attachment = $this->storeAttachment($file, $dailyTask->id);
-            $curProof = ! $isSystemRoom && (bool) ($validated['is_proof'] ?? false) && $attachment['attachment_path'] !== null;
+            $curProof = !$isSystemRoom && (bool) ($validated['is_proof'] ?? false) && $attachment['attachment_path'] !== null;
             $curDailyNote = ((bool) ($validated['is_daily_note'] ?? false) || $routedTask !== null) && $idx === 0;
             $isProof = $isProof || $curProof;
             $isDailyNote = $isDailyNote || $curDailyNote;
@@ -2140,7 +2121,7 @@ class DailyTaskController extends Controller
                 ? $rawText
                 : ($curProof
                     ? "Bukti kerja: {$attachment['attachment_name']}"
-                    : 'Lampiran: '.($attachment['attachment_name'] ?? 'file'));
+                    : 'Lampiran: ' . ($attachment['attachment_name'] ?? 'file'));
 
             if ($idx === 0) {
                 $messageBody = $curText;
@@ -2185,8 +2166,8 @@ class DailyTaskController extends Controller
                 actor: $user,
                 module: 'Update Tim',
                 message: $routedTask !== null
-                    ? 'Instruksi ('.$this->categoryLabel($instructionCategory).") di Chat Semua Orang: {$snippet}"
-                    : "Update terbaru di Chat Semua Orang: {$snippet}",
+                ? 'Instruksi (' . $this->categoryLabel($instructionCategory) . ") di Chat Semua Orang: {$snippet}"
+                : "Update terbaru di Chat Semua Orang: {$snippet}",
                 link: $routedTask !== null ? "/tasks?task={$routedTask->id}" : '/update-tim',
                 action: 'team-chat.messages.store',
             );
@@ -2212,7 +2193,7 @@ class DailyTaskController extends Controller
                     'replyTo.sender:id,name',
                     'decisionMarker:id,name',
                 ])
-                ->whereIn('id', array_map(fn (DailyTaskMessage $m): int => $m->id, $createdMessages))
+                ->whereIn('id', array_map(fn(DailyTaskMessage $m): int => $m->id, $createdMessages))
                 ->orderBy('id')
                 ->get();
 
@@ -2221,7 +2202,7 @@ class DailyTaskController extends Controller
                 'task_id' => $dailyTask->id,
                 'routed_task_id' => $routedTask?->id,
                 'messages' => $loaded->map(
-                    fn (DailyTaskMessage $m): array => $this->presentMessage($m, $user, $dailyTask, $isSystemRoom || $allowAdmin, $isOp)
+                    fn(DailyTaskMessage $m): array => $this->presentMessage($m, $user, $dailyTask, $isSystemRoom || $allowAdmin, $isOp)
                 )->values()->all(),
                 'flash_success' => $successText,
             ]);
@@ -2236,7 +2217,7 @@ class DailyTaskController extends Controller
             abort(404);
         }
 
-        if (! Storage::disk('local')->exists($message->attachment_path)) {
+        if (!Storage::disk('local')->exists($message->attachment_path)) {
             abort(404);
         }
 
@@ -2245,14 +2226,14 @@ class DailyTaskController extends Controller
         $headers = ['X-Content-Type-Options' => 'nosniff'];
 
         $canInline = $message->isImageAttachment() || $message->isVideoAttachment() || $message->attachment_mime === 'application/pdf';
-        if ($request->boolean('download') || ! $canInline) {
+        if ($request->boolean('download') || !$canInline) {
             return response()->download($fullPath, $safeName, $headers);
         }
 
         return response()->file($fullPath, [
             ...$headers,
             'Content-Type' => $message->attachment_mime ?: 'application/octet-stream',
-            'Content-Disposition' => 'inline; filename="'.addslashes($safeName).'"',
+            'Content-Disposition' => 'inline; filename="' . addslashes($safeName) . '"',
         ]);
     }
 
@@ -2267,8 +2248,8 @@ class DailyTaskController extends Controller
         }
 
         $routedRefs = $messages
-            ->filter(fn (DailyTaskMessage $m): bool => $m->routed_task_id !== null)
-            ->map(fn (DailyTaskMessage $m): array => [
+            ->filter(fn(DailyTaskMessage $m): bool => $m->routed_task_id !== null)
+            ->map(fn(DailyTaskMessage $m): array => [
                 'task_id' => (int) $m->routed_task_id,
                 'attachment_name' => $m->attachment_name,
                 'attachment_size' => $m->attachment_size,
@@ -2306,7 +2287,7 @@ class DailyTaskController extends Controller
                 ->where('routed_task_id', $routedTaskId)
                 ->exists();
 
-            if (! $stillLinked) {
+            if (!$stillLinked) {
                 if ($request !== null) {
                     $this->deleteTaskAndFiles($request, $routedTask);
                 } else {
@@ -2327,7 +2308,7 @@ class DailyTaskController extends Controller
                 }
                 $copied = $routedTask->messages()
                     ->where('attachment_name', $ref['attachment_name'])
-                    ->when($ref['attachment_size'] !== null, fn ($q) => $q->where('attachment_size', $ref['attachment_size']))
+                    ->when($ref['attachment_size'] !== null, fn($q) => $q->where('attachment_size', $ref['attachment_size']))
                     ->first();
                 if ($copied !== null) {
                     if ($copied->attachment_path !== null) {
@@ -2373,6 +2354,86 @@ class DailyTaskController extends Controller
     }
 
     /**
+     * Kirim pesan dan lampiran langsung ke ruang chat yang sudah ada (Semua Orang, grup Admin, atau personal).
+     *
+     * @param  list<\Illuminate\Http\UploadedFile>  $files
+     * @return array{0: RedirectResponse|JsonResponse, 1: DailyTaskMessage|null}
+     */
+    private function postIntoExistingRoom(
+        Request $request,
+        User $user,
+        DailyTask $room,
+        string $fullText,
+        array $files,
+        string $roomKind,
+        bool $isSystemRoom,
+        bool $isDailyNote,
+        ?string $routedCategory,
+        string $successText,
+    ): array {
+        $itemsToCreate = $files !== [] ? $files : [null];
+        $createdMessages = [];
+        $lastMsgId = null;
+
+        foreach ($itemsToCreate as $i => $file) {
+            $attachment = $this->storeAttachment($file, $room->id);
+            $curText = ($i === 0 && $fullText !== '')
+                ? $fullText
+                : ('Lampiran: '.($attachment['attachment_name'] ?? 'file'));
+
+            $msg = DailyTaskMessage::query()->create([
+                'daily_task_id' => $room->id,
+                'user_id' => $user->id,
+                'message' => $curText,
+                'message_type' => $user->userRole() === UserRole::Karyawan ? 'feedback' : 'reply',
+                'is_daily_note' => $isDailyNote && $i === 0,
+                'routed_category' => $i === 0 ? $routedCategory : null,
+                ...$attachment,
+            ]);
+            $createdMessages[] = $msg;
+            $lastMsgId = $msg->id;
+        }
+
+        if ($lastMsgId !== null) {
+            $this->markTaskReadForUser($room, $user->id, $lastMsgId);
+        }
+
+        $firstMessage = $createdMessages[0] ?? null;
+
+        if ($request->expectsJson()) {
+            $isOp = $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan);
+            $loaded = DailyTaskMessage::query()
+                ->with([
+                    'sender:id,name,role,is_active,avatar_path,avatar_preset,updated_at',
+                    'replyTo.sender:id,name',
+                    'decisionMarker:id,name',
+                ])
+                ->whereIn('id', array_map(fn (DailyTaskMessage $m): int => $m->id, $createdMessages))
+                ->orderBy('id')
+                ->get();
+
+            return [
+                response()->json([
+                    'ok' => true,
+                    'task_id' => $room->id,
+                    'room_kind' => $roomKind,
+                    'is_system_room' => $isSystemRoom,
+                    'messages' => $loaded->map(
+                        fn (DailyTaskMessage $m): array => $this->presentMessage($m, $user, $room, $isSystemRoom, $isOp)
+                    )->values()->all(),
+                    'flash_success' => $successText,
+                ]),
+                $firstMessage,
+            ];
+        }
+
+        return [
+            back()->with('created_task_id', $room->id)->with('success', $successText),
+            $firstMessage,
+        ];
+    }
+
+    /**
      * Notifikasi lonceng untuk NOT pribadi hanya dikirim ke pembuat dan penerimanya,
      * bukan ke semua pengguna seperti NOT tim.
      *
@@ -2380,17 +2441,17 @@ class DailyTaskController extends Controller
      */
     private function notifyPrivate(Request $request, DailyTask $task, string $message, ?array $participants = null): void
     {
-        if (! $task->is_private) {
+        if (!$task->is_private) {
             return;
         }
         $request->attributes->set('activity_skip', true);
         /** @var User $actor */
         $actor = $request->user();
         $ids = collect($participants ?? $task->recipients()->pluck('users.id')->push($task->created_by)->all())
-            ->filter()->map(fn ($id): int => (int) $id)->reject(fn (int $id): bool => $id === $actor->id)->unique();
+            ->filter()->map(fn($id): int => (int) $id)->reject(fn(int $id): bool => $id === $actor->id)->unique();
 
         $activity = app(ActivityService::class);
-        User::query()->whereIn('id', $ids)->get()->each(fn (User $to) => $activity->record(
+        User::query()->whereIn('id', $ids)->get()->each(fn(User $to) => $activity->record(
             actor: $actor,
             module: 'NOT',
             message: $message,
@@ -2422,7 +2483,7 @@ class DailyTaskController extends Controller
     /** Siapa yang menerima NOT: "Semua Karyawan" atau nama penerima yang dicentang. */
     private function audienceLabel(DailyTask $task): string
     {
-        if (! $task->is_private) {
+        if (!$task->is_private) {
             return $task->assignee?->name ?? 'Semua Karyawan';
         }
         $names = $task->relationLoaded('recipients')
@@ -2437,10 +2498,54 @@ class DailyTaskController extends Controller
      * karena file seperti itu berbahaya bila dibuka orang lain.
      */
     private const BLOCKED_EXTENSIONS = [
-        'exe', 'msi', 'msp', 'bat', 'cmd', 'com', 'scr', 'pif', 'cpl', 'msc', 'dll', 'sys', 'drv',
-        'ps1', 'psm1', 'vbs', 'vbe', 'js', 'jse', 'mjs', 'wsf', 'wsh', 'hta', 'jar', 'reg', 'lnk', 'inf',
-        'php', 'phtml', 'phar', 'php3', 'php4', 'php5', 'php7', 'php8', 'pht', 'sh', 'bash', 'cgi', 'pl', 'py',
-        'htaccess', 'gadget', 'application', 'appref-ms', 'ws', 'scf', 'url',
+        'exe',
+        'msi',
+        'msp',
+        'bat',
+        'cmd',
+        'com',
+        'scr',
+        'pif',
+        'cpl',
+        'msc',
+        'dll',
+        'sys',
+        'drv',
+        'ps1',
+        'psm1',
+        'vbs',
+        'vbe',
+        'js',
+        'jse',
+        'mjs',
+        'wsf',
+        'wsh',
+        'hta',
+        'jar',
+        'reg',
+        'lnk',
+        'inf',
+        'php',
+        'phtml',
+        'phar',
+        'php3',
+        'php4',
+        'php5',
+        'php7',
+        'php8',
+        'pht',
+        'sh',
+        'bash',
+        'cgi',
+        'pl',
+        'py',
+        'htaccess',
+        'gadget',
+        'application',
+        'appref-ms',
+        'ws',
+        'scf',
+        'url',
     ];
 
     /** Batas file selain video. */
@@ -2451,9 +2556,42 @@ class DailyTaskController extends Controller
 
     /** Video apa pun, maksimal 200 MB. Sebagian format tidak terbaca jenisnya oleh server, jadi dikenali dari ekstensi. */
     private const VIDEO_EXTENSIONS = [
-        'mp4', 'm4v', 'mov', 'qt', 'webm', 'mkv', 'avi', 'wmv', 'asf', 'flv', 'f4v', '3gp', '3g2',
-        'mpeg', 'mpg', 'mpe', 'm2v', 'ts', 'mts', 'm2ts', 'ogv', 'ogg', 'vob', 'hevc', 'h264', 'h265',
-        'mxf', 'dv', 'rm', 'rmvb', 'divx', 'xvid', 'mod', 'tod', 'insv', 'lrv',
+        'mp4',
+        'm4v',
+        'mov',
+        'qt',
+        'webm',
+        'mkv',
+        'avi',
+        'wmv',
+        'asf',
+        'flv',
+        'f4v',
+        '3gp',
+        '3g2',
+        'mpeg',
+        'mpg',
+        'mpe',
+        'm2v',
+        'ts',
+        'mts',
+        'm2ts',
+        'ogv',
+        'ogg',
+        'vob',
+        'hevc',
+        'h264',
+        'h265',
+        'mxf',
+        'dv',
+        'rm',
+        'rmvb',
+        'divx',
+        'xvid',
+        'mod',
+        'tod',
+        'insv',
+        'lrv',
     ];
 
     /** Jenis isi file yang masih diterima bila ekstensinya video, karena server tidak selalu mengenali format video. */
@@ -2472,39 +2610,46 @@ class DailyTaskController extends Controller
      */
     private function attachmentRules(): array
     {
-        return ['bail', 'nullable', 'file', function (string $attribute, mixed $file, \Closure $fail): void {
-            if (! $file instanceof UploadedFile) {
-                return;
-            }
-            $kb = (int) ceil(($file->getSize() ?: 0) / 1024);
-            $mime = strtolower((string) $file->getMimeType());
-            $ext = strtolower($file->getClientOriginalExtension());
-            $name = strtolower($file->getClientOriginalName());
+        return [
+            'bail',
+            'nullable',
+            'file',
+            function (string $attribute, mixed $file, \Closure $fail): void {
+                if (!$file instanceof UploadedFile) {
+                    return;
+                }
+                $kb = (int) ceil(($file->getSize() ?: 0) / 1024);
+                $mime = strtolower((string) $file->getMimeType());
+                $ext = strtolower($file->getClientOriginalExtension());
+                $name = strtolower($file->getClientOriginalName());
 
-            // Nama seperti "foto.php.jpg" juga ditolak agar server tidak pernah menyimpan skrip.
-            $parts = array_slice(explode('.', $name), 1);
-            if (array_intersect($parts, self::BLOCKED_EXTENSIONS) !== []
-                || in_array(strtolower((string) $file->guessExtension()), self::BLOCKED_EXTENSIONS, true)
-                || in_array($mime, ['application/x-dosexec', 'application/x-msdownload', 'application/x-executable', 'text/x-php', 'application/x-php', 'application/x-httpd-php'], true)) {
-                $fail('File program atau skrip seperti EXE, BAT, PHP, atau JS tidak boleh dikirim demi keamanan.');
+                // Nama seperti "foto.php.jpg" juga ditolak agar server tidak pernah menyimpan skrip.
+                $parts = array_slice(explode('.', $name), 1);
+                if (
+                    array_intersect($parts, self::BLOCKED_EXTENSIONS) !== []
+                    || in_array(strtolower((string) $file->guessExtension()), self::BLOCKED_EXTENSIONS, true)
+                    || in_array($mime, ['application/x-dosexec', 'application/x-msdownload', 'application/x-executable', 'text/x-php', 'application/x-php', 'application/x-httpd-php'], true)
+                ) {
+                    $fail('File program atau skrip seperti EXE, BAT, PHP, atau JS tidak boleh dikirim demi keamanan.');
 
-                return;
-            }
-
-            $isVideo = str_starts_with($mime, 'video/')
-                || (in_array($ext, self::VIDEO_EXTENSIONS, true) && in_array($mime, self::VIDEO_FALLBACK_MIMES, true));
-            if ($isVideo) {
-                if ($kb > self::VIDEO_MAX_KB) {
-                    $fail('Ukuran video maksimal 200 MB.');
+                    return;
                 }
 
-                return;
-            }
+                $isVideo = str_starts_with($mime, 'video/')
+                    || (in_array($ext, self::VIDEO_EXTENSIONS, true) && in_array($mime, self::VIDEO_FALLBACK_MIMES, true));
+                if ($isVideo) {
+                    if ($kb > self::VIDEO_MAX_KB) {
+                        $fail('Ukuran video maksimal 200 MB.');
+                    }
 
-            if ($kb > self::DOC_MAX_KB) {
-                $fail('Ukuran file maksimal 50 MB. Video boleh sampai 200 MB.');
+                    return;
+                }
+
+                if ($kb > self::DOC_MAX_KB) {
+                    $fail('Ukuran file maksimal 50 MB. Video boleh sampai 200 MB.');
+                }
             }
-        }];
+        ];
     }
 
     /**
@@ -2551,7 +2696,7 @@ class DailyTaskController extends Controller
 
     private function authorizeTaskAccess(User $user, DailyTask $task): void
     {
-        if (! $this->canActOnTask($user, $task)) {
+        if (!$this->canActOnTask($user, $task)) {
             abort(403, 'Anda tetap bisa berdiskusi lewat chat, namun perubahan status dan keputusan hanya untuk Owner, pembuat, atau penerima NOT.');
         }
     }
@@ -2559,7 +2704,7 @@ class DailyTaskController extends Controller
     private function sanitizeSourcePath(?string $path): ?string
     {
         $clean = trim((string) $path);
-        if ($clean === '' || ! str_starts_with($clean, '/') || str_starts_with($clean, '//')) {
+        if ($clean === '' || !str_starts_with($clean, '/') || str_starts_with($clean, '//')) {
             return null;
         }
 

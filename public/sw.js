@@ -1,4 +1,4 @@
-const CACHE_NAME = 'junso-crm-static-v5';
+const CACHE_NAME = 'junso-crm-static-v6';
 const OFFLINE_URL = '/offline.html';
 const STATIC_ASSETS = [
     OFFLINE_URL,
@@ -95,4 +95,66 @@ self.addEventListener('fetch', (event) => {
             ),
         );
     }
+});
+
+// Notifikasi aplikasi NOT Junso: NOT baru dan pesan chat baru, tampil walau aplikasi ditutup.
+self.addEventListener('push', (event) => {
+    let data = {};
+    try {
+        data = event.data ? event.data.json() : {};
+    } catch (e) {
+        data = { body: event.data ? event.data.text() : '' };
+    }
+    const title = data.title || 'NOT Junso';
+    // Hanya alamat di situs ini sendiri; alamat seperti //situs-lain ditolak.
+    const url =
+        typeof data.url === 'string' && /^\/(?![\/\\])/.test(data.url)
+            ? data.url
+            : '/tasks?app=not';
+
+    event.waitUntil(
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+            // Ruang yang sedang dibuka di layar tidak perlu notifikasi lagi.
+            const viewing = clients.some((c) => {
+                if (c.visibilityState !== 'visible' || !data.room_id) {
+                    return false;
+                }
+                const u = new URL(c.url);
+                return u.pathname === '/tasks' && u.searchParams.get('task') === String(data.room_id);
+            });
+            if (viewing) {
+                return undefined;
+            }
+            return self.registration.showNotification(title, {
+                body: data.body || '',
+                icon: '/icons/icon-192.png',
+                badge: '/icons/icon-192.png',
+                tag: data.tag || undefined,
+                renotify: Boolean(data.tag),
+                data: { url, roomId: data.room_id || null },
+            });
+        }),
+    );
+});
+
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const url = (event.notification.data && event.notification.data.url) || '/tasks?app=not';
+
+    event.waitUntil(
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+            // Aplikasi sudah terbuka: pindahkan ke NOT yang dimaksud lalu tampilkan.
+            const app = clients.find((c) => new URL(c.url).pathname.startsWith('/tasks'));
+            if (app && 'navigate' in app) {
+                // Tanpa penanda app agar tab website biasa tidak berubah jadi mode aplikasi.
+                const target = new URL(url, self.location.origin);
+                target.searchParams.delete('app');
+                return app
+                    .navigate(target.pathname + target.search)
+                    .then((c) => (c || app).focus())
+                    .catch(() => self.clients.openWindow(url));
+            }
+            return self.clients.openWindow(url);
+        }),
+    );
 });

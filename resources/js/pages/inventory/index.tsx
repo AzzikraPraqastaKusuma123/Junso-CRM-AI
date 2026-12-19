@@ -295,7 +295,7 @@ export default function InventoryIndex() {
             <div className="space-y-3.5">
                 <PageHeader
                     title="Stok Gudang"
-                    description="Kelola stok fisik 7 gudang (Junso Lt.2–Lt.5, Gudang Pusat / Kemasan, Gudang Online Shop, Gudang Acara) serta Persediaan Awal terpisah total dari stok e-commerce Website, TikTok Shop, dan Shopee."
+                    description="Kelola stok gudang internal, persediaan awal, serta sinkronisasi stok toko online."
                     actions={
                         showProductTools && inventoryTab === "ecommerce" ? (
                             <>
@@ -305,7 +305,7 @@ export default function InventoryIndex() {
                                         className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 h-9 text-[13px] font-medium text-text-primary hover:border-navy hover:text-navy"
                                     >
                                         <Download className="h-3.5 w-3.5" />
-                                        Ekspor Excel Accurate
+                                        Ekspor Excel
                                     </a>
                                 )}
                                 <button
@@ -319,7 +319,7 @@ export default function InventoryIndex() {
                                     className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle px-3.5 h-9 text-[13px] font-medium bg-surface text-text-primary shadow-xs hover:bg-surface-muted"
                                 >
                                     <Upload className="h-3.5 w-3.5" />
-                                    Impor Excel Accurate
+                                    Impor Excel
                                 </button>
                                 <button
                                     type="button"
@@ -347,12 +347,12 @@ export default function InventoryIndex() {
                         tabs={[
                             {
                                 key: "gudang",
-                                label: "7 Gudang Fisik & Input Data",
+                                label: "Stok Gudang Internal",
                                 count: warehouseStock.warehouses.length,
                             },
                             {
                                 key: "ecommerce",
-                                label: "Stok E-Commerce (Web / TikTok / Shopee)",
+                                label: "Stok Toko Online",
                                 count: allCount,
                             },
                         ]}
@@ -462,7 +462,7 @@ export default function InventoryIndex() {
                                     ({webOverview.listings_count} SKU)
                                 </span>
                                 <span className="tabular-nums text-text-primary">
-                                    Stok Gudang Jual CRM / Accurate:{" "}
+                                    Stok Gudang Jual:{" "}
                                     <strong className="text-navy">
                                         {webOverview.warehouse_sellable_stock.toLocaleString(
                                             "id-ID",
@@ -1312,19 +1312,18 @@ function ImportAccurateCsvModal({
             <form onSubmit={submit} className="space-y-4">
                 <div className="border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">
-                        Impor Excel Accurate Online
+                        Impor Excel Barang
                     </h2>
                     <p className="mt-1 text-xs leading-relaxed text-text-muted">
-                        Langsung unggah file mentah ekspor Accurate (tanpa edit
-                        manual):{" "}
+                        Unggah file Excel{" "}
                         <strong className="text-text-primary">
-                            Daftar Barang Jasa
+                            Daftar Barang
                         </strong>
                         ,{" "}
                         <strong className="text-text-primary">
                             Faktur Penjualan
-                        </strong>{" "}
-                        (multi-sheet),{" "}
+                        </strong>
+                        ,{" "}
                         <strong className="text-text-primary">
                             Penjualan Pelanggan per Barang
                         </strong>
@@ -1332,8 +1331,8 @@ function ImportAccurateCsvModal({
                         <strong className="text-text-primary">
                             Histori Bank
                         </strong>
-                        . Sistem otomatis memperbarui SKU, memotong stok gudang,
-                        dan mencegah pemotongan ganda.
+                        . Sistem otomatis memperbarui SKU dan stok gudang tanpa
+                        pemotongan ganda.
                     </p>
                 </div>
 
@@ -1348,7 +1347,7 @@ function ImportAccurateCsvModal({
                                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy hover:underline"
                             >
                                 <Download className="h-3 w-3" />
-                                Unduh Template Barang &amp; Jasa
+                                Unduh Template Excel
                             </a>
                         )}
                     </div>
@@ -1542,23 +1541,20 @@ function AccurateSkuFormModal({
                 <div className="border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">
                         {mode === "create"
-                            ? "Tambah Barang & Jasa (Format Accurate)"
-                            : `Edit Barang & Jasa (${sku?.sku})`}
+                            ? "Tambah Barang"
+                            : `Edit Barang (${sku?.sku})`}
                     </h2>
                     <p className="mt-0.5 text-[11px] text-text-muted">
-                        Input kolom lengkap persis Barang &amp; Jasa Accurate
-                        Online (Kategori, Kode Barang, Jenis, Satuan, Harga
-                        Jual, Stok, dan Kode Perkiraan).
+                        Lengkapi detail barang, harga jual, dan stok per gudang.
                     </p>
                 </div>
 
-                {/* Tab persis Barang & Jasa Accurate */}
                 <div className="no-scrollbar flex gap-1.5 overflow-x-auto rounded-xl border border-border-subtle bg-surface-muted/50 p-1 text-xs font-semibold">
                     {[
-                        { id: "umum" as const, label: "1. Umum & Jenis" },
+                        { id: "umum" as const, label: "1. Informasi Barang" },
                         {
                             id: "penjualan" as const,
-                            label: "2. Penjualan & Stok",
+                            label: "2. Harga dan Stok",
                         },
                         { id: "akun" as const, label: "3. Akun Perkiraan" },
                     ].map((t) => (
@@ -1639,7 +1635,7 @@ function AccurateSkuFormModal({
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div>
                                 <label className="mb-1 block text-xs font-semibold text-text-primary">
-                                    Kode Barang (Accurate) *
+                                    Kode Barang (SKU) *
                                 </label>
                                 <input
                                     required={mode === "create"}
@@ -1771,8 +1767,7 @@ function AccurateSkuFormModal({
                                     }
                                     className="accent-navy"
                                 />
-                                Non Aktif (centang untuk menonaktifkan barang
-                                seperti di Accurate)
+                                Non Aktif (centang untuk menonaktifkan barang)
                             </label>
                         </div>
 
@@ -1781,10 +1776,12 @@ function AccurateSkuFormModal({
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div>
                                         <p className="text-xs font-semibold text-navy">
-                                            Nama Gudang &amp; Stok Fisik ({warehouses.length} Gudang)
+                                            Stok per Gudang ({warehouses.length}{" "}
+                                            Gudang)
                                         </p>
                                         <p className="text-[11px] text-text-muted">
-                                            Terpisah dari data e-commerce Website junso.id, TikTok Shop, dan Shopee.
+                                            Terpisah dari stok toko online
+                                            (Website, TikTok Shop, dan Shopee).
                                         </p>
                                     </div>
                                     <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold text-navy shadow-2xs tabular-nums">

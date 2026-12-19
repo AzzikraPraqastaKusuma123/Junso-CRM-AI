@@ -124,7 +124,7 @@ class AuthController extends Controller
 
             if ($existingUser->userRole() === UserRole::Administrator
                 && RateLimiter::attempts($emailKey) >= 3) {
-                $this->raiseAdminLoginAlert($request, $existingUser, "Terdeteksi ".RateLimiter::attempts($emailKey)."x percobaan sandi salah ke akun Administrator ({$existingUser->email}) dari IP {$request->ip()}.");
+                $this->raiseAdminLoginAlert($request, $existingUser, 'Terdeteksi '.RateLimiter::attempts($emailKey)."x percobaan sandi salah ke akun Administrator ({$existingUser->email}) dari IP {$request->ip()}.");
             }
 
             $suffix = $remaining > 0 && $remaining <= 2
@@ -177,7 +177,26 @@ class AuthController extends Controller
 
         $this->recordAudit($request, $user->id, $user->email, $user->userRole()->value, 'login_success', 'Login terverifikasi CAPTCHA');
 
+        // Login dari aplikasi HP NOT Junso: kembali ke halaman NOT, bukan ke beranda CRM.
+        $intended = $request->session()->pull('url.intended');
+        if (is_string($intended) && $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan) && $this->isNotAppUrl($request, $intended)) {
+            return redirect($intended);
+        }
+
         return redirect($user->userRole()->homePath());
+    }
+
+    /** Alamat aplikasi HP NOT Junso di situs ini sendiri: /not-app atau /tasks?app=not. */
+    private function isNotAppUrl(Request $request, string $url): bool
+    {
+        $parts = parse_url($url);
+        if ($parts === false || (isset($parts['host']) && $parts['host'] !== $request->getHost())) {
+            return false;
+        }
+        parse_str($parts['query'] ?? '', $query);
+        $path = $parts['path'] ?? '';
+
+        return $path === '/not-app' || ($path === '/tasks' && ($query['app'] ?? null) === 'not');
     }
 
     public function logout(Request $request): RedirectResponse

@@ -9,6 +9,9 @@ export type ForwardTarget = {
     title: string;
     assignee_name: string;
     is_private?: boolean;
+    is_system_room?: boolean;
+    room_kind?: "system" | "direct" | "group" | "task";
+    is_group?: boolean;
 };
 
 /**
@@ -63,6 +66,26 @@ export function ForwardModal({
                         p.role_label.toLowerCase().includes(q),
                 ),
         [people, currentUserId, q],
+    );
+    const shownGroups = useMemo(
+        () =>
+            shownTasks.filter(
+                (t) =>
+                    t.is_system_room ||
+                    t.room_kind === "group" ||
+                    Boolean(t.is_group),
+            ),
+        [shownTasks],
+    );
+    const shownRegularTasks = useMemo(
+        () =>
+            shownTasks.filter(
+                (t) =>
+                    !t.is_system_room &&
+                    t.room_kind !== "group" &&
+                    !t.is_group,
+            ),
+        [shownTasks],
     );
     const total = taskIds.length + userIds.length;
 
@@ -185,13 +208,44 @@ export function ForwardModal({
                         </Section>
                     )}
 
-                    <Section title="Kirim ke NOT" hint="Termasuk NOT semua tim">
-                        {shownTasks.length === 0 ? (
+                    {shownGroups.length > 0 && (
+                        <Section
+                            title="Grup Chat"
+                            hint="Semua tim & grup yang sudah ada"
+                        >
+                            {shownGroups.map((t) => (
+                                <Row
+                                    key={`g${t.id}`}
+                                    on={taskIds.includes(t.id)}
+                                    onToggle={() =>
+                                        setTaskIds((l) => flip(l, t.id))
+                                    }
+                                    avatar={
+                                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-navy">
+                                            <Users className="h-3.5 w-3.5" />
+                                        </span>
+                                    }
+                                    title={t.title}
+                                    subtitle={
+                                        t.is_system_room
+                                            ? "Semua tim · Chat Permanen"
+                                            : `Grup · ${t.assignee_name}`
+                                    }
+                                />
+                            ))}
+                        </Section>
+                    )}
+
+                    <Section
+                        title="Kirim ke NOT"
+                        hint="Tugas & chat lainnya"
+                    >
+                        {shownRegularTasks.length === 0 ? (
                             <p className="px-3 py-3 text-center text-[11px] text-text-muted">
                                 Tidak ada NOT lain yang cocok.
                             </p>
                         ) : (
-                            shownTasks.map((t) => (
+                            shownRegularTasks.map((t) => (
                                 <Row
                                     key={`t${t.id}`}
                                     on={taskIds.includes(t.id)}

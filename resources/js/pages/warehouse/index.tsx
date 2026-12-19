@@ -297,7 +297,7 @@ export default function WarehouseErpIndex() {
                                     ({webOverview.listings_count} SKU)
                                 </span>
                                 <span className="tabular-nums text-text-primary">
-                                    Stok Gudang Jual CRM / Accurate:{" "}
+                                    Stok Gudang Jual:{" "}
                                     <strong className="text-navy">
                                         {webOverview.warehouse_sellable_stock.toLocaleString(
                                             "id-ID",

@@ -218,16 +218,10 @@ export function WarehouseStockPanel({
                     <ShieldCheck className="h-4 w-4 shrink-0 text-teal-700" />
                     <span>
                         <strong>
-                            Stok {data.warehouses.length} Gudang Internal &amp;
-                            Accurate
+                            Stok {data.warehouses.length} Gudang Internal
                         </strong>{" "}
-                        (Junso Lt.2–Lt.5, Gudang Pusat / Kemasan, Gudang Online
-                        Shop, Gudang Acara) dikelola terpisah dan{" "}
-                        <strong>
-                            tidak mengubah data e-commerce Website junso.id,
-                            TikTok Shop, maupun Shopee
-                        </strong>
-                        .
+                        dikelola terpisah dari stok toko online (Website, TikTok
+                        Shop, dan Shopee).
                     </span>
                 </div>
             </div>
@@ -270,8 +264,8 @@ export function WarehouseStockPanel({
                 }
                 subtitle={
                     viewMode === "valuation"
-                        ? "Laporan Persediaan Awal, Masuk, Keluar, dan Saldo Akhir (format Accurate, terpisah dari e-commerce)."
-                        : "Format sama dengan laporan Accurate. Mencakup Junso Lt.2 s/d Lt.5, Gudang Pusat / Kemasan, Gudang Online Shop, dan Gudang Acara."
+                        ? "Laporan Persediaan Awal, Masuk, Keluar, dan Saldo Akhir per gudang."
+                        : "Ringkasan jumlah dan nilai stok di setiap gudang."
                 }
                 action={
                     canManage || canInput ? (
@@ -305,7 +299,7 @@ export function WarehouseStockPanel({
                                     >
                                         <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-teal-700" />
                                         <span className="truncate">
-                                            Impor Excel Accurate
+                                            Impor Excel
                                         </span>
                                     </button>
                                     <button
@@ -426,7 +420,7 @@ export function WarehouseStockPanel({
                             [
                                 ["all", "Semua Barang"],
                                 ["sellable", "Produk Jadi"],
-                                ["material", "Kemasan & Bahan"],
+                                ["material", "Kemasan dan Bahan"],
                             ] as const
                         ).map(([key, label]) => (
                             <button
@@ -699,8 +693,8 @@ export function WarehouseStockPanel({
             </SectionCard>
 
             <SectionCard
-                title="Riwayat pindah, input & impor gudang"
-                subtitle="25 catatan mutasi gudang fisik terakhir"
+                title="Riwayat mutasi gudang"
+                subtitle="25 catatan perpindahan dan input stok terakhir"
             >
                 {data.movements.length === 0 ? (
                     <p className="text-xs text-text-muted">
@@ -992,7 +986,9 @@ function TransferModal({
                     className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle px-3 text-xs font-medium text-text-muted hover:bg-surface-muted sm:mb-0.5 sm:px-2"
                 >
                     <ArrowRightLeft className="h-3.5 w-3.5" />
-                    <span className="sm:hidden">Tukar gudang asal &amp; tujuan</span>
+                    <span className="sm:hidden">
+                        Tukar gudang asal dan tujuan
+                    </span>
                 </button>
                 <label className="text-xs font-semibold text-text-primary">
                     Ke
@@ -1224,10 +1220,10 @@ function InputModal({
             onSubmit={submit}
         >
             <p className="text-xs leading-relaxed text-text-muted">
-                Pilih gudang lalu ketik jumlah fisik atau angka laporan Accurate.
+                Pilih gudang lalu masukkan jumlah stok fisik terbaru.
                 {showCost &&
                     " Kalau Total Biaya diisi, HPP dihitung otomatis dari Total Biaya dibagi Kuantitas."}{" "}
-                Data Website, TikTok Shop, dan Shopee tidak ikut berubah.
+                Stok toko online tidak ikut berubah.
             </p>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1379,7 +1375,7 @@ function InputModal({
                 <input
                     value={form.data.note}
                     onChange={(e) => form.setData("note", e.target.value)}
-                    placeholder="Contoh: samakan dengan Accurate 10 Des 2026"
+                    placeholder="Contoh: penyesuaian stok 10 Des 2026"
                     maxLength={200}
                     className={`mt-1 ${fieldClass}`}
                 />
@@ -1553,10 +1549,9 @@ function OpeningStockModal({
             onSubmit={submit}
         >
             <p className="text-xs leading-relaxed text-text-muted">
-                Catat saldo awal persediaan fisik per gudang (seperti Saldo Awal
-                di Accurate). Mutasi ini masuk ke kolom{" "}
-                <strong>Saldo Awal</strong> di laporan Nilai Persediaan dan{" "}
-                <strong>tidak mengubah data e-commerce</strong>.
+                Catat saldo awal persediaan fisik per gudang. Mutasi ini masuk
+                ke kolom <strong>Saldo Awal</strong> pada laporan Nilai
+                Persediaan tanpa mengubah stok toko online.
             </p>
 
             <div className="grid gap-2 sm:grid-cols-2">
@@ -1593,7 +1588,7 @@ function OpeningStockModal({
                 type="search"
                 value={modalSearch}
                 onChange={(e) => setModalSearch(e.target.value)}
-                placeholder="Cari barang / kode Accurate..."
+                placeholder="Cari nama barang atau kode..."
                 className={fieldClass}
             />
 
@@ -1698,7 +1693,7 @@ function OpeningStockModal({
                 <input
                     value={form.data.note}
                     onChange={(e) => form.setData("note", e.target.value)}
-                    placeholder="Contoh: Persediaan Awal Accurate per 16 Des 2026"
+                    placeholder="Contoh: Persediaan Awal per 16 Des 2026"
                     maxLength={200}
                     className={`mt-1 ${fieldClass}`}
                 />
@@ -1760,20 +1755,19 @@ function ImportWarehouseModal({
 
     return (
         <ModalShell
-            title="Impor Excel Laporan Accurate Gudang"
+            title="Impor Excel Stok Gudang"
             onClose={onClose}
             onSubmit={submit}
         >
             <p className="text-xs leading-relaxed text-text-muted">
-                Unggah file Excel ekspor Accurate format{" "}
-                <strong>Kuantitas Barang per Gudang</strong>, format{" "}
-                <strong>Nilai Persediaan</strong> (Saldo Awal, Masuk, Keluar,
-                Saldo Akhir), atau gunakan template CRM.{" "}
+                Unggah file Excel laporan{" "}
+                <strong>Kuantitas Barang per Gudang</strong>, laporan{" "}
+                <strong>Nilai Persediaan</strong>, atau template CRM.{" "}
                 {showCost
-                    ? "Total Biaya / Nilai otomatis menghitung HPP per barang."
-                    : "Angka kuantitas akan diperbarui tanpa menampilkan/mengubah HPP."}{" "}
+                    ? "Total Biaya otomatis menghitung HPP per barang."
+                    : "Angka kuantitas akan diperbarui tanpa mengubah HPP."}{" "}
                 <strong>
-                    Stok e-commerce Website, TikTok Shop, dan Shopee tidak akan
+                    Stok toko online (Website, TikTok Shop, Shopee) tidak akan
                     diubah.
                 </strong>
             </p>
@@ -1916,9 +1910,9 @@ function NewItemForm({
                     onChange={(e) =>
                         item.setData("accurate_code", e.target.value)
                     }
-                    placeholder="Kode Accurate (opsional)"
+                    placeholder="Kode Barang (opsional)"
                     maxLength={64}
-                    aria-label="Kode Accurate"
+                    aria-label="Kode Barang"
                     className={fieldClass}
                 />
                 <input
@@ -2009,7 +2003,7 @@ function NewItemForm({
                             onChange={(e) =>
                                 item.setData("note", e.target.value)
                             }
-                            placeholder="Contoh: saldo awal Accurate Lt.4"
+                            placeholder="Contoh: saldo awal Lt.4"
                             maxLength={200}
                             className={`mt-1 ${fieldClass}`}
                         />

@@ -101,8 +101,10 @@ import {
     mergeChatMessages,
     postInstantFormData,
 } from "@/lib/instant-chat";
+import { isNotAppMode } from "@/lib/not-app-mode";
 import type {
     QuickAssigneeOption,
+    QuickGroupOption,
     SharedProps,
     TaskPriorityCode,
     TaskStatusCode,
@@ -224,6 +226,10 @@ export default function TasksIndex() {
         errors = {},
     } = usePage<TasksPageProps>().props;
     const mode = filters.mode ?? "chat";
+    const notApp = isNotAppMode();
+    const boardHeightClass = notApp
+        ? "h-[calc(100dvh-7.25rem)] min-h-[380px] sm:h-[calc(100dvh-6.75rem)] sm:min-h-[460px]"
+        : "h-[calc(100dvh-11.5rem)] min-h-[400px] sm:h-[calc(100dvh-10rem)] sm:min-h-[460px] lg:h-[calc(100vh-9.5rem)] lg:min-h-[580px]";
     const isNotesView = filters.view === "notes";
     const [guideOpen, openGuide, closeGuide] = useNotOnboarding();
     const [showFilters, setShowFilters] = useState(false);
@@ -619,7 +625,34 @@ export default function TasksIndex() {
         );
     };
 
-    // Kelompokkan daftar menurut aktivitas terakhir supaya mudah dipindai.
+    const groupRooms = useMemo(
+        () =>
+            filteredTasks.filter(
+                (t) => t.room_kind === "group" || Boolean(t.is_group),
+            ),
+        [filteredTasks],
+    );
+    const nonGroupTasks = useMemo(
+        () =>
+            filteredTasks.filter(
+                (t) => t.room_kind !== "group" && !t.is_group,
+            ),
+        [filteredTasks],
+    );
+    const existingGroups = useMemo<QuickGroupOption[]>(
+        () =>
+            tasks
+                .filter((t) => t.room_kind === "group" || Boolean(t.is_group))
+                .map((g) => ({
+                    id: g.id,
+                    title: g.title,
+                    member_count: g.member_count ?? null,
+                })),
+        [tasks],
+    );
+
+    // Kelompokkan daftar non-grup menurut aktivitas terakhir supaya mudah dipindai,
+    // sementara semua grup (Chat Semua Orang + grup Admin) tetap menyatu di bagian Grup Chat.
     const groupedTasks = useMemo(() => {
         const dayOf = (iso: string | null) =>
             iso
@@ -639,7 +672,7 @@ export default function TasksIndex() {
         const weekAgo = shift(-6);
         const order = ["Hari ini", "Kemarin", "7 hari terakhir", "Lebih lama"];
         const buckets = new Map<string, TaskRow[]>();
-        for (const t of filteredTasks) {
+        for (const t of nonGroupTasks) {
             const last =
                 t.messages[t.messages.length - 1]?.created_at ?? t.created_at;
             const day = dayOf(last);
@@ -656,7 +689,7 @@ export default function TasksIndex() {
         return order
             .filter((l) => buckets.has(l))
             .map((label) => ({ label, items: buckets.get(label)! }));
-    }, [filteredTasks, todayDate]);
+    }, [nonGroupTasks, todayDate]);
 
     const selectTask = (taskId: number) => {
         setActiveId(taskId);
@@ -1295,15 +1328,15 @@ export default function TasksIndex() {
                 </div>
 
                 {mode === "live" && hostLive ? (
-                    <div className="flex h-[calc(100dvh-11.5rem)] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs sm:h-[calc(100dvh-10.5rem)] sm:min-h-[520px] lg:h-[calc(100vh-9.5rem)]">
+                    <div className={`flex ${boardHeightClass} flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs`}>
                         <HostLiveBoard data={hostLive} />
                     </div>
                 ) : mode === "content" && contentPlanner ? (
-                    <div className="flex h-[calc(100dvh-11.5rem)] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs sm:h-[calc(100dvh-10.5rem)] sm:min-h-[520px] lg:h-[calc(100vh-9.5rem)]">
+                    <div className={`flex ${boardHeightClass} flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs`}>
                         <ContentPlannerBoard data={contentPlanner} />
                     </div>
                 ) : mode !== "chat" && schedule ? (
-                    <div className="flex h-[calc(100dvh-11.5rem)] min-h-[400px] flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs sm:h-[calc(100dvh-10.5rem)] sm:min-h-[480px] lg:h-[calc(100vh-9.5rem)]">
+                    <div className={`flex ${boardHeightClass} flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs`}>
                         <ScheduleBoard
                             schedule={schedule}
                             isOwner={isOwner}
@@ -1316,7 +1349,7 @@ export default function TasksIndex() {
                     </div>
                 ) : (
                     /* Split-Pane WhatsApp Layout */
-                    <div className="grid h-[calc(100dvh-11.5rem)] min-h-[400px] grid-cols-1 overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs sm:h-[calc(100dvh-10rem)] sm:min-h-[460px] lg:h-[calc(100vh-9.5rem)] lg:min-h-[580px] lg:grid-cols-12">
+                    <div className={`grid ${boardHeightClass} grid-cols-1 overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs lg:grid-cols-12`}>
                         {/* PANEL KIRI: Daftar Obrolan Tugas */}
                         <aside
                             className={`min-h-0 min-w-0 flex-col border-border-subtle bg-surface lg:col-span-4 lg:flex lg:border-r ${
@@ -1706,128 +1739,309 @@ export default function TasksIndex() {
                                 ) : (
                                     <>
                                         {filters.view !== "hidden" &&
-                                            showGlobalRoomCard &&
-                                            globalRoom && (() => {
-                                                const gSelected =
-                                                    activeTask?.id ===
-                                                    globalRoom.id;
-                                                const gLast =
-                                                    globalRoom.messages.length >
-                                                    0
-                                                        ? globalRoom.messages[
-                                                              globalRoom
-                                                                  .messages
-                                                                  .length - 1
-                                                          ]
-                                                        : null;
-                                                const gLatestId =
-                                                    gLast?.id ?? 0;
-                                                const gLocallyRead =
-                                                    (locallyReadMsgId[
-                                                        globalRoom.id
-                                                    ] ?? 0) >= gLatestId;
-                                                const gUnread = gLocallyRead
-                                                    ? 0
-                                                    : globalRoom.unread_count;
-                                                const gTime = gLast
-                                                    ? formatSidebarDateTime(
-                                                          gLast.created_at,
-                                                          todayDate,
-                                                      )
-                                                    : "";
-                                                const gPreview = gLast
-                                                    ? `${gLast.is_mine ? "Anda: " : `${gLast.sender_name}: `}${gLast.message}`
-                                                    : "Kirim update terbaru untuk Owner, Admin & Karyawan";
+                                            ((showGlobalRoomCard &&
+                                                Boolean(globalRoom)) ||
+                                                groupRooms.length > 0) && (
+                                                <Fragment>
+                                                    <div className="sticky top-0 z-10 flex items-center justify-between bg-indigo-50/95 px-3.5 py-1.5 text-[11px] font-semibold tracking-wide text-navy uppercase backdrop-blur">
+                                                        <span>Grup Chat</span>
+                                                        <span className="tabular-nums">
+                                                            {(showGlobalRoomCard &&
+                                                            globalRoom
+                                                                ? 1
+                                                                : 0) +
+                                                                groupRooms.length}
+                                                        </span>
+                                                    </div>
 
-                                                return (
-                                                    <div className="border-b-2 border-indigo-200/80 bg-indigo-50/35">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                if (
-                                                                    selectTasksMode
-                                                                ) {
-                                                                    return;
-                                                                }
-                                                                selectTask(
-                                                                    globalRoom.id,
-                                                                );
-                                                            }}
-                                                            className={`flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors ${
-                                                                gSelected
-                                                                    ? activeRowClass
-                                                                    : "hover:bg-indigo-50/70"
-                                                            } ${selectTasksMode ? "opacity-60" : ""}`}
-                                                        >
-                                                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-navy">
-                                                                <Users className="h-5 w-5" />
-                                                            </span>
-                                                            <div className="min-w-0 flex-1">
-                                                                <div className="flex items-center justify-between gap-2">
-                                                                    <p className="flex min-w-0 items-center gap-1 text-[13px] font-semibold text-text-primary">
-                                                                        <Lock
-                                                                            aria-label="Ruang permanen"
-                                                                            className="h-3 w-3 shrink-0 text-navy"
-                                                                        />
-                                                                        <span className="truncate">
-                                                                            {
-                                                                                globalRoom.title
+                                                    {showGlobalRoomCard &&
+                                                        globalRoom && (() => {
+                                                            const gSelected =
+                                                                activeTask?.id ===
+                                                                globalRoom.id;
+                                                            const gLast =
+                                                                globalRoom
+                                                                    .messages
+                                                                    .length > 0
+                                                                    ? globalRoom
+                                                                          .messages[
+                                                                          globalRoom
+                                                                              .messages
+                                                                              .length -
+                                                                              1
+                                                                      ]
+                                                                    : null;
+                                                            const gLatestId =
+                                                                gLast?.id ?? 0;
+                                                            const gLocallyRead =
+                                                                (locallyReadMsgId[
+                                                                    globalRoom
+                                                                        .id
+                                                                ] ?? 0) >=
+                                                                gLatestId;
+                                                            const gUnread =
+                                                                gLocallyRead
+                                                                    ? 0
+                                                                    : globalRoom.unread_count;
+                                                            const gTime = gLast
+                                                                ? formatSidebarDateTime(
+                                                                      gLast.created_at,
+                                                                      todayDate,
+                                                                  )
+                                                                : "";
+                                                            const gPreview = gLast
+                                                                ? `${gLast.is_mine ? "Anda: " : `${gLast.sender_name}: `}${gLast.message}`
+                                                                : "Kirim update terbaru untuk Owner, Admin & Karyawan";
+
+                                                            return (
+                                                                <div className="bg-indigo-50/35">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            if (
+                                                                                selectTasksMode
+                                                                            ) {
+                                                                                return;
                                                                             }
+                                                                            selectTask(
+                                                                                globalRoom.id,
+                                                                            );
+                                                                        }}
+                                                                        className={`flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors ${
+                                                                            gSelected
+                                                                                ? activeRowClass
+                                                                                : "hover:bg-indigo-50/70"
+                                                                        } ${selectTasksMode ? "opacity-60" : ""}`}
+                                                                    >
+                                                                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-navy">
+                                                                            <Users className="h-5 w-5" />
                                                                         </span>
-                                                                    </p>
-                                                                    {gTime && (
+                                                                        <div className="min-w-0 flex-1">
+                                                                            <div className="flex items-center justify-between gap-2">
+                                                                                <p className="flex min-w-0 items-center gap-1 text-[13px] font-semibold text-text-primary">
+                                                                                    <Lock
+                                                                                        aria-label="Ruang permanen"
+                                                                                        className="h-3 w-3 shrink-0 text-navy"
+                                                                                    />
+                                                                                    <span className="truncate">
+                                                                                        {
+                                                                                            globalRoom.title
+                                                                                        }
+                                                                                    </span>
+                                                                                </p>
+                                                                                {gTime && (
+                                                                                    <span className="tabular-nums shrink-0 text-[11px] text-text-muted">
+                                                                                        {
+                                                                                            gTime
+                                                                                        }
+                                                                                    </span>
+                                                                                )}
+                                                                            </div>
+                                                                            <p className="mt-0.5 truncate text-[11px] font-medium text-navy/80">
+                                                                                Owner,
+                                                                                Admin
+                                                                                &amp;
+                                                                                Semua
+                                                                                Karyawan
+                                                                            </p>
+                                                                            <p className="mt-0.5 truncate text-xs text-text-primary/80">
+                                                                                {
+                                                                                    gPreview
+                                                                                }
+                                                                            </p>
+                                                                            <div className="mt-1.5 flex items-center justify-between gap-1.5">
+                                                                                <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-navy">
+                                                                                    <Lock className="h-2.5 w-2.5" />
+                                                                                    Permanen
+                                                                                    ·
+                                                                                    Anti-Hapus
+                                                                                </span>
+                                                                                {gUnread >
+                                                                                    0 && (
+                                                                                    <span className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-full bg-navy px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                                                                                        <MessageCircle className="h-3 w-3" />
+                                                                                        {
+                                                                                            gUnread
+                                                                                        }
+                                                                                    </span>
+                                                                                )}
+                                                                            </div>
+                                                                        </div>
+                                                                    </button>
+                                                                </div>
+                                                            );
+                                                        })()}
+
+                                                    {groupRooms.map((g) => {
+                                                        const selected =
+                                                            activeTask?.id ===
+                                                            g.id;
+                                                        const lastMsg =
+                                                            g.messages.length >
+                                                            0
+                                                                ? g.messages[
+                                                                      g.messages
+                                                                          .length -
+                                                                          1
+                                                                  ]
+                                                                : null;
+                                                        const latestMsgId =
+                                                            lastMsg?.id ?? 0;
+                                                        const hasLocallyRead =
+                                                            (locallyReadMsgId[
+                                                                g.id
+                                                            ] ?? 0) >=
+                                                            latestMsgId;
+                                                        const incomingUnread =
+                                                            hasLocallyRead
+                                                                ? 0
+                                                                : g.unread_count;
+                                                        const lastTime =
+                                                            formatSidebarDateTime(
+                                                                lastMsg?.created_at ??
+                                                                    g.created_at,
+                                                                todayDate,
+                                                                g.task_date,
+                                                            );
+                                                        const previewText =
+                                                            lastMsg
+                                                                ? `${lastMsg.is_mine ? "Anda: " : `${lastMsg.sender_name}: `}${lastMsg.forwarded_from ? "Diteruskan: " : ""}${lastMsg.message}`
+                                                                : g.description ||
+                                                                  "Belum ada pesan";
+                                                        const picked =
+                                                            selectedTaskIds.includes(
+                                                                g.id,
+                                                            );
+
+                                                        return (
+                                                            <button
+                                                                key={g.id}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    if (
+                                                                        selectTasksMode
+                                                                    ) {
+                                                                        if (
+                                                                            g.can_delete
+                                                                        ) {
+                                                                            toggleTaskSelection(
+                                                                                g.id,
+                                                                            );
+                                                                        }
+                                                                        return;
+                                                                    }
+                                                                    selectTask(
+                                                                        g.id,
+                                                                    );
+                                                                }}
+                                                                className={`flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors ${
+                                                                    selectTasksMode &&
+                                                                    picked
+                                                                        ? "bg-rose-50/70"
+                                                                        : selected
+                                                                          ? activeRowClass
+                                                                          : "bg-indigo-50/20 hover:bg-indigo-50/50"
+                                                                } ${selectTasksMode && !g.can_delete ? "opacity-50" : ""}`}
+                                                            >
+                                                                {selectTasksMode && (
+                                                                    <span
+                                                                        aria-hidden
+                                                                        className={`mt-2 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border ${
+                                                                            !g.can_delete
+                                                                                ? "border-border-subtle bg-surface-muted"
+                                                                                : picked
+                                                                                  ? "border-rose-600 bg-rose-600 text-white"
+                                                                                  : "border-border-subtle bg-surface"
+                                                                        }`}
+                                                                    >
+                                                                        {picked && (
+                                                                            <Check className="h-3 w-3" />
+                                                                        )}
+                                                                    </span>
+                                                                )}
+                                                                <RolePersonAvatar
+                                                                    variant="team"
+                                                                    size="md"
+                                                                    title={`Grup ${g.title}`}
+                                                                />
+                                                                <div className="min-w-0 flex-1">
+                                                                    <div className="flex items-center justify-between gap-2">
+                                                                        <p className="flex min-w-0 items-center gap-1 text-[13px] font-semibold text-text-primary">
+                                                                            <Users
+                                                                                aria-label="Grup tim"
+                                                                                className="h-3 w-3 shrink-0 text-navy"
+                                                                            />
+                                                                            <span className="truncate">
+                                                                                {
+                                                                                    g.title
+                                                                                }
+                                                                            </span>
+                                                                        </p>
                                                                         <span className="tabular-nums shrink-0 text-[11px] text-text-muted">
                                                                             {
-                                                                                gTime
+                                                                                lastTime
                                                                             }
                                                                         </span>
-                                                                    )}
-                                                                </div>
-                                                                <p className="mt-0.5 truncate text-[11px] font-medium text-navy/80">
-                                                                    Owner, Admin
-                                                                    &amp; Semua
-                                                                    Karyawan
-                                                                </p>
-                                                                <p className="mt-0.5 truncate text-xs text-text-primary/80">
-                                                                    {gPreview}
-                                                                </p>
-                                                                <div className="mt-1.5 flex items-center justify-between gap-1.5">
-                                                                    <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-navy">
-                                                                        <Lock className="h-2.5 w-2.5" />
-                                                                        Permanen
-                                                                        ·
-                                                                        Anti-Hapus
-                                                                    </span>
-                                                                    {gUnread >
-                                                                        0 && (
-                                                                        <span className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-full bg-navy px-1.5 py-0.5 text-[11px] font-semibold text-white">
-                                                                            <MessageCircle className="h-3 w-3" />
-                                                                            {
-                                                                                gUnread
-                                                                            }
+                                                                    </div>
+                                                                    <p className="mt-0.5 truncate text-[11px] text-text-muted">
+                                                                        Grup
+                                                                        Admin ·{" "}
+                                                                        {g.member_count ??
+                                                                            0}{" "}
+                                                                        anggota
+                                                                    </p>
+                                                                    <p className="mt-0.5 truncate text-xs text-text-primary/80">
+                                                                        {
+                                                                            previewText
+                                                                        }
+                                                                    </p>
+                                                                    <div className="mt-1.5 flex items-center justify-between gap-1.5">
+                                                                        <span className="rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-navy">
+                                                                            Grup
                                                                         </span>
-                                                                    )}
+                                                                        {incomingUnread >
+                                                                            0 && (
+                                                                            <span
+                                                                                title={`${incomingUnread} chat masuk belum dibaca`}
+                                                                                className={`tabular-nums inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-semibold text-white ${
+                                                                                    isOwner
+                                                                                        ? "bg-navy"
+                                                                                        : "bg-teal-700"
+                                                                                }`}
+                                                                            >
+                                                                                <MessageCircle className="h-3 w-3" />
+                                                                                {
+                                                                                    incomingUnread
+                                                                                }
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
                                                                 </div>
-                                                            </div>
-                                                        </button>
-                                                    </div>
-                                                );
-                                            })()}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </Fragment>
+                                            )}
 
-                                        {filteredTasks.length === 0 ? (
+                                        {nonGroupTasks.length === 0 ? (
                                             <div
                                                 className={`flex flex-col items-center justify-center p-8 text-center text-xs text-text-muted ${
                                                     filters.view !== "hidden" &&
-                                                    showGlobalRoomCard &&
-                                                    globalRoom
-                                                        ? "py-8"
+                                                    ((showGlobalRoomCard &&
+                                                        Boolean(globalRoom)) ||
+                                                        groupRooms.length > 0)
+                                                        ? "py-6"
                                                         : "h-full"
                                                 }`}
                                             >
                                                 <MessageSquare className="mb-2 h-6 w-6 text-text-muted/60" />
                                                 {filters.view === "hidden"
                                                     ? "Tidak ada NOT yang Anda sembunyikan."
-                                                    : "Belum ada NOT pada filter ini."}
+                                                    : groupRooms.length > 0 ||
+                                                        (showGlobalRoomCard &&
+                                                            Boolean(globalRoom))
+                                                      ? "Belum ada chat personal atau tugas lain pada filter ini."
+                                                      : "Belum ada NOT pada filter ini."}
                                             </div>
                                         ) : (
                                     groupedTasks.map((group) => (
@@ -4211,13 +4425,17 @@ export default function TasksIndex() {
             {(isOwner || canCreateNote) && showCreateModal && (
                 <CreateTaskModal
                     employees={employees}
+                    groups={existingGroups}
                     currentUserId={auth?.user?.id ?? null}
                     categories={categories}
                     priorities={priorities}
                     todayDate={todayDate}
                     canPin={isOwner}
-                    onCreated={(isTeam) => {
-                        if (isTeam && globalRoom) {
+                    onCreated={(isTeam, targetGroupId) => {
+                        if (targetGroupId) {
+                            setActiveId(targetGroupId);
+                            setMobileChatOpen(true);
+                        } else if (isTeam && globalRoom) {
                             setActiveId(globalRoom.id);
                             setMobileChatOpen(true);
                         } else {
@@ -4367,6 +4585,7 @@ function TaskActionsMenu({
 
 function CreateTaskModal({
     employees,
+    groups = [],
     currentUserId = null,
     categories,
     priorities,
@@ -4376,17 +4595,19 @@ function CreateTaskModal({
     onClose,
 }: {
     employees: QuickAssigneeOption[];
+    groups?: QuickGroupOption[];
     currentUserId?: number | null;
     categories: Array<{ value: string; label: string }>;
     priorities: Array<{ value: TaskPriorityCode; label: string }>;
     todayDate: string;
     canPin?: boolean;
-    onCreated: (isTeam: boolean) => void;
+    onCreated: (isTeam: boolean, targetGroupId: number | null) => void;
     onClose: () => void;
 }) {
     const form = useForm({
         title: "",
         description: "",
+        group_id: null as number | null,
         recipient_ids: [] as number[],
         category: "operasional",
         priority: "normal" as TaskPriorityCode,
@@ -4427,10 +4648,13 @@ function CreateTaskModal({
             forceFormData: form.data.attachments.length > 0,
             showProgress: false,
             onSuccess: () => {
-                const isTeam = form.data.recipient_ids.length === 0;
-                form.reset("title", "description", "attachments");
+                const targetGroupId = form.data.group_id;
+                const isTeam =
+                    targetGroupId === null &&
+                    form.data.recipient_ids.length === 0;
+                form.reset("title", "description", "attachments", "group_id");
                 if (modalFileRef.current) modalFileRef.current.value = "";
-                onCreated(isTeam);
+                onCreated(isTeam, targetGroupId);
             },
         });
     };
@@ -4482,6 +4706,11 @@ function CreateTaskModal({
                     <RecipientPicker
                         people={employees}
                         value={form.data.recipient_ids}
+                        groups={groups}
+                        selectedGroupId={form.data.group_id}
+                        onSelectGroup={(groupId) =>
+                            form.setData("group_id", groupId)
+                        }
                         currentUserId={currentUserId}
                         onChange={(ids) => form.setData("recipient_ids", ids)}
                     />
@@ -4608,7 +4837,9 @@ function CreateTaskModal({
                             })}
                         </div>
 
-                        {canPin && form.data.recipient_ids.length > 0 && (
+                        {canPin &&
+                            form.data.group_id === null &&
+                            form.data.recipient_ids.length > 0 && (
                             <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 px-2.5 py-1 text-[11px] font-semibold text-teal-900">
                                 <input
                                     type="checkbox"

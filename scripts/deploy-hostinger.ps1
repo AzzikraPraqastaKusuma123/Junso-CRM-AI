@@ -162,6 +162,13 @@ $addDir($root . '/database', 'crm-app/database', ['factories']);
 $addDir($root . '/resources/views', 'crm-app/resources/views');
 $addDir($root . '/routes', 'crm-app/routes');
 $addDir($root . '/public/build', 'build');
+$addDir($root . '/public/icons', 'icons');
+foreach (['sw.js', 'not-app.webmanifest', 'manifest.webmanifest', 'offline.html'] as $pubFile) {
+    $fullPub = $root . '/public/' . $pubFile;
+    if (is_file($fullPub)) {
+        $zip->addFile($fullPub, $pubFile);
+    }
+}
 $zip->close();
 rename($tmpZip, $outZip);
 echo "ZIP OK: " . filesize($outZip) . " bytes\n";

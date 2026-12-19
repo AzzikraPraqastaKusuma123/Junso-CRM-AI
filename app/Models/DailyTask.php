@@ -264,7 +264,9 @@ class DailyTask extends Model
     /** @return HasMany<DailyTaskMessage, $this> */
     public function messages(): HasMany
     {
-        return $this->hasMany(DailyTaskMessage::class, 'daily_task_id')->orderBy('id');
+        return $this->hasMany(DailyTaskMessage::class, 'daily_task_id')
+            ->orderBy('created_at')
+            ->orderBy('id');
     }
 
     /** @return HasMany<DailyTaskRead, $this> */

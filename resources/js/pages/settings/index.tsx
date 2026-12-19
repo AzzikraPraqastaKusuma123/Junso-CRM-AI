@@ -20,6 +20,9 @@ type SettingsProps = SharedProps & {
         shopee_partner_id: string;
         shopee_partner_key: string;
         shopee_env: "production";
+        shopee_warehouse_partner_id: string;
+        shopee_warehouse_partner_key: string;
+        shopee_warehouse_location_id: string;
         shopee_video_partner_id: string;
         shopee_video_partner_key: string;
         shopee_live_partner_id: string;
@@ -28,6 +31,10 @@ type SettingsProps = SharedProps & {
         tiktok_app_secret: string;
         tiktok_env: "production";
         tiktok_service_id: string;
+        tiktok_warehouse_app_key: string;
+        tiktok_warehouse_app_secret: string;
+        tiktok_warehouse_service_id: string;
+        tiktok_warehouse_id: string;
         tiktok_auto_sync_analytics: boolean;
         tiktok_content_client_key: string;
         tiktok_content_client_secret: string;
@@ -99,6 +106,22 @@ type SettingsProps = SharedProps & {
         last_error: string | null;
         redirect_uri: string;
     };
+    marketplaceWarehouse?: {
+        tiktok: {
+            shop_connected: boolean;
+            shop_id: string | null;
+            shop_name: string | null;
+            uses_separate_key: boolean;
+            warehouse_id: string;
+        };
+        shopee: {
+            shop_connected: boolean;
+            shop_id: string | null;
+            shop_name: string | null;
+            uses_separate_key: boolean;
+            location_id: string;
+        };
+    };
     callbackUrls?: {
         shopee: string;
         tiktok: string;
@@ -113,9 +136,11 @@ type SettingsProps = SharedProps & {
 type SecretKey =
     | "junso_bridge_secret"
     | "shopee_partner_key"
+    | "shopee_warehouse_partner_key"
     | "shopee_video_partner_key"
     | "shopee_live_partner_key"
     | "tiktok_app_secret"
+    | "tiktok_warehouse_app_secret"
     | "tiktok_content_client_secret"
     | "meta_app_secret"
     | "ai_api_key"
@@ -131,6 +156,7 @@ export default function SettingsIndex() {
         metaConnection,
         shopeeVideo,
         shopeeLive,
+        marketplaceWarehouse,
         secretsSet = {},
         assistant,
     } = usePage<SettingsProps>().props;
@@ -140,6 +166,11 @@ export default function SettingsIndex() {
         ...editable,
         shopee_env: "production" as const,
         tiktok_env: "production" as const,
+        shopee_warehouse_partner_id:
+            settings.shopee_warehouse_partner_id ?? "",
+        shopee_warehouse_partner_key: "",
+        shopee_warehouse_location_id:
+            settings.shopee_warehouse_location_id ?? "",
         shopee_video_partner_id: settings.shopee_video_partner_id ?? "",
         shopee_video_partner_key: "",
         shopee_live_partner_id: settings.shopee_live_partner_id ?? "",
@@ -147,6 +178,10 @@ export default function SettingsIndex() {
         assistant_name: settings.assistant_name ?? "",
         assistant_briefing_time: settings.assistant_briefing_time || "07:00",
         tiktok_service_id: settings.tiktok_service_id ?? "",
+        tiktok_warehouse_app_key: settings.tiktok_warehouse_app_key ?? "",
+        tiktok_warehouse_app_secret: "",
+        tiktok_warehouse_service_id: settings.tiktok_warehouse_service_id ?? "",
+        tiktok_warehouse_id: settings.tiktok_warehouse_id ?? "",
         tiktok_auto_sync_analytics: settings.tiktok_auto_sync_analytics ?? true,
         tiktok_content_client_key: settings.tiktok_content_client_key ?? "",
         tiktok_content_client_secret: "",
@@ -328,6 +363,224 @@ export default function SettingsIndex() {
                             </div>
                         </SectionCard>
                     </div>
+
+                    <SectionCard title="API Stok dan Gudang Marketplace (TikTok Shop dan Shopee)">
+                        <p className="mb-3 text-xs text-text-muted">
+                            Sambungkan kredensial API dan ID Gudang agar CRM bisa menarik daftar gudang asli serta menginput stok langsung ke TikTok Shop (
+                            <code className="font-mono">
+                                /logistics/202309/warehouses
+                            </code>{" "}
+                            dan{" "}
+                            <code className="font-mono">
+                                /inventory/update
+                            </code>
+                            ) maupun Shopee (
+                            <code className="font-mono">
+                                v2.shop.get_warehouse_detail
+                            </code>{" "}
+                            dan{" "}
+                            <code className="font-mono">
+                                v2.product.update_stock
+                            </code>
+                            ).
+                        </p>
+
+                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                            <div className="space-y-3 rounded-xl border border-border-subtle p-3.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-xs font-semibold text-navy">
+                                        1. API Gudang dan Stok TikTok Shop
+                                    </p>
+                                    <span
+                                        className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                                            marketplaceWarehouse?.tiktok
+                                                .shop_connected
+                                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                                : "border-amber-200 bg-amber-50 text-amber-800"
+                                        }`}
+                                    >
+                                        {marketplaceWarehouse?.tiktok
+                                            .shop_connected
+                                            ? `Toko Aktif${marketplaceWarehouse.tiktok.shop_id ? ` · ${marketplaceWarehouse.tiktok.shop_id}` : ""}`
+                                            : "Toko Belum Terhubung"}
+                                    </span>
+                                </div>
+
+                                <Field
+                                    label="App Key Gudang TikTok (Opsional jika sama dengan Toko TikTok)"
+                                    value={form.data.tiktok_warehouse_app_key}
+                                    onChange={(v) =>
+                                        form.setData(
+                                            "tiktok_warehouse_app_key",
+                                            v,
+                                        )
+                                    }
+                                    placeholder="Kosongkan untuk pakai App Key Toko TikTok utama"
+                                    error={
+                                        form.errors.tiktok_warehouse_app_key
+                                    }
+                                />
+                                <SecretInput
+                                    label="App Secret Gudang TikTok (Opsional jika sama)"
+                                    {...secretProps(
+                                        "tiktok_warehouse_app_secret",
+                                    )}
+                                />
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                    <Field
+                                        label="Service ID Gudang (Opsional)"
+                                        value={
+                                            form.data
+                                                .tiktok_warehouse_service_id
+                                        }
+                                        onChange={(v) =>
+                                            form.setData(
+                                                "tiktok_warehouse_service_id",
+                                                v,
+                                            )
+                                        }
+                                        placeholder="Service ID Partner Center"
+                                        error={
+                                            form.errors
+                                                .tiktok_warehouse_service_id
+                                        }
+                                    />
+                                    <Field
+                                        label="Warehouse ID TikTok Shop"
+                                        value={form.data.tiktok_warehouse_id}
+                                        onChange={(v) =>
+                                            form.setData(
+                                                "tiktok_warehouse_id",
+                                                v,
+                                            )
+                                        }
+                                        placeholder="Contoh: 7068517275539719942"
+                                        error={form.errors.tiktok_warehouse_id}
+                                    />
+                                </div>
+
+                                <p className="rounded-lg bg-surface-muted px-2.5 py-2 text-[11px] text-text-muted">
+                                    Scope wajib di TikTok Partner Center:{" "}
+                                    <code className="font-mono text-text-primary">
+                                        seller.logistics
+                                    </code>{" "}
+                                    (Logistics Basic),{" "}
+                                    <code className="font-mono text-text-primary">
+                                        seller.product.basic
+                                    </code>
+                                    ,{" "}
+                                    <code className="font-mono text-text-primary">
+                                        seller.product.write
+                                    </code>
+                                    . Stok gudang FBT tidak dapat diubah via API.
+                                </p>
+
+                                <MarketplaceWarehouseTester
+                                    platform="tiktok"
+                                    onSelectId={(id) =>
+                                        form.setData("tiktok_warehouse_id", id)
+                                    }
+                                />
+                            </div>
+
+                            <div className="space-y-3 rounded-xl border border-border-subtle p-3.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-xs font-semibold text-navy">
+                                        2. API Gudang dan Stok Shopee
+                                    </p>
+                                    <span
+                                        className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                                            marketplaceWarehouse?.shopee
+                                                .shop_connected
+                                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                                : "border-amber-200 bg-amber-50 text-amber-800"
+                                        }`}
+                                    >
+                                        {marketplaceWarehouse?.shopee
+                                            .shop_connected
+                                            ? `Toko Aktif${marketplaceWarehouse.shopee.shop_id ? ` · ${marketplaceWarehouse.shopee.shop_id}` : ""}`
+                                            : "Toko Belum Terhubung"}
+                                    </span>
+                                </div>
+
+                                <Field
+                                    label="Partner ID Gudang Shopee (Opsional jika sama dengan Toko Shopee)"
+                                    value={
+                                        form.data.shopee_warehouse_partner_id
+                                    }
+                                    onChange={(v) =>
+                                        form.setData(
+                                            "shopee_warehouse_partner_id",
+                                            v,
+                                        )
+                                    }
+                                    placeholder="Kosongkan untuk pakai Partner ID Shopee utama"
+                                    error={
+                                        form.errors.shopee_warehouse_partner_id
+                                    }
+                                />
+                                <SecretInput
+                                    label="Partner Key Gudang Shopee (Opsional jika sama)"
+                                    {...secretProps(
+                                        "shopee_warehouse_partner_key",
+                                    )}
+                                />
+                                <Field
+                                    label="Location ID Gudang Shopee"
+                                    value={
+                                        form.data.shopee_warehouse_location_id
+                                    }
+                                    onChange={(v) =>
+                                        form.setData(
+                                            "shopee_warehouse_location_id",
+                                            v,
+                                        )
+                                    }
+                                    placeholder="Contoh: IDZ (wajib untuk Multi-Warehouse Shopee)"
+                                    error={
+                                        form.errors.shopee_warehouse_location_id
+                                    }
+                                />
+
+                                <p className="rounded-lg bg-surface-muted px-2.5 py-2 text-[11px] text-text-muted">
+                                    Modul wajib di Shopee Open Platform:{" "}
+                                    <code className="font-mono text-text-primary">
+                                        Product
+                                    </code>{" "}
+                                    dan{" "}
+                                    <code className="font-mono text-text-primary">
+                                        Shop
+                                    </code>{" "}
+                                    (menggunakan{" "}
+                                    <code className="font-mono text-text-primary">
+                                        seller_stock
+                                    </code>
+                                    ; hanya stok seller yang bisa diubah, bukan{" "}
+                                    <code className="font-mono text-text-primary">
+                                        shopee_stock
+                                    </code>
+                                    ).
+                                </p>
+
+                                <MarketplaceWarehouseTester
+                                    platform="shopee"
+                                    onSelectId={(id) =>
+                                        form.setData(
+                                            "shopee_warehouse_location_id",
+                                            id,
+                                        )
+                                    }
+                                />
+                            </div>
+                        </div>
+
+                        <p className="mt-3 text-[11px] text-text-muted">
+                            Setelah mengisi API Key atau memilih{" "}
+                            <b>Warehouse ID / Location ID</b>, klik{" "}
+                            <b>Simpan Pengaturan</b> di bagian bawah halaman ini
+                            untuk menyimpan konfigurasi secara permanen.
+                        </p>
+                    </SectionCard>
 
                     <SectionCard title="Konten TikTok Organik">
                         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -1538,6 +1791,159 @@ function ShopeeMediaStatus({
                     </button>
                 )}
             </div>
+        </div>
+    );
+}
+
+function MarketplaceWarehouseTester({
+    platform,
+    onSelectId,
+}: {
+    platform: "tiktok" | "shopee";
+    onSelectId: (id: string) => void;
+}) {
+    const [busy, setBusy] = useState(false);
+    const [result, setResult] = useState<{
+        ok: boolean;
+        message: string;
+        warehouses: Array<{
+            id?: string;
+            location_id?: string;
+            warehouse_id?: string;
+            name?: string;
+            warehouse_name?: string;
+            type?: string;
+            is_default?: boolean;
+            address?: string;
+        }>;
+    } | null>(null);
+
+    const checkWarehouses = async () => {
+        setBusy(true);
+        setResult(null);
+        try {
+            const xsrf = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+            const url =
+                platform === "tiktok"
+                    ? "/settings/marketplace-warehouse/tiktok/check"
+                    : "/settings/marketplace-warehouse/shopee/check";
+            const res = await fetch(url, {
+                method: "POST",
+                headers: {
+                    Accept: "application/json",
+                    "X-Requested-With": "XMLHttpRequest",
+                    "X-XSRF-TOKEN": xsrf ? decodeURIComponent(xsrf[1]) : "",
+                },
+            });
+            const data = (await res.json()) as {
+                ok?: boolean;
+                message?: string;
+                warehouses?: Array<{
+                    id?: string;
+                    location_id?: string;
+                    warehouse_id?: string;
+                    name?: string;
+                    warehouse_name?: string;
+                    type?: string;
+                    is_default?: boolean;
+                    address?: string;
+                }>;
+            };
+            setResult({
+                ok: Boolean(data.ok),
+                message:
+                    data.message ??
+                    (res.ok
+                        ? "Pemeriksaan selesai."
+                        : `Gagal memeriksa gudang (kode ${res.status}).`),
+                warehouses: Array.isArray(data.warehouses)
+                    ? data.warehouses
+                    : [],
+            });
+        } catch {
+            setResult({
+                ok: false,
+                message: "Koneksi terputus saat menghubungi server.",
+                warehouses: [],
+            });
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div className="space-y-2 border-t border-border-subtle pt-2.5">
+            <button
+                type="button"
+                disabled={busy}
+                onClick={checkWarehouses}
+                className={btn.secondary}
+            >
+                <PlugZap className="h-3.5 w-3.5" />
+                {busy
+                    ? "Memeriksa API Gudang…"
+                    : platform === "tiktok"
+                      ? "Cek dan Tarik Gudang TikTok"
+                      : "Cek dan Tarik Gudang Shopee"}
+            </button>
+
+            {result && (
+                <div
+                    className={`space-y-2 rounded-lg border px-3 py-2 text-[11px] ${
+                        result.ok
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                            : "border-amber-200 bg-amber-50 text-amber-900"
+                    }`}
+                >
+                    <p className="font-semibold">{result.message}</p>
+                    {result.warehouses.length > 0 && (
+                        <ul className="space-y-1.5">
+                            {result.warehouses.map((w, idx) => {
+                                const code =
+                                    platform === "tiktok"
+                                        ? w.id ?? ""
+                                        : w.location_id || w.warehouse_id || "";
+                                const label =
+                                    platform === "tiktok"
+                                        ? w.name ?? "Gudang TikTok"
+                                        : w.warehouse_name ?? "Gudang Shopee";
+                                return (
+                                    <li
+                                        key={`${code}-${idx}`}
+                                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-200/70 bg-white px-2.5 py-1.5 text-text-primary"
+                                    >
+                                        <div className="min-w-0">
+                                            <p className="truncate font-semibold">
+                                                {label}
+                                                {w.is_default
+                                                    ? " (Default)"
+                                                    : ""}
+                                            </p>
+                                            <p className="truncate font-mono text-[10px] text-text-muted">
+                                                ID: {code || "-"}
+                                                {w.address
+                                                    ? ` · ${w.address}`
+                                                    : w.type
+                                                      ? ` · ${w.type}`
+                                                      : ""}
+                                            </p>
+                                        </div>
+                                        {code && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onSelectId(code)}
+                                                className="shrink-0 rounded-md bg-navy px-2 py-1 text-[10px] font-semibold text-white hover:bg-navy-hover"
+                                            >
+                                                Pakai ID ini
+                                            </button>
+                                        )}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
+                </div>
+            )}
         </div>
     );
 }

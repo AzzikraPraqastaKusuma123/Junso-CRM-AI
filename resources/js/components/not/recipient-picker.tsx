@@ -1,16 +1,19 @@
 import { Check, Lock, Search, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { RolePersonAvatar } from "@/components/owner-note-widgets";
-import type { QuickAssigneeOption } from "@/types";
+import type { QuickAssigneeOption, QuickGroupOption } from "@/types";
 
 /**
- * Pilih penerima NOT. Kosong berarti untuk semua tim.
- * Bila ada yang dicentang, NOT menjadi pribadi: hanya pembuat dan orang yang dicentang yang bisa melihat.
+ * Pilih penerima NOT. Kosong berarti untuk semua tim (masuk ke grup Chat Semua Orang).
+ * Bisa juga memilih grup chat yang sudah dibuat Admin agar langsung masuk ke grup itu.
  */
 export function RecipientPicker({
     people,
     value,
     onChange,
+    groups = [],
+    selectedGroupId = null,
+    onSelectGroup,
     currentUserId,
     label = "Untuk siapa?",
     allowMulti = false,
@@ -18,6 +21,9 @@ export function RecipientPicker({
     people: QuickAssigneeOption[];
     value: number[];
     onChange: (ids: number[]) => void;
+    groups?: QuickGroupOption[];
+    selectedGroupId?: number | null;
+    onSelectGroup?: (groupId: number | null) => void;
     currentUserId?: number | null;
     label?: string;
     allowMulti?: boolean;
@@ -36,10 +42,15 @@ export function RecipientPicker({
                   (p.email ?? "").toLowerCase().includes(q),
           )
         : options;
-    const isTeam = value.length === 0;
+    const activeGroup =
+        selectedGroupId != null
+            ? (groups.find((g) => g.id === selectedGroupId) ?? null)
+            : null;
+    const isTeam = value.length === 0 && activeGroup === null;
     const picked = options.filter((p) => value.includes(p.id));
 
     const toggle = (id: number) => {
+        onSelectGroup?.(null);
         if (!allowMulti) {
             onChange(value.includes(id) ? [] : [id]);
             return;
@@ -47,6 +58,16 @@ export function RecipientPicker({
         onChange(
             value.includes(id) ? value.filter((v) => v !== id) : [...value, id],
         );
+    };
+
+    const pickTeam = () => {
+        onSelectGroup?.(null);
+        onChange([]);
+    };
+
+    const pickGroup = (groupId: number) => {
+        onChange([]);
+        onSelectGroup?.(selectedGroupId === groupId ? null : groupId);
     };
 
     return (
@@ -57,12 +78,17 @@ export function RecipientPicker({
                 </p>
                 <span
                     className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                        isTeam
+                        isTeam || activeGroup
                             ? "bg-sky-50 text-sky-800"
                             : "bg-violet-50 text-violet-800"
                     }`}
                 >
-                    {isTeam ? (
+                    {activeGroup ? (
+                        <>
+                            <Users className="h-3 w-3" />
+                            Masuk Grup · {activeGroup.title}
+                        </>
+                    ) : isTeam ? (
                         <>
                             <Users className="h-3 w-3" />
                             Masuk Chat Semua Orang
@@ -80,27 +106,64 @@ export function RecipientPicker({
                 </span>
             </div>
 
-            <button
-                type="button"
-                onClick={() => onChange([])}
-                aria-pressed={isTeam}
-                className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
-                    isTeam
-                        ? "border-sky-300 bg-sky-50/70"
-                        : "border-border-subtle bg-surface hover:border-sky-300"
-                }`}
-            >
-                <RolePersonAvatar variant="team" size="sm" />
-                <span className="min-w-0 flex-1">
-                    <span className="block text-xs font-semibold text-text-primary">
-                        Semua tim
+            <div className="space-y-1.5">
+                <button
+                    type="button"
+                    onClick={pickTeam}
+                    aria-pressed={isTeam}
+                    className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
+                        isTeam
+                            ? "border-sky-300 bg-sky-50/70"
+                            : "border-border-subtle bg-surface hover:border-sky-300"
+                    }`}
+                >
+                    <RolePersonAvatar variant="team" size="sm" />
+                    <span className="min-w-0 flex-1">
+                        <span className="block text-xs font-semibold text-text-primary">
+                            Semua tim (Chat Bersama)
+                        </span>
+                        <span className="block text-[11px] text-text-muted">
+                            Langsung masuk ke Chat Semua Orang · Update Terbaru (tanpa buat grup baru)
+                        </span>
                     </span>
-                    <span className="block text-[11px] text-text-muted">
-                        Langsung masuk ke Chat Semua Orang · Update Terbaru (tanpa buat grup baru)
-                    </span>
-                </span>
-                <CheckBox on={isTeam} />
-            </button>
+                    <CheckBox on={isTeam} />
+                </button>
+
+                {groups.length > 0 && onSelectGroup && (
+                    <div className="space-y-1">
+                        {groups.map((g) => {
+                            const selected = activeGroup?.id === g.id;
+                            return (
+                                <button
+                                    key={g.id}
+                                    type="button"
+                                    onClick={() => pickGroup(g.id)}
+                                    aria-pressed={selected}
+                                    className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
+                                        selected
+                                            ? "border-sky-300 bg-sky-50/70"
+                                            : "border-border-subtle bg-surface hover:border-sky-300"
+                                    }`}
+                                >
+                                    <RolePersonAvatar variant="team" size="sm" />
+                                    <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-xs font-semibold text-text-primary">
+                                            {g.title}
+                                        </span>
+                                        <span className="block text-[11px] text-text-muted">
+                                            Grup chat yang sudah ada
+                                            {g.member_count
+                                                ? ` · ${g.member_count} anggota`
+                                                : ""}
+                                        </span>
+                                    </span>
+                                    <CheckBox on={selected} />
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
+            </div>
 
             <div className="rounded-xl border border-border-subtle bg-surface">
                 <div className="flex items-center gap-2 border-b border-border-subtle px-3 py-2">

@@ -46,6 +46,10 @@ return [
         'partner_key' => env('SHOPEE_PARTNER_KEY'),
         'env' => 'production',
         'production_url' => 'https://partner.shopeemobile.com',
+        // Opsional: app / lokasi khusus sinkronisasi stok & gudang marketplace.
+        'warehouse_partner_id' => env('SHOPEE_WAREHOUSE_PARTNER_ID'),
+        'warehouse_partner_key' => env('SHOPEE_WAREHOUSE_PARTNER_KEY'),
+        'warehouse_location_id' => env('SHOPEE_WAREHOUSE_LOCATION_ID'),
         // App terpisah Shopee Open Platform untuk Shopee Video Management & Livestream Management.
         'video_partner_id' => env('SHOPEE_VIDEO_PARTNER_ID'),
         'video_partner_key' => env('SHOPEE_VIDEO_PARTNER_KEY'),
@@ -58,6 +62,10 @@ return [
         'app_secret' => env('TIKTOK_APP_SECRET'),
         'env' => 'production',
         'service_id' => env('TIKTOK_SERVICE_ID'),
+        'warehouse_app_key' => env('TIKTOK_WAREHOUSE_APP_KEY'),
+        'warehouse_app_secret' => env('TIKTOK_WAREHOUSE_APP_SECRET'),
+        'warehouse_service_id' => env('TIKTOK_WAREHOUSE_SERVICE_ID'),
+        'warehouse_id' => env('TIKTOK_WAREHOUSE_ID'),
         'auto_sync_analytics' => env('TIKTOK_AUTO_SYNC_ANALYTICS', true),
         'production_url' => 'https://open-api.tiktokglobalshop.com',
     ],

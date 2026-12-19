@@ -1,4 +1,11 @@
-import { Download, ExternalLink, FileText, Film } from "lucide-react";
+import {
+    Download,
+    ExternalLink,
+    FileText,
+    Film,
+    Image as ImageIcon,
+} from "lucide-react";
+import { useState } from "react";
 import { formatBytes } from "@/components/not/file-rules";
 import type { TaskPriorityCode, TaskStatusCode } from "@/types";
 
@@ -240,6 +247,8 @@ export function AttachmentBlock({
     mine: boolean;
     onZoom: (url: string, name: string) => void;
 }) {
+    const [imgBroken, setImgBroken] = useState(false);
+
     if (!msg.attachment_url) {
         return null;
     }
@@ -247,15 +256,31 @@ export function AttachmentBlock({
     const displayName = msg.attachment_name || "Lampiran";
 
     if (msg.attachment_is_image) {
+        if (imgBroken) {
+            return (
+                <div
+                    className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${
+                        mine
+                            ? "border-white/20 bg-white/10 text-white"
+                            : "border-border-subtle bg-surface-muted/70 text-text-primary"
+                    }`}
+                >
+                    <ImageIcon className="h-4 w-4 shrink-0 opacity-75" />
+                    <span className="truncate font-medium">{displayName}</span>
+                </div>
+            );
+        }
+
         return (
             <button
                 type="button"
                 onClick={() => onZoom(msg.attachment_url!, displayName)}
-                className="group relative block overflow-hidden rounded-xl border border-black/10"
+                className="group relative block min-h-[48px] min-w-[140px] overflow-hidden rounded-xl border border-black/10 bg-surface-muted/60"
             >
                 <img
                     src={msg.attachment_url}
                     alt={displayName}
+                    onError={() => setImgBroken(true)}
                     className="max-h-56 w-full max-w-[260px] object-cover transition-transform group-hover:scale-[1.02]"
                 />
                 <span className="absolute right-2 bottom-2 rounded bg-slate-950/65 px-2 py-0.5 text-[11px] font-semibold text-white">

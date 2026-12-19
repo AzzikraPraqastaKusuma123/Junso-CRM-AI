@@ -418,4 +418,140 @@ class NotPrivateForwardTest extends TestCase
         $this->assertModelExists($room);
         $this->assertSame(1, $room->messages()->count());
     }
+
+    public function test_sending_into_existing_group_and_today_filter_keep_groups_unified(): void
+    {
+        $admin = User::query()->create(['name' => 'Admin Grup', 'email' => 'admin-uni@example.test', 'role' => UserRole::Administrator, 'password' => 'Rahasia1234']);
+
+        $this->actingAs($admin)->post('/update-tim/groups', [
+            'name' => 'Grup Gudang & Ops',
+            'member_ids' => [$this->owner->id, $this->budi->id],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $group = DailyTask::query()->where('room_kind', DailyTask::KIND_GROUP)->firstOrFail();
+
+        // Ubah tanggal pembuatan grup ke 3 hari lalu -> tetap harus muncul di tab "Hari Ini" bersama Chat Semua Orang.
+        $past = now('Asia/Jakarta')->subDays(3)->toDateString();
+        $group->forceFill(['task_date' => $past, 'start_date' => $past, 'end_date' => $past])->save();
+
+        // Kirim note langsung ke grup yang sudah ada melalui /tasks (tanpa membuat grup/NOT baru).
+        $resp = $this->actingAs($this->owner)->post('/tasks', [
+            'group_id' => $group->id,
+            'description' => 'Stok rak A sudah dicek',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $resp->assertSessionHas('created_task_id', $group->id);
+        $this->assertSame(1, DailyTask::query()->regular()->count());
+        $this->assertSame(1, $group->messages()->count());
+        $this->assertSame('Stok rak A sudah dicek', $group->messages()->firstOrFail()->message);
+
+        // Orang yang bukan anggota grup (Dika) tidak dapat mengirim ke grup ini.
+        $this->actingAs($this->dika)->post('/tasks', [
+            'group_id' => $group->id,
+            'description' => 'Coba masuk grup lain',
+        ])->assertNotFound();
+
+        // Di /tasks?date=today maupun quickChatGroups Inertia, grup yang sudah ada tetap tampil bersama globalRoom.
+        $this->actingAs($this->budi)->get('/tasks?date=today')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('globalRoom.is_system_room', true)
+            ->has('tasks', 1)
+            ->where('tasks.0.id', $group->id)
+            ->where('tasks.0.is_group', true)
+            ->has('quickChatGroups', 1)
+            ->where('quickChatGroups.0.id', $group->id));
+    }
+
+    public function test_legacy_team_chats_merge_into_anti_delete_global_room_in_chronological_order(): void
+    {
+        $sopDate = now('Asia/Jakarta')->subDays(2)->setTime(14, 0, 0);
+        $replyDate = now('Asia/Jakarta')->subDays(2)->setTime(15, 0, 0);
+
+        $legacyTeam = DailyTask::query()->create([
+            'created_by' => $this->owner->id,
+            'assigned_to' => null,
+            'is_private' => false,
+            'is_system_room' => false,
+            'room_kind' => DailyTask::KIND_TASK,
+            'title' => 'SOP Harian Lama',
+            'description' => 'SOP lengkap tim untuk semua anggota.',
+            'category' => 'operasional',
+            'priority' => 'high',
+            'status' => TaskStatus::Pending,
+            'task_date' => $sopDate->toDateString(),
+            'start_date' => $sopDate->toDateString(),
+            'end_date' => $sopDate->toDateString(),
+            'is_pinned_note' => true,
+            'created_at' => $sopDate,
+            'updated_at' => $sopDate,
+        ]);
+
+        $file = UploadedFile::fake()->create('sop-brief.pdf', 30, 'application/pdf');
+        $path = $file->store("task-attachments/{$legacyTeam->id}", 'local');
+        $legacyMsg = DailyTaskMessage::query()->create([
+            'daily_task_id' => $legacyTeam->id,
+            'user_id' => $this->budi->id,
+            'message' => 'Baik bu, siap dilaksanakan.',
+            'message_type' => 'feedback',
+            'attachment_path' => $path,
+            'attachment_name' => 'sop-brief.pdf',
+            'attachment_mime' => 'application/pdf',
+            'attachment_size' => 1024,
+            'is_decision' => true,
+            'decision_marked_by' => $this->owner->id,
+            'decision_marked_at' => $replyDate,
+        ]);
+
+        \Illuminate\Support\Facades\DB::table('daily_tasks')
+            ->where('id', $legacyTeam->id)
+            ->update(['created_at' => $sopDate, 'updated_at' => $sopDate]);
+        \Illuminate\Support\Facades\DB::table('daily_task_messages')
+            ->where('id', $legacyMsg->id)
+            ->update(['created_at' => $replyDate, 'updated_at' => $replyDate]);
+
+        // Tugas staf spesifik & jadwal Minggu Ini harus tetap utuh (tidak ikut digabung).
+        $personalTask = DailyTask::query()->create([
+            'created_by' => $this->owner->id,
+            'assigned_to' => $this->budi->id,
+            'title' => 'Tugas khusus Budi',
+            'category' => 'operasional',
+            'priority' => 'normal',
+            'status' => TaskStatus::Pending,
+            'task_date' => $sopDate->toDateString(),
+        ]);
+        $scheduleItem = DailyTask::query()->create([
+            'created_by' => $this->owner->id,
+            'assigned_to' => null,
+            'is_private' => false,
+            'title' => 'Jadwal Briefing Mingguan',
+            'category' => 'operasional',
+            'priority' => 'normal',
+            'status' => TaskStatus::Pending,
+            'task_date' => $sopDate->toDateString(),
+            'source_label' => 'Minggu Ini',
+        ]);
+
+        $globalRoom = DailyTask::ensureGlobalRoom();
+        $this->assertNotNull($globalRoom);
+
+        $migration = require database_path('migrations/2026_12_19_000053_merge_legacy_team_chats_into_global_room.php');
+        $migration->up();
+        // Idempoten bila dijalankan ulang.
+        $migration->up();
+
+        $this->assertModelMissing($legacyTeam);
+        $this->assertModelExists($personalTask);
+        $this->assertModelExists($scheduleItem);
+
+        $globalRoom->refresh();
+        $msgs = $globalRoom->messages()->get();
+        $this->assertCount(2, $msgs);
+        $this->assertSame('SOP lengkap tim untuk semua anggota.', $msgs[0]->message);
+        $this->assertTrue($msgs[0]->is_daily_note);
+        $this->assertSame($legacyMsg->id, $msgs[1]->id);
+        $this->assertTrue($msgs[1]->is_decision);
+
+        $this->actingAs($this->budi)
+            ->get("/tasks/{$globalRoom->id}/messages/{$legacyMsg->id}/attachment")
+            ->assertOk();
+    }
 }

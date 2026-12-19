@@ -19,6 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
             __DIR__.'/../routes/web.php',
             // Posting otomatis Content Planner ke Instagram, Facebook, dan TikTok.
             __DIR__.'/../routes/social.php',
+            // Aplikasi HP NOT Junso: chat NOT dan notifikasi.
+            __DIR__.'/../routes/not-app.php',
         ],
         commands: __DIR__.'/../routes/console.php',
         health: '/up',

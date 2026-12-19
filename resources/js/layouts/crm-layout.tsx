@@ -28,6 +28,7 @@ import {
     Settings,
     ShieldCheck,
     ShoppingBag,
+    Smartphone,
     StickyNote,
     UserPlus,
     Users,
@@ -215,6 +216,9 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
     );
     const [swWaitingReg, setSwWaitingReg] =
         useState<ServiceWorkerRegistration | null>(null);
+    const [installPrompt, setInstallPrompt] = useState<
+        (Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }) | null
+    >(null);
 
     const user = props.auth.user;
     const role = user?.role ?? "karyawan";
@@ -313,16 +317,34 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 setSwWaitingReg(detail);
             }
         };
+        const onBeforeInstall = (e: Event) => {
+            e.preventDefault();
+            setInstallPrompt(
+                e as Event & {
+                    prompt: () => Promise<void>;
+                    userChoice: Promise<{ outcome: string }>;
+                },
+            );
+        };
 
         window.addEventListener("online", onOnline);
         window.addEventListener("offline", onOffline);
         window.addEventListener("junso:sw-waiting", onSwWaiting);
+        window.addEventListener("beforeinstallprompt", onBeforeInstall);
         return () => {
             window.removeEventListener("online", onOnline);
             window.removeEventListener("offline", onOffline);
             window.removeEventListener("junso:sw-waiting", onSwWaiting);
+            window.removeEventListener("beforeinstallprompt", onBeforeInstall);
         };
     }, []);
+
+    const handleInstallApp = async () => {
+        if (!installPrompt) return;
+        await installPrompt.prompt();
+        await installPrompt.userChoice.catch(() => undefined);
+        setInstallPrompt(null);
+    };
 
     const handleApplySwUpdate = () => {
         swWaitingReg?.waiting?.postMessage({ type: "SKIP_WAITING" });
@@ -427,7 +449,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             alert: true,
         };
         const gudang: NavItem = {
-            label: "Gudang & Acara",
+            label: "Gudang dan Acara",
             shortLabel: "Gudang",
             href: "/warehouse",
             icon: ClipboardList,
@@ -847,6 +869,34 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                     <KeyRound className="h-4 w-4 text-text-muted" />
                                     Profil dan keamanan
                                 </Link>
+                                {(role === "owner" || role === "karyawan") && (
+                                    <a
+                                        href="/not-app"
+                                        role="menuitem"
+                                        onClick={() => {
+                                            setUserMenuOpen(false);
+                                            setMobileOpen(false);
+                                        }}
+                                        className="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] hover:bg-surface-muted"
+                                    >
+                                        <Smartphone className="h-4 w-4 text-text-muted" />
+                                        Aplikasi HP NOT
+                                    </a>
+                                )}
+                                {installPrompt && (
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                            setUserMenuOpen(false);
+                                            void handleInstallApp();
+                                        }}
+                                        className="flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] font-medium text-navy hover:bg-surface-muted"
+                                    >
+                                        <Download className="h-4 w-4" />
+                                        Pasang Aplikasi HP
+                                    </button>
+                                )}
                                 {role === "owner" && (
                                     <a
                                         href="/reports/export?mode=monthly"
@@ -1842,6 +1892,29 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 <KeyRound className="h-4 w-4 shrink-0 text-navy" />
                                 Profil Akun
                             </Link>
+                            {(role === "owner" || role === "karyawan") && (
+                                <a
+                                    href="/not-app"
+                                    onClick={() => setQuickSheetOpen(false)}
+                                    className="flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3.5 py-3 text-navy hover:bg-indigo-100/70"
+                                >
+                                    <Smartphone className="h-4 w-4 shrink-0 text-navy" />
+                                    Aplikasi HP NOT
+                                </a>
+                            )}
+                            {installPrompt && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setQuickSheetOpen(false);
+                                        void handleInstallApp();
+                                    }}
+                                    className="col-span-2 flex items-center justify-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-navy hover:bg-surface-muted"
+                                >
+                                    <Download className="h-4 w-4 shrink-0" />
+                                    Pasang Aplikasi HP Junso
+                                </button>
+                            )}
                         </div>
                     </div>
                 </div>

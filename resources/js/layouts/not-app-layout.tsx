@@ -1,0 +1,482 @@
+import { router, usePage } from "@inertiajs/react";
+import {
+    Bell,
+    BellOff,
+    Download,
+    LayoutGrid,
+    LogOut,
+    MoreVertical,
+    WifiOff,
+    X,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { getCsrfToken } from "@/lib/instant-chat";
+import { leaveNotAppMode } from "@/lib/not-app-mode";
+import type { SharedProps } from "@/types";
+
+type PushState =
+    | "checking"
+    | "unsupported"
+    | "ios-install"
+    | "off"
+    | "on"
+    | "denied"
+    | "busy";
+
+type InstallPromptEvent = Event & {
+    prompt: () => Promise<void>;
+    userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+};
+
+const BANNER_HIDDEN_KEY = "junso-not-app-push-banner-hidden";
+
+async function sendJson(
+    url: string,
+    method: "POST" | "DELETE",
+    body: unknown,
+): Promise<boolean> {
+    const csrf = getCsrfToken();
+    const res = await fetch(url, {
+        method,
+        credentials: "same-origin",
+        headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+            "X-Requested-With": "XMLHttpRequest",
+            ...(csrf ? { "X-CSRF-TOKEN": csrf } : {}),
+        },
+        body: JSON.stringify(body),
+    });
+    return res.ok;
+}
+
+function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> {
+    const padded = (value + "===".slice((value.length + 3) % 4))
+        .replace(/-/g, "+")
+        .replace(/_/g, "/");
+    const raw = window.atob(padded);
+    const out = new Uint8Array(new ArrayBuffer(raw.length));
+    for (let i = 0; i < raw.length; i++) {
+        out[i] = raw.charCodeAt(i);
+    }
+    return out;
+}
+
+function sameServerKey(sub: PushSubscription, key: string): boolean {
+    const current = sub.options.applicationServerKey;
+    if (!current) {
+        return false;
+    }
+    const a = new Uint8Array(current);
+    const b = base64UrlToBytes(key);
+    return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+function isIos(): boolean {
+    return (
+        /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+    );
+}
+
+function isStandalone(): boolean {
+    return (
+        window.matchMedia("(display-mode: standalone)").matches ||
+        (navigator as Navigator & { standalone?: boolean }).standalone === true
+    );
+}
+
+/**
+ * Bingkai aplikasi HP "NOT Junso": halaman NOT asli tanpa menu CRM lain.
+ * Semua fitur dan hak akses tetap dari halaman NOT, ditambah pasang aplikasi dan notifikasi HP.
+ */
+export default function NotAppLayout({ children }: { children: ReactNode }) {
+    const { props } = usePage<SharedProps>();
+    const user = props.auth.user;
+
+    const [pushState, setPushState] = useState<PushState>("checking");
+    const [publicKey, setPublicKey] = useState<string | null>(null);
+    const [pushNote, setPushNote] = useState<string | null>(null);
+    const [bannerHidden, setBannerHidden] = useState(true);
+    const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(
+        null,
+    );
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [isOnline, setIsOnline] = useState(true);
+    const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
+    const menuRef = useRef<HTMLDivElement | null>(null);
+
+    const flashText = props.flash.error ?? props.flash.success;
+    const flashKind = props.flash.error ? "error" : "success";
+    const flashKey = flashText ? `${flashKind}:${flashText}` : null;
+
+    useEffect(() => {
+        if (!flashText) {
+            setDismissedFlash(null);
+            return;
+        }
+        const t = window.setTimeout(() => setDismissedFlash(flashKey), 6000);
+        return () => window.clearTimeout(t);
+    }, [flashText, flashKey]);
+
+    useEffect(() => {
+        setBannerHidden(window.localStorage.getItem(BANNER_HIDDEN_KEY) === "1");
+        setIsOnline(window.navigator.onLine);
+        const onOnline = () => setIsOnline(true);
+        const onOffline = () => setIsOnline(false);
+        const onPrompt = (e: Event) => {
+            e.preventDefault();
+            setInstallEvent(e as InstallPromptEvent);
+        };
+        const onInstalled = () => setInstallEvent(null);
+        const onDocClick = (e: MouseEvent) => {
+            if (
+                menuRef.current &&
+                !menuRef.current.contains(e.target as Node)
+            ) {
+                setMenuOpen(false);
+            }
+        };
+        window.addEventListener("online", onOnline);
+        window.addEventListener("offline", onOffline);
+        window.addEventListener("beforeinstallprompt", onPrompt);
+        window.addEventListener("appinstalled", onInstalled);
+        document.addEventListener("click", onDocClick);
+        return () => {
+            window.removeEventListener("online", onOnline);
+            window.removeEventListener("offline", onOffline);
+            window.removeEventListener("beforeinstallprompt", onPrompt);
+            window.removeEventListener("appinstalled", onInstalled);
+            document.removeEventListener("click", onDocClick);
+        };
+    }, []);
+
+    // Status notifikasi HP ini. Jika sudah diizinkan, daftarkan ulang diam-diam agar server selalu punya data terbaru.
+    useEffect(() => {
+        const check = async () => {
+            const hasApi =
+                "serviceWorker" in navigator &&
+                "PushManager" in window &&
+                "Notification" in window;
+            if (!hasApi) {
+                setPushState(
+                    isIos() && !isStandalone() ? "ios-install" : "unsupported",
+                );
+                return;
+            }
+            let key: string | null = null;
+            try {
+                const res = await fetch("/not-app/push", {
+                    headers: { Accept: "application/json" },
+                    credentials: "same-origin",
+                });
+                const data = res.ok
+                    ? ((await res.json()) as {
+                          supported: boolean;
+                          public_key: string | null;
+                      })
+                    : null;
+                key = data?.supported ? data.public_key : null;
+            } catch {
+                key = null;
+            }
+            if (!key) {
+                setPushState("unsupported");
+                return;
+            }
+            setPublicKey(key);
+            if (Notification.permission === "denied") {
+                setPushState("denied");
+                return;
+            }
+            try {
+                const reg = await navigator.serviceWorker.ready;
+                const sub = await reg.pushManager.getSubscription();
+                if (
+                    Notification.permission === "granted" &&
+                    sub &&
+                    sameServerKey(sub, key)
+                ) {
+                    await sendJson("/not-app/push", "POST", {
+                        ...sub.toJSON(),
+                        silent: true,
+                    });
+                    setPushState("on");
+                    return;
+                }
+            } catch {
+                // Abaikan: tampilkan tombol aktifkan.
+            }
+            setPushState("off");
+        };
+        void check();
+    }, []);
+
+    const enablePush = async () => {
+        if (!publicKey) {
+            return;
+        }
+        setPushState("busy");
+        setPushNote(null);
+        try {
+            const permission = await Notification.requestPermission();
+            if (permission !== "granted") {
+                setPushState(permission === "denied" ? "denied" : "off");
+                return;
+            }
+            const reg = await navigator.serviceWorker.ready;
+            let sub = await reg.pushManager.getSubscription();
+            if (sub && !sameServerKey(sub, publicKey)) {
+                await sub.unsubscribe();
+                sub = null;
+            }
+            if (!sub) {
+                sub = await reg.pushManager.subscribe({
+                    userVisibleOnly: true,
+                    applicationServerKey: base64UrlToBytes(publicKey),
+                });
+            }
+            if (!(await sendJson("/not-app/push", "POST", sub.toJSON()))) {
+                throw new Error("server");
+            }
+            setPushState("on");
+            setPushNote(
+                "Notifikasi aktif. Notifikasi uji dikirim ke HP ini sekarang.",
+            );
+        } catch {
+            setPushState("off");
+            setPushNote(
+                "Notifikasi belum bisa diaktifkan. Pastikan internet tersambung lalu coba lagi.",
+            );
+        }
+    };
+
+    const disablePush = async () => {
+        setPushState("busy");
+        setPushNote(null);
+        try {
+            const reg = await navigator.serviceWorker.ready;
+            const sub = await reg.pushManager.getSubscription();
+            if (sub) {
+                await sendJson("/not-app/push", "DELETE", {
+                    endpoint: sub.endpoint,
+                });
+                await sub.unsubscribe();
+            }
+            setPushNote("Notifikasi dimatikan untuk HP ini.");
+        } catch {
+            // Tetap anggap mati di HP ini.
+        }
+        setPushState("off");
+    };
+
+    const installApp = async () => {
+        if (!installEvent) {
+            return;
+        }
+        await installEvent.prompt();
+        await installEvent.userChoice;
+        setInstallEvent(null);
+    };
+
+    const hideBanner = () => {
+        window.localStorage.setItem(BANNER_HIDDEN_KEY, "1");
+        setBannerHidden(true);
+    };
+
+    const pushBanner = (() => {
+        if (pushState === "ios-install") {
+            return (
+                <>
+                    <b>Notifikasi di iPhone:</b> buka halaman ini di Safari,
+                    ketuk Bagikan, pilih Tambah ke Layar Utama, lalu buka NOT
+                    Junso dari layar utama.
+                </>
+            );
+        }
+        if (pushState === "denied") {
+            return (
+                <>
+                    <b>Notifikasi diblokir.</b> Izinkan notifikasi untuk situs
+                    ini lewat pengaturan browser atau pengaturan aplikasi di HP.
+                </>
+            );
+        }
+        if (pushState === "off" || pushState === "busy") {
+            return (
+                <>
+                    Aktifkan notifikasi agar NOT baru dan pesan masuk tampil di
+                    HP walau aplikasi ditutup.
+                </>
+            );
+        }
+        return null;
+    })();
+
+    return (
+        <div className="flex min-h-dvh flex-col bg-surface-muted">
+            <header className="sticky top-0 z-40 bg-[#09103A] px-3 pt-[max(env(safe-area-inset-top),0.5rem)] pb-2 text-white shadow-md">
+                <div className="mx-auto flex max-w-[1440px] items-center gap-2.5">
+                    <svg
+                        viewBox="110 70 292 380"
+                        className="h-7 w-7 shrink-0"
+                        aria-hidden="true"
+                    >
+                        <path
+                            d="M320 114 L384 94 V300 A128 128 0 0 1 128 300 H192 A64 64 0 0 0 320 300 Z"
+                            fill="#ffffff"
+                        />
+                        <circle cx="256" cy="300" r="36" fill="#F2B544" />
+                    </svg>
+                    <div className="min-w-0 flex-1">
+                        <p className="text-[15px] leading-tight font-bold">
+                            NOT Junso
+                        </p>
+                        <p className="truncate text-[11px] text-white/70">
+                            {user ? `${user.name} · ${user.role_label}` : ""}
+                        </p>
+                    </div>
+                    {installEvent && (
+                        <button
+                            type="button"
+                            onClick={() => void installApp()}
+                            className="flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/25"
+                        >
+                            <Download className="h-3.5 w-3.5" />
+                            Pasang
+                        </button>
+                    )}
+                    {pushState === "on" ? (
+                        <button
+                            type="button"
+                            onClick={() => void disablePush()}
+                            title="Notifikasi aktif. Ketuk untuk mematikan di HP ini."
+                            aria-label="Matikan notifikasi di HP ini"
+                            className="rounded-lg bg-white/15 p-2 hover:bg-white/25"
+                        >
+                            <Bell className="h-4 w-4" />
+                        </button>
+                    ) : pushState === "off" ? (
+                        <button
+                            type="button"
+                            onClick={() => void enablePush()}
+                            title="Aktifkan notifikasi di HP ini"
+                            aria-label="Aktifkan notifikasi di HP ini"
+                            className="rounded-lg bg-white/10 p-2 text-white/70 hover:bg-white/20"
+                        >
+                            <BellOff className="h-4 w-4" />
+                        </button>
+                    ) : null}
+                    <div className="relative" ref={menuRef}>
+                        <button
+                            type="button"
+                            onClick={() => setMenuOpen((v) => !v)}
+                            aria-label="Menu aplikasi"
+                            className="rounded-lg p-2 hover:bg-white/15"
+                        >
+                            <MoreVertical className="h-4 w-4" />
+                        </button>
+                        {menuOpen && (
+                            <div className="absolute top-full right-0 mt-1 w-56 overflow-hidden rounded-xl border border-border-subtle bg-surface text-sm text-text-primary shadow-xl">
+                                <a
+                                    href="/"
+                                    onClick={() => leaveNotAppMode()}
+                                    className="flex items-center gap-2 px-3.5 py-2.5 hover:bg-surface-muted"
+                                >
+                                    <LayoutGrid className="h-4 w-4 text-text-muted" />
+                                    Buka CRM lengkap
+                                </a>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        leaveNotAppMode();
+                                        router.post("/logout");
+                                    }}
+                                    className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-rose-700 hover:bg-rose-50"
+                                >
+                                    <LogOut className="h-4 w-4" />
+                                    Keluar dari akun
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </header>
+
+            {pushBanner && !bannerHidden && (
+                <div className="mx-auto mt-2 flex w-full max-w-[1440px] items-center gap-2 px-2">
+                    <div className="flex flex-1 items-center gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-950">
+                        <Bell className="h-4 w-4 shrink-0 text-indigo-700" />
+                        <p className="min-w-0 flex-1">{pushBanner}</p>
+                        {(pushState === "off" || pushState === "busy") && (
+                            <button
+                                type="button"
+                                onClick={() => void enablePush()}
+                                disabled={pushState === "busy"}
+                                className="shrink-0 rounded-lg bg-navy px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
+                            >
+                                {pushState === "busy"
+                                    ? "Memproses..."
+                                    : "Aktifkan"}
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={hideBanner}
+                            aria-label="Sembunyikan"
+                            className="shrink-0 rounded p-1 text-indigo-700 hover:bg-indigo-100"
+                        >
+                            <X className="h-3.5 w-3.5" />
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {pushNote && (
+                <div className="mx-auto mt-2 w-full max-w-[1440px] px-2">
+                    <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                        {pushNote}
+                    </p>
+                </div>
+            )}
+
+            {!isOnline && (
+                <div className="mx-auto mt-2 w-full max-w-[1440px] px-2">
+                    <p className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                        <WifiOff className="h-4 w-4" />
+                        Internet HP terputus. Pesan baru muncul lagi setelah
+                        tersambung.
+                    </p>
+                </div>
+            )}
+
+            {flashText && flashKey !== dismissedFlash && (
+                <div className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+3.75rem)] z-50 sm:inset-x-auto sm:right-6 sm:w-full sm:max-w-md">
+                    <div
+                        role="status"
+                        className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-[13px] font-medium shadow-xl ${
+                            flashKind === "error"
+                                ? "border-rose-200 bg-rose-50 text-rose-900"
+                                : "border-emerald-200 bg-emerald-50 text-emerald-900"
+                        }`}
+                    >
+                        <span className="leading-relaxed">{flashText}</span>
+                        <button
+                            type="button"
+                            onClick={() => setDismissedFlash(flashKey)}
+                            aria-label="Tutup pemberitahuan"
+                            className="shrink-0 rounded-lg p-1 opacity-70 hover:bg-black/5"
+                        >
+                            <X className="h-3.5 w-3.5" />
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            <main className="mx-auto w-full max-w-[1440px] flex-1 px-2 pt-2 pb-[max(env(safe-area-inset-bottom),0.75rem)] sm:px-4 sm:pt-3">
+                {children}
+            </main>
+        </div>
+    );
+}

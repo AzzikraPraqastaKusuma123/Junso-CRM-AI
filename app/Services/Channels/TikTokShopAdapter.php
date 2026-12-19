@@ -340,7 +340,7 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
 
     public function pushStock(Channel $channel, ChannelListing $listing, int $availableStock): bool
     {
-        if (! $this->isConfigured($channel)) {
+        if (! $this->hasWarehouseCredentials($channel)) {
             return false;
         }
 
@@ -350,14 +350,123 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
             return false;
         }
 
-        $res = $this->callApi($channel, 'POST', '/product/202309/products/'.rawurlencode($productId).'/inventory/update', [], [
-            'skus' => [[
-                'id' => $variantId,
-                'inventory' => [['quantity' => max(0, $availableStock)]],
-            ]],
-        ]);
+        $inventoryRow = ['quantity' => max(0, $availableStock)];
+        $warehouseId = trim((string) $this->settings->get('tiktok_warehouse_id'));
+        if ($warehouseId !== '') {
+            $inventoryRow['warehouse_id'] = $warehouseId;
+        }
+
+        [$appKey, $secret] = $this->warehouseKeyPair();
+        $res = $this->callApi(
+            $channel,
+            'POST',
+            '/product/202309/products/'.rawurlencode($productId).'/inventory/update',
+            [],
+            [
+                'skus' => [[
+                    'id' => $variantId,
+                    'inventory' => [$inventoryRow],
+                ]],
+            ],
+            true,
+            $appKey,
+            $secret,
+        );
 
         return ((int) ($res['code'] ?? -1)) === 0;
+    }
+
+    /**
+     * Tarik daftar gudang toko dari TikTok Shop Logistics API (`GET /logistics/202309/warehouses`).
+     *
+     * @return array{ok: bool, scope_missing: bool, message: string, warehouses: list<array{id: string, name: string, type: string, effect_status: string, is_default: bool}>}
+     */
+    public function fetchWarehouses(Channel $channel): array
+    {
+        if (! $this->hasWarehouseCredentials($channel)) {
+            return [
+                'ok' => false,
+                'scope_missing' => false,
+                'message' => 'App Key/Secret atau koneksi akun TikTok Shop belum aktif. Simpan API Key lalu sambungkan akun TikTok Shop di Kanal & Toko.',
+                'warehouses' => [],
+            ];
+        }
+
+        try {
+            [$appKey, $secret] = $this->warehouseKeyPair();
+            $res = $this->callApi($channel, 'GET', '/logistics/202309/warehouses', [], null, true, $appKey, $secret);
+            $code = (int) ($res['code'] ?? -1);
+            $msg = (string) ($res['message'] ?? 'Unknown');
+
+            if ($code !== 0) {
+                $lower = strtolower($msg);
+                $scopeMissing = in_array($code, [105002, 105005, 36009004, 403], true)
+                    || str_contains($lower, 'scope')
+                    || str_contains($lower, 'permission')
+                    || str_contains($lower, 'authorized');
+
+                return [
+                    'ok' => false,
+                    'scope_missing' => $scopeMissing,
+                    'message' => $scopeMissing
+                        ? "Izin Logistics Basic (seller.logistics) belum aktif pada aplikasi TikTok Shop [code {$code}: {$msg}]."
+                        : "TikTok Shop menolak ambil gudang [code {$code}: {$msg}].",
+                    'warehouses' => [],
+                ];
+            }
+
+            $list = [];
+            foreach ((array) ($res['data']['warehouses'] ?? []) as $row) {
+                $id = trim((string) ($row['id'] ?? ''));
+                if ($id === '') {
+                    continue;
+                }
+                $list[] = [
+                    'id' => $id,
+                    'name' => trim((string) ($row['name'] ?? 'Gudang TikTok')) ?: 'Gudang TikTok',
+                    'type' => (string) ($row['type'] ?? 'SALES_WAREHOUSE'),
+                    'effect_status' => (string) ($row['effect_status'] ?? 'ENABLED'),
+                    'is_default' => (bool) ($row['is_default'] ?? false),
+                ];
+            }
+
+            return [
+                'ok' => true,
+                'scope_missing' => false,
+                'message' => count($list) > 0
+                    ? 'Berhasil menarik '.count($list).' gudang dari TikTok Shop.'
+                    : 'Terhubung ke TikTok Shop, tetapi belum ada gudang aktif.',
+                'warehouses' => $list,
+            ];
+        } catch (Throwable $e) {
+            return [
+                'ok' => false,
+                'scope_missing' => false,
+                'message' => 'Gagal menghubungi API Gudang TikTok Shop: '.$e->getMessage(),
+                'warehouses' => [],
+            ];
+        }
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function warehouseKeyPair(): array
+    {
+        $whKey = trim((string) $this->settings->get('tiktok_warehouse_app_key'));
+        $whSecret = trim((string) $this->settings->get('tiktok_warehouse_app_secret'));
+
+        return [
+            $whKey !== '' ? $whKey : trim((string) $this->settings->get('tiktok_app_key')),
+            $whSecret !== '' ? $whSecret : trim((string) $this->settings->get('tiktok_app_secret')),
+        ];
+    }
+
+    private function hasWarehouseCredentials(Channel $channel): bool
+    {
+        [$appKey, $secret] = $this->warehouseKeyPair();
+
+        return $appKey !== '' && $secret !== '' && (string) $channel->access_token !== '' && (string) $channel->external_shop_id !== '';
     }
 
     public function shipOrder(Channel $channel, OmnichannelOrder $order, array $options = []): array
@@ -2113,14 +2222,14 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
     /** Kode bisnis TikTok untuk "terlalu banyak permintaan". */
     private const RATE_LIMIT_CODE = 36009002;
 
-    private function callApi(Channel $channel, string $method, string $path, array $query = [], ?array $body = null, bool $includeShopCipher = true): array
+    private function callApi(Channel $channel, string $method, string $path, array $query = [], ?array $body = null, bool $includeShopCipher = true, ?string $appKeyOverride = null, ?string $secretOverride = null): array
     {
         $this->ensureFreshToken($channel);
 
         // Rate limit TikTok (HTTP 429 / kode 36009002): coba lagi dengan jeda 1 dtk lalu 2 dtk.
         $attempts = 0;
         while (true) {
-            $result = $this->sendSignedRequest($channel, $method, $path, $query, $body, $includeShopCipher);
+            $result = $this->sendSignedRequest($channel, $method, $path, $query, $body, $includeShopCipher, $appKeyOverride, $secretOverride);
             $rateLimited = ($result['_http_status'] ?? 200) === 429 || (int) ($result['code'] ?? 0) === self::RATE_LIMIT_CODE;
             unset($result['_http_status']);
 
@@ -2138,10 +2247,10 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
      * @param  array<string, mixed>|null  $body
      * @return array<string, mixed>
      */
-    private function sendSignedRequest(Channel $channel, string $method, string $path, array $query, ?array $body, bool $includeShopCipher): array
+    private function sendSignedRequest(Channel $channel, string $method, string $path, array $query, ?array $body, bool $includeShopCipher, ?string $appKeyOverride = null, ?string $secretOverride = null): array
     {
-        $appKey = (string) $this->settings->get('tiktok_app_key');
-        $secret = (string) $this->settings->get('tiktok_app_secret');
+        $appKey = trim((string) ($appKeyOverride ?? $this->settings->get('tiktok_app_key')));
+        $secret = trim((string) ($secretOverride ?? $this->settings->get('tiktok_app_secret')));
         $shopCipher = (string) ($channel->credentials['shop_cipher'] ?? '');
         $timestamp = time();
 

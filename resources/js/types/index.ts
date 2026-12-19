@@ -38,6 +38,12 @@ export type QuickAssigneeOption = {
     avatar_preset?: string | null;
 };
 
+export type QuickGroupOption = {
+    id: number;
+    title: string;
+    member_count?: number | null;
+};
+
 export type PinnedNoteItem = {
     id: number;
     title: string;
@@ -241,6 +247,7 @@ export type SharedProps = {
     };
     adminAlerts?: AdminAlertsSummary | null;
     quickTaskAssignees?: QuickAssigneeOption[];
+    quickChatGroups?: QuickGroupOption[];
     pinnedNotes?: PinnedNoteItem[];
     [key: string]: unknown;
 };
