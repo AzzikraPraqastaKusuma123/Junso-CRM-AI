@@ -101,6 +101,7 @@ import {
     mergeChatMessages,
     postInstantFormData,
 } from "@/lib/instant-chat";
+import { useNotAppBack } from "@/lib/not-app-back";
 import { isNotAppMode } from "@/lib/not-app-mode";
 import type {
     QuickAssigneeOption,
@@ -228,7 +229,7 @@ export default function TasksIndex() {
     const mode = filters.mode ?? "chat";
     const notApp = isNotAppMode();
     const boardHeightClass = notApp
-        ? "h-[calc(100dvh-7.25rem)] min-h-[380px] sm:h-[calc(100dvh-6.75rem)] sm:min-h-[460px]"
+        ? "min-h-0 flex-1"
         : "h-[calc(100dvh-11.5rem)] min-h-[400px] sm:h-[calc(100dvh-10rem)] sm:min-h-[460px] lg:h-[calc(100vh-9.5rem)] lg:min-h-[580px]";
     const isNotesView = filters.view === "notes";
     const [guideOpen, openGuide, closeGuide] = useNotOnboarding();
@@ -267,6 +268,10 @@ export default function TasksIndex() {
     const [showRecap, setShowRecap] = useState<boolean>(
         selectedRecapId !== null,
     );
+    // Aplikasi HP: tab yang diketuk langsung aktif, isinya menyusul tanpa layar muat.
+    const [openingMode, setOpeningMode] = useState<typeof mode | null>(null);
+    const openingTokenRef = useRef(0);
+    const shownMode = openingMode ?? mode;
     const [cameraOpen, setCameraOpen] = useState(false);
     const [drafts, setDrafts] = useState<Record<number, string>>(() => {
         if (typeof window === "undefined") return {};
@@ -351,16 +356,22 @@ export default function TasksIndex() {
     const chatEndRef = useRef<HTMLDivElement | null>(null);
     const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
+    const openedSelectedRef = useRef<number | null>(null);
 
     useEffect(() => {
         if (
             selectedTaskId &&
             allConversations.some((t) => t.id === selectedTaskId)
         ) {
+            // Aplikasi HP: pesan baru tidak membuka lagi chat yang sudah ditutup.
+            if (notApp && openedSelectedRef.current === selectedTaskId) {
+                return;
+            }
+            openedSelectedRef.current = selectedTaskId;
             setActiveId(selectedTaskId);
             setMobileChatOpen(true);
         }
-    }, [selectedTaskId, allConversations]);
+    }, [selectedTaskId, allConversations, notApp]);
 
     useEffect(() => {
         if (selectNewestRef.current && tasks.length > 0) {
@@ -477,6 +488,22 @@ export default function TasksIndex() {
         }
     }, [activeTask?.id, activeMessageCount]);
 
+    // Aplikasi HP: pesan terakhir tetap terlihat saat chat dibuka atau keyboard muncul.
+    const activeTaskId = activeTask?.id ?? null;
+    useEffect(() => {
+        const box = chatEndRef.current?.parentElement;
+        if (!notApp || !box) {
+            return;
+        }
+        const observer = new ResizeObserver(() => {
+            if (nearBottomRef.current) {
+                box.scrollTop = box.scrollHeight;
+            }
+        });
+        observer.observe(box);
+        return () => observer.disconnect();
+    }, [notApp, activeTaskId, mode, shownMode]);
+
     // Real-time delta sync setiap 2.5 detik + langsung saat tab aktif / koneksi pulih.
     useEffect(() => {
         let checking = false;
@@ -591,6 +618,13 @@ export default function TasksIndex() {
     const switchMode = (
         next: "chat" | "week" | "timeline" | "live" | "content",
     ) => {
+        const token = ++openingTokenRef.current;
+        if (notApp) {
+            if (next === shownMode) {
+                return;
+            }
+            setOpeningMode(next);
+        }
         router.get(
             "/tasks",
             next === "chat"
@@ -602,9 +636,43 @@ export default function TasksIndex() {
                 : next === "live" || next === "content"
                   ? { mode: next }
                   : { mode: next, assignee: filters.assignee },
-            { preserveState: true, replace: true },
+            {
+                preserveState: true,
+                replace: true,
+                // Hanya ketukan tab terakhir yang boleh menutup status membuka.
+                onFinish: () => {
+                    if (openingTokenRef.current === token) {
+                        setOpeningMode(null);
+                    }
+                },
+            },
         );
     };
+
+    const appLayers = [
+        lightbox !== null,
+        cameraOpen,
+        showCreateModal,
+        showRecap,
+        shownMode === "chat" && mobileChatOpen,
+        shownMode !== "chat",
+    ];
+    useNotAppBack(notApp ? appLayers.filter(Boolean).length : 0, () => {
+        if (lightbox) {
+            setLightbox(null);
+        } else if (cameraOpen) {
+            setCameraOpen(false);
+        } else if (showCreateModal) {
+            setShowCreateModal(false);
+        } else if (showRecap) {
+            setShowRecap(false);
+        } else {
+            setMobileChatOpen(false);
+            if (shownMode !== "chat") {
+                switchMode("chat");
+            }
+        }
+    });
 
     /** Buka chat NOT dari Timeline atau Note, sekaligus lompat ke pesannya. */
     const openTaskChat = (taskId: number, messageId: number | null = null) => {
@@ -621,7 +689,7 @@ export default function TasksIndex() {
         router.get(
             "/tasks",
             { task: taskId, view: "active", mode: "chat" },
-            { preserveState: false, onSuccess: goToMessage },
+            { preserveState: false, replace: notApp, onSuccess: goToMessage },
         );
     };
 
@@ -1112,7 +1180,7 @@ export default function TasksIndex() {
     };
 
     // "Keputusan penting": tandai / batalkan, dan lompat ke pesannya.
-    const [showDecisions, setShowDecisions] = useState(true);
+    const [showDecisions, setShowDecisions] = useState(!notApp);
     const [flashMsgId, setFlashMsgId] = useState<number | null>(null);
     const toggleDecision = (taskId: number, messageId: number) => {
         router.patch(
@@ -1221,13 +1289,27 @@ export default function TasksIndex() {
         <>
             <Head title="NOT" />
 
-            <div className="space-y-2">
-                {/* Bar Navigasi & Aksi Ringkas */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
+            <div
+                className={
+                    notApp ? "flex min-h-0 flex-1 flex-col gap-2" : "space-y-2"
+                }
+            >
+                {/* Bar Navigasi & Aksi Ringkas. Di aplikasi HP disembunyikan saat chat terbuka. */}
+                <div
+                    className={`flex-wrap items-center justify-between gap-2 ${
+                        notApp && shownMode === "chat" && mobileChatOpen
+                            ? "hidden lg:flex"
+                            : "flex"
+                    }`}
+                >
                     <div
                         role="tablist"
                         aria-label="Tampilan NOT"
-                        className="inline-flex max-w-full min-w-0 overflow-x-auto rounded-xl border border-border-subtle bg-surface p-1 shadow-xs"
+                        className={`max-w-full min-w-0 rounded-xl border border-border-subtle bg-surface p-1 shadow-xs ${
+                            notApp
+                                ? "grid w-full grid-cols-5 sm:inline-flex sm:w-auto"
+                                : "inline-flex overflow-x-auto"
+                        }`}
                     >
                         {(
                             [
@@ -1255,22 +1337,27 @@ export default function TasksIndex() {
                             ] as const
                         ).map((o) => {
                             const Icon = o.icon;
-                            const active = mode === o.v;
+                            const active = shownMode === o.v;
                             return (
                                 <button
                                     key={o.v}
                                     type="button"
                                     role="tab"
                                     aria-selected={active}
+                                    aria-label={o.l}
                                     onClick={() => switchMode(o.v)}
-                                    className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors sm:px-3 ${
+                                    className={`inline-flex items-center rounded-lg font-medium whitespace-nowrap transition-colors sm:px-3 ${
+                                        notApp
+                                            ? "h-12 flex-col justify-center gap-0.5 px-1 text-[11px] sm:h-9 sm:flex-row sm:gap-1.5 sm:text-[13px]"
+                                            : "h-8 gap-1.5 px-2.5 text-[13px]"
+                                    } ${
                                         active
                                             ? `${accentBg} text-white shadow-xs`
                                             : "text-text-muted hover:bg-surface-muted hover:text-text-primary"
                                     }`}
                                 >
                                     <Icon className="h-4 w-4" />
-                                    {o.l}
+                                    {notApp ? o.l.replace("Jadwal ", "") : o.l}
                                 </button>
                             );
                         })}
@@ -1327,7 +1414,19 @@ export default function TasksIndex() {
                     </div>
                 </div>
 
-                {mode === "live" && hostLive ? (
+                {notApp && shownMode !== mode ? (
+                    <div
+                        aria-busy="true"
+                        className="min-h-0 flex-1 space-y-3 overflow-hidden rounded-2xl border border-border-subtle bg-surface p-3 shadow-xs"
+                    >
+                        {[0, 1, 2, 3, 4].map((i) => (
+                            <div
+                                key={i}
+                                className="h-16 rounded-xl bg-surface-muted"
+                            />
+                        ))}
+                    </div>
+                ) : mode === "live" && hostLive ? (
                     <div className={`flex ${boardHeightClass} flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs`}>
                         <HostLiveBoard data={hostLive} />
                     </div>
@@ -2212,9 +2311,10 @@ export default function TasksIndex() {
                                                                         />
                                                                     )}
                                                                     <span className="truncate">
-                                                                        {
-                                                                            t.title
-                                                                        }
+                                                                        {isDirectRoom
+                                                                            ? (t.peer_name ??
+                                                                              t.title)
+                                                                            : t.title}
                                                                     </span>
                                                                 </p>
                                                                 <span className="tabular-nums shrink-0 text-[11px] text-text-muted">
@@ -2224,7 +2324,8 @@ export default function TasksIndex() {
 
                                                             <p className="mt-0.5 truncate text-[11px] text-text-muted">
                                                                 {isDirectRoom
-                                                                    ? `Chat Personal · ${t.peer_role_label ?? "Tim"}`
+                                                                    ? (t.peer_role_label ??
+                                                                      "Tim")
                                                                     : isGroupRoom
                                                                       ? `Grup Admin · ${t.member_count ?? 0} anggota`
                                                                       : t.is_private
@@ -2461,7 +2562,11 @@ export default function TasksIndex() {
                                             <div className="min-w-0 flex-1">
                                                 <div className="flex min-w-0 items-center gap-1.5">
                                                     <h2 className="truncate text-sm font-semibold text-text-primary">
-                                                        {activeTask.title}
+                                                        {activeTask.room_kind ===
+                                                        "direct"
+                                                            ? (activeTask.peer_name ??
+                                                              activeTask.title)
+                                                            : activeTask.title}
                                                     </h2>
                                                     <span
                                                         className={`hidden shrink-0 rounded border px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap sm:inline ${
@@ -2524,7 +2629,8 @@ export default function TasksIndex() {
                                                             ? `Owner, Admin & Karyawan · Pesan bisa dihapus pengirimnya & bisa dijadikan NOT`
                                                             : activeTask.room_kind ===
                                                                 "direct"
-                                                              ? `Chat Personal 1-ke-1 · ${activeTask.peer_role_label ?? "Tim"}`
+                                                              ? (activeTask.peer_role_label ??
+                                                                "Tim")
                                                               : activeTask.room_kind ===
                                                                       "group" ||
                                                                   activeTask.is_group
@@ -2808,7 +2914,9 @@ export default function TasksIndex() {
                                                     el.clientHeight <
                                                 110;
                                         }}
-                                        className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5 sm:p-4"
+                                        className={`min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5 sm:p-4 ${
+                                            notApp ? "overflow-x-hidden" : ""
+                                        }`}
                                         style={{
                                             backgroundImage:
                                                 "radial-gradient(#DFE3EC 1px, transparent 1px)",
@@ -2819,10 +2927,8 @@ export default function TasksIndex() {
                                             <div className="flex justify-center">
                                                 <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200/80 bg-surface/95 px-3 py-1 text-[11px] font-semibold text-teal-800 shadow-2xs">
                                                     <Lock className="h-3 w-3" />
-                                                    Chat personal dengan{" "}
                                                     {activeTask.peer_name ??
-                                                        activeTask.title}{" "}
-                                                    · Pribadi 1-ke-1
+                                                        activeTask.title}
                                                 </span>
                                             </div>
                                         ) : activeTask.room_kind ===
@@ -4338,13 +4444,19 @@ export default function TasksIndex() {
                                                     }
                                                 }}
                                                 placeholder={
-                                                    activeTask.is_system_room
+                                                    notApp
+                                                        ? "Tulis pesan..."
+                                                        : activeTask.is_system_room
                                                         ? "Tulis update terbaru untuk Owner, Admin & Karyawan..."
                                                         : isDailyNoteChecked
                                                           ? "Tulis catatan penting, akan tersimpan di Note..."
                                                           : "Ketik pesan, tempel link video, atau seret file..."
                                                 }
-                                                className="max-h-28 min-h-[38px] min-w-0 flex-1 resize-none rounded-2xl border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-xs text-text-primary outline-none focus:border-navy focus:bg-surface"
+                                                className={`max-h-28 min-h-[38px] min-w-0 flex-1 resize-none rounded-2xl border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-text-primary outline-none focus:border-navy focus:bg-surface ${
+                                                    notApp
+                                                        ? "text-base leading-5"
+                                                        : "text-xs"
+                                                }`}
                                             />
 
                                             <button
@@ -4431,9 +4543,10 @@ export default function TasksIndex() {
                     priorities={priorities}
                     todayDate={todayDate}
                     canPin={isOwner}
-                    onCreated={(isTeam, targetGroupId) => {
-                        if (targetGroupId) {
-                            setActiveId(targetGroupId);
+                    onCreated={(isTeam, targetGroupId, createdTaskId) => {
+                        const targetId = createdTaskId ?? targetGroupId;
+                        if (targetId) {
+                            setActiveId(targetId);
                             setMobileChatOpen(true);
                         } else if (isTeam && globalRoom) {
                             setActiveId(globalRoom.id);
@@ -4601,7 +4714,11 @@ function CreateTaskModal({
     priorities: Array<{ value: TaskPriorityCode; label: string }>;
     todayDate: string;
     canPin?: boolean;
-    onCreated: (isTeam: boolean, targetGroupId: number | null) => void;
+    onCreated: (
+        isTeam: boolean,
+        targetGroupId: number | null,
+        createdTaskId?: number | null,
+    ) => void;
     onClose: () => void;
 }) {
     const form = useForm({
@@ -4627,6 +4744,9 @@ function CreateTaskModal({
     const modalFileRef = useRef<HTMLInputElement | null>(null);
     const [modalFileNotice, setModalFileNotice] = useState<string | null>(null);
 
+    const isPersonalSingle =
+        form.data.group_id === null && form.data.recipient_ids.length === 1;
+
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         if (
@@ -4638,6 +4758,7 @@ function CreateTaskModal({
         }
         form.transform((data) => ({
             ...data,
+            title: isPersonalSingle ? "" : data.title,
             start_time: showOptions ? data.start_time : "",
             due_time: showOptions ? data.due_time : "",
             task_date: showOptions ? data.start_date : todayDate,
@@ -4647,14 +4768,20 @@ function CreateTaskModal({
         form.post("/tasks", {
             forceFormData: form.data.attachments.length > 0,
             showProgress: false,
-            onSuccess: () => {
+            onSuccess: (page) => {
                 const targetGroupId = form.data.group_id;
                 const isTeam =
                     targetGroupId === null &&
                     form.data.recipient_ids.length === 0;
+                const createdTaskId =
+                    (
+                        page.props as {
+                            flash?: { created_task_id?: number | null };
+                        }
+                    ).flash?.created_task_id ?? null;
                 form.reset("title", "description", "attachments", "group_id");
                 if (modalFileRef.current) modalFileRef.current.value = "";
-                onCreated(isTeam, targetGroupId);
+                onCreated(isTeam, targetGroupId, createdTaskId);
             },
         });
     };
@@ -4994,23 +5121,25 @@ function CreateTaskModal({
 
                         {showOptions && (
                             <div className="mt-2.5 space-y-2.5 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
-                                <div>
-                                    <label className="mb-1 block text-[11px] font-semibold text-text-muted">
-                                        Judul singkat, boleh dikosongkan
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={form.data.title}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                "title",
-                                                e.target.value,
-                                            )
-                                        }
-                                        placeholder="Otomatis dari baris pertama catatan"
-                                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs outline-none focus:border-navy"
-                                    />
-                                </div>
+                                {!isPersonalSingle && (
+                                    <div>
+                                        <label className="mb-1 block text-[11px] font-semibold text-text-muted">
+                                            Judul singkat, boleh dikosongkan
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={form.data.title}
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    "title",
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="Otomatis dari baris pertama catatan"
+                                            className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs outline-none focus:border-navy"
+                                        />
+                                    </div>
+                                )}
                                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                                     <div>
                                         <label className="mb-1 block text-[11px] font-semibold text-text-muted">

@@ -129,6 +129,48 @@ class NotPrivateForwardTest extends TestCase
             ->where('tasks.0.title', 'Budi'));
     }
 
+    public function test_owner_and_karyawan_repeat_personal_not_never_creates_new_room_or_shows_title(): void
+    {
+        // 1. Owner membuat NOT pribadi pertama untuk Sari dengan judul & jam.
+        $this->actingAs($this->owner)->post('/tasks', [
+            'title' => 'Cek stok rak B',
+            'description' => 'Segera lapor sore ini',
+            'due_time' => '17:00',
+            'recipient_ids' => [$this->sari->id],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        // 2. Owner membuat NOT pribadi lagi untuk Sari dengan judul berbeda -> tetap masuk room pertama.
+        $this->actingAs($this->owner)->post('/tasks', [
+            'title' => 'Follow up reseller',
+            'description' => 'Kirim katalog terbaru',
+            'recipient_ids' => [$this->sari->id],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        // 3. Sari (Karyawan) membalas lewat "Buat Note" personal ke Owner -> tetap masuk 1 room yang sama.
+        $this->actingAs($this->sari)->post('/tasks', [
+            'title' => 'Laporan malam',
+            'description' => 'Semua order sudah dipacking',
+            'recipient_ids' => [$this->owner->id],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame(1, DailyTask::query()->regular()->count());
+        $room = DailyTask::query()->regular()->firstOrFail();
+        $this->assertSame(DailyTask::KIND_DIRECT, $room->room_kind);
+        $this->assertSame(3, $room->messages()->count());
+
+        // Judul room di tampilan Owner hanya nama "Sari", dan di tampilan Sari hanya nama "Owner".
+        $this->actingAs($this->owner)->get('/tasks?date=today')->assertInertia(fn (Assert $page) => $page
+            ->has('tasks', 1)
+            ->where('tasks.0.id', $room->id)
+            ->where('tasks.0.title', 'Sari')
+            ->where('tasks.0.peer_name', 'Sari'));
+        $this->actingAs($this->sari)->get('/tasks?date=today')->assertInertia(fn (Assert $page) => $page
+            ->has('tasks', 1)
+            ->where('tasks.0.id', $room->id)
+            ->where('tasks.0.title', 'Owner')
+            ->where('tasks.0.peer_name', 'Owner'));
+    }
+
     public function test_note_for_team_routes_directly_into_permanent_group_without_creating_new_group(): void
     {
         $response = $this->actingAs($this->budi)->post('/tasks', [

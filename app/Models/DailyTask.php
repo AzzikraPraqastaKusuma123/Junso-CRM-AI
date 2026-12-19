@@ -137,6 +137,8 @@ class DailyTask extends Model
                 $legacy->forceFill([
                     'room_kind' => self::KIND_DIRECT,
                     'direct_key' => $key,
+                    'title' => $peer->name,
+                    'description' => null,
                 ])->saveQuietly();
                 $legacy->recipients()->syncWithoutDetaching([$peer->id === $legacy->created_by ? $actor->id : $peer->id]);
 
@@ -164,7 +166,7 @@ class DailyTask extends Model
                 'description' => null,
                 'category' => $category ?: 'operasional',
                 'priority' => TaskPriority::Normal->value,
-                'status' => TaskStatus::InProgress->value,
+                'status' => TaskStatus::Pending->value,
                 'task_date' => $today,
                 'start_date' => $today,
                 'end_date' => $today,
@@ -259,6 +261,28 @@ class DailyTask extends Model
         return ! $this->is_private
             || $this->created_by === $user->id
             || $this->recipients()->whereKey($user->id)->exists();
+    }
+
+    /** Lawan bicara untuk ruang chat personal 1-ke-1 dari sudut pandang $viewer. */
+    public function directPeerFor(User $viewer): ?User
+    {
+        if ((int) $this->created_by !== (int) $viewer->id && $this->creator !== null) {
+            return $this->creator;
+        }
+
+        if ($this->relationLoaded('recipients')) {
+            $other = $this->recipients->first(fn (User $r): bool => (int) $r->id !== (int) $viewer->id);
+            if ($other !== null) {
+                return $other;
+            }
+        }
+
+        if ((int) $this->assigned_to !== (int) $viewer->id && $this->assignee !== null) {
+            return $this->assignee;
+        }
+
+        return $this->recipients()->where('users.id', '!=', $viewer->id)->first()
+            ?? $this->creator;
     }
 
     /** @return HasMany<DailyTaskMessage, $this> */

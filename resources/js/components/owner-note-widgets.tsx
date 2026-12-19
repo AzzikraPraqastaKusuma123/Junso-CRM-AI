@@ -848,9 +848,12 @@ export function OwnerQuickNoteModal({
         ) {
             return;
         }
+        const isPersonalSingle =
+            form.data.group_id === null && form.data.recipient_ids.length === 1;
         const [first, ...rest] = files;
         form.transform((data) => ({
             ...data,
+            title: isPersonalSingle ? "" : data.title,
             due_time: showOptions ? data.due_time : "",
             attachments: first ? [first] : [],
         }));
@@ -1245,23 +1248,28 @@ export function OwnerQuickNoteModal({
 
                         {showOptions && (
                             <div className="mt-2.5 space-y-2.5 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
-                                <div>
-                                    <label className="mb-1 block text-[11px] font-semibold text-text-muted">
-                                        Judul Singkat (Opsional)
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={form.data.title}
-                                        onChange={(e) =>
-                                            form.setData(
-                                                "title",
-                                                e.target.value,
-                                            )
-                                        }
-                                        placeholder="Otomatis dari baris pertama note"
-                                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs outline-none focus:border-navy"
-                                    />
-                                </div>
+                                {!(
+                                    form.data.group_id === null &&
+                                    form.data.recipient_ids.length === 1
+                                ) && (
+                                    <div>
+                                        <label className="mb-1 block text-[11px] font-semibold text-text-muted">
+                                            Judul Singkat (Opsional)
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={form.data.title}
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    "title",
+                                                    e.target.value,
+                                                )
+                                            }
+                                            placeholder="Otomatis dari baris pertama note"
+                                            className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs outline-none focus:border-navy"
+                                        />
+                                    </div>
+                                )}
                                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                                     <div>
                                         <label className="mb-1 block text-[11px] font-semibold text-text-muted">

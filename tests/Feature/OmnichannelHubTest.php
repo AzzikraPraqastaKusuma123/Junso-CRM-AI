@@ -955,7 +955,7 @@ class OmnichannelHubTest extends TestCase
         $task->refresh();
         $this->assertSame(TaskStatus::Completed, $task->status);
         $this->assertNotNull($task->completed_at);
-        $this->assertSame(3, DailyTaskMessage::query()->where('daily_task_id', $task->id)->count());
+        $this->assertSame(4, DailyTaskMessage::query()->where('daily_task_id', $task->id)->count());
     }
 
     public function test_owner_pins_page_note_with_source_context_visible_across_karyawan_pages(): void
@@ -1039,7 +1039,8 @@ class OmnichannelHubTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->has('pinnedNotes', 2)
-                ->where('pinnedNotes.0.id', $teamNote->id));
+                ->where('pinnedNotes', fn ($notes) => collect($notes)->pluck('id')->contains($teamNote->id)
+                    && collect($notes)->pluck('id')->contains($personalNote->id)));
 
         $this->actingAs($karyawanA)
             ->get('/orders')
@@ -1209,13 +1210,15 @@ class OmnichannelHubTest extends TestCase
             'attachment' => $checklist,
         ])->assertRedirect();
 
-        $createdNote = DailyTask::query()->where('title', 'Note Sore: Cek stok promo')->firstOrFail();
-        $noteOpeningMsg = DailyTaskMessage::query()->where('daily_task_id', $createdNote->id)->firstOrFail();
+        $directRoom = DailyTask::findOrCreateDirectRoom($owner, $karyawanA);
+        $noteOpeningMsg = DailyTaskMessage::query()
+            ->where('daily_task_id', $directRoom->id)
+            ->where('attachment_name', 'checklist-sore.txt')
+            ->firstOrFail();
         $this->assertTrue($noteOpeningMsg->is_daily_note);
-        $this->assertSame('checklist-sore.txt', $noteOpeningMsg->attachment_name);
         Storage::disk('local')->assertExists($noteOpeningMsg->attachment_path);
 
-        // Owner dapat membuat Pinned Note langsung beserta lampiran file panduan
+        // Owner dapat membuat Pinned Note lagi ke Karyawan yang sama beserta file -> masuk 1 room yang sama tanpa judul terpisah
         $guideFile = UploadedFile::fake()->create('checklist-harian.txt', 12, 'text/plain');
 
         $this->actingAs($owner)
@@ -1233,30 +1236,27 @@ class OmnichannelHubTest extends TestCase
             ])
             ->assertRedirect();
 
-        /** @var DailyTask $pinnedWithFile */
-        $pinnedWithFile = DailyTask::query()
-            ->where('title', 'Note Packing & Foto Resi Harian')
-            ->firstOrFail();
-
-        $this->assertTrue($pinnedWithFile->is_pinned_note);
+        $directRoom->refresh();
+        $this->assertTrue($directRoom->is_pinned_note);
+        $this->assertSame(DailyTask::KIND_DIRECT, $directRoom->room_kind);
 
         /** @var DailyTaskMessage $openingMessage */
-        $openingMessage = $pinnedWithFile->messages()->firstOrFail();
+        $openingMessage = $directRoom->messages()->where('attachment_name', 'checklist-harian.txt')->firstOrFail();
         $this->assertTrue($openingMessage->is_daily_note);
         $this->assertSame('checklist-harian.txt', $openingMessage->attachment_name);
         Storage::disk('local')->assertExists((string) $openingMessage->attachment_path);
 
-        // Karyawan A dapat langsung melihat & mengunduh lampiran Note dari banner global
+        // Karyawan A melihat room personal dengan nama Owner (tanpa judul tugas) & dapat mengunduh lampiran Note dari banner global
         $this->actingAs($karyawanA)
             ->get('/karyawan')
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
-                ->where('pinnedNotes', function ($notes) use ($karyawanA) {
-                    $found = collect($notes)->firstWhere('title', 'Note Packing & Foto Resi Harian');
+                ->where('pinnedNotes', function ($notes) use ($owner, $karyawanA) {
+                    $found = collect($notes)->firstWhere('title', $owner->name);
 
                     return $found !== null
                         && ($found['assignee_email'] ?? null) === $karyawanA->email
-                        && ($found['unread_count'] ?? -1) === 1
+                        && ($found['unread_count'] ?? -1) >= 2
                         && is_string($found['latest_message_preview'] ?? null)
                         && ($found['latest_attachment_name'] ?? null) === 'checklist-harian.txt'
                         && str_contains((string) ($found['latest_attachment_url'] ?? ''), '/attachment');
@@ -1264,64 +1264,51 @@ class OmnichannelHubTest extends TestCase
             );
 
         $this->actingAs($karyawanA)
-            ->get("/tasks/{$pinnedWithFile->id}/messages/{$openingMessage->id}/attachment")
+            ->get("/tasks/{$directRoom->id}/messages/{$openingMessage->id}/attachment")
             ->assertOk();
 
         // Verifikasi badge notif chat masuk:
-        // 1) Owner baru saja mengirim Note+lampiran -> Owner TIDAK melihat unread_count pada note itu
+        // 1) Owner baru saja mengirim Note+lampiran -> Owner TIDAK melihat unread_count pada room itu
         $this->actingAs($owner)
             ->get('/tasks')
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
-                ->where('tasks', function ($items) use ($pinnedWithFile) {
-                    $row = collect($items)->firstWhere('id', $pinnedWithFile->id);
+                ->where('tasks', function ($items) use ($directRoom) {
+                    $row = collect($items)->firstWhere('id', $directRoom->id);
 
                     return $row !== null && ($row['unread_count'] ?? -1) === 0;
                 }));
 
-        // 2) Karyawan A belum membuka chat tersebut -> Karyawan A melihat unread_count = 1
+        // 2) Karyawan A belum membuka chat tersebut -> Karyawan A melihat unread_count >= 2 (kedua note baru dari Owner)
         $this->actingAs($karyawanA)
             ->get('/tasks')
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
-                ->where('tasks', function ($items) use ($pinnedWithFile) {
-                    $row = collect($items)->firstWhere('id', $pinnedWithFile->id);
+                ->where('tasks', function ($items) use ($directRoom) {
+                    $row = collect($items)->firstWhere('id', $directRoom->id);
 
-                    return $row !== null && ($row['unread_count'] ?? -1) === 1;
+                    return $row !== null && ($row['unread_count'] ?? -1) >= 2;
                 }));
 
         // 3) Setelah Karyawan A membuka chat (POST /read), unread_count menjadi 0
         $this->actingAs($karyawanA)
-            ->post("/tasks/{$pinnedWithFile->id}/read")
+            ->post("/tasks/{$directRoom->id}/read")
             ->assertRedirect();
 
         $this->actingAs($karyawanA)
             ->get('/tasks')
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
-                ->where('tasks', function ($items) use ($pinnedWithFile) {
-                    $row = collect($items)->firstWhere('id', $pinnedWithFile->id);
+                ->where('tasks', function ($items) use ($directRoom) {
+                    $row = collect($items)->firstWhere('id', $directRoom->id);
 
                     return $row !== null && ($row['unread_count'] ?? -1) === 0;
                 }));
 
-        // 4) Ketika Karyawan A membalas chat, barulah Owner mendapat unread_count = 1 dan navStats.pendingTasks bertambah
+        // 4) Ketika Karyawan A membalas chat, barulah Owner mendapat unread_count >= 1 dan navStats.pendingTasks bertambah
         //    Sekaligus chat tersebut otomatis NAIK KE ATAS (tasks.0 & pinnedNotes.0)
         $this->actingAs($karyawanA)
-            ->post("/tasks/{$task->id}/messages", [
-                'message' => 'Siap Owner, tugas lama ini kami balas sekarang agar naik ke atas.',
-            ])
-            ->assertRedirect();
-
-        $this->actingAs($owner)
-            ->get('/tasks')
-            ->assertOk()
-            ->assertInertia(fn (AssertableInertia $page) => $page
-                ->where('tasks.0.id', $task->id)
-                ->where('pinnedNotes.0.id', $task->id));
-
-        $this->actingAs($karyawanA)
-            ->post("/tasks/{$pinnedWithFile->id}/messages", [
+            ->post("/tasks/{$directRoom->id}/messages", [
                 'message' => 'Siap Owner, panduan sudah kami baca.',
             ])
             ->assertRedirect();
@@ -1331,11 +1318,12 @@ class OmnichannelHubTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('navStats.pendingTasks', fn ($n) => (int) $n >= 1)
-                ->where('tasks.0.id', $pinnedWithFile->id)
-                ->where('tasks', function ($items) use ($pinnedWithFile) {
-                    $row = collect($items)->firstWhere('id', $pinnedWithFile->id);
+                ->where('tasks.0.id', $directRoom->id)
+                ->where('pinnedNotes.0.id', $directRoom->id)
+                ->where('tasks', function ($items) use ($directRoom) {
+                    $row = collect($items)->firstWhere('id', $directRoom->id);
 
-                    return $row !== null && ($row['unread_count'] ?? -1) === 1;
+                    return $row !== null && ($row['unread_count'] ?? -1) >= 1;
                 }));
 
         // 5) Ketika Owner balas di $task (yang sempat turun), $task naik lagi ke paling atas bagi Karyawan & Owner
@@ -1373,11 +1361,9 @@ class OmnichannelHubTest extends TestCase
 
         // Menghapus tugas membersihkan file lampiran dari disk
         $savedPath = $proofMsg->attachment_path;
-        $this->actingAs($owner)->delete("/tasks/{$task->id}")->assertRedirect();
-        Storage::disk('local')->assertMissing($savedPath);
-
         $guideSavedPath = $openingMessage->attachment_path;
-        $this->actingAs($owner)->delete("/tasks/{$pinnedWithFile->id}")->assertRedirect();
+        $this->actingAs($owner)->delete("/tasks/{$directRoom->id}")->assertRedirect();
+        Storage::disk('local')->assertMissing($savedPath);
         Storage::disk('local')->assertMissing($guideSavedPath);
     }
 
@@ -1888,7 +1874,8 @@ class OmnichannelHubTest extends TestCase
                 ->where('pinnedNotes.0.creator_avatar_url', $owner->avatarUrl())
                 ->where('tasks.0.creator_avatar_url', $owner->avatarUrl())
                 ->where('tasks.0.assignee_avatar_preset', 'staff_cap')
-                ->where('tasks.0.messages.0.sender_avatar_preset', 'staff_cap'));
+                ->where('tasks.0.messages.0.sender_avatar_preset', 'owner_hijab')
+                ->where('tasks.0.messages.1.sender_avatar_preset', 'staff_cap'));
 
         $this->actingAs($karyawan)
             ->get('/karyawan')

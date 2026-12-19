@@ -25,6 +25,7 @@ import {
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { requestAccess } from "@/components/activity-feed";
+import { isNotAppMode } from "@/lib/not-app-mode";
 import {
     SocialMarks,
     SocialSchedulePanel,
@@ -1259,6 +1260,7 @@ function DetailModal({
 }
 
 export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
+    const notApp = isNotAppMode();
     const [tab, setTab] = useState<SubTab>("calendar");
     const [gridMonth, setGridMonth] = useState<string>(data.calendar_month);
     const [searchText, setSearchText] = useState<string>(data.filters.search);
@@ -1585,14 +1587,14 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                             </div>
 
                             <div className="overflow-x-auto">
-                                <div className="grid min-w-[680px] grid-cols-7 border-b border-border-subtle bg-surface-muted/60 text-center text-[11px] font-bold text-text-muted">
+                                <div className={`grid ${notApp ? "md:min-w-[680px]" : "min-w-[680px]"} grid-cols-7 border-b border-border-subtle bg-surface-muted/60 text-center text-[11px] font-bold text-text-muted`}>
                                     {DAY_HEADERS.map((d) => (
                                         <div key={d} className="py-1.5">
                                             {d}
                                         </div>
                                     ))}
                                 </div>
-                                <div className="grid min-w-[680px] grid-cols-7 divide-x divide-y divide-border-subtle">
+                                <div className={`grid ${notApp ? "md:min-w-[680px]" : "min-w-[680px]"} grid-cols-7 divide-x divide-y divide-border-subtle`}>
                                     {monthCells.map((cell) => {
                                         const list = byDate[cell.date] ?? [];
                                         const isToday =
@@ -1601,13 +1603,19 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                         return (
                                             <div
                                                 key={cell.date}
-                                                className={`min-h-[82px] p-1.5 ${
+                                                className={`min-h-[82px] min-w-0 ${notApp ? "p-0.5 md:p-1.5" : "p-1.5"} ${
                                                     cell.inMonth
                                                         ? "bg-surface"
                                                         : "bg-surface-muted/35 opacity-60"
                                                 }`}
                                             >
-                                                <div className="mb-1 flex items-center justify-between">
+                                                <div
+                                                    className={`mb-1 flex items-center justify-between ${
+                                                        notApp
+                                                            ? "relative h-9 px-0.5"
+                                                            : ""
+                                                    }`}
+                                                >
                                                     <span
                                                         className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold ${
                                                             isToday
@@ -1629,7 +1637,12 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                                                 })
                                                             }
                                                             title={`Tambah jadwal tanggal ${cell.date}`}
-                                                            className="rounded p-0.5 text-text-muted hover:bg-surface-muted hover:text-navy"
+                                                            aria-label={`Tambah jadwal tanggal ${cell.date}`}
+                                                            className={`rounded text-text-muted hover:text-navy ${
+                                                                notApp
+                                                                    ? "absolute inset-0 flex items-center justify-end pr-1"
+                                                                    : "p-0.5 hover:bg-surface-muted"
+                                                            }`}
                                                         >
                                                             <Plus className="h-3 w-3" />
                                                         </button>
@@ -1647,7 +1660,11 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                                                         it,
                                                                     )
                                                                 }
-                                                                className={`flex w-full items-center gap-1 rounded border px-1.5 py-0.5 text-left text-[10px] font-semibold transition hover:opacity-85 ${
+                                                                className={`flex w-full items-center gap-1 rounded border text-left text-[10px] font-semibold transition hover:opacity-85 ${
+                                                                    notApp
+                                                                        ? "px-0.5 py-1.5"
+                                                                        : "px-1.5 py-0.5"
+                                                                } ${
                                                                     STATUS_STYLE[
                                                                         it
                                                                             .status

@@ -121,6 +121,7 @@ class DailyTaskController extends Controller
         $statsTasks = DailyTask::query()->visibleTo($user)->regular()->when(!$canAssign, $mine)->get(['id', 'status', 'task_date', 'start_date', 'end_date', 'is_daily_routine']);
         $todayStats = $statsTasks->filter(fn(DailyTask $t): bool => $this->coversDate($t, $todayWib));
 
+        // "Hari Ini" = gabungan NOT bertanggal hari ini & NOT rutin yang masih aktif.
         // "Hari Ini" = gabungan NOT bertanggal hari ini, NOT rutin, dan grup tim yang sedang aktif.
         $onDate = function ($q, string $day): void {
             $q->whereDate('start_date', '<=', $day)->whereDate('end_date', '>=', $day);
@@ -132,6 +133,7 @@ class DailyTaskController extends Controller
             ->when($date === 'today', fn($q) => $q->where(fn($sub) => $sub
                 ->where('is_daily_routine', true)
                 ->orWhere('room_kind', DailyTask::KIND_GROUP)
+                ->orWhere('room_kind', DailyTask::KIND_DIRECT)
                 ->orWhere(fn($d) => $onDate($d, $todayWib))))
             ->when($date !== 'all' && $date !== 'today' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1, function ($q) use ($date, $onDate): void {
                 $onDate($q, $date);
@@ -338,7 +340,7 @@ class DailyTaskController extends Controller
         $buildRoomMessageText = function () use ($validated): string {
             $inputTitle = trim((string) ($validated['title'] ?? ''));
             $inputDesc = trim((string) ($validated['description'] ?? ''));
-            $fullText = $inputTitle !== '' && $inputDesc !== '' && ! str_starts_with($inputDesc, $inputTitle)
+            $fullText = $inputTitle !== '' && $inputDesc !== '' && !str_starts_with($inputDesc, $inputTitle)
                 ? "{$inputTitle}\n{$inputDesc}"
                 : ($inputDesc !== '' ? $inputDesc : $inputTitle);
 
@@ -351,8 +353,8 @@ class DailyTaskController extends Controller
             $targetGroup = DailyTask::query()->findOrFail((int) $validated['group_id']);
             abort_unless(
                 $targetGroup->room_kind === DailyTask::KIND_GROUP
-                    && ! $targetGroup->is_system_room
-                    && $targetGroup->isVisibleTo($user),
+                && !$targetGroup->is_system_room
+                && $targetGroup->isVisibleTo($user),
                 404
             );
 
@@ -419,13 +421,33 @@ class DailyTaskController extends Controller
             }
         }
 
-        // Chat personal 1-ke-1: pakai ulang room personal yang sudah ada (tidak buat NOT baru setiap chat).
-        // NOT terjadwal / bertajuk tugas tetap dibuat sebagai kartu tugas agar jadwal & statusnya tercatat.
-        if ($recipientIds->count() === 1 && !$isScheduledNot) {
+        // Chat personal 1-ke-1 (Owner maupun Karyawan): selalu pakai 1 room chat permanen per pasangan user,
+        // tanpa membuat room baru dan tanpa judul room terpisah.
+        if ($recipientIds->count() === 1) {
             /** @var User $peer */
             $peer = User::query()->where('is_active', true)->findOrFail($recipientIds->first());
             $category = (string) ($validated['category'] ?? 'operasional');
             $directRoom = DailyTask::findOrCreateDirectRoom($user, $peer, $category);
+
+            $roomUpdates = ['title' => $peer->name, 'description' => null];
+            if ($isPinned) {
+                $roomUpdates['is_pinned_note'] = true;
+                $roomUpdates['source_path'] = $sourcePath;
+                $roomUpdates['source_label'] = $sourceLabel;
+            }
+            if ((bool) ($validated['is_daily_routine'] ?? false)) {
+                $roomUpdates['is_daily_routine'] = true;
+            }
+            $hasTimeWindow = trim((string) ($validated['start_time'] ?? '')) !== ''
+                || trim((string) ($validated['due_time'] ?? '')) !== '';
+            if ($startDate !== $endDate || $hasTimeWindow) {
+                $roomUpdates['task_date'] = $startDate;
+                $roomUpdates['start_date'] = $startDate;
+                $roomUpdates['end_date'] = $endDate;
+                $roomUpdates['start_time'] = isset($validated['start_time']) && trim($validated['start_time']) !== '' ? trim($validated['start_time']) : $directRoom->start_time;
+                $roomUpdates['due_time'] = isset($validated['due_time']) && trim($validated['due_time']) !== '' ? trim($validated['due_time']) : $directRoom->due_time;
+            }
+            $directRoom->forceFill($roomUpdates)->save();
 
             DailyTaskRead::query()
                 ->where('daily_task_id', $directRoom->id)
@@ -433,6 +455,7 @@ class DailyTaskController extends Controller
                 ->update(['hidden_at' => null]);
 
             $fullText = $buildRoomMessageText();
+            $isPriorityNote = in_array($validated['priority'] ?? '', [TaskPriority::High->value, TaskPriority::Urgent->value], true);
             [$response, $firstMessage] = $this->postIntoExistingRoom(
                 request: $request,
                 user: $user,
@@ -441,9 +464,9 @@ class DailyTaskController extends Controller
                 files: $files,
                 roomKind: DailyTask::KIND_DIRECT,
                 isSystemRoom: false,
-                isDailyNote: $isPinned,
+                isDailyNote: $isPinned || $isPriorityNote || (bool) ($validated['is_daily_routine'] ?? false),
                 routedCategory: null,
-                successText: "Pesan masuk ke chat personal {$peer->name}.",
+                successText: "Pesan masuk ke {$peer->name}.",
             );
 
             $snippet = Str::limit($firstMessage?->message ?? 'Pesan baru', 75);
@@ -1326,57 +1349,77 @@ class DailyTaskController extends Controller
     private function notesFeed(User $user): array
     {
         $messages = DailyTaskMessage::query()
-            ->with(['sender:id,name,role,avatar_path,avatar_preset,updated_at', 'task:id,title,status'])
+            ->with([
+                'sender:id,name,role,avatar_path,avatar_preset,updated_at',
+                'task:id,title,status,room_kind,created_by,assigned_to',
+                'task.creator:id,name',
+                'task.assignee:id,name',
+                'task.recipients:id,name',
+            ])
             ->where('is_daily_note', true)
             ->whereHas('task', fn($q) => $q->visibleTo($user))
             ->latest('id')
             ->limit(200)
             ->get()
             ->filter(fn(DailyTaskMessage $m): bool => $m->task !== null)
-            ->map(fn(DailyTaskMessage $m): array => [
-                'key' => 'm' . $m->id,
-                'kind' => 'message',
-                'message_id' => $m->id,
-                'task_id' => $m->daily_task_id,
-                'task_title' => $m->task->title,
-                'text' => (string) $m->message,
-                'attachment_name' => $m->attachment_name,
-                'sender_id' => $m->user_id,
-                'sender_name' => $m->sender?->name ?? 'Pengguna',
-                'sender_role' => $m->sender?->userRole()->value ?? 'karyawan',
-                'sender_role_label' => $m->sender?->userRole()->label() ?? 'Karyawan',
-                'sender_avatar_url' => $m->sender?->avatarUrl(),
-                'sender_avatar_preset' => $m->sender?->resolvedAvatarPreset(),
-                'created_at' => $m->created_at?->toIso8601String(),
-            ]);
+            ->map(function (DailyTaskMessage $m) use ($user): array {
+                $roomTitle = $m->task->room_kind === DailyTask::KIND_DIRECT
+                    ? ($m->task->directPeerFor($user)?->name ?? $m->task->title)
+                    : $m->task->title;
+
+                return [
+                    'key' => 'm' . $m->id,
+                    'kind' => 'message',
+                    'message_id' => $m->id,
+                    'task_id' => $m->daily_task_id,
+                    'task_title' => $roomTitle,
+                    'text' => (string) $m->message,
+                    'attachment_name' => $m->attachment_name,
+                    'sender_id' => $m->user_id,
+                    'sender_name' => $m->sender?->name ?? 'Pengguna',
+                    'sender_role' => $m->sender?->userRole()->value ?? 'karyawan',
+                    'sender_role_label' => $m->sender?->userRole()->label() ?? 'Karyawan',
+                    'sender_avatar_url' => $m->sender?->avatarUrl(),
+                    'sender_avatar_preset' => $m->sender?->resolvedAvatarPreset(),
+                    'created_at' => $m->created_at?->toIso8601String(),
+                ];
+            });
 
         $pinned = DailyTask::query()
-            ->with('creator:id,name,role,avatar_path,avatar_preset,updated_at')
+            ->with(['creator:id,name,role,avatar_path,avatar_preset,updated_at', 'assignee:id,name', 'recipients:id,name'])
             ->visibleTo($user)
             ->regular()
             ->where('is_pinned_note', true)
             ->latest('id')
             ->limit(50)
             ->get()
-            ->map(fn(DailyTask $t): array => [
-                'key' => 't' . $t->id,
-                'kind' => 'pinned',
-                'message_id' => null,
-                'task_id' => $t->id,
-                'task_title' => $t->title,
-                // Judul tidak diulang bila isi catatan sudah diawali judul yang sama.
-                'text' => str_starts_with(trim((string) $t->description), $t->title)
-                    ? trim((string) $t->description)
-                    : trim($t->title . "\n" . ($t->description ?? '')),
-                'attachment_name' => null,
-                'sender_id' => $t->created_by,
-                'sender_name' => $t->creator?->name ?? 'Owner',
-                'sender_role' => $t->creator?->userRole()->value ?? 'owner',
-                'sender_role_label' => $t->creator?->userRole()->label() ?? 'Owner',
-                'sender_avatar_url' => $t->creator?->avatarUrl(),
-                'sender_avatar_preset' => $t->creator?->resolvedAvatarPreset(),
-                'created_at' => $t->created_at?->toIso8601String(),
-            ]);
+            ->map(function (DailyTask $t) use ($user): array {
+                $roomTitle = $t->room_kind === DailyTask::KIND_DIRECT
+                    ? ($t->directPeerFor($user)?->name ?? $t->title)
+                    : $t->title;
+
+                return [
+                    'key' => 't' . $t->id,
+                    'kind' => 'pinned',
+                    'message_id' => null,
+                    'task_id' => $t->id,
+                    'task_title' => $roomTitle,
+                    // Judul tidak diulang bila isi catatan sudah diawali judul yang sama.
+                    'text' => $t->room_kind === DailyTask::KIND_DIRECT
+                        ? trim((string) ($t->description ?: $roomTitle))
+                        : (str_starts_with(trim((string) $t->description), $t->title)
+                            ? trim((string) $t->description)
+                            : trim($t->title . "\n" . ($t->description ?? ''))),
+                    'attachment_name' => null,
+                    'sender_id' => $t->created_by,
+                    'sender_name' => $t->creator?->name ?? 'Owner',
+                    'sender_role' => $t->creator?->userRole()->value ?? 'owner',
+                    'sender_role_label' => $t->creator?->userRole()->label() ?? 'Owner',
+                    'sender_avatar_url' => $t->creator?->avatarUrl(),
+                    'sender_avatar_preset' => $t->creator?->resolvedAvatarPreset() ?? 'owner_female',
+                    'created_at' => $t->created_at?->toIso8601String(),
+                ];
+            });
 
         return $messages->concat($pinned)
             ->sortByDesc('created_at')
@@ -1842,15 +1885,7 @@ class DailyTaskController extends Controller
         $isDirect = $roomKind === DailyTask::KIND_DIRECT;
         $isGroup = $roomKind === DailyTask::KIND_GROUP;
 
-        $peer = null;
-        if ($isDirect) {
-            if ((int) $task->created_by !== (int) $user->id && $task->creator !== null) {
-                $peer = $task->creator;
-            } else {
-                $peer = $task->recipients->first(fn(User $r): bool => (int) $r->id !== (int) $user->id)
-                    ?? $task->assignee;
-            }
-        }
+        $peer = $isDirect ? $task->directPeerFor($user) : null;
 
         $canAct = !$isSystemRoom && !$isDirect && !$isGroup && $this->canActOnTask($user, $task);
         $lastReadId = (int) ($task->reads->first()?->last_read_message_id ?? 0);
@@ -1870,7 +1905,7 @@ class DailyTaskController extends Controller
         return [
             'id' => $task->id,
             'title' => $isDirect ? ($peer?->name ?? $task->title) : $task->title,
-            'description' => $task->description,
+            'description' => $isDirect ? null : $task->description,
             'category' => $task->category,
             'category_label' => $isSystemRoom
                 ? 'Update Semua Tim'
@@ -1906,8 +1941,8 @@ class DailyTaskController extends Controller
             'assignee_name' => $isSystemRoom
                 ? 'Owner, Admin & Karyawan'
                 : ($isDirect ? ($peer?->name ?? $this->audienceLabel($task)) : ($isGroup ? "{$memberCount} anggota" : $this->audienceLabel($task))),
-            'assignee_avatar_url' => $isDirect ? $peer?->avatarUrl() : $task->assignee?->avatarUrl(),
-            'assignee_avatar_preset' => $isDirect ? ($peer?->resolvedAvatarPreset() ?? 'staff_casual') : ($task->assignee?->resolvedAvatarPreset() ?? 'staff_casual'),
+            'assignee_avatar_url' => $task->assignee?->avatarUrl(),
+            'assignee_avatar_preset' => $task->assignee?->resolvedAvatarPreset() ?? 'staff_casual',
             'is_private' => (bool) $task->is_private,
             'is_system_room' => $isSystemRoom,
             'is_daily_routine' => (bool) $task->is_daily_routine,
@@ -2354,6 +2389,12 @@ class DailyTaskController extends Controller
     }
 
     /**
+     * Notifikasi lonceng untuk NOT pribadi hanya dikirim ke pembuat dan penerimanya,
+     * bukan ke semua pengguna seperti NOT tim.
+     *
+     * @param  list<int>|null  $participants  Diisi bila NOT sudah dihapus dan relasinya tidak bisa dibaca lagi.
+     */
+    /**
      * Kirim pesan dan lampiran langsung ke ruang chat yang sudah ada (Semua Orang, grup Admin, atau personal).
      *
      * @param  list<\Illuminate\Http\UploadedFile>  $files
@@ -2379,7 +2420,7 @@ class DailyTaskController extends Controller
             $attachment = $this->storeAttachment($file, $room->id);
             $curText = ($i === 0 && $fullText !== '')
                 ? $fullText
-                : ('Lampiran: '.($attachment['attachment_name'] ?? 'file'));
+                : ('Lampiran: ' . ($attachment['attachment_name'] ?? 'file'));
 
             $msg = DailyTaskMessage::query()->create([
                 'daily_task_id' => $room->id,
@@ -2408,7 +2449,7 @@ class DailyTaskController extends Controller
                     'replyTo.sender:id,name',
                     'decisionMarker:id,name',
                 ])
-                ->whereIn('id', array_map(fn (DailyTaskMessage $m): int => $m->id, $createdMessages))
+                ->whereIn('id', array_map(fn(DailyTaskMessage $m): int => $m->id, $createdMessages))
                 ->orderBy('id')
                 ->get();
 
@@ -2419,7 +2460,7 @@ class DailyTaskController extends Controller
                     'room_kind' => $roomKind,
                     'is_system_room' => $isSystemRoom,
                     'messages' => $loaded->map(
-                        fn (DailyTaskMessage $m): array => $this->presentMessage($m, $user, $room, $isSystemRoom, $isOp)
+                        fn(DailyTaskMessage $m): array => $this->presentMessage($m, $user, $room, $isSystemRoom, $isOp)
                     )->values()->all(),
                     'flash_success' => $successText,
                 ]),

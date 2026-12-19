@@ -317,6 +317,7 @@ class HandleInertiaRequests extends Middleware
                 $withRelations = [
                     'creator:id,name,role,avatar_path,avatar_preset,updated_at',
                     'assignee:id,name,email,role,avatar_path,avatar_preset,updated_at',
+                    'recipients:id,name,role,avatar_path,avatar_preset,updated_at',
                     'messages' => fn ($q) => $q->with('sender:id,name,role,avatar_path,avatar_preset,updated_at')->orderBy('id'),
                 ];
                 if ($hasReadsTable) {
@@ -337,6 +338,7 @@ class HandleInertiaRequests extends Middleware
                     ->when($role === UserRole::Karyawan, function ($query) use ($user): void {
                         $query->where(function ($sub) use ($user): void {
                             $sub->where('assigned_to', $user->id)
+                                ->orWhereHas('recipients', fn ($r) => $r->whereKey($user->id))
                                 ->orWhereNull('assigned_to');
                         });
                     })
@@ -364,9 +366,15 @@ class HandleInertiaRequests extends Middleware
                             ? 'Chat dan Tugas'
                             : $task->source_label;
 
+                        $isDirect = Schema::hasColumn('daily_tasks', 'room_kind')
+                            && $task->room_kind === DailyTask::KIND_DIRECT;
+                        $displayTitle = $isDirect
+                            ? ($task->directPeerFor($user)?->name ?? $task->title)
+                            : $task->title;
+
                         return [
                             'id' => $task->id,
-                            'title' => $task->title,
+                            'title' => $displayTitle,
                             'description' => $task->description,
                             'priority' => $task->priority->value,
                             'priority_label' => $task->priority->label(),

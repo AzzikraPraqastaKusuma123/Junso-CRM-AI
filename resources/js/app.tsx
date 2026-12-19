@@ -20,6 +20,14 @@ if (typeof window !== "undefined") {
         ) {
             return;
         }
+        // Aplikasi HP NOT: pindah tab dan filter tanpa layar muat penuh.
+        if (
+            visit.method === "get" &&
+            visit.url.pathname === "/tasks" &&
+            isNotAppMode()
+        ) {
+            return;
+        }
         window.clearTimeout(timer);
         timer = window.setTimeout(() => {
             const el = loader();

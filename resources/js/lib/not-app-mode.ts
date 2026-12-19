@@ -5,6 +5,9 @@
  */
 const KEY = "junso-not-app";
 
+// Sedang keluar dari mode aplikasi: alamat lama yang masih memuat app=not tidak boleh menyimpannya lagi.
+let leaving = false;
+
 export function isNotAppMode(): boolean {
     if (typeof window === "undefined") {
         return false;
@@ -12,9 +15,12 @@ export function isNotAppMode(): boolean {
     try {
         const params = new URLSearchParams(window.location.search);
         if (params.get("app") === "not") {
-            window.sessionStorage.setItem(KEY, "1");
+            if (!leaving) {
+                window.sessionStorage.setItem(KEY, "1");
+            }
             return true;
         }
+        leaving = false;
         return window.sessionStorage.getItem(KEY) === "1";
     } catch {
         return false;
@@ -22,6 +28,7 @@ export function isNotAppMode(): boolean {
 }
 
 export function leaveNotAppMode(): void {
+    leaving = true;
     try {
         window.sessionStorage.removeItem(KEY);
     } catch {

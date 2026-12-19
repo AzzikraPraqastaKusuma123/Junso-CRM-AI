@@ -99,8 +99,8 @@ export function RecipientPicker({
                             {allowMulti
                                 ? `Pribadi, ${picked.length} penerima`
                                 : picked[0]
-                                  ? `Chat Personal · ${picked[0].name}`
-                                  : "Chat Personal 1-ke-1"}
+                                  ? picked[0].name
+                                  : "Pribadi 1-ke-1"}
                         </>
                     )}
                 </span>

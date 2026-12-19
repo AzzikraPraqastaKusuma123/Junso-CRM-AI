@@ -219,3 +219,21 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+
+/* Aplikasi HP NOT Junso: semua tombol cukup besar untuk jari. Ukuran khusus dari kelas utilitas tetap menang. */
+@layer components {
+    @media (width < 48rem) {
+        .not-app :where(button) {
+            min-width: 36px;
+            min-height: 36px;
+        }
+
+        .not-app :where(a[aria-label="Buka PDF"], a[aria-label="Unduh file"]) {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 36px;
+            min-height: 36px;
+        }
+    }
+}

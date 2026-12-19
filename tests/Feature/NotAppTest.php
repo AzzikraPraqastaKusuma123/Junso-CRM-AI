@@ -231,7 +231,7 @@ class NotAppTest extends TestCase
         $this->assertSame('Owner', $this->pushed[0]['payload']['title']);
         $this->assertSame('Sudah makan siang?', $this->pushed[0]['payload']['body']);
 
-        // Dengan judul: NOT pribadi baru.
+        // Dengan atau tanpa judul/jam: tetap memakai 1 ruang personal 1-ke-1 yang sama, notifikasi memakai nama pengirim.
         $this->pushed = [];
         $this->actingAs($this->owner)->post('/tasks', [
             'title' => 'Cek retur pelanggan Medan',
@@ -240,9 +240,10 @@ class NotAppTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $this->assertSame([$this->sari->id], $this->pushedTo());
-        $this->assertContains('NOT baru dari Owner', array_map(fn ($p) => $p['payload']['title'], $this->pushed));
+        $this->assertSame(1, DailyTask::query()->where('is_private', true)->where('room_kind', DailyTask::KIND_DIRECT)->count());
+        $this->assertSame('Owner', $this->pushed[0]['payload']['title']);
 
-        $task = DailyTask::query()->where('is_private', true)->where('room_kind', DailyTask::KIND_TASK)->latest('id')->firstOrFail();
+        $task = DailyTask::query()->where('is_private', true)->where('room_kind', DailyTask::KIND_DIRECT)->latest('id')->firstOrFail();
         $this->pushed = [];
         $this->actingAs($this->sari)->postJson("/tasks/{$task->id}/messages", ['message' => 'Siap, saya cek'])->assertOk();
         $this->assertSame([$this->owner->id], $this->pushedTo());

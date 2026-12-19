@@ -106,6 +106,29 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
     const [isOnline, setIsOnline] = useState(true);
     const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
     const menuRef = useRef<HTMLDivElement | null>(null);
+    const [viewport, setViewport] = useState<{
+        height: number;
+        keyboard: boolean;
+    } | null>(null);
+
+    // Tinggi aplikasi mengikuti area yang terlihat, supaya kolom ketik selalu di atas keyboard.
+    useEffect(() => {
+        const vv = window.visualViewport;
+        if (!vv) {
+            return;
+        }
+        const update = () => {
+            const height = Math.round(vv.height * vv.scale);
+            const keyboard = window.innerHeight - height > 150;
+            setViewport(keyboard ? { height, keyboard } : null);
+            if (keyboard && vv.scale <= 1.01) {
+                window.scrollTo(0, 0);
+            }
+        };
+        update();
+        vv.addEventListener("resize", update);
+        return () => vv.removeEventListener("resize", update);
+    }, []);
 
     const flashText = props.flash.error ?? props.flash.success;
     const flashKind = props.flash.error ? "error" : "success";
@@ -315,8 +338,15 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
     })();
 
     return (
-        <div className="flex min-h-dvh flex-col bg-surface-muted">
-            <header className="sticky top-0 z-40 bg-[#09103A] px-3 pt-[max(env(safe-area-inset-top),0.5rem)] pb-2 text-white shadow-md">
+        <div
+            className="not-app flex h-dvh flex-col overflow-hidden bg-surface-muted"
+            style={viewport ? { height: viewport.height } : undefined}
+        >
+            <header
+                className={`relative z-40 shrink-0 bg-[#09103A] px-3 pt-[max(env(safe-area-inset-top),0.5rem)] pb-2 text-white shadow-md ${
+                    viewport?.keyboard ? "hidden" : ""
+                }`}
+            >
                 <div className="mx-auto flex max-w-[1440px] items-center gap-2.5">
                     <svg
                         viewBox="110 70 292 380"
@@ -474,7 +504,7 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
                 </div>
             )}
 
-            <main className="mx-auto w-full max-w-[1440px] flex-1 px-2 pt-2 pb-[max(env(safe-area-inset-bottom),0.75rem)] sm:px-4 sm:pt-3">
+            <main className="mx-auto flex min-h-0 w-full max-w-[1440px] flex-1 flex-col px-2 pt-2 pb-[max(env(safe-area-inset-bottom),0.5rem)] sm:px-4 sm:pt-3">
                 {children}
             </main>
         </div>
