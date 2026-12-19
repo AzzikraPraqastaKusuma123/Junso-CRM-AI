@@ -14,6 +14,7 @@ use App\Services\TikTokContentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -135,7 +136,21 @@ class SettingsController extends Controller
         $validated['tiktok_env'] = 'production';
         $settings->update($validated);
 
-        return back()->with('success', 'Pengaturan Hub Omnichannel dan AI berhasil disimpan.');
+        // Setelah simpan API key di dashboard, segarkan seluruh kanal yang sudah terhubung di latar belakang tanpa klik manual.
+        if (! app()->runningUnitTests()) {
+            dispatch(function (): void {
+                try {
+                    Artisan::call('crm:refresh-marketplace-tokens');
+                    Artisan::call('crm:sync-all');
+                    Artisan::call('crm:sync-tiktok-content');
+                    Artisan::call('crm:sync-shopee-media');
+                } catch (\Throwable) {
+                    // Jangan gagalkan respons simpan setelan bila ada API eksternal yang belum siap/timeout.
+                }
+            })->afterResponse();
+        }
+
+        return back()->with('success', 'Pengaturan Hub Omnichannel dan AI berhasil disimpan. Kanal yang sudah terhubung disegarkan otomatis di latar belakang.');
     }
 
     /** Cek koneksi & tarik daftar gudang resmi TikTok Shop (`GET /logistics/202309/warehouses`). */

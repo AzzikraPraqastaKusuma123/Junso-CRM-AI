@@ -209,9 +209,13 @@ class SocialPublishTest extends TestCase
         $this->actingAs($owner)->postJson($url, ['platform' => 'instagram', 'date' => '2026-12-19', 'time' => '15:00', 'caption' => 'Caption IG'])
             ->assertCreated()->assertJsonPath('post.time', '15:00')->assertJsonPath('post.status', 'scheduled');
 
-        // Satu platform satu jadwal aktif per konten.
-        $this->actingAs($owner)->postJson($url, ['platform' => 'instagram', 'date' => '2026-12-19', 'time' => '19:00'])
-            ->assertStatus(422)->assertJsonValidationErrors('platform');
+        // Jam terlalu berdekatan (< 15 menit) di platform yang sama ditolak, sedangkan jam lain (>= 15 menit) bisa ditambahkan.
+        $this->actingAs($owner)->postJson($url, ['platform' => 'instagram', 'date' => '2026-12-19', 'time' => '15:05'])
+            ->assertStatus(422)->assertJsonValidationErrors('time');
+
+        $secondSlot = $this->actingAs($owner)->postJson($url, ['platform' => 'instagram', 'date' => '2026-12-19', 'time' => '19:00'])
+            ->assertCreated()->assertJsonPath('post.time', '19:00');
+        $this->actingAs($owner)->postJson("{$url}/{$secondSlot->json('post.id')}/cancel")->assertOk();
 
         // Reels Facebook maksimal 90 detik, video ini 120 detik.
         $this->actingAs($owner)->postJson($url, ['platform' => 'facebook', 'date' => '2026-12-19', 'time' => '19:00'])

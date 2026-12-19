@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\ChannelCode;
 use App\Models\Channel;
+use App\Models\CrmSetting;
 use App\Models\SyncLog;
 use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
@@ -54,6 +55,14 @@ class SystemDiagnosticsService
 
         // 2. Scheduler Otomatis
         $checks[] = $this->measure('scheduler', 'Scheduler Sinkron Otomatis', function (): array {
+            $hbRaw = CrmSetting::get('scheduler_last_heartbeat_at');
+            $hbAt = is_string($hbRaw) && $hbRaw !== '' ? \Illuminate\Support\Carbon::parse($hbRaw) : null;
+            if ($hbAt !== null && $hbAt->diffInMinutes(now()) <= 5) {
+                $min = (int) $hbAt->diffInMinutes(now());
+
+                return ['status' => 'ok', 'message' => "Aktif · scheduler latar belakang berjalan ({$min} menit lalu)."];
+            }
+
             $lastLog = SyncLog::query()->latest('id')->first(['created_at', 'topic', 'status']);
             if ($lastLog === null || $lastLog->created_at === null) {
                 return ['status' => 'warn', 'message' => 'Belum ada log sinkron otomatis tercatat.'];
@@ -63,7 +72,7 @@ class SystemDiagnosticsService
                 return ['status' => 'ok', 'message' => "Aktif · sinkron terakhir {$ageMin} menit lalu ({$lastLog->topic})."];
             }
 
-            return ['status' => 'warn', 'message' => "Sinkron terakhir {$ageMin} menit lalu. Pastikan php artisan schedule:work berjalan."];
+            return ['status' => 'warn', 'message' => "Sinkron terakhir {$ageMin} menit lalu. Pastikan cron / schedule:work berjalan di server."];
         });
 
         // 3. Website junso.id Bridge

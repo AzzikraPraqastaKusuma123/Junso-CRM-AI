@@ -364,7 +364,12 @@ Artisan::command('crm:sync-tiktok-content', function (TikTokContentService $cont
     $this->info('[tiktok.content] '.$res['message']);
 })->purpose('Tarik semua video akun TikTok (Display API video.list) dan gabungkan dengan konten TikTok Shop');
 
-Schedule::command('crm:sync-tiktok-content')->everyThirtyMinutes()->withoutOverlapping();
+// Catat detak scheduler tiap menit agar Admin/Owner tahu sinkron latar belakang aktif real-time.
+Schedule::call(function (): void {
+    CrmSetting::set('scheduler_last_heartbeat_at', now()->toIso8601String());
+})->everyMinute()->name('crm:scheduler-heartbeat');
+
+Schedule::command('crm:sync-tiktok-content')->everyFiveMinutes()->withoutOverlapping();
 // Posting video Content Planner tepat pada jamnya. Hanya bekerja bila SOCIAL_PUBLISH_ENABLED=true (server hosting).
 Schedule::command('crm:social-publish')->everyMinute()->withoutOverlapping(30);
 // Tiap jam: cek token Meta agar masalah ketahuan sebelum jam posting, lalu hapus file video yang sudah tidak dibutuhkan.
@@ -379,7 +384,7 @@ Schedule::command('crm:sync-all')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-tiktok-finance')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-shopee-finance')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('crm:sync-shopee-health')->everyThirtyMinutes()->withoutOverlapping();
-Schedule::command('crm:sync-shopee-media')->everyThirtyMinutes()->withoutOverlapping();
+Schedule::command('crm:sync-shopee-media')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('crm:recalculate-rfm')->dailyAt('02:00');
 // Tim AI Marketing tetap berjalan walau halamannya ditutup.
 Schedule::command('crm:ai-marketing-run')->everyMinute()->withoutOverlapping(5);

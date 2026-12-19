@@ -5,6 +5,7 @@ import {
     ExternalLink,
     Loader2,
     Pencil,
+    Plus,
     RefreshCw,
     Sparkles,
     Trash2,
@@ -12,6 +13,7 @@ import {
     X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isNotAppMode } from "@/lib/not-app-mode";
 
 type Platform = "instagram" | "facebook" | "tiktok";
 
@@ -92,6 +94,7 @@ type SocialPayload = {
         approved: boolean;
         caption: string | null;
         post_date: string | null;
+        post_time: string | null;
         platforms: Platform[];
     };
     can_edit: boolean;
@@ -108,6 +111,13 @@ type SocialPayload = {
         instagram_max_width: number;
         facebook_min_short_side: number;
         facebook_min_long_side: number;
+        facebook_native_max_days?: number;
+        facebook_schedule_min_minutes?: number;
+        facebook_prepare_minutes?: number;
+        instagram_prepare_minutes?: number;
+        instagram_container_ttl_hours?: number;
+        tiktok_init_per_minute?: number;
+        min_same_platform_gap_minutes?: number;
         daily_limit: Partial<Record<Platform, number>>;
         caption_max: Record<Platform, number>;
     };
@@ -129,8 +139,13 @@ type Creator = {
     max_video_post_duration_sec: number;
 };
 
-type Draft = {
+type TimeSlot = {
+    date: string;
     time: string;
+};
+
+type Draft = {
+    slots: TimeSlot[];
     timeTouched: boolean;
     caption: string;
     tiktok: TikTokSettings & { promo: boolean; consent: boolean };
@@ -262,10 +277,14 @@ function readVideoMeta(file: File): Promise<{
     });
 }
 
-function emptyDraft(caption: string): Draft {
+function emptyDraft(
+    caption: string,
+    defaultDate: string,
+    defaultTime = "",
+): Draft {
     return {
-        time: "",
-        timeTouched: false,
+        slots: [{ date: defaultDate, time: defaultTime }],
+        timeTouched: defaultTime !== "",
         caption,
         tiktok: {
             privacy_level: null,
@@ -278,6 +297,27 @@ function emptyDraft(caption: string): Draft {
             consent: false,
         },
     };
+}
+
+function addHoursToTime(time: string, hours: number): string {
+    const [hStr, mStr] = time.split(":");
+    const h = Number(hStr);
+    const m = Number(mStr);
+    if (!Number.isFinite(h) || !Number.isFinite(m)) return "19:00";
+    const total = Math.min(23 * 60 + 45, Math.max(0, h * 60 + m + hours * 60));
+    const nh = Math.floor(total / 60);
+    const nm = total % 60;
+    return `${String(nh).padStart(2, "0")}:${String(nm).padStart(2, "0")}`;
+}
+
+function minutesDiff(a: TimeSlot, b: TimeSlot): number {
+    if (!a.date || !a.time || !b.date || !b.time)
+        return Number.POSITIVE_INFINITY;
+    const ta = new Date(`${a.date}T${a.time}:00+07:00`).getTime();
+    const tb = new Date(`${b.date}T${b.time}:00+07:00`).getTime();
+    if (!Number.isFinite(ta) || !Number.isFinite(tb))
+        return Number.POSITIVE_INFINITY;
+    return Math.abs(ta - tb) / 60000;
 }
 
 /** Masalah durasi atau format video untuk satu platform, atau null bila aman. */
@@ -334,7 +374,18 @@ function videoProblem(
     return null;
 }
 
-export function SocialSchedulePanel({
+/** Unggah video dan jadwal posting hanya di website, tidak ditampilkan di aplikasi HP NOT Junso. */
+export function SocialSchedulePanel(props: {
+    itemId: number;
+    canEdit: boolean;
+}) {
+    if (isNotAppMode()) {
+        return null;
+    }
+    return <SocialSchedulePanelContent {...props} />;
+}
+
+function SocialSchedulePanelContent({
     itemId,
     canEdit,
 }: {
@@ -398,12 +449,19 @@ export function SocialSchedulePanel({
     }
 
     const editable = canEdit && data.can_edit;
-    const activePlatforms = new Set(
-        data.posts
-            .filter((p) => ACTIVE.includes(p.status))
-            .map((p) => p.platform),
-    );
-    const freePlatforms = PLATFORMS.filter((p) => !activePlatforms.has(p));
+    const activeCountByPlatform: Record<Platform, number> = {
+        instagram: data.posts.filter(
+            (p) => p.platform === "instagram" && ACTIVE.includes(p.status),
+        ).length,
+        facebook: data.posts.filter(
+            (p) => p.platform === "facebook" && ACTIVE.includes(p.status),
+        ).length,
+        tiktok: data.posts.filter(
+            (p) => p.platform === "tiktok" && ACTIVE.includes(p.status),
+        ).length,
+    };
+    const anyReady = PLATFORMS.some((p) => data.connections[p].ready);
+    const hasAnyActive = PLATFORMS.some((p) => activeCountByPlatform[p] > 0);
 
     const act = async (
         method: string,
@@ -435,26 +493,28 @@ export function SocialSchedulePanel({
                     </p>
                     <ol className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] font-semibold text-text-muted">
                         <li>1. Unggah video</li>
-                        <li>2. Pilih tanggal, platform, dan jam</li>
+                        <li>
+                            2. Pilih tanggal, platform, dan jam (bisa tambah
+                            beberapa jam)
+                        </li>
                         <li>3. CRM memposting otomatis tepat jamnya</li>
                     </ol>
                 </div>
-                {editable &&
-                    !formOpen &&
-                    !editing &&
-                    freePlatforms.some((p) => data.connections[p].ready) && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setNotice(null);
-                                setFormOpen(true);
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-navy-hover"
-                        >
-                            <CalendarClock className="h-3.5 w-3.5" />
-                            Jadwalkan Posting
-                        </button>
-                    )}
+                {editable && !formOpen && !editing && anyReady && (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setNotice(null);
+                            setFormOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-navy px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-navy-hover"
+                    >
+                        <CalendarClock className="h-3.5 w-3.5" />
+                        {hasAnyActive
+                            ? "Tambah Jadwal & Jam"
+                            : "Jadwalkan Posting"}
+                    </button>
+                )}
             </div>
 
             <ConnectionStatus connections={data.connections} />
@@ -621,7 +681,7 @@ export function SocialSchedulePanel({
                     base={base}
                     data={data}
                     editing={editing}
-                    freePlatforms={freePlatforms}
+                    activeCountByPlatform={activeCountByPlatform}
                     onClose={() => {
                         setFormOpen(false);
                         setEditing(null);
@@ -888,14 +948,14 @@ function ScheduleForm({
     base,
     data,
     editing,
-    freePlatforms,
+    activeCountByPlatform,
     onClose,
     onSaved,
 }: {
     base: string;
     data: SocialPayload;
     editing: SocialPostRow | null;
-    freePlatforms: Platform[];
+    activeCountByPlatform: Record<Platform, number>;
     onClose: () => void;
     onSaved: (text: string) => Promise<void>;
 }) {
@@ -904,26 +964,27 @@ function ScheduleForm({
         (data.item.post_date && data.item.post_date >= data.today
             ? data.item.post_date
             : data.today);
+    const plannerTime = data.item.post_time ?? "";
     const [date, setDate] = useState(initialDate);
-    const [selected, setSelected] = useState<Platform[]>(() =>
-        editing
-            ? [editing.platform]
-            : freePlatforms.filter(
-                  (p) =>
-                      data.item.platforms.includes(p) &&
-                      data.connections[p].ready,
-              ),
-    );
+    const [selected, setSelected] = useState<Platform[]>(() => {
+        if (editing) return [editing.platform];
+        const preferred = PLATFORMS.filter(
+            (p) => data.item.platforms.includes(p) && data.connections[p].ready,
+        );
+        return preferred.length > 0
+            ? preferred
+            : PLATFORMS.filter((p) => data.connections[p].ready);
+    });
     const [drafts, setDrafts] = useState<Record<Platform, Draft>>(() => {
         const caption = data.item.caption ?? "";
         const d = {
-            instagram: emptyDraft(caption),
-            facebook: emptyDraft(caption),
-            tiktok: emptyDraft(caption),
+            instagram: emptyDraft(caption, initialDate, plannerTime),
+            facebook: emptyDraft(caption, initialDate, plannerTime),
+            tiktok: emptyDraft(caption, initialDate, plannerTime),
         };
         if (editing) {
             d[editing.platform] = {
-                time: editing.time,
+                slots: [{ date: editing.date, time: editing.time }],
                 timeTouched: true,
                 caption: editing.caption ?? "",
                 tiktok: {
@@ -956,6 +1017,7 @@ function ScheduleForm({
         () => [...selected].sort().join(","),
         [selected],
     );
+    const minGapMinutes = data.limits.min_same_platform_gap_minutes ?? 15;
 
     const updateDraft = (p: Platform, patch: Partial<Draft>) =>
         setDrafts((prev) => ({ ...prev, [p]: { ...prev[p], ...patch } }));
@@ -967,6 +1029,100 @@ function ScheduleForm({
                 tiktok: { ...prev.tiktok.tiktok, ...patch },
             },
         }));
+    const updateSlot = (p: Platform, idx: number, patch: Partial<TimeSlot>) =>
+        setDrafts((prev) => {
+            const slots = prev[p].slots.map((s, i) =>
+                i === idx ? { ...s, ...patch } : s,
+            );
+            return {
+                ...prev,
+                [p]: { ...prev[p], slots, timeTouched: true },
+            };
+        });
+    const addSlot = (p: Platform) =>
+        setDrafts((prev) => {
+            const existingSlots = prev[p].slots;
+            const last = existingSlots[existingSlots.length - 1] ?? {
+                date,
+                time: "12:00",
+            };
+            const busyForPlatform: TimeSlot[] = [
+                ...existingSlots,
+                ...data.posts
+                    .filter(
+                        (post) =>
+                            post.platform === p &&
+                            ACTIVE.includes(post.status) &&
+                            post.id !== editing?.id,
+                    )
+                    .map((post) => ({ date: post.date, time: post.time })),
+            ];
+            const alts = [
+                suggestions[p]?.time,
+                ...(suggestions[p]?.alternatives ?? []),
+                addHoursToTime(last.time || "12:00", 2),
+                "19:00",
+                "15:00",
+                "12:00",
+                "21:00",
+                "09:00",
+            ].filter((t): t is string => !!t);
+            const candidateTime =
+                alts.find((candidate) =>
+                    busyForPlatform.every(
+                        (b) =>
+                            minutesDiff(
+                                { date: last.date || date, time: candidate },
+                                b,
+                            ) >= minGapMinutes,
+                    ),
+                ) ?? addHoursToTime(last.time || "12:00", 1);
+
+            return {
+                ...prev,
+                [p]: {
+                    ...prev[p],
+                    slots: [
+                        ...existingSlots,
+                        { date: last.date || date, time: candidateTime },
+                    ],
+                    timeTouched: true,
+                },
+            };
+        });
+    const removeSlot = (p: Platform, idx: number) =>
+        setDrafts((prev) => {
+            if (prev[p].slots.length <= 1) return prev;
+            return {
+                ...prev,
+                [p]: {
+                    ...prev[p],
+                    slots: prev[p].slots.filter((_, i) => i !== idx),
+                },
+            };
+        });
+
+    const handleDateChange = (nextDate: string) => {
+        setDate(nextDate);
+        if (editing) {
+            updateSlot(editing.platform, 0, { date: nextDate });
+            return;
+        }
+        setDrafts((prev) => {
+            const next = { ...prev };
+            PLATFORMS.forEach((p) => {
+                if (!next[p].timeTouched && next[p].slots.length > 0) {
+                    next[p] = {
+                        ...next[p],
+                        slots: next[p].slots.map((s, idx) =>
+                            idx === 0 ? { ...s, date: nextDate } : s,
+                        ),
+                    };
+                }
+            });
+            return next;
+        });
+    };
 
     const runSuggest = useCallback(
         async (force: boolean) => {
@@ -986,9 +1142,14 @@ function ScheduleForm({
                     (p) => {
                         const s = res.data.suggestions[p];
                         if (s?.time && (force || !next[p].timeTouched)) {
+                            const updatedSlots = [...next[p].slots];
+                            updatedSlots[0] = {
+                                date: updatedSlots[0]?.date || date,
+                                time: s.time,
+                            };
                             next[p] = {
                                 ...next[p],
-                                time: s.time,
+                                slots: updatedSlots,
                                 timeTouched: false,
                             };
                         }
@@ -1053,13 +1214,48 @@ function ScheduleForm({
         return null;
     };
 
+    const validateSlots = (p: Platform, slots: TimeSlot[]): string | null => {
+        if (slots.length === 0)
+            return "Isi minimal satu tanggal dan jam posting.";
+        for (let i = 0; i < slots.length; i++) {
+            const s = slots[i];
+            if (!s.date || !s.time) {
+                return `Lengkapi tanggal dan jam pada slot #${i + 1}.`;
+            }
+            for (let j = i + 1; j < slots.length; j++) {
+                if (minutesDiff(s, slots[j]) < minGapMinutes) {
+                    return `Selisih antar jam di ${PLATFORM_LABEL[p]} minimal ${minGapMinutes} menit (slot #${i + 1} dan #${j + 1} terlalu berdekatan).`;
+                }
+            }
+            const existingNear = data.posts.find(
+                (post) =>
+                    post.platform === p &&
+                    ACTIVE.includes(post.status) &&
+                    post.id !== editing?.id &&
+                    minutesDiff(s, { date: post.date, time: post.time }) <
+                        minGapMinutes,
+            );
+            if (existingNear) {
+                return `Slot ${s.time} terlalu dekat dengan jadwal ${PLATFORM_LABEL[p]} yang sudah ada (${existingNear.date} ${existingNear.time} WIB). Minimal jeda ${minGapMinutes} menit.`;
+            }
+        }
+        return null;
+    };
+
     const save = async () => {
         const nextErrors: Partial<Record<Platform, string>> = {};
         selected.forEach((p) => {
             const b = blockers(p);
-            if (b) nextErrors[p] = b;
-            else if (!drafts[p].time) nextErrors[p] = "Isi jam posting.";
-            else if (p === "tiktok") {
+            if (b) {
+                nextErrors[p] = b;
+                return;
+            }
+            const sp = validateSlots(p, drafts[p].slots);
+            if (sp) {
+                nextErrors[p] = sp;
+                return;
+            }
+            if (p === "tiktok") {
                 const tp = tiktokProblem();
                 if (tp) nextErrors[p] = tp;
             }
@@ -1074,35 +1270,71 @@ function ScheduleForm({
         setSaving(true);
         const saved: string[] = [];
         const failed: Partial<Record<Platform, string>> = {};
+        const remainingSlotsByPlatform: Partial<Record<Platform, TimeSlot[]>> =
+            {};
+
         for (const p of selected) {
             const d = drafts[p];
-            const body: Record<string, unknown> = {
-                platform: p,
-                date,
-                time: d.time,
-                caption: d.caption,
-            };
-            if (p === "tiktok") {
-                const t = d.tiktok;
-                body.tiktok = {
-                    privacy_level: t.privacy_level,
-                    allow_comment: t.allow_comment,
-                    allow_duet: t.allow_duet,
-                    allow_stitch: t.allow_stitch,
-                    brand_organic: t.promo && t.brand_organic,
-                    brand_content: t.promo && t.brand_content,
-                    consent: t.consent,
+            const tiktokPayload =
+                p === "tiktok"
+                    ? {
+                          privacy_level: d.tiktok.privacy_level,
+                          allow_comment: d.tiktok.allow_comment,
+                          allow_duet: d.tiktok.allow_duet,
+                          allow_stitch: d.tiktok.allow_stitch,
+                          brand_organic:
+                              d.tiktok.promo && d.tiktok.brand_organic,
+                          brand_content:
+                              d.tiktok.promo && d.tiktok.brand_content,
+                          consent: d.tiktok.consent,
+                      }
+                    : undefined;
+
+            if (editing) {
+                const first = d.slots[0];
+                const body: Record<string, unknown> = {
+                    platform: p,
+                    date: first.date,
+                    time: first.time,
+                    caption: d.caption,
+                    ...(tiktokPayload ? { tiktok: tiktokPayload } : {}),
                 };
+                const res = await request<unknown>(
+                    "PUT",
+                    `${base}/posts/${editing.id}`,
+                    body,
+                );
+                if (res.ok) saved.push(`${PLATFORM_LABEL[p]} ${first.time}`);
+                else failed[p] = errorText(res.data);
+                continue;
             }
-            const res = editing
-                ? await request<unknown>(
-                      "PUT",
-                      `${base}/posts/${editing.id}`,
-                      body,
-                  )
-                : await request<unknown>("POST", `${base}/posts`, body);
-            if (res.ok) saved.push(`${PLATFORM_LABEL[p]} ${d.time}`);
-            else failed[p] = errorText(res.data);
+
+            const failedSlots: TimeSlot[] = [];
+            for (const slot of d.slots) {
+                const body: Record<string, unknown> = {
+                    platform: p,
+                    date: slot.date,
+                    time: slot.time,
+                    caption: d.caption,
+                    ...(tiktokPayload ? { tiktok: tiktokPayload } : {}),
+                };
+                const res = await request<unknown>(
+                    "POST",
+                    `${base}/posts`,
+                    body,
+                );
+                if (res.ok) {
+                    saved.push(
+                        `${PLATFORM_LABEL[p]} ${slot.date} ${slot.time}`,
+                    );
+                } else {
+                    failedSlots.push(slot);
+                    if (!failed[p]) failed[p] = errorText(res.data);
+                }
+            }
+            if (failedSlots.length > 0) {
+                remainingSlotsByPlatform[p] = failedSlots;
+            }
         }
         setSaving(false);
 
@@ -1116,6 +1348,18 @@ function ScheduleForm({
         }
         setErrors(failed);
         if (saved.length > 0) {
+            setDrafts((prev) => {
+                const next = { ...prev };
+                (Object.keys(remainingSlotsByPlatform) as Platform[]).forEach(
+                    (p) => {
+                        const rem = remainingSlotsByPlatform[p];
+                        if (rem) {
+                            next[p] = { ...next[p], slots: rem };
+                        }
+                    },
+                );
+                return next;
+            });
             setSelected((prev) => prev.filter((p) => failed[p] !== undefined));
         }
     };
@@ -1128,7 +1372,7 @@ function ScheduleForm({
                 <p className="text-xs font-bold text-text-primary">
                     {editing
                         ? `Ubah jadwal ${editing.label}`
-                        : "Jadwal posting baru"}
+                        : "Tambah jadwal dan jam posting"}
                 </p>
                 <button
                     type="button"
@@ -1155,13 +1399,13 @@ function ScheduleForm({
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-[180px_1fr]">
                 <label className="block">
                     <span className="mb-1 block text-[11px] font-semibold text-text-primary">
-                        Tanggal posting
+                        {editing ? "Tanggal posting" : "Tanggal awal"}
                     </span>
                     <input
                         type="date"
                         value={date}
                         min={data.today}
-                        onChange={(e) => setDate(e.target.value)}
+                        onChange={(e) => handleDateChange(e.target.value)}
                         className={inputCls}
                     />
                 </label>
@@ -1172,16 +1416,16 @@ function ScheduleForm({
                         </span>
                         <div className="flex flex-wrap gap-1.5">
                             {PLATFORMS.map((p) => {
-                                const taken = !freePlatforms.includes(p);
                                 const offline = !data.connections[p].ready;
+                                const count = activeCountByPlatform[p];
                                 return (
                                     <label
                                         key={p}
-                                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${selected.includes(p) ? "border-navy bg-navy/5 text-navy" : "border-border-subtle text-text-primary"} ${taken || offline ? "opacity-50" : ""}`}
+                                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${selected.includes(p) ? "border-navy bg-navy/5 text-navy" : "border-border-subtle text-text-primary"} ${offline ? "opacity-50" : ""}`}
                                     >
                                         <input
                                             type="checkbox"
-                                            disabled={taken || offline}
+                                            disabled={offline}
                                             checked={selected.includes(p)}
                                             onChange={() => toggle(p)}
                                             className="accent-navy"
@@ -1190,9 +1434,9 @@ function ScheduleForm({
                                             className={`h-2 w-2 rounded-full ${PLATFORM_DOT[p]}`}
                                         />
                                         {PLATFORM_LABEL[p]}
-                                        {taken ? (
-                                            <span className="font-normal">
-                                                (sudah ada)
+                                        {count > 0 ? (
+                                            <span className="rounded bg-navy/10 px-1 py-0.5 text-[10px] font-semibold text-navy">
+                                                {count} jadwal
                                             </span>
                                         ) : offline ? (
                                             <span className="font-normal">
@@ -1207,22 +1451,44 @@ function ScheduleForm({
                 )}
             </div>
 
-            {selected.some((p) => p !== "tiktok") && (
-                <div className="rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] text-indigo-900">
-                    <p>
-                        Agar tayang tepat jamnya, CRM menyiapkan video lebih
-                        awal: Instagram 30 menit dan Facebook sampai 60 menit
-                        sebelum jam tayang. Jadwal yang sudah disiapkan masih
-                        bisa diubah atau dibatalkan sampai 1 menit sebelum
-                        tayang.
-                    </p>
-                    <p className="mt-0.5 text-indigo-800/80">
-                        Jadwal Facebook kurang dari 20 menit dari sekarang
-                        diunggah saat jamnya tiba, jadi bisa tayang beberapa
-                        menit terlambat. Batas Meta lewat API: Instagram{" "}
-                        {data.limits.daily_limit.instagram ?? 50} dan Facebook{" "}
-                        {data.limits.daily_limit.facebook ?? 30} posting per 24
-                        jam.
+            {selected.length > 0 && (
+                <div className="space-y-0.5 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] text-indigo-900">
+                    {selected.some((p) => p !== "tiktok") && (
+                        <>
+                            <p>
+                                <b>Aturan Meta API:</b> Instagram disiapkan{" "}
+                                {data.limits.instagram_prepare_minutes ?? 30}{" "}
+                                menit sebelumnya (container aktif{" "}
+                                {data.limits.instagram_container_ttl_hours ??
+                                    24}{" "}
+                                jam, batas{" "}
+                                {data.limits.daily_limit.instagram ?? 50}{" "}
+                                posting/24 jam). Facebook mendukung jadwal
+                                native{" "}
+                                {data.limits.facebook_schedule_min_minutes ??
+                                    11}{" "}
+                                menit sampai{" "}
+                                {data.limits.facebook_native_max_days ?? 29}{" "}
+                                hari ke depan (disiapkan{" "}
+                                {data.limits.facebook_prepare_minutes ?? 60}{" "}
+                                menit sebelumnya, batas{" "}
+                                {data.limits.daily_limit.facebook ?? 30}{" "}
+                                Reels/24 jam).
+                            </p>
+                        </>
+                    )}
+                    {selected.includes("tiktok") && (
+                        <p>
+                            <b>Aturan TikTok API v2:</b> Direct Post dijalankan
+                            tepat pada jam terjadwal, batas{" "}
+                            {data.limits.tiktok_init_per_minute ?? 6}{" "}
+                            upload/menit dan aman{" "}
+                            {data.limits.daily_limit.tiktok ?? 15} video/24 jam.
+                        </p>
+                    )}
+                    <p className="text-indigo-800/80">
+                        Bisa menambah beberapa tanggal atau jam per platform
+                        dengan jeda minimal {minGapMinutes} menit antar slot.
                     </p>
                 </div>
             )}
@@ -1266,50 +1532,118 @@ function ScheduleForm({
                                     </span>
                                 )}
                             </span>
-                            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-text-primary">
-                                Jam
-                                <input
-                                    type="time"
-                                    value={d.time}
-                                    onChange={(e) =>
-                                        updateDraft(p, {
-                                            time: e.target.value,
-                                            timeTouched: true,
-                                        })
-                                    }
-                                    className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs outline-none focus:border-navy"
-                                />
-                                WIB
-                            </label>
+                            {!editing && (
+                                <button
+                                    type="button"
+                                    onClick={() => addSlot(p)}
+                                    className="inline-flex items-center gap-1 rounded-md border border-navy/30 bg-navy/5 px-2 py-1 text-[10px] font-semibold text-navy hover:bg-navy/10"
+                                >
+                                    <Plus className="h-3 w-3" />
+                                    Tambah jam
+                                </button>
+                            )}
                         </div>
 
-                        {s && (
+                        <div className="space-y-1.5">
+                            {d.slots.map((slot, idx) => (
+                                <div
+                                    key={idx}
+                                    className="flex flex-wrap items-center gap-2 rounded-md border border-border-subtle bg-surface-muted/40 px-2 py-1.5"
+                                >
+                                    {!editing && (
+                                        <span className="text-[10px] font-bold text-text-muted">
+                                            #{idx + 1}
+                                        </span>
+                                    )}
+                                    <input
+                                        type="date"
+                                        value={slot.date}
+                                        min={data.today}
+                                        onChange={(e) =>
+                                            updateSlot(p, idx, {
+                                                date: e.target.value,
+                                            })
+                                        }
+                                        aria-label={`Tanggal ${PLATFORM_LABEL[p]} slot ${idx + 1}`}
+                                        className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs outline-none focus:border-navy"
+                                    />
+                                    <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-text-primary">
+                                        Jam
+                                        <input
+                                            type="time"
+                                            value={slot.time}
+                                            onChange={(e) =>
+                                                updateSlot(p, idx, {
+                                                    time: e.target.value,
+                                                })
+                                            }
+                                            aria-label={`Jam ${PLATFORM_LABEL[p]} slot ${idx + 1}`}
+                                            className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs outline-none focus:border-navy"
+                                        />
+                                        WIB
+                                    </label>
+                                    {!editing && d.slots.length > 1 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => removeSlot(p, idx)}
+                                            aria-label={`Hapus slot ${idx + 1}`}
+                                            className="ml-auto rounded p-1 text-rose-600 hover:bg-rose-50"
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                        </button>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+
+                        {(s || plannerTime) && (
                             <div className="rounded-md bg-sky-50 px-2 py-1.5 text-[11px] text-sky-900">
-                                <p className="flex items-start gap-1">
-                                    <Sparkles className="mt-0.5 h-3 w-3 shrink-0" />
-                                    <span>
-                                        {s.time ? (
-                                            <>
-                                                Saran CRM: <b>{s.time} WIB</b>.{" "}
-                                                {s.reason}
-                                            </>
-                                        ) : (
-                                            s.reason
-                                        )}
-                                    </span>
-                                </p>
-                                {s.alternatives.length > 0 && (
+                                {s && (
+                                    <p className="flex items-start gap-1">
+                                        <Sparkles className="mt-0.5 h-3 w-3 shrink-0" />
+                                        <span>
+                                            {s.time ? (
+                                                <>
+                                                    Saran CRM:{" "}
+                                                    <b>{s.time} WIB</b>.{" "}
+                                                    {s.reason}
+                                                </>
+                                            ) : (
+                                                s.reason
+                                            )}
+                                        </span>
+                                    </p>
+                                )}
+                                {(plannerTime ||
+                                    (s && s.alternatives.length > 0)) && (
                                     <div className="mt-1 flex flex-wrap items-center gap-1">
-                                        <span>Jam lain:</span>
-                                        {s.alternatives.map((alt) => (
+                                        <span>Pilih cepat:</span>
+                                        {plannerTime && (
+                                            <button
+                                                key="planner-time"
+                                                type="button"
+                                                onClick={() =>
+                                                    updateSlot(
+                                                        p,
+                                                        d.slots.length - 1,
+                                                        { time: plannerTime },
+                                                    )
+                                                }
+                                                className="rounded-md border border-navy/30 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-navy hover:bg-navy/5"
+                                            >
+                                                Dari Planner {plannerTime}
+                                            </button>
+                                        )}
+                                        {(s?.alternatives ?? []).map((alt) => (
                                             <button
                                                 key={alt}
                                                 type="button"
                                                 onClick={() =>
-                                                    updateDraft(p, {
-                                                        time: alt,
-                                                        timeTouched: true,
-                                                    })
+                                                    updateSlot(
+                                                        p,
+                                                        d.slots.length - 1,
+                                                        { time: alt },
+                                                    )
                                                 }
                                                 className="rounded-md border border-sky-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold hover:bg-sky-100"
                                             >
@@ -1629,7 +1963,8 @@ export function useSocialSummary(
     );
 
     const load = useCallback(async () => {
-        if (key === "") {
+        // Tanda jadwal posting otomatis juga tidak ditampilkan di aplikasi HP NOT Junso.
+        if (key === "" || isNotAppMode()) {
             setMarks({});
             return;
         }

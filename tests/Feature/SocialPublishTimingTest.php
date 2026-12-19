@@ -345,6 +345,79 @@ class SocialPublishTimingTest extends TestCase
         ])->assertCreated();
     }
 
+    public function test_batas_harian_dan_rate_limit_tiktok_api_serta_slot_jam_ganda(): void
+    {
+        $owner = User::factory()->create(['role' => UserRole::Owner->value, 'is_active' => true]);
+        $item = $this->item();
+        $this->video($item);
+        $this->connectTikTok();
+
+        Http::fake([
+            'open.tiktokapis.com/v2/post/publish/creator_info/query/' => Http::response([
+                'data' => [
+                    'creator_nickname' => 'JUNSO STORE',
+                    'creator_username' => 'junso',
+                    'privacy_level_options' => ['SELF_ONLY'],
+                    'max_video_post_duration_sec' => 180,
+                ],
+                'error' => ['code' => 'ok'],
+            ]),
+        ]);
+
+        // Maksimal 6 jadwal TikTok pada menit yang sama (rate limit /video/init/).
+        for ($i = 0; $i < 6; $i++) {
+            $other = $this->item();
+            SocialPost::query()->create([
+                'content_planner_item_id' => $other->id,
+                'platform' => SocialPost::TIKTOK,
+                'scheduled_at' => Carbon::parse('2026-12-19 08:00:00', 'UTC'),
+                'status' => SocialPost::SCHEDULED,
+            ]);
+        }
+
+        $tiktokPayload = [
+            'platform' => 'tiktok',
+            'date' => '2026-12-19',
+            'time' => '15:00',
+            'tiktok' => ['privacy_level' => 'SELF_ONLY', 'consent' => true],
+        ];
+        $this->actingAs($owner)->postJson("/tasks/content-planner/items/{$item->id}/social/posts", $tiktokPayload)
+            ->assertStatus(422)->assertJsonValidationErrors(['time']);
+
+        // Menit berbeda diizinkan selama total 24 jam belum mencapai 15 video.
+        $this->actingAs($owner)->postJson("/tasks/content-planner/items/{$item->id}/social/posts", array_merge($tiktokPayload, ['time' => '15:10']))
+            ->assertCreated();
+
+        // Tambahkan lagi 8 jadwal TikTok lain (total 15 aktif dalam 24 jam) -> slot ke-16 ditolak.
+        for ($i = 0; $i < 8; $i++) {
+            $extra = $this->item();
+            SocialPost::query()->create([
+                'content_planner_item_id' => $extra->id,
+                'platform' => SocialPost::TIKTOK,
+                'scheduled_at' => Carbon::parse('2026-12-19 02:00:00', 'UTC')->addMinutes($i * 20),
+                'status' => SocialPost::SCHEDULED,
+            ]);
+        }
+
+        $this->actingAs($owner)->postJson("/tasks/content-planner/items/{$item->id}/social/posts", array_merge($tiktokPayload, ['time' => '19:00']))
+            ->assertStatus(422)->assertJsonValidationErrors(['time']);
+    }
+
+    private function connectTikTok(): void
+    {
+        \App\Models\CrmSetting::set('tiktok_content_client_key', 'ck');
+        \App\Models\CrmSetting::set('tiktok_content_client_secret', 'cs');
+        \App\Models\CrmSetting::set('tiktok_content_tokens', \Illuminate\Support\Facades\Crypt::encryptString((string) json_encode([
+            'access_token' => 'tok_tt',
+            'refresh_token' => 'ref_tt',
+            'open_id' => 'open1',
+            'scope' => 'user.info.basic,video.list,video.publish',
+            'expires_at' => now()->addHours(2)->toIso8601String(),
+            'refresh_expires_at' => now()->addDays(100)->toIso8601String(),
+        ])));
+        \App\Models\CrmSetting::set('tiktok_publish_enabled', '1');
+    }
+
     private function itemWithVideo(): ContentPlannerItem
     {
         $item = $this->item();

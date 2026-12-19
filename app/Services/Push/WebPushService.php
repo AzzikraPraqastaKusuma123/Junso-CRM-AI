@@ -238,7 +238,6 @@ class WebPushService
         $sub->forceFill(['failures' => $failures])->save();
     }
 
-
     /** @return array{public: string, pem: string}|null */
     private function keys(): ?array
     {

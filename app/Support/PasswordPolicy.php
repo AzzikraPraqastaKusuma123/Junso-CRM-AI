@@ -158,4 +158,45 @@ class PasswordPolicy
             'warnings' => $warnings,
         ];
     }
+
+    /**
+     * Cek apakah hash akun masih cocok dengan kata sandi lemah/umum bawaan (hanya dijalankan saat audit Admin).
+     */
+    public static function usesWeakCommonPassword(User $user): bool
+    {
+        $hash = (string) $user->getRawOriginal('password');
+        if ($hash === '') {
+            return false;
+        }
+
+        $candidates = array_unique(array_merge(self::BLOCKED_COMMON, [
+            'Password',
+            '123456',
+            'junso',
+        ]));
+
+        foreach ($candidates as $weak) {
+            if (Hash::check($weak, $hash)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static function hashAlgorithmLabel(User $user): string
+    {
+        $hash = (string) $user->getRawOriginal('password');
+        if (preg_match('/^\$2[aby]\$(\d{2})\$/', $hash, $m) === 1) {
+            return 'Bcrypt (cost '.((int) $m[1]).')';
+        }
+        if (str_starts_with($hash, '$argon2id$')) {
+            return 'Argon2id';
+        }
+        if (str_starts_with($hash, '$argon2i$')) {
+            return 'Argon2i';
+        }
+
+        return 'Hash lain';
+    }
 }

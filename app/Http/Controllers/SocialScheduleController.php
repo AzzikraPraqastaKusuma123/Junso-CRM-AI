@@ -44,6 +44,9 @@ class SocialScheduleController extends Controller
 
     private const INSTAGRAM_MAX_SECONDS = 900;
 
+    /** Jarak minimal antar slot waktu untuk konten & platform yang sama sesuai aturan API. */
+    private const MIN_SAME_PLATFORM_GAP_MINUTES = 15;
+
     private const CAPTION_MAX = [
         SocialPost::INSTAGRAM => 2200,
         SocialPost::FACEBOOK => 5000,
@@ -117,6 +120,7 @@ class SocialScheduleController extends Controller
                 'approved' => $item->approval_status === 'APPROVED',
                 'caption' => $item->caption,
                 'post_date' => $item->post_date?->format('Y-m-d'),
+                'post_time' => $item->post_time,
                 'platforms' => collect(SocialPost::PLANNER_NAMES)
                     ->filter(fn (string $name): bool => in_array($name, (array) $item->platforms, true))
                     ->keys()
@@ -156,7 +160,18 @@ class SocialScheduleController extends Controller
                 'instagram_max_width' => InstagramPublisher::MAX_WIDTH,
                 'facebook_min_short_side' => FacebookPublisher::MIN_SHORT_SIDE,
                 'facebook_min_long_side' => FacebookPublisher::MIN_LONG_SIDE,
-                'daily_limit' => [SocialPost::INSTAGRAM => InstagramPublisher::DAILY_LIMIT, SocialPost::FACEBOOK => FacebookPublisher::DAILY_LIMIT],
+                'facebook_native_max_days' => FacebookPublisher::NATIVE_SCHEDULE_MAX_DAYS,
+                'facebook_schedule_min_minutes' => (int) (FacebookPublisher::SCHEDULE_MIN_SECONDS / 60),
+                'facebook_prepare_minutes' => 60,
+                'instagram_prepare_minutes' => 30,
+                'instagram_container_ttl_hours' => 24,
+                'tiktok_init_per_minute' => TikTokPublisher::INIT_RATE_PER_MINUTE,
+                'min_same_platform_gap_minutes' => self::MIN_SAME_PLATFORM_GAP_MINUTES,
+                'daily_limit' => [
+                    SocialPost::INSTAGRAM => InstagramPublisher::DAILY_LIMIT,
+                    SocialPost::FACEBOOK => FacebookPublisher::DAILY_LIMIT,
+                    SocialPost::TIKTOK => TikTokPublisher::DAILY_LIMIT,
+                ],
                 'caption_max' => self::CAPTION_MAX,
             ],
         ]);
@@ -333,8 +348,8 @@ class SocialScheduleController extends Controller
         $item = $contentPlannerItem;
         $data = $this->validatePost($request, $item, $tiktok, null);
 
-        if (SocialPost::query()->where('content_planner_item_id', $item->id)->where('platform', $data['platform'])->whereIn('status', SocialPost::ACTIVE)->exists()) {
-            throw ValidationException::withMessages(['platform' => 'Konten ini sudah punya jadwal atau sudah tayang di '.SocialPost::PLATFORM_LABELS[$data['platform']].'. Ubah jadwal yang ada bila ingin mengganti jam.']);
+        if ($problem = $this->slotConflictProblem($item, $data['platform'], $data['scheduled_at'], null)) {
+            throw ValidationException::withMessages(['time' => $problem]);
         }
 
         $post = SocialPost::query()->create($data + [
@@ -362,8 +377,8 @@ class SocialScheduleController extends Controller
         $data = $this->validatePost($request, $contentPlannerItem, $tiktok, $socialPost);
         unset($data['platform']);
 
-        if (SocialPost::query()->where('content_planner_item_id', $contentPlannerItem->id)->where('platform', $socialPost->platform)->where('id', '!=', $socialPost->id)->whereIn('status', SocialPost::ACTIVE)->exists()) {
-            return response()->json(['message' => 'Sudah ada jadwal lain yang aktif untuk '.$socialPost->label().' pada konten ini.'], 422);
+        if ($problem = $this->slotConflictProblem($contentPlannerItem, $socialPost->platform, $data['scheduled_at'], $socialPost->id)) {
+            return response()->json(['message' => $problem, 'errors' => ['time' => [$problem]]], 422);
         }
 
         // Video yang sudah disiapkan di Meta dilepas dulu, lalu disiapkan ulang sesuai jam baru.
@@ -417,13 +432,15 @@ class SocialScheduleController extends Controller
         if ($socialPost->status !== SocialPost::FAILED) {
             return response()->json(['message' => 'Hanya jadwal yang gagal yang bisa dicoba lagi.'], 422);
         }
-        if (SocialPost::query()->where('content_planner_item_id', $contentPlannerItem->id)->where('platform', $socialPost->platform)->where('id', '!=', $socialPost->id)->whereIn('status', SocialPost::ACTIVE)->exists()) {
-            return response()->json(['message' => 'Sudah ada jadwal lain yang aktif untuk platform ini.'], 422);
+
+        $targetAt = CarbonImmutable::instance(($socialPost->scheduled_at->isPast() ? now()->addMinute() : $socialPost->scheduled_at)->toDateTimeImmutable())->utc();
+        if ($problem = $this->slotConflictProblem($contentPlannerItem, $socialPost->platform, $targetAt, $socialPost->id)) {
+            return response()->json(['message' => $problem], 422);
         }
 
         $socialPost->forceFill([
             'status' => SocialPost::SCHEDULED,
-            'scheduled_at' => $socialPost->scheduled_at->isPast() ? now()->addMinute() : $socialPost->scheduled_at,
+            'scheduled_at' => $targetAt,
             'last_error' => null,
             'external_id' => null,
             'updated_by' => $request->user()->id,
@@ -570,15 +587,15 @@ class SocialScheduleController extends Controller
     }
 
     /**
-     * Batas resmi posting lewat API dalam 24 jam: Facebook 30 Reels per Halaman, Instagram 50.
-     * Dicek di 24 jam sebelum dan sesudah jam yang dipilih. Instagram juga dicek ulang
-     * langsung ke Meta sesaat sebelum diunggah.
+     * Batas resmi posting lewat API dalam 24 jam: Facebook 30 Reels, Instagram 50 Reels,
+     * dan TikTok Content Posting API v2 (dibatasi aman 15 video per 24 jam).
      */
     private function dailyLimitProblem(string $platform, CarbonImmutable $atUtc, ?int $exceptId): ?string
     {
         $limit = match ($platform) {
             SocialPost::FACEBOOK => FacebookPublisher::DAILY_LIMIT,
             SocialPost::INSTAGRAM => InstagramPublisher::DAILY_LIMIT,
+            SocialPost::TIKTOK => TikTokPublisher::DAILY_LIMIT,
             default => null,
         };
         if ($limit === null) {
@@ -596,7 +613,46 @@ class SocialScheduleController extends Controller
         $before = $count($atUtc->subDay(), $atUtc->addSecond());
         $after = $count($atUtc->subSecond(), $atUtc->addDay());
         if (max($before, $after) + 1 > $limit) {
-            return 'Batas '.SocialPost::PLATFORM_LABELS[$platform]." lewat API adalah {$limit} posting dalam 24 jam, dan sudah ada ".max($before, $after).' jadwal di sekitar jam ini. Pilih tanggal lain.';
+            return 'Batas '.SocialPost::PLATFORM_LABELS[$platform]." lewat API adalah {$limit} posting dalam 24 jam, dan sudah ada ".max($before, $after).' jadwal di sekitar jam ini. Pilih tanggal atau jam lain.';
+        }
+
+        return null;
+    }
+
+    /**
+     * Pastikan tambahan slot waktu untuk platform yang sama memiliki jeda minimal 15 menit,
+     * dan TikTok tidak melebihi batas 6 init upload per menit.
+     */
+    private function slotConflictProblem(ContentPlannerItem $item, string $platform, CarbonImmutable $atUtc, ?int $exceptId): ?string
+    {
+        $gapMinutes = self::MIN_SAME_PLATFORM_GAP_MINUTES;
+        $nearSameItem = SocialPost::query()
+            ->where('content_planner_item_id', $item->id)
+            ->where('platform', $platform)
+            ->whereIn('status', SocialPost::ACTIVE)
+            ->when($exceptId !== null, fn ($q) => $q->where('id', '!=', $exceptId))
+            ->where('scheduled_at', '>', $atUtc->subMinutes($gapMinutes))
+            ->where('scheduled_at', '<', $atUtc->addMinutes($gapMinutes))
+            ->first();
+
+        if ($nearSameItem !== null) {
+            $existingWib = $nearSameItem->scheduled_at->timezone(self::TZ)->format('d/m H:i');
+
+            return SocialPost::PLATFORM_LABELS[$platform]." sudah punya jadwal pada {$existingWib} WIB. Tambahkan jam lain dengan selisih minimal {$gapMinutes} menit sesuai aturan API.";
+        }
+
+        if ($platform === SocialPost::TIKTOK) {
+            $minuteStart = $atUtc->startOfMinute();
+            $inSameMinute = SocialPost::query()
+                ->where('platform', SocialPost::TIKTOK)
+                ->whereIn('status', SocialPost::ACTIVE)
+                ->when($exceptId !== null, fn ($q) => $q->where('id', '!=', $exceptId))
+                ->where('scheduled_at', '>=', $minuteStart)
+                ->where('scheduled_at', '<', $minuteStart->addMinute())
+                ->count();
+            if ($inSameMinute >= TikTokPublisher::INIT_RATE_PER_MINUTE) {
+                return 'Batas TikTok API maksimal '.TikTokPublisher::INIT_RATE_PER_MINUTE.' upload per menit. Pilih menit lain agar tidak terkena rate limit.';
+            }
         }
 
         return null;

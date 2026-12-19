@@ -11,7 +11,6 @@ import {
     Info,
     Pencil,
     Radio,
-    RefreshCw,
     Search,
     Trash2,
     Video,
@@ -293,7 +292,6 @@ export default function SalesAnalyticsIndex(props: Props) {
     >(null);
     const [importOpen, setImportOpen] = useState(false);
     const [autoRefresh, setAutoRefresh] = useState(true);
-    const [syncingRealtime, setSyncingRealtime] = useState(false);
     const [taskDraft, setTaskDraft] = useState<{
         title: string;
         description: string;
@@ -334,18 +332,6 @@ export default function SalesAnalyticsIndex(props: Props) {
         return () => window.clearInterval(timer);
     }, [autoRefresh, liveModal, contentModal, importOpen, taskDraft]);
 
-    const handleSyncRealtime = () => {
-        router.post(
-            "/sales-analytics/sync-live",
-            {},
-            {
-                preserveScroll: true,
-                onStart: () => setSyncingRealtime(true),
-                onFinish: () => setSyncingRealtime(false),
-            },
-        );
-    };
-
     const go = (params: Record<string, string>) =>
         router.get(
             "/sales-analytics",
@@ -376,21 +362,6 @@ export default function SalesAnalyticsIndex(props: Props) {
                     }
                     actions={
                         <>
-                            <button
-                                type="button"
-                                disabled={syncingRealtime}
-                                onClick={handleSyncRealtime}
-                                className={btn.primary}
-                            >
-                                <RefreshCw
-                                    className={
-                                        syncingRealtime ? "animate-spin" : ""
-                                    }
-                                />
-                                {syncingRealtime
-                                    ? "Menyinkronkan…"
-                                    : "Sinkron Real-Time"}
-                            </button>
                             <button
                                 type="button"
                                 onClick={() => setLiveModal("new")}

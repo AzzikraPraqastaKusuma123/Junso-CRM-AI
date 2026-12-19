@@ -90,6 +90,7 @@ class ContentPlannerController extends Controller
         return [
             'title' => ['nullable', 'string', 'max:200', 'required_without:hook'],
             'post_date' => ['nullable', 'date_format:Y-m-d'],
+            'post_time' => ['nullable', 'date_format:H:i'],
             'work_date' => ['nullable', 'date_format:Y-m-d'],
             'creator_name' => ['nullable', 'string', 'max:80'],
             'products' => ['nullable', 'array', 'max:10'],

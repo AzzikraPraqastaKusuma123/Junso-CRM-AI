@@ -430,6 +430,7 @@ class ContentPlannerService
         $writer->header([
             'DATE POST',
             'HARI',
+            'JAM TAYANG (WIB)',
             'DATE PENGERJAAN',
             'CREATOR',
             'KONTEN / JUDUL',
@@ -461,6 +462,7 @@ class ContentPlannerService
                 $writer->row([
                     $it->post_date?->toDateString() ?? '',
                     $this->hariIndonesia($it->post_date),
+                    (string) ($it->post_time ?? ''),
                     $it->work_date?->toDateString() ?? '',
                     (string) ($it->creator_name ?? ''),
                     $it->title,
@@ -514,6 +516,7 @@ class ContentPlannerService
         return [
             'id' => $item->id,
             'post_date' => $item->post_date?->toDateString(),
+            'post_time' => $item->post_time,
             'hari' => $this->hariIndonesia($item->post_date),
             'work_date' => $item->work_date?->toDateString(),
             'creator_name' => $item->creator_name,
@@ -625,6 +628,7 @@ class ContentPlannerService
 
         return [
             'post_date' => $this->parseDateValue($data['post_date'] ?? $existing?->post_date?->toDateString() ?? null),
+            'post_time' => $this->parseTimeValue($data['post_time'] ?? $existing?->post_time ?? null),
             'work_date' => $this->parseDateValue($data['work_date'] ?? $existing?->work_date?->toDateString() ?? null),
             'creator_name' => $creator !== '' ? mb_substr(strtoupper($creator), 0, 80) : null,
             'title' => mb_substr($title, 0, 200),
@@ -735,6 +739,7 @@ class ContentPlannerService
 
             $creator = $get($r, 'CREATOR');
             $konten = $get($r, 'KONTEN');
+            $postTime = $this->parseTimeValue($get($r, 'JAM TAYANG (WIB)') ?: $get($r, 'JAM TAYANG') ?: $get($r, 'JAM') ?: $get($r, 'WAKTU'));
             $product = $get($r, 'PRODUCT');
             $platform = $get($r, 'PLATFORM');
             $videoLink = $get($r, 'LINK VIDEO');
@@ -755,6 +760,7 @@ class ContentPlannerService
             $items[] = [
                 'source_sheet' => 'calendar',
                 'post_date' => $parsedDate ?? $lastDate,
+                'post_time' => $postTime,
                 'creator_name' => $creator,
                 'title' => $title,
                 'products' => $product,
@@ -821,6 +827,7 @@ class ContentPlannerService
             }
 
             $postDate = $this->parseDateValue($getAny($r, ['DATE POST']));
+            $postTime = $this->parseTimeValue($getAny($r, ['JAM TAYANG (WIB)', 'JAM TAYANG', 'JAM', 'WAKTU', 'TIME POST']));
             $workDate = $this->parseDateValue($getAny($r, ['DATE PENGERJAAN']));
             $approval = strtoupper($getAny($r, ['APPROVAL STATUS']));
             $status = strtoupper($getAny($r, ['STATUS']));
@@ -840,6 +847,7 @@ class ContentPlannerService
             $items[] = [
                 'source_sheet' => 'planner',
                 'post_date' => $postDate,
+                'post_time' => $postTime,
                 'work_date' => $workDate,
                 'platforms' => $getAny($r, ['PLATFORM']),
                 'content_pillars' => $getAny($r, ['CONTENT PILAR']),
@@ -863,6 +871,24 @@ class ContentPlannerService
         }
 
         return $items;
+    }
+
+    private function parseTimeValue(?string $raw): ?string
+    {
+        $raw = trim((string) ($raw ?? ''));
+        if ($raw === '') {
+            return null;
+        }
+        $normalized = str_replace('.', ':', $raw);
+        if (preg_match('/^(\d{1,2}):(\d{2})(?::\d{2})?$/', $normalized, $m) === 1) {
+            $h = (int) $m[1];
+            $i = (int) $m[2];
+            if ($h >= 0 && $h <= 23 && $i >= 0 && $i <= 59) {
+                return sprintf('%02d:%02d', $h, $i);
+            }
+        }
+
+        return null;
     }
 
     private function parseDateValue(?string $raw): ?string

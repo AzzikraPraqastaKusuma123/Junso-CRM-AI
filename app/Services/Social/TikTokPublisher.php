@@ -28,6 +28,11 @@ class TikTokPublisher implements SocialPublisher
 
     private const CHUNK = 10_000_000;
 
+    /** Batas resmi TikTok Content Posting API v2: max ~15-25 video/hari per kreator & 6 request init/menit. */
+    public const DAILY_LIMIT = 15;
+
+    public const INIT_RATE_PER_MINUTE = 6;
+
     public function __construct(private readonly TikTokContentService $content) {}
 
     public function ready(): bool

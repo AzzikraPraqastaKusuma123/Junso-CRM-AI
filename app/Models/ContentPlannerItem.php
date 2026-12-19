@@ -9,6 +9,7 @@ class ContentPlannerItem extends Model
 {
     protected $fillable = [
         'post_date',
+        'post_time',
         'work_date',
         'creator_name',
         'title',

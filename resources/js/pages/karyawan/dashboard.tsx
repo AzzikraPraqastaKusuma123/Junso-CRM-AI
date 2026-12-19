@@ -7,7 +7,6 @@ import {
     MessageSquare,
     Package,
     Plus,
-    RefreshCw,
     Truck,
     Upload,
     Users,
@@ -115,20 +114,7 @@ export default function KaryawanDashboard() {
         salesSnapshot,
         liveMonitor,
     } = usePage<KaryawanDashboardProps>().props;
-    const [syncingAll, setSyncingAll] = useState(false);
     const [shippingOrderId, setShippingOrderId] = useState<number | null>(null);
-
-    const handleSyncAll = () => {
-        router.post(
-            "/orders/sync-all",
-            {},
-            {
-                preserveScroll: true,
-                onStart: () => setSyncingAll(true),
-                onFinish: () => setSyncingAll(false),
-            },
-        );
-    };
 
     const handleShipOrder = (orderId: number) => {
         router.post(
@@ -153,19 +139,6 @@ export default function KaryawanDashboard() {
                     description="Pesanan yang perlu dikemas, tugas dari Owner, dan stok yang perlu dicek."
                     actions={
                         <>
-                            <button
-                                type="button"
-                                disabled={syncingAll}
-                                onClick={handleSyncAll}
-                                className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
-                            >
-                                <RefreshCw
-                                    className={`h-3.5 w-3.5 ${syncingAll ? "animate-spin" : ""}`}
-                                />
-                                {syncingAll
-                                    ? "Menyinkronkan…"
-                                    : "Sinkron pesanan"}
-                            </button>
                             <Link
                                 href="/orders?open=manual"
                                 className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"

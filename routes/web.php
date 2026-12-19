@@ -38,6 +38,8 @@ use App\Http\Controllers\WarehouseErpController;
 use App\Http\Controllers\WarehouseStockController;
 use App\Http\Controllers\WebhookController;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 
 // Inbound webhooks (CSRF dikecualikan di bootstrap/app.php, divalidasi via HMAC signature).
@@ -128,6 +130,31 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     Route::get('/activity', [AccessController::class, 'feed'])->name('activity.feed');
     Route::post('/activity/read', [AccessController::class, 'markRead'])->name('activity.read');
 
+    // Segarkan otomatis di latar belakang semua API terhubung saat aplikasi dibuka (maks 1x per 90 detik).
+    Route::post('/auto-refresh-apis', function () {
+        if (app()->runningUnitTests()) {
+            return response()->json(['ok' => true, 'triggered' => false]);
+        }
+
+        if (! Cache::add('crm:auto_bg_sync_lock', true, 90)) {
+            return response()->json(['ok' => true, 'triggered' => false]);
+        }
+
+        dispatch(function (): void {
+            try {
+                \App\Models\CrmSetting::set('scheduler_last_heartbeat_at', now()->toIso8601String());
+                Artisan::call('crm:refresh-marketplace-tokens');
+                Artisan::call('crm:sync-all');
+                Artisan::call('crm:sync-tiktok-content');
+                Artisan::call('crm:sync-shopee-media');
+            } catch (\Throwable) {
+                // Jangan ganggu sesi browser bila salah satu API eksternal sedang timeout.
+            }
+        })->afterResponse();
+
+        return response()->json(['ok' => true, 'triggered' => true]);
+    })->middleware('throttle:30,1')->name('auto-refresh-apis');
+
     // ------------------------------------------------------------------
     // 1. WORKSPACE ADMINISTRATOR (IT, Keamanan, User, API Key & Webhook)
     // ------------------------------------------------------------------
@@ -137,6 +164,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/users', [UserManagementController::class, 'index'])->name('users.index');
         Route::post('/users', [UserManagementController::class, 'store'])->name('users.store');
         Route::patch('/users/{user}', [UserManagementController::class, 'update'])->name('users.update');
+        Route::post('/users/{user}/check-password', [UserManagementController::class, 'checkUserPassword'])->middleware('throttle:20,1')->name('users.check-password');
         Route::post('/users/{user}/reset-password', [UserManagementController::class, 'resetPassword'])->name('users.reset-password');
         Route::post('/users/{user}/revoke-sessions', [UserManagementController::class, 'revokeUserSessions'])->name('users.revoke-sessions');
         Route::patch('/password-help/{passwordHelpRequest}/resolve', [PasswordHelpController::class, 'resolve'])->name('password-help.resolve');

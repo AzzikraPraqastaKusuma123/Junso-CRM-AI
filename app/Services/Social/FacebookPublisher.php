@@ -31,8 +31,11 @@ class FacebookPublisher implements PreparablePublisher
     /** Batas resmi Reels lewat API per Halaman dalam 24 jam. */
     public const DAILY_LIMIT = 30;
 
+    /** Meta Graph API membatasi jadwal native video_reels maksimal 29 hari ke depan (min 10 menit). */
+    public const NATIVE_SCHEDULE_MAX_DAYS = 29;
+
     /** Facebook menolak jadwal yang kurang dari 10 menit dari sekarang; diberi cadangan 1 menit. */
-    private const SCHEDULE_MIN_SECONDS = 11 * 60;
+    public const SCHEDULE_MIN_SECONDS = 11 * 60;
 
     public function __construct(private readonly MetaConnectionService $meta) {}
 

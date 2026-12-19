@@ -249,7 +249,6 @@ export default function OwnerDashboard() {
     const [chartType, setChartType] = useState<"line" | "bar">("line");
     const [summary, setSummary] = useState<ExecutiveSummary>(initialSummary);
     const [loadingSummary, setLoadingSummary] = useState(false);
-    const [syncing, setSyncing] = useState(false);
 
     const comparisonKey = COMPARISON_FOR_PERIOD[period];
     const comparison = comparisonKey ? periodComparison?.[comparisonKey] : null;
@@ -282,18 +281,6 @@ export default function OwnerDashboard() {
             "/owner",
             { period: next },
             { preserveState: true, preserveScroll: true, replace: true },
-        );
-    };
-
-    const syncOrders = () => {
-        router.post(
-            "/orders/sync-all",
-            {},
-            {
-                preserveScroll: true,
-                onStart: () => setSyncing(true),
-                onFinish: () => setSyncing(false),
-            },
         );
     };
 
@@ -360,22 +347,11 @@ export default function OwnerDashboard() {
                             </a>
                             <Link
                                 href={`/reports/executive-print?period=${period}`}
-                                className={`${btnSecondary} justify-center`}
+                                className={`${btnSecondary} col-span-2 justify-center sm:col-span-1`}
                             >
                                 <Printer className="h-4 w-4" />
                                 Cetak PDF
                             </Link>
-                            <button
-                                type="button"
-                                onClick={syncOrders}
-                                disabled={syncing}
-                                className={`${btnPrimary} col-span-2 justify-center sm:col-span-1`}
-                            >
-                                <RefreshCw
-                                    className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`}
-                                />
-                                {syncing ? "Menyinkronkan" : "Sinkron pesanan"}
-                            </button>
                         </div>
                     </div>
                 </div>
@@ -613,16 +589,9 @@ export default function OwnerDashboard() {
                                             webOverview.last_synced_at,
                                         )}
                                     </span>
-                                    <button
-                                        type="button"
-                                        disabled={syncing}
-                                        onClick={syncOrders}
-                                        className="font-semibold text-navy hover:underline disabled:opacity-60"
-                                    >
-                                        {syncing
-                                            ? "Menyinkronkan..."
-                                            : "Perbarui"}
-                                    </button>
+                                    <span className="font-semibold text-emerald-700">
+                                        Auto-sinkron aktif
+                                    </span>
                                 </div>
                             </div>
                         )}

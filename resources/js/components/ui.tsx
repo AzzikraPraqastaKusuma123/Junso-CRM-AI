@@ -10,6 +10,14 @@ import {
 import { useEffect, useRef, useState } from "react";
 import type { PaginatorLink } from "@/types";
 
+function formatPaginationLabel(raw: string): string {
+    return raw
+        .replace(/&laquo;/g, "«")
+        .replace(/&raquo;/g, "»")
+        .replace(/<[^>]+>/g, "")
+        .trim();
+}
+
 export function Pagination({
     links,
     lastPage,
@@ -37,8 +45,9 @@ export function Pagination({
                             ? "border-navy bg-navy text-white shadow-xs"
                             : "border-border-subtle bg-surface text-text-muted hover:bg-surface-muted hover:text-text-primary"
                     } ${!link.url ? "pointer-events-none opacity-40" : ""}`}
-                    dangerouslySetInnerHTML={{ __html: link.label }}
-                />
+                >
+                    {formatPaginationLabel(link.label)}
+                </Link>
             ))}
         </nav>
     );

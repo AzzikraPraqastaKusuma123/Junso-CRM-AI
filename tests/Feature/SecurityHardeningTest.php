@@ -236,4 +236,47 @@ class SecurityHardeningTest extends TestCase
             'event' => 'sessions_revoked',
         ]);
     }
+
+    public function test_only_administrator_can_check_passwords_across_all_roles(): void
+    {
+        $admin = $this->user(UserRole::Administrator, 'admin-chk@junso.id');
+        $owner = $this->user(UserRole::Owner, 'owner-chk@junso.id');
+        $owner->forceFill(['password' => 'Password'])->save();
+        $staff = $this->user(UserRole::Karyawan, 'staff-chk@junso.id');
+
+        // Owner & Karyawan dilarang (403).
+        $this->actingAs($owner)->postJson("/users/{$staff->id}/check-password", [
+            'current_admin_password' => 'Password',
+        ])->assertForbidden();
+
+        $this->actingAs($staff)->postJson("/users/{$owner->id}/check-password", [
+            'current_admin_password' => 'Rahasia1234',
+        ])->assertForbidden();
+
+        // Admin tanpa konfirmasi sandi Admin ditolak (422).
+        $this->actingAs($admin)->postJson("/users/{$owner->id}/check-password", [
+            'current_admin_password' => 'Salah999',
+            'candidate_password' => 'Password',
+        ])->assertStatus(422)->assertJsonValidationErrors('current_admin_password');
+
+        // Admin bisa mengecek akun Owner (terdeteksi memakai sandi lemah 'Password' & cocok) dan Karyawan (aman).
+        $this->actingAs($admin)->postJson("/users/{$owner->id}/check-password", [
+            'current_admin_password' => 'Rahasia1234',
+            'candidate_password' => 'Password',
+        ])->assertOk()
+            ->assertJsonPath('uses_weak_common', true)
+            ->assertJsonPath('matches', true);
+
+        $this->actingAs($admin)->postJson("/users/{$staff->id}/check-password", [
+            'current_admin_password' => 'Rahasia1234',
+            'candidate_password' => 'TebakanSalah1',
+        ])->assertOk()
+            ->assertJsonPath('uses_weak_common', false)
+            ->assertJsonPath('matches', false);
+
+        $this->assertDatabaseHas('login_audit_logs', [
+            'user_id' => $owner->id,
+            'event' => 'admin_password_checked',
+        ]);
+    }
 }

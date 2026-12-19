@@ -108,6 +108,23 @@ export default function UsersIndex() {
 
     const canManageUsers = Boolean(auth.user?.can_manage_users);
     const [resetTarget, setResetTarget] = useState<UserRow | null>(null);
+    const [checkTarget, setCheckTarget] = useState<UserRow | null>(null);
+    const [checkAdminPwd, setCheckAdminPwd] = useState("");
+    const [checkCandidatePwd, setCheckCandidatePwd] = useState("");
+    const [checkBusy, setCheckBusy] = useState(false);
+    const [checkError, setCheckError] = useState<string | null>(null);
+    const [checkResult, setCheckResult] = useState<{
+        hash_algorithm: string;
+        uses_weak_common: boolean;
+        matches: boolean | null;
+        password_health: {
+            score: number;
+            label: string;
+            needs_rotation: boolean;
+            warnings: string[];
+        };
+        password_changed_at: string | null;
+    } | null>(null);
     const [adminConfirmAction, setAdminConfirmAction] = useState<{
         title: string;
         description: string;
@@ -154,6 +171,62 @@ export default function UsersIndex() {
                 setResetTarget(null);
             },
         });
+    };
+
+    const readXsrf = (): string => {
+        const m = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+        return m ? decodeURIComponent(m[1]) : "";
+    };
+
+    const openCheckModal = (u: UserRow) => {
+        setCheckTarget(u);
+        setCheckAdminPwd("");
+        setCheckCandidatePwd("");
+        setCheckError(null);
+        setCheckResult(null);
+    };
+
+    const submitCheckPassword = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!checkTarget) return;
+        setCheckBusy(true);
+        setCheckError(null);
+        try {
+            const res = await fetch(
+                `/users/${checkTarget.id}/check-password`,
+                {
+                    method: "POST",
+                    headers: {
+                        Accept: "application/json",
+                        "Content-Type": "application/json",
+                        "X-Requested-With": "XMLHttpRequest",
+                        "X-XSRF-TOKEN": readXsrf(),
+                    },
+                    credentials: "same-origin",
+                    body: JSON.stringify({
+                        current_admin_password: checkAdminPwd,
+                        candidate_password: checkCandidatePwd || null,
+                    }),
+                },
+            );
+            const data = await res.json();
+            if (!res.ok) {
+                const firstErr = data?.errors
+                    ? (Object.values(data.errors)[0] as string[])?.[0]
+                    : undefined;
+                setCheckError(
+                    firstErr ??
+                        data?.message ??
+                        "Pemeriksaan kata sandi gagal.",
+                );
+            } else {
+                setCheckResult(data);
+            }
+        } catch {
+            setCheckError("Gagal menghubungi server.");
+        } finally {
+            setCheckBusy(false);
+        }
     };
 
     const submitAdminConfirm = (e: React.FormEvent) => {
@@ -724,6 +797,13 @@ export default function UsersIndex() {
                                     <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-border-subtle pt-2">
                                         <button
                                             type="button"
+                                            onClick={() => openCheckModal(u)}
+                                            className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-navy"
+                                        >
+                                            Cek Sandi
+                                        </button>
+                                        <button
+                                            type="button"
                                             onClick={() => setResetTarget(u)}
                                             className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-navy"
                                         >
@@ -917,6 +997,15 @@ export default function UsersIndex() {
                                         {canManageUsers && (
                                             <td className="py-3 pl-2 text-right">
                                                 <div className="inline-flex flex-wrap justify-end gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            openCheckModal(u)
+                                                        }
+                                                        className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-navy hover:border-navy"
+                                                    >
+                                                        Cek Sandi
+                                                    </button>
                                                     <button
                                                         type="button"
                                                         onClick={() =>
@@ -1339,6 +1428,150 @@ export default function UsersIndex() {
                                 {confirmSubmitting
                                     ? "Memverifikasi..."
                                     : "Konfirmasi & Jalankan"}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
+            {/* Modal Cek Sandi Akun (Khusus Administrator) */}
+            {checkTarget && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+                    <form
+                        onSubmit={submitCheckPassword}
+                        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                    >
+                        <div className="flex items-center gap-2">
+                            <KeyRound className="h-5 w-5 text-navy" />
+                            <h3 className="text-sm font-semibold text-text-primary">
+                                Cek Kata Sandi: {checkTarget.name}
+                            </h3>
+                        </div>
+                        <p className="mt-1 text-xs text-text-muted">
+                            {checkTarget.role_label} ({checkTarget.email}).
+                            Untuk keamanan, kata sandi tersimpan sebagai hash{" "}
+                            <span className="font-mono">bcrypt</span> satu arah.
+                            Admin dapat menguji kecocokan sandi dan memeriksa
+                            apakah akun memakai sandi bawaan/lemah.
+                        </p>
+
+                        <div className="mt-4 space-y-3">
+                            <div>
+                                <label className="mb-1 block text-xs font-semibold">
+                                    Konfirmasi Kata Sandi Admin Anda *
+                                </label>
+                                <PasswordInput
+                                    required
+                                    value={checkAdminPwd}
+                                    onChange={(e) =>
+                                        setCheckAdminPwd(e.target.value)
+                                    }
+                                    placeholder="Masukkan sandi Administrator Anda..."
+                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                />
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-xs font-semibold">
+                                    Uji Kecocokan Kata Sandi Akun Ini (Opsional)
+                                </label>
+                                <PasswordInput
+                                    value={checkCandidatePwd}
+                                    onChange={(e) =>
+                                        setCheckCandidatePwd(e.target.value)
+                                    }
+                                    placeholder="Isi sandi yang ingin dicek kecocokannya..."
+                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                />
+                            </div>
+
+                            {checkError && (
+                                <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                                    {checkError}
+                                </p>
+                            )}
+
+                            {checkResult && (
+                                <div className="space-y-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="font-semibold text-text-primary">
+                                            Algoritma Hash
+                                        </span>
+                                        <span className="font-mono text-[11px] font-semibold text-navy">
+                                            {checkResult.hash_algorithm}
+                                        </span>
+                                    </div>
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="font-semibold text-text-primary">
+                                            Skor Keamanan
+                                        </span>
+                                        <span className="font-semibold">
+                                            {checkResult.password_health.label}{" "}
+                                            ({checkResult.password_health.score}
+                                            /100)
+                                        </span>
+                                    </div>
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="font-semibold text-text-primary">
+                                            Cek Sandi Lemah/Umum
+                                        </span>
+                                        <span
+                                            className={`font-semibold ${
+                                                checkResult.uses_weak_common
+                                                    ? "text-rose-700"
+                                                    : "text-emerald-700"
+                                            }`}
+                                        >
+                                            {checkResult.uses_weak_common
+                                                ? "Terdeteksi memakai sandi lemah/bawaan (segera Reset!)"
+                                                : "Aman · tidak memakai daftar sandi umum"}
+                                        </span>
+                                    </div>
+                                    {checkResult.matches !== null && (
+                                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-2">
+                                            <span className="font-semibold text-text-primary">
+                                                Hasil Uji Kecocokan
+                                            </span>
+                                            <span
+                                                className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                                    checkResult.matches
+                                                        ? "bg-emerald-100 text-emerald-800"
+                                                        : "bg-rose-100 text-rose-700"
+                                                }`}
+                                            >
+                                                {checkResult.matches
+                                                    ? "Cocok dengan kata sandi akun"
+                                                    : "Tidak cocok"}
+                                            </span>
+                                        </div>
+                                    )}
+                                    {checkResult.password_health.warnings
+                                        .length > 0 && (
+                                        <ul className="list-disc space-y-0.5 pl-4 text-[11px] text-amber-800">
+                                            {checkResult.password_health.warnings.map(
+                                                (w, idx) => (
+                                                    <li key={idx}>{w}</li>
+                                                ),
+                                            )}
+                                        </ul>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="mt-5 flex justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setCheckTarget(null)}
+                                className="rounded-xl border border-border-subtle px-4 py-2 text-xs font-semibold text-text-muted"
+                            >
+                                Tutup
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={checkBusy}
+                                className="rounded-xl bg-navy px-4 py-2 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-50"
+                            >
+                                {checkBusy ? "Memeriksa..." : "Periksa Sandi"}
                             </button>
                         </div>
                     </form>

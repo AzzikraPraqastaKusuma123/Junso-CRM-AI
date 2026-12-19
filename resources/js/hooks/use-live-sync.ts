@@ -74,11 +74,47 @@ function shouldPauseSync(): boolean {
     return false;
 }
 
+const AUTO_BG_SYNC_MS = 90_000;
+const AUTO_BG_SYNC_KEY = 'junso.auto_bg_sync_ts';
+
+function readXsrfToken(): string {
+    if (typeof document === 'undefined') {
+        return '';
+    }
+    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
+}
+
+function triggerBackgroundApiRefresh(): void {
+    if (typeof window === 'undefined' || shouldPauseSync()) {
+        return;
+    }
+    try {
+        const last = Number(window.localStorage.getItem(AUTO_BG_SYNC_KEY) ?? '0');
+        const now = Date.now();
+        if (now - last < AUTO_BG_SYNC_MS) {
+            return;
+        }
+        window.localStorage.setItem(AUTO_BG_SYNC_KEY, String(now));
+        void fetch('/auto-refresh-apis', {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-XSRF-TOKEN': readXsrfToken(),
+            },
+            credentials: 'same-origin',
+        });
+    } catch {
+        // Abaikan jika penyimpanan lokal atau jaringan dibatasi.
+    }
+}
+
 /**
  * Sinkronisasi data otomatis tanpa tombol reload di semua halaman CRM
  * (Karyawan, Owner, Administrator). Otomatis jeda saat tab tidak aktif,
  * modal terbuka, atau pengguna sedang mengetik, dan langsung menyegarkan
- * saat tab dibuka kembali.
+ * saat tab dibuka kembali serta menarik pembaruan API eksternal di latar belakang.
  */
 export function useLiveSync(currentUrl: string) {
     const pathname = normalizePath(currentUrl);
@@ -94,10 +130,12 @@ export function useLiveSync(currentUrl: string) {
     useEffect(() => {
         lastRunRef.current = Date.now();
         setLastSyncedAt(new Date());
+        triggerBackgroundApiRefresh();
     }, [currentUrl]);
 
     const triggerSync = useCallback(
         (minGapMs = 5_000) => {
+            triggerBackgroundApiRefresh();
             if (dedicated || inFlightRef.current || shouldPauseSync()) {
                 return;
             }

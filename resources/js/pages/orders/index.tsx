@@ -8,7 +8,6 @@ import {
     Pencil,
     Plus,
     Printer,
-    RefreshCw,
     ScanBarcode,
     Search,
     Trash2,
@@ -111,7 +110,6 @@ export default function OrdersIndex() {
         ? undefined
         : "Perlu izin dari Administrator. Klik untuk minta akses.";
     const [search, setSearch] = useState(filters.search);
-    const [syncingAll, setSyncingAll] = useState(false);
     const [shippingId, setShippingId] = useState<number | null>(null);
     const [showManualModal, setShowManualModal] = useState(false);
     const [showImportModal, setShowImportModal] = useState(false);
@@ -141,18 +139,6 @@ export default function OrdersIndex() {
     const [linkingChannelId, setLinkingChannelId] = useState<number | null>(
         null,
     );
-
-    const handleSyncAll = () => {
-        router.post(
-            "/orders/sync-all",
-            {},
-            {
-                preserveScroll: true,
-                onStart: () => setSyncingAll(true),
-                onFinish: () => setSyncingAll(false),
-            },
-        );
-    };
 
     const handleShip = (orderId: number) => {
         router.post(
@@ -237,19 +223,6 @@ export default function OrdersIndex() {
                                         : "Minta akses Input Event"}
                                 </button>
                             ) : null}
-                            <button
-                                type="button"
-                                disabled={syncingAll}
-                                onClick={handleSyncAll}
-                                className={btn.primary}
-                            >
-                                <RefreshCw
-                                    className={syncingAll ? "animate-spin" : ""}
-                                />
-                                {syncingAll
-                                    ? "Menyinkronkan…"
-                                    : "Sinkron pesanan"}
-                            </button>
                             <Link
                                 href="/orders/packing-slip?status=ready_to_ship"
                                 className={btn.secondary}

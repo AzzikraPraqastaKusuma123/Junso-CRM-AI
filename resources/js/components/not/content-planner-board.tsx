@@ -6,6 +6,7 @@ import {
     ChevronLeft,
     ChevronRight,
     ClipboardList,
+    Clock,
     Copy,
     Download,
     ExternalLink,
@@ -34,6 +35,7 @@ import {
 export type ContentPlannerItemRow = {
     id: number;
     post_date: string | null;
+    post_time: string | null;
     hari: string;
     work_date: string | null;
     creator_name: string | null;
@@ -123,6 +125,7 @@ type SubTab = "calendar" | "planner" | "recap" | "log";
 type ItemDraft = {
     id?: number;
     post_date: string;
+    post_time: string;
     work_date: string;
     creator_name: string;
     title: string;
@@ -148,6 +151,7 @@ type ItemDraft = {
 
 const EMPTY_DRAFT: ItemDraft = {
     post_date: "",
+    post_time: "",
     work_date: "",
     creator_name: "MATTHEW",
     title: "",
@@ -345,6 +349,7 @@ const inputCls =
     "w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs text-text-primary outline-none focus:border-navy sm:text-[13px]";
 const labelCls =
     "mb-1 block text-[11px] font-semibold tracking-wide text-text-muted uppercase";
+const QUICK_POST_TIMES = ["08:00", "12:00", "15:00", "19:00", "21:00"];
 
 function ItemEditorModal({
     draft,
@@ -365,6 +370,7 @@ function ItemEditorModal({
         const payload = {
             ...form,
             post_date: form.post_date || null,
+            post_time: form.post_time || null,
             work_date: form.work_date || null,
             creator_name: form.creator_name || null,
             approval_status: form.approval_status || null,
@@ -397,7 +403,7 @@ function ItemEditorModal({
             onClose={onClose}
         >
             <form onSubmit={submit} className="space-y-4">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <div>
                         <label className={labelCls}>Date Post / Tanggal</label>
                         <input
@@ -408,6 +414,52 @@ function ItemEditorModal({
                             }
                             className={inputCls}
                         />
+                    </div>
+                    <div>
+                        <label className={labelCls}>Jam Tayang (WIB)</label>
+                        <div className="flex items-center gap-1.5">
+                            <input
+                                type="time"
+                                value={form.post_time}
+                                onChange={(e) =>
+                                    setForm({
+                                        ...form,
+                                        post_time: e.target.value,
+                                    })
+                                }
+                                className={inputCls}
+                            />
+                            {form.post_time ? (
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setForm({ ...form, post_time: "" })
+                                    }
+                                    title="Hapus jam"
+                                    className="rounded-lg border border-border-subtle px-2 py-2 text-xs text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                                >
+                                    <X className="h-3.5 w-3.5" />
+                                </button>
+                            ) : null}
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                            {QUICK_POST_TIMES.map((t) => (
+                                <button
+                                    key={t}
+                                    type="button"
+                                    onClick={() =>
+                                        setForm({ ...form, post_time: t })
+                                    }
+                                    className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold transition ${
+                                        form.post_time === t
+                                            ? "border-navy bg-navy text-white"
+                                            : "border-border-subtle bg-surface-muted/60 text-text-muted hover:border-navy/40 hover:text-text-primary"
+                                    }`}
+                                >
+                                    {t}
+                                </button>
+                            ))}
+                        </div>
                     </div>
                     <div>
                         <label className={labelCls}>Date Pengerjaan</label>
@@ -886,7 +938,7 @@ function DetailModal({
         <ModalShell
             wide
             title={item.title}
-            subtitle={`${item.creator_name ?? "TIM"} · Date Post: ${formatDateId(item.post_date)} (${item.hari}) · Pengerjaan: ${formatDateId(item.work_date)}`}
+            subtitle={`${item.creator_name ?? "TIM"} · Date Post: ${formatDateId(item.post_date)}${item.post_time ? ` ${item.post_time} WIB` : ""} (${item.hari}) · Pengerjaan: ${formatDateId(item.work_date)}`}
             onClose={onClose}
         >
             <div className="space-y-3.5">
@@ -1255,6 +1307,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
         setEditorDraft({
             id: item.id,
             post_date: item.post_date ?? "",
+            post_time: item.post_time ?? "",
             work_date: item.work_date ?? "",
             creator_name: item.creator_name ?? "",
             title: item.title,
@@ -1601,9 +1654,16 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                                                     ] ??
                                                                     "border-border-subtle bg-surface-muted text-text-primary"
                                                                 }`}
-                                                                title={`${it.creator_name ?? ""} — ${it.title}${socialMarks[it.id] ? ` · Posting otomatis: ${socialMarksTitle(socialMarks[it.id])}` : ""}`}
+                                                                title={`${it.creator_name ?? ""} — ${it.title}${it.post_time ? ` · Jam ${it.post_time} WIB` : ""}${socialMarks[it.id] ? ` · Posting otomatis: ${socialMarksTitle(socialMarks[it.id])}` : ""}`}
                                                             >
                                                                 <span className="min-w-0 flex-1 truncate">
+                                                                    {it.post_time ? (
+                                                                        <span className="mr-1 font-bold tabular-nums opacity-85">
+                                                                            {
+                                                                                it.post_time
+                                                                            }
+                                                                        </span>
+                                                                    ) : null}
                                                                     {it.creator_name
                                                                         ? `${it.creator_name}: `
                                                                         : ""}
@@ -1664,7 +1724,10 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                         <div className="flex items-start justify-between gap-2">
                                             <div className="min-w-0">
                                                 <p className="text-[11px] font-semibold text-navy">
-                                                    {formatDateId(it.post_date)}{" "}
+                                                    {formatDateId(it.post_date)}
+                                                    {it.post_time
+                                                        ? ` · ${it.post_time} WIB`
+                                                        : ""}{" "}
                                                     · {it.hari} ·{" "}
                                                     {it.creator_name ?? "-"}
                                                 </p>
@@ -1775,7 +1838,17 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                                 className="cursor-pointer hover:bg-surface-muted/50"
                                             >
                                                 <td className="px-3 py-2 font-medium whitespace-nowrap text-text-primary tabular-nums">
-                                                    {formatDateId(it.post_date)}
+                                                    <div>
+                                                        {formatDateId(
+                                                            it.post_date,
+                                                        )}
+                                                    </div>
+                                                    {it.post_time ? (
+                                                        <span className="mt-0.5 inline-flex items-center gap-0.5 rounded bg-navy/10 px-1.5 py-0.5 text-[10px] font-semibold text-navy">
+                                                            <Clock className="h-2.5 w-2.5" />
+                                                            {it.post_time} WIB
+                                                        </span>
+                                                    ) : null}
                                                 </td>
                                                 <td className="px-2 py-2 whitespace-nowrap text-text-muted">
                                                     {it.hari}

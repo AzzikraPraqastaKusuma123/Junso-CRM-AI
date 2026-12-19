@@ -295,7 +295,6 @@ export default function LivePage() {
 
     const [tab, setTab] = useState<Tab>(props.tab);
     const [scheduleOpen, setScheduleOpen] = useState(false);
-    const [syncing, setSyncing] = useState(false);
     const [selectedContent, setSelectedContent] = useState<ContentRow | null>(
         null,
     );
@@ -311,21 +310,6 @@ export default function LivePage() {
 
     const closeStory = useCallback(() => setSessionId(null), []);
     const closeContent = useCallback(() => setSelectedContent(null), []);
-
-    const syncTikTokNow = () => {
-        router.post(
-            "/sales-analytics/sync-live",
-            { days: 29 },
-            {
-                preserveScroll: true,
-                onStart: () => setSyncing(true),
-                onFinish: () => {
-                    setSyncing(false);
-                    void refresh();
-                },
-            },
-        );
-    };
 
     // Tab dan sesi yang dibuka tersimpan di URL (bisa dibagikan / tombol kembali).
     useEffect(() => {
@@ -366,33 +350,18 @@ export default function LivePage() {
                     title="LIVE dan Konten"
                     description="Data otomatis dari TikTok Shop, TikTok Organik, serta Shopee Live dan Video. Rupiah hanya terlihat oleh Owner."
                     actions={
-                        canManage ? (
+                        canManage && tab === "now" ? (
                             <div className="flex flex-wrap items-center gap-2">
                                 <button
                                     type="button"
-                                    disabled={syncing}
-                                    onClick={syncTikTokNow}
-                                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3 text-[13px] font-medium text-white shadow-xs hover:bg-navy-hover disabled:opacity-60"
+                                    onClick={() =>
+                                        setScheduleOpen((v) => !v)
+                                    }
+                                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
                                 >
-                                    <RefreshCw
-                                        className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`}
-                                    />
-                                    {syncing
-                                        ? "Menyinkronkan..."
-                                        : "Sinkron TikTok"}
+                                    <CalendarClock className="h-4 w-4 text-rose-600" />
+                                    Jadwalkan LIVE
                                 </button>
-                                {tab === "now" && (
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setScheduleOpen((v) => !v)
-                                        }
-                                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
-                                    >
-                                        <CalendarClock className="h-4 w-4 text-rose-600" />
-                                        Jadwalkan LIVE
-                                    </button>
-                                )}
                             </div>
                         ) : undefined
                     }
@@ -1585,9 +1554,8 @@ function ContentPreviewDrawer({
                         content.likes === 0 &&
                         content.comments === 0 && (
                             <p className="rounded-lg border border-sky-200 bg-sky-50/70 px-3 py-2 text-[11px] text-sky-900">
-                                Jika angka like dan komentar masih 0, klik{" "}
-                                <strong>Sinkron TikTok</strong> untuk menarik
-                                detail video 30 hari terakhir (atau buka
+                                Angka like dan komentar ditarik otomatis di
+                                latar belakang setiap beberapa menit (atau buka
                                 langsung di TikTok jika video tidak ditautkan
                                 keranjang kuning).
                             </p>

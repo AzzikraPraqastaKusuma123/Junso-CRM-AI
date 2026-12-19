@@ -10,6 +10,7 @@ use App\Models\PasswordHelpRequest;
 use App\Models\User;
 use App\Models\UserPermission;
 use App\Support\PasswordPolicy;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -338,6 +339,46 @@ class UserManagementController extends Controller
         }
 
         return back()->with('success', "Kata sandi untuk {$user->name} berhasil direset dan semua sesi perangkatnya dikeluarkan.");
+    }
+
+    /**
+     * Khusus Administrator: cek status kekuatan, apakah akun masih memakai sandi lemah/umum,
+     * serta uji kecocokan kandidat kata sandi tanpa pernah menyimpan atau membocorkan sandi asli.
+     */
+    public function checkUserPassword(Request $request, User $user): JsonResponse
+    {
+        $this->verifyCurrentAdminPassword($request, 'Konfirmasi kata sandi Administrator Anda wajib diisi untuk mengecek sandi akun.');
+
+        $validated = $request->validate([
+            'candidate_password' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        $candidate = isset($validated['candidate_password']) ? (string) $validated['candidate_password'] : '';
+        $matches = $candidate !== '' ? Hash::check($candidate, (string) $user->password) : null;
+        $usesWeak = PasswordPolicy::usesWeakCommonPassword($user);
+        $health = PasswordPolicy::analyzeAccountMetadata($user);
+
+        $this->recordSecurityAudit(
+            $request,
+            $user,
+            'admin_password_checked',
+            "Pengecekan keamanan/kecocokan kata sandi {$user->name} ({$user->userRole()->label()}) oleh Admin ".($request->user()?->name ?? ''),
+        );
+
+        return response()->json([
+            'ok' => true,
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role_label' => $user->userRole()->label(),
+            ],
+            'hash_algorithm' => PasswordPolicy::hashAlgorithmLabel($user),
+            'uses_weak_common' => $usesWeak,
+            'matches' => $matches,
+            'password_health' => $health,
+            'password_changed_at' => $user->password_changed_at?->toIso8601String(),
+        ]);
     }
 
     public function destroy(Request $request, User $user): RedirectResponse

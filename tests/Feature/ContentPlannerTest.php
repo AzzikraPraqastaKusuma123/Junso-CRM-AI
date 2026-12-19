@@ -176,6 +176,7 @@ class ContentPlannerTest extends TestCase
         $this->actingAs($fahmi)
             ->post('/tasks/content-planner/items', [
                 'post_date' => '2026-12-20',
+                'post_time' => '15:00',
                 'work_date' => '2026-12-18',
                 'creator_name' => 'EGI',
                 'title' => 'Skin Barrier Education',
@@ -195,6 +196,7 @@ class ContentPlannerTest extends TestCase
 
         $item = ContentPlannerItem::query()->firstOrFail();
         $this->assertSame('EGI', $item->creator_name);
+        $this->assertSame('15:00', $item->post_time);
         $this->assertSame($fahmi->id, $item->created_by);
 
         // 2. Owner menandai BUTUH REVISI dulu dengan catatan revisi.

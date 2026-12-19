@@ -3,13 +3,7 @@ import {
     CheckCircle2,
     Circle,
     ExternalLink,
-    KeyRound,
-    Link2,
-    PackageCheck,
-    Radio,
     RefreshCw,
-    ShoppingBag,
-    Users,
     X,
 } from "lucide-react";
 import { useState } from "react";
@@ -181,24 +175,7 @@ export default function ChannelsIndex() {
             <div className="space-y-3.5">
                 <PageHeader
                     title="Koneksi Toko Online"
-                    description="Hubungkan Website junso.id, Shopee, dan TikTok Shop agar produk, pesanan, dan stok diperbarui otomatis."
-                    actions={
-                        <button
-                            type="button"
-                            disabled={busyAction !== null}
-                            onClick={() =>
-                                runAction("sync-all", "/channels/sync-all")
-                            }
-                            className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
-                        >
-                            <RefreshCw
-                                className={`h-3.5 w-3.5 ${busyAction === "sync-all" ? "animate-spin" : ""}`}
-                            />
-                            {busyAction === "sync-all"
-                                ? "Menyinkronkan..."
-                                : "Sinkron Semua 3 Kanal"}
-                        </button>
-                    }
+                    description="Website junso.id, Shopee, dan TikTok Shop disegarkan dan diperbarui tokennya secara otomatis di latar belakang."
                 />
 
                 <WorkflowStepsBar
@@ -357,126 +334,36 @@ export default function ChannelsIndex() {
                             </div>
 
                             <div className="mt-4 space-y-2">
-                                <div className="grid grid-cols-2 gap-2">
-                                    <button
-                                        type="button"
-                                        disabled={busyAction !== null}
-                                        onClick={() =>
-                                            runAction(
-                                                `${ch.id}-test`,
-                                                `/channels/${ch.id}/test`,
-                                            )
-                                        }
-                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border-subtle px-3 py-2 text-[11px] font-semibold bg-surface text-text-primary shadow-xs transition-colors hover:bg-surface-muted disabled:opacity-60"
-                                    >
-                                        <Link2 className="h-3.5 w-3.5" />
-                                        {busyAction === `${ch.id}-test`
-                                            ? "Mengecek..."
-                                            : "Cek Koneksi"}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={busyAction !== null}
-                                        onClick={() => setEditing(ch)}
-                                        className="rounded-xl border border-border-subtle px-3 py-2 text-[11px] font-semibold text-text-primary hover:border-navy disabled:opacity-60"
-                                    >
-                                        Atur Toko
-                                    </button>
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-2">
-                                    <button
-                                        type="button"
-                                        disabled={busyAction !== null}
-                                        onClick={() =>
-                                            runAction(
-                                                `${ch.id}-products`,
-                                                `/channels/${ch.id}/sync-products`,
-                                            )
-                                        }
-                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-surface-muted px-3 py-2 text-[11px] font-semibold text-text-primary hover:bg-border-subtle disabled:opacity-60"
-                                    >
-                                        <PackageCheck className="h-3.5 w-3.5" />
-                                        {busyAction === `${ch.id}-products`
-                                            ? "Menarik..."
-                                            : "Tarik Produk"}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={busyAction !== null}
-                                        onClick={() =>
-                                            runAction(
-                                                `${ch.id}-orders`,
-                                                `/channels/${ch.id}/sync-orders`,
-                                            )
-                                        }
-                                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-surface-muted px-3 py-2 text-[11px] font-semibold text-text-primary hover:bg-border-subtle disabled:opacity-60"
-                                    >
-                                        <ShoppingBag className="h-3.5 w-3.5" />
-                                        {busyAction === `${ch.id}-orders`
-                                            ? "Menarik..."
-                                            : "Tarik Pesanan"}
-                                    </button>
-                                </div>
+                                <button
+                                    type="button"
+                                    disabled={busyAction !== null}
+                                    onClick={() => setEditing(ch)}
+                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-[11px] font-semibold text-text-primary hover:border-navy disabled:opacity-60"
+                                >
+                                    Atur Toko
+                                </button>
 
                                 {ch.code === "web_junso" ? (
-                                    <div className="space-y-2">
-                                        <button
-                                            type="button"
-                                            disabled={busyAction !== null}
-                                            onClick={() =>
-                                                runAction(
-                                                    `${ch.id}-customers`,
-                                                    `/channels/${ch.id}/sync-customers`,
-                                                )
-                                            }
-                                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-[11px] font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
-                                        >
-                                            <Users className="h-3.5 w-3.5" />
-                                            {busyAction === `${ch.id}-customers`
-                                                ? "Menarik Member..."
-                                                : "Tarik Member"}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            disabled={busyAction !== null}
-                                            onClick={() =>
-                                                runAction(
-                                                    `${ch.id}-push`,
-                                                    `/channels/${ch.id}/push-stock`,
-                                                )
-                                            }
-                                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-[11px] font-semibold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
-                                        >
-                                            <RefreshCw
-                                                className={`h-3.5 w-3.5 ${busyAction === `${ch.id}-push` ? "animate-spin" : ""}`}
-                                            />
-                                            {busyAction === `${ch.id}-push`
-                                                ? "Mengirim Stok..."
-                                                : "Push Stok ke Website"}
-                                        </button>
-                                    </div>
+                                    <button
+                                        type="button"
+                                        disabled={busyAction !== null}
+                                        onClick={() =>
+                                            runAction(
+                                                `${ch.id}-push`,
+                                                `/channels/${ch.id}/push-stock`,
+                                            )
+                                        }
+                                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-[11px] font-semibold text-navy hover:bg-navy hover:text-white disabled:opacity-60"
+                                    >
+                                        <RefreshCw
+                                            className={`h-3.5 w-3.5 ${busyAction === `${ch.id}-push` ? "animate-spin" : ""}`}
+                                        />
+                                        {busyAction === `${ch.id}-push`
+                                            ? "Mengirim Stok..."
+                                            : "Push Stok ke Website"}
+                                    </button>
                                 ) : (
                                     <div className="space-y-2">
-                                        {ch.code === "tiktok" && (
-                                            <button
-                                                type="button"
-                                                disabled={busyAction !== null}
-                                                onClick={() =>
-                                                    runAction(
-                                                        `${ch.id}-analytics`,
-                                                        `/channels/${ch.id}/sync-analytics`,
-                                                    )
-                                                }
-                                                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-surface-muted px-3 py-2 text-[11px] font-semibold text-text-primary hover:bg-border-subtle disabled:opacity-60"
-                                            >
-                                                <Radio className="h-3.5 w-3.5" />
-                                                {busyAction ===
-                                                `${ch.id}-analytics`
-                                                    ? "Menarik Live dan Video..."
-                                                    : "Tarik Live dan Konten (API)"}
-                                            </button>
-                                        )}
                                         <button
                                             type="button"
                                             disabled={busyAction !== null}
@@ -495,44 +382,24 @@ export default function ChannelsIndex() {
                                                 ? "Mengirim Stok..."
                                                 : `Push Stok ke ${ch.label}`}
                                         </button>
-                                        {ch.has_refresh_token && (
-                                            <button
-                                                type="button"
-                                                disabled={busyAction !== null}
-                                                onClick={() =>
-                                                    runAction(
-                                                        `${ch.id}-refresh`,
-                                                        `/channels/${ch.id}/refresh-token`,
-                                                    )
-                                                }
-                                                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-border-subtle px-3 py-2 text-[11px] font-semibold text-text-primary hover:border-navy disabled:opacity-60"
-                                            >
-                                                <KeyRound className="h-3.5 w-3.5" />
-                                                {busyAction ===
-                                                `${ch.id}-refresh`
-                                                    ? "Memperbarui..."
-                                                    : "Perbarui Token Sekarang"}
-                                            </button>
-                                        )}
-                                        {ch.oauth_url ? (
-                                            <a
-                                                href={ch.oauth_url}
-                                                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-[11px] font-semibold text-white hover:bg-navy-hover"
-                                            >
-                                                {ch.has_token
-                                                    ? `Sambungkan Ulang Akun ${ch.label}`
-                                                    : `Sambungkan Akun ${ch.label}`}
-                                                <ExternalLink className="h-3 w-3" />
-                                            </a>
-                                        ) : (
-                                            <a
-                                                href="/settings"
-                                                className="block w-full rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-center text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
-                                            >
-                                                Isi kredensial {ch.label} di
-                                                Pengaturan API dulu
-                                            </a>
-                                        )}
+                                        {!ch.has_token &&
+                                            (ch.oauth_url ? (
+                                                <a
+                                                    href={ch.oauth_url}
+                                                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-navy px-3 py-2 text-[11px] font-semibold text-white hover:bg-navy-hover"
+                                                >
+                                                    Sambungkan Akun {ch.label}
+                                                    <ExternalLink className="h-3 w-3" />
+                                                </a>
+                                            ) : (
+                                                <a
+                                                    href="/settings"
+                                                    className="block w-full rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-center text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                                                >
+                                                    Isi kredensial {ch.label}{" "}
+                                                    di Pengaturan API dulu
+                                                </a>
+                                            ))}
                                     </div>
                                 )}
                             </div>

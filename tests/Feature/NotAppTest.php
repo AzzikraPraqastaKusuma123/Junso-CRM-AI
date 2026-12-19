@@ -14,6 +14,7 @@ use App\Services\Push\WebPushService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -375,7 +376,7 @@ class NotAppTest extends TestCase
 
     public function test_chat_keeps_working_even_if_the_notification_table_is_missing(): void
     {
-        \Illuminate\Support\Facades\Schema::drop('push_subscriptions');
+        Schema::drop('push_subscriptions');
         $global = DailyTask::ensureGlobalRoom();
 
         $this->actingAs($this->budi)->postJson("/tasks/{$global->id}/messages", ['message' => 'Tetap terkirim'])->assertOk();
