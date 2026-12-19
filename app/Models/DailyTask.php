@@ -116,12 +116,14 @@ class DailyTask extends Model
             return $existing;
         }
 
-        // Pakai ulang thread personal 1-ke-1 lama antara dua user ini bila ada.
+        // Pakai ulang ruang personal 1-ke-1 lama antara dua user ini bila ada.
+        // NOT berjudul dan jadwal untuk satu orang (KIND_TASK) tidak boleh diubah jadi ruang chat,
+        // karena judul, isi, dan tanggalnya akan hilang.
         $legacy = static::query()
             ->where('is_system_room', false)
             ->where('is_private', true)
             ->where(function (Builder $q): void {
-                $q->whereNull('room_kind')->orWhereIn('room_kind', [self::KIND_TASK, self::KIND_DIRECT]);
+                $q->whereNull('room_kind')->orWhere('room_kind', self::KIND_DIRECT);
             })
             ->where(function (Builder $q) use ($actor, $peer): void {
                 $q->where(fn (Builder $a) => $a->where('created_by', $actor->id)->where('assigned_to', $peer->id))

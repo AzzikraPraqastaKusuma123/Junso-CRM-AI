@@ -29,7 +29,6 @@ import {
     Pin,
     PinOff,
     Plus,
-    RefreshCw,
     Reply,
     RotateCcw,
     Search,
@@ -198,6 +197,10 @@ function priorityPillClass(p: TaskPriorityCode): string {
     return "border-border-subtle bg-surface-muted text-text-muted";
 }
 
+// Aplikasi HP: penanda data terakhir tetap diingat saat pindah ke Profil Akun dan kembali,
+// supaya halaman lama dari riwayat langsung disegarkan.
+const appPulse: { current: string | null } = { current: null };
+
 export default function TasksIndex() {
     const {
         globalRoom = null,
@@ -231,6 +234,9 @@ export default function TasksIndex() {
     const boardHeightClass = notApp
         ? "min-h-0 flex-1"
         : "h-[calc(100dvh-11.5rem)] min-h-[400px] sm:h-[calc(100dvh-10rem)] sm:min-h-[460px] lg:h-[calc(100vh-9.5rem)] lg:min-h-[580px]";
+    const boardFrameClass = notApp
+        ? "rounded-none border-0 bg-surface lg:rounded-2xl lg:border lg:border-border-subtle lg:shadow-xs"
+        : "rounded-2xl border border-border-subtle bg-surface shadow-xs";
     const isNotesView = filters.view === "notes";
     const [guideOpen, openGuide, closeGuide] = useNotOnboarding();
     const [showFilters, setShowFilters] = useState(false);
@@ -285,7 +291,12 @@ export default function TasksIndex() {
     const [liveClockWib, setLiveClockWib] = useState<string>(() =>
         formatFullDateTimeWib(new Date().toISOString()),
     );
-    const pulseFingerprintRef = useRef<string | null>(null);
+    const ownPulseRef = useRef<string | null>(null);
+    const pulseFingerprintRef = notApp ? appPulse : ownPulseRef;
+    // Kiriman terakhir yang gagal per ruang. Bila isi yang sama dikirim ulang, nomornya dipakai lagi agar tidak dobel.
+    const failedSendRef = useRef<
+        Record<number, { signature: string; key: string }>
+    >({});
     const nearBottomRef = useRef(true);
     const prevActiveIdRef = useRef<number | null>(null);
     // Banyak file per NOT, dikirim satu per satu supaya progres dan batal kirim jelas.
@@ -339,6 +350,18 @@ export default function TasksIndex() {
     const [locallyReadMsgId, setLocallyReadMsgId] = useState<
         Record<number, number>
     >({});
+    const totalUnread = useMemo(
+        () =>
+            allConversations.reduce((sum, c) => {
+                const lastId =
+                    c.messages.length > 0
+                        ? c.messages[c.messages.length - 1].id
+                        : 0;
+                const readHere = (locallyReadMsgId[c.id] ?? 0) >= lastId;
+                return sum + (readHere ? 0 : c.unread_count);
+            }, 0),
+        [allConversations, locallyReadMsgId],
+    );
     const sendingRef = useRef(false);
     // Persen unggahan saat mengirim file, dan pegangan untuk membatalkannya.
     const [uploadPct, setUploadPct] = useState<number | null>(null);
@@ -511,7 +534,8 @@ export default function TasksIndex() {
             if (
                 checking ||
                 document.visibilityState !== "visible" ||
-                mode === "live" ||
+                ((mode === "live" || mode === "content") &&
+                    document.body.dataset.sidePanel === "open") ||
                 showCreateModal ||
                 showRecap ||
                 lightbox ||
@@ -524,10 +548,18 @@ export default function TasksIndex() {
             }
             checking = true;
             try {
-                const res = await fetch("/update-tim/live-pulse", {
-                    headers: { Accept: "application/json" },
-                    credentials: "same-origin",
-                });
+                const res = await fetch(
+                    `/update-tim/live-pulse${mode === "live" || mode === "content" ? `?mode=${mode}` : ""}`,
+                    {
+                        headers: { Accept: "application/json" },
+                        credentials: "same-origin",
+                    },
+                );
+                if (notApp && res.status === 401) {
+                    // Sesi habis: buka halaman login, lalu kembali ke aplikasi. Ketikan tersimpan di HP.
+                    window.location.assign("/tasks?app=not");
+                    return;
+                }
                 if (!res.ok) return;
                 const data = (await res.json()) as {
                     fingerprint?: string;
@@ -537,12 +569,15 @@ export default function TasksIndex() {
                 if (data.server_clock) {
                     setLiveClockWib(data.server_clock);
                 }
+                const fingerprint = data.fingerprint
+                    ? `${mode}|${data.fingerprint}`
+                    : null;
                 if (
-                    data.fingerprint &&
-                    pulseFingerprintRef.current !== null &&
-                    data.fingerprint !== pulseFingerprintRef.current
+                    fingerprint &&
+                    pulseFingerprintRef.current?.startsWith(`${mode}|`) &&
+                    fingerprint !== pulseFingerprintRef.current
                 ) {
-                    pulseFingerprintRef.current = data.fingerprint;
+                    pulseFingerprintRef.current = fingerprint;
                     router.reload({
                         only: [
                             "globalRoom",
@@ -553,12 +588,14 @@ export default function TasksIndex() {
                             "notes",
                             "notesCount",
                             "schedule",
+                            ...(mode === "live" ? ["hostLive"] : []),
+                            ...(mode === "content" ? ["contentPlanner"] : []),
                         ],
                         showProgress: false,
                         async: true,
                     });
-                } else if (data.fingerprint) {
-                    pulseFingerprintRef.current = data.fingerprint;
+                } else if (fingerprint) {
+                    pulseFingerprintRef.current = fingerprint;
                 }
             } catch {
                 // Abaikan gangguan jaringan sesaat; cek ulang pada siklus berikutnya.
@@ -586,6 +623,8 @@ export default function TasksIndex() {
         guideOpen,
         scheduleEditOpen,
         mode,
+        notApp,
+        pulseFingerprintRef,
     ]);
 
     const currentFiles = useMemo(
@@ -908,6 +947,8 @@ export default function TasksIndex() {
             instructionCategory?: string;
             instructionPriority?: "normal" | "urgent";
             batchKey?: string | null;
+            clientKey: string;
+            signature: string;
         },
         tempIds: number[],
         blobUrls: string[],
@@ -935,6 +976,7 @@ export default function TasksIndex() {
 
         const fd = new FormData();
         fd.append("message", text);
+        fd.append("client_key", `${opts.clientKey}-${index}`);
         if (sendTogether) {
             batch.forEach((f) => fd.append("attachments[]", f));
         } else if (file) {
@@ -970,6 +1012,12 @@ export default function TasksIndex() {
         }));
 
         if (!res.ok) {
+            if (res.status === 0 || res.status >= 500) {
+                failedSendRef.current[taskId] = {
+                    signature: opts.signature,
+                    key: opts.clientKey,
+                };
+            }
             setPendingMessages((prev) => ({
                 ...prev,
                 [taskId]: (prev[taskId] ?? []).filter(
@@ -1030,6 +1078,23 @@ export default function TasksIndex() {
         });
     };
 
+    /** Nomor kiriman. Isi yang sama dengan kiriman gagal terakhir memakai nomor lama, jadi server tidak menyimpannya dua kali. */
+    const sendIdentity = (taskId: number, text: string, files: File[]) => {
+        const signature = JSON.stringify([
+            text,
+            ...files.map((f) => [f.name, f.size, f.lastModified]),
+        ]);
+        const failed = failedSendRef.current[taskId];
+        delete failedSendRef.current[taskId];
+        return {
+            signature,
+            clientKey:
+                failed?.signature === signature
+                    ? failed.key
+                    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`,
+        };
+    };
+
     const sendChatMessage = (e?: React.FormEvent) => {
         if (e) e.preventDefault();
         if (!activeTask) return;
@@ -1040,6 +1105,7 @@ export default function TasksIndex() {
         const queuedFiles = currentFiles;
         const reply = currentReply;
         const opts = {
+            ...sendIdentity(taskId, msg, queuedFiles),
             proof: !activeTask.is_system_room && isProofChecked,
             note: Boolean(isDailyNoteChecked),
             replyToId: reply?.id ?? null,
@@ -1247,7 +1313,11 @@ export default function TasksIndex() {
                         taskId,
                         restFiles,
                         "",
-                        { proof: true, note: false },
+                        {
+                            ...sendIdentity(taskId, "", restFiles),
+                            proof: true,
+                            note: false,
+                        },
                         [],
                         [],
                         1,
@@ -1291,14 +1361,18 @@ export default function TasksIndex() {
 
             <div
                 className={
-                    notApp ? "flex min-h-0 flex-1 flex-col gap-2" : "space-y-2"
+                    notApp
+                        ? "relative flex min-h-0 flex-1 flex-col sm:gap-2"
+                        : "space-y-2"
                 }
             >
-                {/* Bar Navigasi & Aksi Ringkas. Di aplikasi HP disembunyikan saat chat terbuka. */}
+                {/* Bar Navigasi & Aksi Ringkas. Di aplikasi HP digantikan Bottom Navigation Bar pada layar ponsel. */}
                 <div
                     className={`flex-wrap items-center justify-between gap-2 ${
-                        notApp && shownMode === "chat" && mobileChatOpen
-                            ? "hidden lg:flex"
+                        notApp
+                            ? shownMode === "chat" && mobileChatOpen
+                                ? "hidden lg:flex"
+                                : "hidden sm:flex sm:px-3 sm:pt-2 lg:px-0 lg:pt-0"
                             : "flex"
                     }`}
                 >
@@ -1371,19 +1445,6 @@ export default function TasksIndex() {
                         </span>
                         <button
                             type="button"
-                            onClick={() =>
-                                router.reload({
-                                    only: ["tasks", "stats", "pinnedNotes"],
-                                })
-                            }
-                            aria-label="Muat ulang pesan"
-                            title="Muat ulang"
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle bg-surface text-text-muted shadow-xs hover:bg-surface-muted hover:text-text-primary"
-                        >
-                            <RefreshCw className="h-4 w-4" />
-                        </button>
-                        <button
-                            type="button"
                             onClick={() => setShowRecap(true)}
                             title="Ringkasan mingguan: selesai, tertunda, dan keputusan penting"
                             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
@@ -1417,25 +1478,25 @@ export default function TasksIndex() {
                 {notApp && shownMode !== mode ? (
                     <div
                         aria-busy="true"
-                        className="min-h-0 flex-1 space-y-3 overflow-hidden rounded-2xl border border-border-subtle bg-surface p-3 shadow-xs"
+                        className={`min-h-0 flex-1 space-y-3 overflow-hidden p-3 ${boardFrameClass}`}
                     >
                         {[0, 1, 2, 3, 4].map((i) => (
                             <div
                                 key={i}
-                                className="h-16 rounded-xl bg-surface-muted"
+                                className="h-16 animate-pulse rounded-xl bg-surface-muted"
                             />
                         ))}
                     </div>
                 ) : mode === "live" && hostLive ? (
-                    <div className={`flex ${boardHeightClass} flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs`}>
+                    <div className={`flex ${boardHeightClass} flex-col overflow-hidden ${boardFrameClass}`}>
                         <HostLiveBoard data={hostLive} />
                     </div>
                 ) : mode === "content" && contentPlanner ? (
-                    <div className={`flex ${boardHeightClass} flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs`}>
+                    <div className={`flex ${boardHeightClass} flex-col overflow-hidden ${boardFrameClass}`}>
                         <ContentPlannerBoard data={contentPlanner} />
                     </div>
                 ) : mode !== "chat" && schedule ? (
-                    <div className={`flex ${boardHeightClass} flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs`}>
+                    <div className={`flex ${boardHeightClass} flex-col overflow-hidden ${boardFrameClass}`}>
                         <ScheduleBoard
                             schedule={schedule}
                             isOwner={isOwner}
@@ -1448,32 +1509,82 @@ export default function TasksIndex() {
                     </div>
                 ) : (
                     /* Split-Pane WhatsApp Layout */
-                    <div className={`grid ${boardHeightClass} grid-cols-1 overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs lg:grid-cols-12`}>
+                    <div className={`grid ${boardHeightClass} grid-cols-1 overflow-hidden lg:grid-cols-12 ${boardFrameClass}`}>
                         {/* PANEL KIRI: Daftar Obrolan Tugas */}
                         <aside
                             className={`min-h-0 min-w-0 flex-col border-border-subtle bg-surface lg:col-span-4 lg:flex lg:border-r ${
                                 mobileChatOpen ? "hidden" : "flex"
                             }`}
                         >
-                            <div className="space-y-2 border-b border-border-subtle p-3">
-                                <div className="relative">
-                                    <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
-                                    <input
-                                        type="search"
-                                        value={searchText}
-                                        onChange={(e) =>
-                                            setSearchText(e.target.value)
-                                        }
-                                        placeholder={
-                                            isNotesView
-                                                ? "Cari isi Note..."
-                                                : "Cari tugas, staf, atau isi chat..."
-                                        }
-                                        className="h-9 w-full rounded-lg border border-border-subtle bg-surface-muted/70 pr-3 pl-8 text-[13px] outline-none focus:border-navy focus:bg-surface"
-                                    />
+                            <div
+                                className={`space-y-2.5 border-b border-border-subtle ${
+                                    notApp ? "px-3.5 py-2.5 sm:p-3" : "p-3"
+                                }`}
+                            >
+                                <div
+                                    className={
+                                        notApp ? "flex items-center gap-2" : ""
+                                    }
+                                >
+                                    <div className="relative min-w-0 flex-1">
+                                        <Search
+                                            className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-text-muted ${
+                                                notApp
+                                                    ? "left-3.5 h-4 w-4 sm:left-3 sm:h-3.5 sm:w-3.5"
+                                                    : "left-3 h-3.5 w-3.5"
+                                            }`}
+                                        />
+                                        <input
+                                            type="search"
+                                            value={searchText}
+                                            onChange={(e) =>
+                                                setSearchText(e.target.value)
+                                            }
+                                            placeholder={
+                                                isNotesView
+                                                    ? "Cari isi Note..."
+                                                    : "Cari tugas, staf, atau isi chat..."
+                                            }
+                                            className={
+                                                notApp
+                                                    ? "h-10 w-full rounded-full border border-border-subtle/80 bg-surface-muted/80 pr-4 pl-9 text-[13.5px] text-text-primary outline-none transition focus:border-navy focus:bg-surface focus:ring-2 focus:ring-navy/10 sm:h-9 sm:rounded-lg sm:pr-3 sm:pl-8 sm:text-[13px]"
+                                                    : "h-9 w-full rounded-lg border border-border-subtle bg-surface-muted/70 pr-3 pl-8 text-[13px] outline-none focus:border-navy focus:bg-surface"
+                                            }
+                                        />
+                                    </div>
+                                    {notApp && (
+                                        <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setShowRecap(true)
+                                                }
+                                                aria-label="Ringkasan mingguan"
+                                                title="Ringkasan mingguan"
+                                                className="flex h-10 w-10 items-center justify-center rounded-full border border-border-subtle/80 bg-surface text-violet-600 shadow-2xs transition active:scale-95 active:bg-surface-muted"
+                                            >
+                                                <CalendarRange className="h-[18px] w-[18px]" />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={openGuide}
+                                                aria-label="Buka panduan NOT"
+                                                title="Panduan NOT"
+                                                className="flex h-10 w-10 items-center justify-center rounded-full border border-border-subtle/80 bg-surface text-text-muted shadow-2xs transition active:scale-95 active:bg-surface-muted"
+                                            >
+                                                <CircleHelp className="h-[18px] w-[18px]" />
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
 
-                                <div className="flex flex-wrap items-center gap-1.5">
+                                <div
+                                    className={
+                                        notApp
+                                            ? "no-scrollbar flex items-center gap-1.5 overflow-x-auto sm:flex-wrap"
+                                            : "flex flex-wrap items-center gap-1.5"
+                                    }
+                                >
                                     {(
                                         [
                                             {
@@ -1511,9 +1622,13 @@ export default function TasksIndex() {
                                             key={tab.key}
                                             type="button"
                                             onClick={tab.go}
-                                            className={`h-8 rounded-lg px-3 text-xs font-semibold ${
+                                            className={`h-8 shrink-0 px-3 text-xs font-semibold whitespace-nowrap transition ${
+                                                notApp
+                                                    ? "rounded-full sm:rounded-lg"
+                                                    : "rounded-lg"
+                                            } ${
                                                 tab.active
-                                                    ? `${accentBg} text-white`
+                                                    ? `${accentBg} text-white shadow-2xs`
                                                     : "bg-surface-muted text-text-muted hover:text-text-primary"
                                             }`}
                                         >
@@ -1531,9 +1646,13 @@ export default function TasksIndex() {
                                                 date: "all",
                                             })
                                         }
-                                        className={`inline-flex h-8 items-center gap-1 rounded-lg px-3 text-xs font-semibold ${
+                                        className={`inline-flex h-8 shrink-0 items-center gap-1 px-3 text-xs font-semibold whitespace-nowrap transition ${
+                                            notApp
+                                                ? "rounded-full sm:rounded-lg"
+                                                : "rounded-lg"
+                                        } ${
                                             isNotesView
-                                                ? "bg-amber-500 text-white"
+                                                ? "bg-amber-500 text-white shadow-2xs"
                                                 : "bg-amber-50 text-amber-900 hover:bg-amber-100"
                                         }`}
                                     >
@@ -1561,7 +1680,11 @@ export default function TasksIndex() {
                                                             false,
                                                         );
                                                     }}
-                                                    className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs font-semibold ${
+                                                    className={`inline-flex h-8 shrink-0 items-center gap-1 border px-2.5 text-xs font-semibold whitespace-nowrap ${
+                                                        notApp
+                                                            ? "rounded-full sm:rounded-lg"
+                                                            : "rounded-lg"
+                                                    } ${
                                                         selectTasksMode
                                                             ? "border-rose-300 bg-rose-50 text-rose-700"
                                                             : "border-border-subtle bg-surface text-text-muted hover:text-text-primary"
@@ -1582,7 +1705,11 @@ export default function TasksIndex() {
                                                     setShowFilters((v) => !v)
                                                 }
                                                 aria-expanded={showFilters}
-                                                className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold ${
+                                                className={`inline-flex h-8 shrink-0 items-center gap-1 border px-2.5 text-xs font-semibold whitespace-nowrap ${
+                                                    notApp
+                                                        ? "rounded-full sm:rounded-lg"
+                                                        : "rounded-lg"
+                                                } ${
                                                     showFilters ||
                                                     activeFilterCount > 0
                                                         ? "border-navy/30 bg-indigo-50 text-navy"
@@ -1822,7 +1949,9 @@ export default function TasksIndex() {
 
                             <div
                                 ref={leftListRef}
-                                className="min-h-0 flex-1 divide-y divide-border-subtle overflow-y-auto"
+                                className={`min-h-0 flex-1 divide-y divide-border-subtle/80 overflow-y-auto ${
+                                    notApp ? "pb-20 sm:pb-0" : ""
+                                }`}
                             >
                                 {isNotesView ? (
                                     <NotesFeed
@@ -2498,17 +2627,17 @@ export default function TasksIndex() {
                             ) : (
                                 <>
                                     {/* Header Chat */}
-                                    <header className="flex items-center justify-between gap-2 border-b border-border-subtle bg-surface px-3 py-2.5 sm:px-4">
-                                        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                                    <header className="z-10 flex items-center justify-between gap-2 border-b border-border-subtle bg-surface px-3 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-4">
+                                        <div className="flex min-w-0 flex-1 items-center gap-2">
                                             <button
                                                 type="button"
                                                 onClick={() =>
                                                     setMobileChatOpen(false)
                                                 }
                                                 aria-label="Kembali ke daftar tugas"
-                                                className="rounded-xl border border-border-subtle p-1.5 text-text-primary hover:bg-surface-muted lg:hidden"
+                                                className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-text-primary transition hover:bg-surface-muted active:bg-surface-muted lg:hidden"
                                             >
-                                                <ArrowLeft className="h-4 w-4" />
+                                                <ArrowLeft className="h-5 w-5" />
                                             </button>
 
                                             <RolePersonAvatar
@@ -2680,10 +2809,12 @@ export default function TasksIndex() {
                                                         liveClockWib ||
                                                         "Sinkronisasi real-time WIB aktif"
                                                     }
-                                                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-800"
+                                                    className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-emerald-200/80 bg-emerald-50 text-[11px] font-semibold text-emerald-800 sm:h-8 sm:w-auto sm:gap-1.5 sm:rounded-lg sm:px-2.5"
                                                 >
                                                     <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-                                                    Live WIB
+                                                    <span className="hidden sm:inline">
+                                                        Live WIB
+                                                    </span>
                                                 </span>
                                             ) : !isOwner &&
                                               !activeTask.can_act ? (
@@ -4317,7 +4448,11 @@ export default function TasksIndex() {
 
                                     <form
                                         onSubmit={sendChatMessage}
-                                        className="flex flex-col gap-2 border-t border-border-subtle bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3"
+                                        className={
+                                            notApp
+                                                ? "flex flex-row items-end gap-1.5 border-t border-border-subtle/80 bg-surface px-2.5 pt-2 pb-[max(env(safe-area-inset-bottom),0.55rem)] sm:gap-2 sm:p-3"
+                                                : "flex flex-col gap-2 border-t border-border-subtle bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3"
+                                        }
                                     >
                                         <input
                                             ref={fileInputRef}
@@ -4333,7 +4468,13 @@ export default function TasksIndex() {
                                             }
                                         />
 
-                                        <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
+                                        <div
+                                            className={
+                                                notApp
+                                                    ? "flex shrink-0 items-center gap-1 sm:gap-1.5"
+                                                    : "flex flex-wrap items-center gap-1.5 sm:shrink-0"
+                                            }
+                                        >
                                             <button
                                                 type="button"
                                                 onClick={() =>
@@ -4341,10 +4482,16 @@ export default function TasksIndex() {
                                                 }
                                                 title="Buka Kamera Live"
                                                 aria-label="Kamera Live"
-                                                className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-teal-200 bg-teal-50/80 px-2.5 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 sm:h-[38px]"
+                                                className={
+                                                    notApp
+                                                        ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-50 text-teal-700 transition active:scale-95 hover:bg-teal-100 sm:h-[38px] sm:w-auto sm:gap-1 sm:rounded-xl sm:border sm:border-teal-200 sm:px-2.5 sm:text-[11px] sm:font-semibold sm:text-teal-800"
+                                                        : "inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-teal-200 bg-teal-50/80 px-2.5 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 sm:h-[38px]"
+                                                }
                                             >
-                                                <Camera className="h-3.5 w-3.5" />
-                                                <span>Kamera</span>
+                                                <Camera className={notApp ? "h-[18px] w-[18px] sm:h-3.5 sm:w-3.5" : "h-3.5 w-3.5"} />
+                                                <span className={notApp ? "hidden sm:inline" : ""}>
+                                                    Kamera
+                                                </span>
                                             </button>
 
                                             <button
@@ -4354,10 +4501,16 @@ export default function TasksIndex() {
                                                 }
                                                 title="Lampirkan banyak foto, video, atau dokumen sekaligus (maks. 20 file)"
                                                 aria-label="Lampirkan Foto atau Video"
-                                                className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
+                                                className={
+                                                    notApp
+                                                        ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-muted/80 text-text-primary transition active:scale-95 hover:text-navy sm:h-[38px] sm:w-auto sm:gap-1 sm:rounded-xl sm:border sm:border-border-subtle sm:px-2.5 sm:text-[11px] sm:font-semibold"
+                                                        : "inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
+                                                }
                                             >
-                                                <Paperclip className="h-3.5 w-3.5" />
-                                                <span>Foto / Video</span>
+                                                <Paperclip className={notApp ? "h-[18px] w-[18px] sm:h-3.5 sm:w-3.5" : "h-3.5 w-3.5"} />
+                                                <span className={notApp ? "hidden sm:inline" : ""}>
+                                                    Foto / Video
+                                                </span>
                                             </button>
 
                                             <button
@@ -4390,21 +4543,32 @@ export default function TasksIndex() {
                                                         ? "Jadikan NOT / Note penting (masuk bagian NOT)"
                                                         : "Simpan pesan ini ke tab Note"
                                                 }
+                                                aria-label={
+                                                    activeTask.is_system_room
+                                                        ? "Tandai sebagai NOT"
+                                                        : "Tandai sebagai Note"
+                                                }
                                                 aria-pressed={
                                                     isDailyNoteChecked ||
                                                     (activeTask.is_system_room &&
                                                         permScope !== "none")
                                                 }
-                                                className={`inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold sm:h-[38px] ${
+                                                className={`${
+                                                    notApp
+                                                        ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 sm:h-[38px] sm:w-auto sm:gap-1 sm:rounded-xl sm:border sm:px-2.5 sm:text-[11px] sm:font-semibold"
+                                                        : "inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold sm:h-[38px]"
+                                                } ${
                                                     isDailyNoteChecked ||
                                                     (activeTask.is_system_room &&
                                                         permScope !== "none")
-                                                        ? "border-amber-400 bg-amber-50 text-amber-900"
-                                                        : "border-border-subtle bg-surface-muted/60 text-text-muted hover:text-text-primary"
+                                                        ? "border-amber-400 bg-amber-100 text-amber-900 ring-1 ring-amber-300 sm:bg-amber-50 sm:ring-0"
+                                                        : notApp
+                                                          ? "bg-surface-muted/80 text-text-muted hover:text-text-primary sm:border-border-subtle"
+                                                          : "border-border-subtle bg-surface-muted/60 text-text-muted hover:text-text-primary"
                                                 }`}
                                             >
-                                                <StickyNote className="h-3.5 w-3.5" />
-                                                <span>
+                                                <StickyNote className={notApp ? "h-[18px] w-[18px] sm:h-3.5 sm:w-3.5" : "h-3.5 w-3.5"} />
+                                                <span className={notApp ? "hidden sm:inline" : ""}>
                                                     {activeTask.is_system_room
                                                         ? "NOT"
                                                         : "Note"}
@@ -4452,10 +4616,10 @@ export default function TasksIndex() {
                                                           ? "Tulis catatan penting, akan tersimpan di Note..."
                                                           : "Ketik pesan, tempel link video, atau seret file..."
                                                 }
-                                                className={`max-h-28 min-h-[38px] min-w-0 flex-1 resize-none rounded-2xl border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-text-primary outline-none focus:border-navy focus:bg-surface ${
+                                                className={`max-h-28 min-w-0 flex-1 resize-none border border-border-subtle bg-surface-muted/70 px-3.5 py-2 text-text-primary outline-none transition focus:border-navy focus:bg-surface ${
                                                     notApp
-                                                        ? "text-base leading-5"
-                                                        : "text-xs"
+                                                        ? "min-h-[40px] rounded-[22px] text-[15px] leading-5 sm:min-h-[38px] sm:rounded-2xl sm:text-base"
+                                                        : "min-h-[38px] rounded-2xl text-xs"
                                                 }`}
                                             />
 
@@ -4465,10 +4629,17 @@ export default function TasksIndex() {
                                                     !currentDraft.trim() &&
                                                     currentFiles.length === 0
                                                 }
-                                                className={`inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-2xl px-3.5 text-xs font-semibold text-white disabled:opacity-50 sm:px-4 ${accentBg}`}
+                                                aria-label="Kirim pesan"
+                                                className={`inline-flex shrink-0 items-center justify-center font-semibold text-white transition active:scale-95 disabled:opacity-45 ${
+                                                    notApp
+                                                        ? "h-10 w-10 rounded-full shadow-xs sm:h-[38px] sm:w-auto sm:gap-1.5 sm:rounded-2xl sm:px-4 sm:text-xs"
+                                                        : "h-[38px] gap-1.5 rounded-2xl px-3.5 text-xs sm:px-4"
+                                                } ${accentBg}`}
                                             >
-                                                <Send className="h-3.5 w-3.5" />
-                                                <span>Kirim</span>
+                                                <Send className={notApp ? "h-4 w-4 sm:h-3.5 sm:w-3.5" : "h-3.5 w-3.5"} />
+                                                <span className={notApp ? "hidden sm:inline" : ""}>
+                                                    Kirim
+                                                </span>
                                             </button>
                                         </div>
                                     </form>
@@ -4476,6 +4647,101 @@ export default function TasksIndex() {
                             )}
                         </section>
                     </div>
+                )}
+
+                {notApp &&
+                    !(shownMode === "chat" && mobileChatOpen) &&
+                    (shownMode === "chat" ||
+                        shownMode === "week" ||
+                        shownMode === "timeline") &&
+                    (isOwner || canCreateNote) && (
+                        <button
+                            type="button"
+                            onClick={() => setShowCreateModal(true)}
+                            aria-label={isOwner ? "Buat tugas" : "Buat NOT"}
+                            title={isOwner ? "Buat tugas" : "Buat NOT"}
+                            className={`fixed right-4 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] z-30 flex h-14 w-14 items-center justify-center rounded-2xl text-white shadow-[0_10px_28px_-6px_rgba(12,21,74,0.55)] ring-1 ring-white/20 transition active:scale-95 sm:hidden ${accentBg}`}
+                        >
+                            <Plus className="h-6 w-6 stroke-[2.5]" />
+                        </button>
+                    )}
+
+                {notApp && !(shownMode === "chat" && mobileChatOpen) && (
+                    <nav
+                        aria-label="Navigasi utama NOT Junso"
+                        className="z-30 grid shrink-0 grid-cols-5 border-t border-border-subtle/80 bg-surface/95 px-1 pt-1.5 pb-[max(env(safe-area-inset-bottom),0.5rem)] shadow-[0_-4px_20px_-8px_rgba(15,23,42,0.12)] backdrop-blur-md sm:hidden"
+                    >
+                        {(
+                            [
+                                { v: "chat", l: "Chat", icon: MessagesSquare },
+                                { v: "week", l: "Minggu", icon: CalendarDays },
+                                {
+                                    v: "timeline",
+                                    l: "Timeline",
+                                    icon: ChartGantt,
+                                },
+                                { v: "live", l: "Live", icon: Radio },
+                                {
+                                    v: "content",
+                                    l: "Konten",
+                                    icon: Clapperboard,
+                                },
+                            ] as const
+                        ).map((item) => {
+                            const Icon = item.icon;
+                            const active = shownMode === item.v;
+                            return (
+                                <button
+                                    key={item.v}
+                                    type="button"
+                                    onClick={() => switchMode(item.v)}
+                                    aria-current={active ? "page" : undefined}
+                                    className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 transition active:scale-95 ${
+                                        active
+                                            ? isOwner
+                                                ? "text-navy"
+                                                : "text-teal-700"
+                                            : "text-text-muted"
+                                    }`}
+                                >
+                                    <span
+                                        className={`relative flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
+                                            active
+                                                ? isOwner
+                                                    ? "bg-indigo-100/90"
+                                                    : "bg-teal-100/90"
+                                                : ""
+                                        }`}
+                                    >
+                                        <Icon
+                                            className={`h-[19px] w-[19px] ${
+                                                active
+                                                    ? "stroke-[2.25]"
+                                                    : "stroke-[1.9]"
+                                            }`}
+                                        />
+                                        {item.v === "chat" &&
+                                            totalUnread > 0 && (
+                                                <span className="absolute -top-0.5 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white tabular-nums ring-2 ring-surface">
+                                                    {totalUnread > 99
+                                                        ? "99+"
+                                                        : totalUnread}
+                                                </span>
+                                            )}
+                                    </span>
+                                    <span
+                                        className={`text-[10.5px] leading-tight ${
+                                            active
+                                                ? "font-bold"
+                                                : "font-medium"
+                                        }`}
+                                    >
+                                        {item.l}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </nav>
                 )}
             </div>
 

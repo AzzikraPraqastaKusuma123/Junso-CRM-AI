@@ -207,9 +207,15 @@ class AuthController extends Controller
             $this->recordAudit($request, $user->id, $user->email, $user->userRole()->value, 'logout', 'Logout manual');
         }
 
-        Auth::logout();
+        // Hanya perangkat ini yang keluar. Perangkat lain tetap masuk, jadi tidak perlu login ulang di sana.
+        // Mengeluarkan semua perangkat tersedia di Profil Akun.
+        Auth::logoutCurrentDevice();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+        if ($request->boolean('not_app')) {
+            // Keluar dari aplikasi HP NOT Junso: login berikutnya kembali ke aplikasi.
+            $request->session()->put('url.intended', url('/not-app'));
+        }
 
         return redirect()->route('login');
     }

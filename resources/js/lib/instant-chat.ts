@@ -21,15 +21,18 @@ export type InstantPostResult = {
     error?: string;
 };
 
-/** Ambil token CSRF dari meta tag Laravel atau cookie XSRF-TOKEN. */
-export function getCsrfToken(): string {
-    if (typeof document === "undefined") return "";
+/**
+ * Header CSRF. Cookie XSRF-TOKEN didahulukan karena selalu diperbarui server,
+ * sedangkan meta tag masih berisi token lama setelah login tanpa muat ulang halaman.
+ */
+export function csrfHeaders(): Record<string, string> {
+    if (typeof document === "undefined") return {};
+    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+    if (match) return { "X-XSRF-TOKEN": decodeURIComponent(match[1]) };
     const meta = document
         .querySelector('meta[name="csrf-token"]')
         ?.getAttribute("content");
-    if (meta) return meta;
-    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
-    return match ? decodeURIComponent(match[1]) : "";
+    return meta ? { "X-CSRF-TOKEN": meta } : {};
 }
 
 /** Kirim pesan/form via fetch JSON tanpa memicu layar loading global Inertia. */
@@ -38,14 +41,13 @@ export async function postInstantFormData(
     body: FormData,
 ): Promise<InstantPostResult> {
     try {
-        const csrf = getCsrfToken();
         const res = await fetch(url, {
             method: "POST",
             credentials: "same-origin",
             headers: {
                 Accept: "application/json",
                 "X-Requested-With": "XMLHttpRequest",
-                ...(csrf ? { "X-CSRF-TOKEN": csrf } : {}),
+                ...csrfHeaders(),
             },
             body,
         });
@@ -65,7 +67,7 @@ export async function postInstantFormData(
                     error: "Ukuran file melebihi batas server.",
                 };
             }
-            if (res.status === 419) {
+            if (res.status === 401 || res.status === 419) {
                 return {
                     ok: false,
                     status: res.status,

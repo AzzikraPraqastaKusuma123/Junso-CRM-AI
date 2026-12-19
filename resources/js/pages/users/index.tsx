@@ -162,6 +162,12 @@ export default function UsersIndex() {
         });
     };
 
+    const openResetModal = (u: UserRow) => {
+        resetForm.reset();
+        resetForm.clearErrors();
+        setResetTarget(u);
+    };
+
     const submitReset = (e: React.FormEvent) => {
         e.preventDefault();
         if (!resetTarget) return;
@@ -804,7 +810,7 @@ export default function UsersIndex() {
                                         </button>
                                         <button
                                             type="button"
-                                            onClick={() => setResetTarget(u)}
+                                            onClick={() => openResetModal(u)}
                                             className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-navy"
                                         >
                                             Reset Sandi
@@ -1009,7 +1015,7 @@ export default function UsersIndex() {
                                                     <button
                                                         type="button"
                                                         onClick={() =>
-                                                            setResetTarget(u)
+                                                            openResetModal(u)
                                                         }
                                                         className="rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-semibold text-navy hover:border-navy"
                                                     >
@@ -1076,7 +1082,7 @@ export default function UsersIndex() {
                         canManage={canManageUsers}
                         onReset={(userId) => {
                             const target = users.find((u) => u.id === userId);
-                            if (target) setResetTarget(target);
+                            if (target) openResetModal(target);
                         }}
                     />
                 )}
@@ -1301,6 +1307,14 @@ export default function UsersIndex() {
                                     }
                                     className="w-full rounded-xl border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
                                 />
+                                {resetForm.data.password_confirmation.length >
+                                    0 &&
+                                    resetForm.data.password_confirmation !==
+                                        resetForm.data.password && (
+                                        <p className="mt-1 text-[11px] font-semibold text-rose-700">
+                                            Konfirmasi kata sandi tidak cocok.
+                                        </p>
+                                    )}
                             </div>
 
                             {(resetTarget.role === "administrator" ||

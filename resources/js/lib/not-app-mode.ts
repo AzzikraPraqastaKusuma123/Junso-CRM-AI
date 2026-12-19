@@ -12,6 +12,15 @@ export function isNotAppMode(): boolean {
     if (typeof window === "undefined") {
         return false;
     }
+    // Mode aplikasi HP NOT Junso hanya aktif di APK Android NOT Junso, bukan di web browser.
+    if (!navigator.userAgent.includes("JunsoNotAndroid")) {
+        try {
+            window.sessionStorage.removeItem(KEY);
+        } catch {
+            // Abaikan: penyimpanan sesi browser tidak tersedia.
+        }
+        return false;
+    }
     try {
         const params = new URLSearchParams(window.location.search);
         if (params.get("app") === "not") {

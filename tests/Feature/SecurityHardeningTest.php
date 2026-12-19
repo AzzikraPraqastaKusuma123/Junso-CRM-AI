@@ -170,6 +170,22 @@ class SecurityHardeningTest extends TestCase
             'password_confirmation' => 'OwnerBaru#2026',
         ])->assertSessionHasErrors('current_admin_password');
 
+        // Dengan konfirmasi sandi Admin, reset Owner & reset sandi Admin sendiri berhasil dan sesi Admin tetap aktif.
+        $this->actingAs($admin)->post("/users/{$owner->id}/reset-password", [
+            'password' => 'OwnerBaru#2026',
+            'password_confirmation' => 'OwnerBaru#2026',
+            'current_admin_password' => 'KunciUtama#2026!',
+        ])->assertSessionHasNoErrors();
+        $this->assertTrue(Hash::check('OwnerBaru#2026', (string) $owner->fresh()->password));
+
+        $this->actingAs($admin)->post("/users/{$admin->id}/reset-password", [
+            'password' => 'KunciCadangan#99!',
+            'password_confirmation' => 'KunciCadangan#99!',
+            'current_admin_password' => 'KunciUtama#2026!',
+        ])->assertSessionHasNoErrors();
+        $this->assertTrue(Hash::check('KunciCadangan#99!', (string) $admin->fresh()->password));
+        $this->actingAs($admin->fresh())->get('/users')->assertOk();
+
         $this->actingAs($admin)->patch("/users/{$staff->id}", [
             'name' => $staff->name,
             'role' => 'administrator',

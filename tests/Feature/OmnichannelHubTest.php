@@ -1361,9 +1361,11 @@ class OmnichannelHubTest extends TestCase
 
         // Menghapus tugas membersihkan file lampiran dari disk
         $savedPath = $proofMsg->attachment_path;
+        $this->actingAs($owner)->delete("/tasks/{$task->id}")->assertRedirect();
+        Storage::disk('local')->assertMissing($savedPath);
+
         $guideSavedPath = $openingMessage->attachment_path;
         $this->actingAs($owner)->delete("/tasks/{$directRoom->id}")->assertRedirect();
-        Storage::disk('local')->assertMissing($savedPath);
         Storage::disk('local')->assertMissing($guideSavedPath);
     }
 

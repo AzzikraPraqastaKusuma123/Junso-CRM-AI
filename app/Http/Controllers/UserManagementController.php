@@ -10,9 +10,11 @@ use App\Models\PasswordHelpRequest;
 use App\Models\User;
 use App\Models\UserPermission;
 use App\Support\PasswordPolicy;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -323,8 +325,12 @@ class UserManagementController extends Controller
             'password' => $validated['password'],
             'password_changed_at' => now(),
         ])->save();
-        // Sandi direset Admin: semua perangkat akun ini wajib login ulang.
-        $this->signOutSessions($user, null);
+        $isSelf = $user->id === $request->user()?->id;
+        // Sandi direset Admin: perangkat lain akun ini wajib login ulang (sesi Admin yang sedang aktif tetap dipertahankan).
+        $this->signOutSessions($user, $isSelf ? $request->session()->getId() : null);
+        if ($isSelf) {
+            $this->keepThisDeviceRemembered($request, $user);
+        }
 
         $this->recordSecurityAudit(
             $request,
@@ -501,6 +507,7 @@ class UserManagementController extends Controller
         /** @var User $user */
         $user = $request->user();
         $this->signOutSessions($user, $request->session()->getId());
+        $this->keepThisDeviceRemembered($request, $user);
         $this->recordSecurityAudit($request, $user, 'sessions_revoked', 'Pengguna mengeluarkan semua perangkat lain');
 
         return back()->with('success', 'Semua perangkat lain berhasil dikeluarkan. Hanya perangkat ini yang tetap aktif.');
@@ -590,6 +597,7 @@ class UserManagementController extends Controller
         ])->save();
         // Perangkat lain (mis. yang mungkin dipakai penyusup) langsung keluar; perangkat ini tetap login.
         $this->signOutSessions($user, $request->session()->getId());
+        $this->keepThisDeviceRemembered($request, $user);
 
         LoginAuditLog::query()->create([
             'user_id' => $user->id,
@@ -630,6 +638,17 @@ class UserManagementController extends Controller
             'note' => Str::limit($note, 250, ''),
             'created_at' => now(),
         ]);
+    }
+
+    /**
+     * Setelah remember-token diganti, perangkat ini tetap diingat bila tadinya memilih "Tetap masuk di perangkat ini".
+     */
+    private function keepThisDeviceRemembered(Request $request, User $user): void
+    {
+        $guard = Auth::guard('web');
+        if ($guard instanceof SessionGuard && $request->cookies->has($guard->getRecallerName())) {
+            $guard->login($user, remember: true);
+        }
     }
 
     /**

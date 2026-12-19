@@ -13,6 +13,8 @@ use App\Services\Push\NotPushNotifier;
 use App\Services\Push\WebPushService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -400,5 +402,84 @@ class NotAppTest extends TestCase
 
         $this->assertCount(13, $this->pushed);
         $this->assertSame(13, PushSubscription::query()->whereNotNull('last_sent_at')->count());
+    }
+
+    public function test_resending_after_a_lost_connection_never_duplicates_the_message(): void
+    {
+        $room = $this->teamTask();
+        $send = fn (User $user, string $key, array $extra = []) => $this->actingAs($user)
+            ->post("/tasks/{$room->id}/messages", ['message' => 'Stok aman', 'client_key' => $key, ...$extra], ['Accept' => 'application/json'])
+            ->assertOk()->json('messages.*.id');
+
+        $first = $send($this->owner, 'kiriman-001-0', ['attachment' => UploadedFile::fake()->image('rak.jpg')]);
+        $this->assertCount(1, $first);
+        $this->assertSame($first, $send($this->owner, 'kiriman-001-0', ['attachment' => UploadedFile::fake()->image('rak.jpg')]));
+        $this->assertSame(1, $room->messages()->count());
+
+        // Pesan baru dengan isi sama, dan orang lain, tetap tersimpan sendiri.
+        $this->assertNotSame($first, $send($this->owner, 'kiriman-002-0'));
+        $this->assertNotSame($first, $send($this->budi, 'kiriman-001-0'));
+        $this->assertSame(3, $room->messages()->count());
+    }
+
+    public function test_schedule_for_one_person_is_not_turned_into_a_personal_chat(): void
+    {
+        $today = now('Asia/Jakarta')->toDateString();
+        $this->actingAs($this->owner)->post('/tasks/schedule', [
+            'title' => 'Foto katalog', 'description' => 'Bawa lampu', 'start_date' => $today,
+            'start_time' => '09:00', 'due_time' => '10:00', 'recipient_ids' => [$this->budi->id],
+        ])->assertSessionHasNoErrors();
+        $schedule = DailyTask::query()->where('title', 'Foto katalog')->firstOrFail();
+
+        $this->actingAs($this->owner)->post('/tasks', ['description' => 'Halo Budi', 'recipient_ids' => [$this->budi->id]])->assertSessionHasNoErrors();
+        $this->actingAs($this->budi)->post('/tasks', ['description' => 'Halo bu', 'recipient_ids' => [$this->owner->id]])->assertSessionHasNoErrors();
+
+        $schedule->refresh();
+        $this->assertSame(['Foto katalog', 'Bawa lampu', DailyTask::KIND_TASK], [$schedule->title, $schedule->description, $schedule->room_kind]);
+        $direct = DailyTask::query()->where('room_kind', DailyTask::KIND_DIRECT)->get();
+        $this->assertCount(1, $direct);
+        $this->assertSame(2, $direct->first()->messages()->count());
+    }
+
+    public function test_live_and_content_tabs_notice_schedule_changes_from_others(): void
+    {
+        $pulse = fn (string $mode = '') => $this->actingAs($this->budi)->getJson('/update-tim/live-pulse'.($mode !== '' ? "?mode={$mode}" : ''))->assertOk()->json('fingerprint');
+        [$chat, $live, $content] = [$pulse(), $pulse('live'), $pulse('content')];
+
+        $this->actingAs($this->owner)->post('/tasks/host-live/crews', ['name' => 'Kru A', 'role' => 'host'])->assertSessionHasNoErrors();
+        $this->assertNotSame($live, $pulse('live'));
+        $this->assertSame($content, $pulse('content'));
+
+        $this->actingAs($this->owner)->post('/tasks/content-planner/items', ['title' => 'Konten A'])->assertSessionHasNoErrors();
+        $this->assertNotSame($content, $pulse('content'));
+        $this->assertSame($chat, $pulse());
+    }
+
+    public function test_logout_on_one_phone_keeps_other_devices_signed_in_and_returns_to_the_app(): void
+    {
+        $this->budi->forceFill(['remember_token' => 'token-perangkat-lain'])->save();
+        $this->actingAs($this->budi)->post('/logout', ['not_app' => true])->assertRedirect(route('login'));
+        $this->assertGuest();
+        $this->assertSame('token-perangkat-lain', $this->budi->fresh()->remember_token);
+
+        $code = app(CaptchaService::class)->issue($this->app['session.store'], 5, 'gambar-notapp-0000003');
+        $this->post('/login', [
+            'email' => $this->budi->email, 'password' => 'Rahasia1234', 'remember' => true,
+            'captcha' => $code, 'captcha_id' => 'gambar-notapp-0000003',
+        ])->assertRedirect(url('/not-app'))->assertCookie(Auth::guard('web')->getRecallerName());
+    }
+
+    public function test_changing_password_signs_out_other_devices_but_remembers_this_one(): void
+    {
+        $recaller = Auth::guard('web')->getRecallerName();
+        $this->budi->forceFill(['remember_token' => 'token-lama'])->save();
+        $payload = ['current_password' => 'Rahasia1234', 'password' => 'SandiBaru#4821', 'password_confirmation' => 'SandiBaru#4821'];
+
+        $response = $this->actingAs($this->budi)->withCookie($recaller, 'apa-saja')->put('/account/password', $payload)
+            ->assertSessionHasNoErrors()->assertCookie($recaller);
+
+        $fresh = $this->budi->fresh();
+        $this->assertNotSame('token-lama', $fresh->remember_token);
+        $this->assertStringContainsString($fresh->remember_token, $response->getCookie($recaller)->getValue());
     }
 }

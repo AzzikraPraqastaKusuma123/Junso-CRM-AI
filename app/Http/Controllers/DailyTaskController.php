@@ -7,9 +7,12 @@ use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\UserRole;
 use App\Models\ActivityEvent;
+use App\Models\ContentPlannerItem;
+use App\Models\ContentPlannerLog;
 use App\Models\DailyTask;
 use App\Models\DailyTaskMessage;
 use App\Models\DailyTaskRead;
+use App\Models\LiveScheduleLog;
 use App\Models\User;
 use App\Models\WeeklyRecap;
 use App\Services\ActivityService;
@@ -23,6 +26,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -861,6 +865,13 @@ class DailyTaskController extends Controller
             $latestUpdated = (string) ($taskAgg->max_upd ?? '');
             $fingerprint = "{$latestMsgId}:{$msgCount}:{$tasksCount}:{$latestUpdated}";
         }
+
+        // Tab Jadwal Live dan Jadwal Konten ikut tahu saat orang lain mengubah jadwal.
+        $fingerprint .= match ($request->query('mode')) {
+            'live' => ':live-' . LiveScheduleLog::query()->max('id'),
+            'content' => ':content-' . ContentPlannerLog::query()->max('id') . '-' . ContentPlannerItem::query()->max('updated_at'),
+            default => '',
+        };
 
         $nowWib = now(self::TZ);
 
@@ -2042,6 +2053,33 @@ class DailyTaskController extends Controller
 
     private function appendMessageToTask(Request $request, User $user, DailyTask $dailyTask, bool $allowAdmin): RedirectResponse|JsonResponse
     {
+        $sendKey = $this->messageSendKey($request, $user, $dailyTask);
+        if ($sendKey === null) {
+            return $this->appendMessageOnce($request, $user, $dailyTask, $allowAdmin);
+        }
+
+        // Kirim ulang setelah koneksi putus: bila pesan ini ternyata sudah tersimpan, kembalikan yang itu.
+        return Cache::lock("{$sendKey}:lock", 120)->block(20, function () use ($request, $user, $dailyTask, $allowAdmin, $sendKey): RedirectResponse|JsonResponse {
+            $sentIds = Cache::get($sendKey);
+
+            return is_array($sentIds) && $request->expectsJson()
+                ? $this->sentMessagesResponse($user, $dailyTask, $allowAdmin, $sentIds, null, 'Pesan berhasil dikirim.')
+                : $this->appendMessageOnce($request, $user, $dailyTask, $allowAdmin);
+        });
+    }
+
+    /** Nomor kiriman dari browser, supaya satu pesan yang dikirim ulang tidak tersimpan dua kali. */
+    private function messageSendKey(Request $request, User $user, DailyTask $dailyTask): ?string
+    {
+        $key = $request->input('client_key');
+
+        return is_string($key) && preg_match('/^[A-Za-z0-9-]{8,64}$/', $key) === 1
+            ? "not_send:{$user->id}:{$dailyTask->id}:{$key}"
+            : null;
+    }
+
+    private function appendMessageOnce(Request $request, User $user, DailyTask $dailyTask, bool $allowAdmin): RedirectResponse|JsonResponse
+    {
         if ($allowAdmin) {
             abort_unless(
                 ($dailyTask->is_system_room || $dailyTask->room_kind === DailyTask::KIND_GROUP)
@@ -2183,6 +2221,12 @@ class DailyTaskController extends Controller
             }
         }
 
+        $createdIds = array_map(fn(DailyTaskMessage $m): int => $m->id, $createdMessages);
+        $sendKey = $this->messageSendKey($request, $user, $dailyTask);
+        if ($sendKey !== null) {
+            Cache::put($sendKey, $createdIds, now()->addDay());
+        }
+
         if ($lastMsgId !== null) {
             $this->markTaskReadForUser($dailyTask, $user->id, $lastMsgId);
         }
@@ -2221,29 +2265,35 @@ class DailyTaskController extends Controller
         }
 
         if ($request->expectsJson()) {
-            $isOp = $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan);
-            $loaded = DailyTaskMessage::query()
-                ->with([
-                    'sender:id,name,role,is_active,avatar_path,avatar_preset,updated_at',
-                    'replyTo.sender:id,name',
-                    'decisionMarker:id,name',
-                ])
-                ->whereIn('id', array_map(fn(DailyTaskMessage $m): int => $m->id, $createdMessages))
-                ->orderBy('id')
-                ->get();
-
-            return response()->json([
-                'ok' => true,
-                'task_id' => $dailyTask->id,
-                'routed_task_id' => $routedTask?->id,
-                'messages' => $loaded->map(
-                    fn(DailyTaskMessage $m): array => $this->presentMessage($m, $user, $dailyTask, $isSystemRoom || $allowAdmin, $isOp)
-                )->values()->all(),
-                'flash_success' => $successText,
-            ]);
+            return $this->sentMessagesResponse($user, $dailyTask, $allowAdmin, $createdIds, $routedTask?->id, $successText);
         }
 
         return back()->with('success', $successText);
+    }
+
+    /** @param  list<int>  $messageIds */
+    private function sentMessagesResponse(User $user, DailyTask $dailyTask, bool $allowAdmin, array $messageIds, ?int $routedTaskId, string $successText): JsonResponse
+    {
+        $isOp = $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan);
+        $loaded = DailyTaskMessage::query()
+            ->with([
+                'sender:id,name,role,is_active,avatar_path,avatar_preset,updated_at',
+                'replyTo.sender:id,name',
+                'decisionMarker:id,name',
+            ])
+            ->whereIn('id', $messageIds)
+            ->orderBy('id')
+            ->get();
+
+        return response()->json([
+            'ok' => true,
+            'task_id' => $dailyTask->id,
+            'routed_task_id' => $routedTaskId,
+            'messages' => $loaded->map(
+                fn(DailyTaskMessage $m): array => $this->presentMessage($m, $user, $dailyTask, $dailyTask->is_system_room || $allowAdmin, $isOp)
+            )->values()->all(),
+            'flash_success' => $successText,
+        ]);
     }
 
     private function streamAttachmentResponse(Request $request, DailyTask $dailyTask, DailyTaskMessage $message): BinaryFileResponse

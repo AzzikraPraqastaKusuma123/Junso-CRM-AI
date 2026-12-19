@@ -8,6 +8,7 @@ use App\Models\DailyTaskMessage;
 use App\Models\DailyTaskRead;
 use App\Models\PushSubscription;
 use App\Models\User;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -78,7 +79,7 @@ class NotPushNotifier
         $sent = 0;
         // Notifikasi tidak boleh pernah mengganggu kirim chat, termasuk saat tabel atau koneksi bermasalah.
         try {
-            if (! PushSubscription::query()->exists()) {
+            if (! Schema::hasTable('push_subscriptions') || ! PushSubscription::query()->exists()) {
                 return 0;
             }
             foreach (DailyTask::query()->whereKey(array_values($tasks))->get() as $task) {

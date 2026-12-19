@@ -8,6 +8,7 @@ use App\Models\DailyTaskMessage;
 use App\Models\PushSubscription;
 use App\Services\Push\NotPushNotifier;
 use App\Services\Push\WebPushService;
+use Illuminate\Auth\Events\CurrentDeviceLogout;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
@@ -30,7 +31,7 @@ class NotAppServiceProvider extends ServiceProvider
         DailyTaskMessage::created(fn (DailyTaskMessage $message) => $this->app->make(NotPushNotifier::class)->messageCreated($message));
 
         // Keluar dari akun di HP ini: hentikan notifikasi akun itu di HP ini.
-        Event::listen(Logout::class, function (Logout $event): void {
+        Event::listen([Logout::class, CurrentDeviceLogout::class], function (Logout|CurrentDeviceLogout $event): void {
             $hash = request()->cookie(NotAppController::DEVICE_COOKIE);
             if (is_string($hash) && $event->user !== null) {
                 PushSubscription::query()

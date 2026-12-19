@@ -1,17 +1,18 @@
-import { router, usePage } from "@inertiajs/react";
+import { Link, router, usePage } from "@inertiajs/react";
 import {
+    ArrowLeft,
     Bell,
     BellOff,
     Download,
-    LayoutGrid,
     LogOut,
     MoreVertical,
+    UserRound,
     WifiOff,
     X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { getCsrfToken } from "@/lib/instant-chat";
+import { csrfHeaders } from "@/lib/instant-chat";
 import { leaveNotAppMode } from "@/lib/not-app-mode";
 import type { SharedProps } from "@/types";
 
@@ -36,7 +37,6 @@ async function sendJson(
     method: "POST" | "DELETE",
     body: unknown,
 ): Promise<boolean> {
-    const csrf = getCsrfToken();
     const res = await fetch(url, {
         method,
         credentials: "same-origin",
@@ -44,7 +44,7 @@ async function sendJson(
             Accept: "application/json",
             "Content-Type": "application/json",
             "X-Requested-With": "XMLHttpRequest",
-            ...(csrf ? { "X-CSRF-TOKEN": csrf } : {}),
+            ...csrfHeaders(),
         },
         body: JSON.stringify(body),
     });
@@ -92,8 +92,12 @@ function isStandalone(): boolean {
  * Semua fitur dan hak akses tetap dari halaman NOT, ditambah pasang aplikasi dan notifikasi HP.
  */
 export default function NotAppLayout({ children }: { children: ReactNode }) {
-    const { props } = usePage<SharedProps>();
+    const { props, component } = usePage<SharedProps>();
     const user = props.auth.user;
+    const onProfile = component === "account/security";
+    const isAndroidApk =
+        typeof navigator !== "undefined" &&
+        navigator.userAgent.includes("JunsoNotAndroid");
 
     const [pushState, setPushState] = useState<PushState>("checking");
     const [publicKey, setPublicKey] = useState<string | null>(null);
@@ -339,61 +343,67 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
 
     return (
         <div
-            className="not-app flex h-dvh flex-col overflow-hidden bg-surface-muted"
+            className="not-app flex h-dvh flex-col overflow-hidden bg-surface lg:bg-surface-muted"
             style={viewport ? { height: viewport.height } : undefined}
         >
             <header
-                className={`relative z-40 shrink-0 bg-[#09103A] px-3 pt-[max(env(safe-area-inset-top),0.5rem)] pb-2 text-white shadow-md ${
+                className={`relative z-40 shrink-0 bg-gradient-to-r from-[#09103A] via-[#0D174D] to-[#132166] px-3.5 pt-[max(env(safe-area-inset-top),0.65rem)] pb-2.5 text-white shadow-sm ${
                     viewport?.keyboard ? "hidden" : ""
                 }`}
             >
-                <div className="mx-auto flex max-w-[1440px] items-center gap-2.5">
-                    <svg
-                        viewBox="110 70 292 380"
-                        className="h-7 w-7 shrink-0"
-                        aria-hidden="true"
+                <div className="mx-auto flex max-w-[1440px] items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/12 ring-1 ring-white/15">
+                        <svg
+                            viewBox="110 70 292 380"
+                            className="h-5 w-5"
+                            aria-hidden="true"
+                        >
+                            <path
+                                d="M320 114 L384 94 V300 A128 128 0 0 1 128 300 H192 A64 64 0 0 0 320 300 Z"
+                                fill="#ffffff"
+                            />
+                            <circle cx="256" cy="300" r="36" fill="#F2B544" />
+                        </svg>
+                    </span>
+                    <Link
+                        href="/account/security"
+                        aria-label="Buka Profil Akun"
+                        className="min-w-0 flex-1"
                     >
-                        <path
-                            d="M320 114 L384 94 V300 A128 128 0 0 1 128 300 H192 A64 64 0 0 0 320 300 Z"
-                            fill="#ffffff"
-                        />
-                        <circle cx="256" cy="300" r="36" fill="#F2B544" />
-                    </svg>
-                    <div className="min-w-0 flex-1">
-                        <p className="text-[15px] leading-tight font-bold">
+                        <p className="text-[16px] leading-tight font-bold tracking-tight">
                             NOT Junso
                         </p>
-                        <p className="truncate text-[11px] text-white/70">
+                        <p className="mt-0.5 truncate text-[11.5px] font-medium text-white/75">
                             {user ? `${user.name} · ${user.role_label}` : ""}
                         </p>
-                    </div>
-                    {installEvent && (
+                    </Link>
+                    {!isAndroidApk && installEvent && (
                         <button
                             type="button"
                             onClick={() => void installApp()}
-                            className="flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-semibold hover:bg-white/25"
+                            className="flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold ring-1 ring-white/20 transition hover:bg-white/25"
                         >
                             <Download className="h-3.5 w-3.5" />
                             Pasang
                         </button>
                     )}
-                    {pushState === "on" ? (
+                    {!isAndroidApk && pushState === "on" ? (
                         <button
                             type="button"
                             onClick={() => void disablePush()}
                             title="Notifikasi aktif. Ketuk untuk mematikan di HP ini."
                             aria-label="Matikan notifikasi di HP ini"
-                            className="rounded-lg bg-white/15 p-2 hover:bg-white/25"
+                            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 transition hover:bg-white/25"
                         >
                             <Bell className="h-4 w-4" />
                         </button>
-                    ) : pushState === "off" ? (
+                    ) : !isAndroidApk && pushState === "off" ? (
                         <button
                             type="button"
                             onClick={() => void enablePush()}
                             title="Aktifkan notifikasi di HP ini"
                             aria-label="Aktifkan notifikasi di HP ini"
-                            className="rounded-lg bg-white/10 p-2 text-white/70 hover:bg-white/20"
+                            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/75 transition hover:bg-white/20"
                         >
                             <BellOff className="h-4 w-4" />
                         </button>
@@ -403,27 +413,30 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
                             type="button"
                             onClick={() => setMenuOpen((v) => !v)}
                             aria-label="Menu aplikasi"
-                            className="rounded-lg p-2 hover:bg-white/15"
+                            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 transition hover:bg-white/20"
                         >
                             <MoreVertical className="h-4 w-4" />
                         </button>
                         {menuOpen && (
-                            <div className="absolute top-full right-0 mt-1 w-56 overflow-hidden rounded-xl border border-border-subtle bg-surface text-sm text-text-primary shadow-xl">
-                                <a
-                                    href="/"
-                                    onClick={() => leaveNotAppMode()}
-                                    className="flex items-center gap-2 px-3.5 py-2.5 hover:bg-surface-muted"
+                            <div className="absolute top-full right-0 mt-1.5 w-56 overflow-hidden rounded-2xl border border-border-subtle bg-surface py-1 text-sm text-text-primary shadow-2xl">
+                                <Link
+                                    href="/account/security"
+                                    onClick={() => setMenuOpen(false)}
+                                    className="flex items-center gap-2.5 px-4 py-2.5 font-medium hover:bg-surface-muted"
                                 >
-                                    <LayoutGrid className="h-4 w-4 text-text-muted" />
-                                    Buka CRM lengkap
-                                </a>
+                                    <UserRound className="h-4 w-4 text-text-muted" />
+                                    Profil Akun
+                                </Link>
+                                <div className="my-1 border-t border-border-subtle" />
                                 <button
                                     type="button"
                                     onClick={() => {
                                         leaveNotAppMode();
-                                        router.post("/logout");
+                                        router.post("/logout", {
+                                            not_app: true,
+                                        });
                                     }}
-                                    className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-rose-700 hover:bg-rose-50"
+                                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left font-medium text-rose-700 hover:bg-rose-50"
                                 >
                                     <LogOut className="h-4 w-4" />
                                     Keluar dari akun
@@ -434,7 +447,7 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
                 </div>
             </header>
 
-            {pushBanner && !bannerHidden && (
+            {!isAndroidApk && pushBanner && !bannerHidden && (
                 <div className="mx-auto mt-2 flex w-full max-w-[1440px] items-center gap-2 px-2">
                     <div className="flex flex-1 items-center gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-950">
                         <Bell className="h-4 w-4 shrink-0 text-indigo-700" />
@@ -504,7 +517,22 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
                 </div>
             )}
 
-            <main className="mx-auto flex min-h-0 w-full max-w-[1440px] flex-1 flex-col px-2 pt-2 pb-[max(env(safe-area-inset-bottom),0.5rem)] sm:px-4 sm:pt-3">
+            <main
+                className={`mx-auto flex min-h-0 w-full max-w-[1440px] flex-1 flex-col ${
+                    onProfile
+                        ? "overflow-y-auto px-3 pt-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] sm:px-4"
+                        : "p-0 lg:px-4 lg:pt-3 lg:pb-3"
+                }`}
+            >
+                {onProfile && (
+                    <Link
+                        href="/tasks?app=not"
+                        className="mb-2 inline-flex h-10 shrink-0 items-center gap-1.5 self-start rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary"
+                    >
+                        <ArrowLeft className="h-4 w-4" />
+                        Kembali ke NOT
+                    </Link>
+                )}
                 {children}
             </main>
         </div>

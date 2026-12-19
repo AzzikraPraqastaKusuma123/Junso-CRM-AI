@@ -4,7 +4,7 @@
   "short_name": "NOT Junso",
   "description": "Semua fitur NOT tim Junso di HP: chat, Minggu Ini, Timeline, Jadwal Live, Jadwal Konten, dan Note. Sama dengan website CRM Junso, lengkap dengan notifikasi.",
   "start_url": "/tasks?app=not",
-  "scope": "/tasks",
+  "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#F5F6F8",

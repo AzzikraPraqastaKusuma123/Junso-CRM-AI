@@ -23,7 +23,7 @@ if (typeof window !== "undefined") {
         // Aplikasi HP NOT: pindah tab dan filter tanpa layar muat penuh.
         if (
             visit.method === "get" &&
-            visit.url.pathname === "/tasks" &&
+            ["/tasks", "/account/security"].includes(visit.url.pathname) &&
             isNotAppMode()
         ) {
             return;
@@ -100,7 +100,10 @@ if (
 createInertiaApp({
     title: (title) => {
         if (title && title.includes("JUNSO Official")) return title;
-        if (isNotAppMode() && window.location.pathname.startsWith("/tasks"))
+        if (
+            isNotAppMode() &&
+            /^\/(tasks|account)/.test(window.location.pathname)
+        )
             return "NOT Junso";
         return "CRM Junso";
     },
@@ -108,8 +111,11 @@ createInertiaApp({
         if (name.startsWith("auth/") || name.startsWith("public/")) {
             return undefined;
         }
-        // Aplikasi HP NOT Junso: halaman NOT tanpa menu CRM lain.
-        if (name === "tasks/index" && isNotAppMode()) {
+        // Aplikasi HP NOT Junso: halaman NOT dan Profil Akun tanpa menu CRM lain.
+        if (
+            ["tasks/index", "account/security"].includes(name) &&
+            isNotAppMode()
+        ) {
             return NotAppLayout;
         }
         return CrmLayout;
