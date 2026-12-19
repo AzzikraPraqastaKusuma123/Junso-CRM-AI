@@ -14,26 +14,33 @@ class SuperPasswordCommand extends SuperCommand
 
     public function handle(): int
     {
+        $this->banner('Ganti Kata Sandi');
+
         if (! $this->unlock()) {
             return self::FAILURE;
         }
 
         $user = $this->resolveUser((string) $this->argument('user'));
         if ($user === null) {
-            $this->error('Pengguna tidak ditemukan.');
+            $this->components->error('Pengguna tidak ditemukan.');
 
             return self::FAILURE;
         }
 
+        $this->newLine();
+        $this->detail('Pengguna', '<options=bold>'.$user->name.'</>');
+        $this->detail('Email', $user->email);
+        $this->newLine();
+
         $new = (string) $this->secret("Kata sandi baru untuk {$user->email} (minimal 8 karakter)");
         if (strlen($new) < 8) {
-            $this->error('Kata sandi terlalu pendek. Minimal 8 karakter.');
+            $this->components->error('Kata sandi terlalu pendek. Minimal 8 karakter.');
 
             return self::FAILURE;
         }
 
         if ($new !== (string) $this->secret('Ulangi kata sandi baru')) {
-            $this->error('Kata sandi tidak sama. Dibatalkan.');
+            $this->components->error('Kata sandi tidak sama. Dibatalkan.');
 
             return self::FAILURE;
         }
@@ -42,8 +49,8 @@ class SuperPasswordCommand extends SuperCommand
         $user->password_changed_at = now();
         $user->save();
 
-        $this->vault()->audit('GANTI_SANDI', "user_id={$user->id} email={$user->email}");
-        $this->info("Kata sandi {$user->email} berhasil diganti.");
+        $this->record('GANTI_SANDI', "user_id={$user->id} email={$user->email}");
+        $this->components->info("Kata sandi {$user->email} berhasil diganti.");
 
         return self::SUCCESS;
     }

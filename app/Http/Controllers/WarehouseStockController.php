@@ -73,9 +73,10 @@ class WarehouseStockController extends Controller
      */
     public function opening(Request $request, WarehouseService $warehouses): RedirectResponse
     {
+        $todayWib = now('Asia/Jakarta')->toDateString();
         $validated = $request->validate([
             'warehouse_id' => ['required', 'integer', 'exists:warehouses,id'],
-            'opening_date' => ['required', 'date', 'before_or_equal:today'],
+            'opening_date' => ['required', 'date', 'before_or_equal:'.$todayWib],
             'note' => ['nullable', 'string', 'max:200'],
             'items' => ['required', 'array', 'min:1', 'max:300'],
             'items.*.master_sku_id' => ['required', 'integer', 'distinct', $this->physicalSkuRule()],
@@ -200,9 +201,10 @@ class WarehouseStockController extends Controller
         );
     }
 
-    public function template(): BinaryFileResponse
+    public function template(Request $request): BinaryFileResponse
     {
-        $sheet = (new XlsxWriter('Kuantitas per Gudang'))->header([
+        $canFinancial = $request->user()?->canViewFinancialReports() ?? false;
+        $headers = [
             'Kode Barang',
             'Nama Barang',
             'Kategori',
@@ -215,8 +217,11 @@ class WarehouseStockController extends Controller
             'Gudang Pusat / Kemasan',
             'Gudang Online Shop',
             'Gudang Acara',
-            'Total Biaya (Opsional Owner)',
-        ]);
+        ];
+        if ($canFinancial) {
+            $headers[] = 'Total Biaya (Opsional Owner)';
+        }
+        $sheet = (new XlsxWriter('Kuantitas per Gudang'))->header($headers);
 
         $skus = MasterSku::query()
             ->where('is_bundle', false)
@@ -237,7 +242,7 @@ class WarehouseStockController extends Controller
             $evt = $maps[Warehouse::EVENT][$s->id] ?? 0;
             $totalQty = $lt2 + $lt3 + $lt4 + $lt5 + $pst + $onl + $evt;
 
-            $sheet->row([
+            $row = [
                 $s->resolvedAccurateCode(),
                 $s->name,
                 $s->category_name ?: ($s->is_sellable ? 'Skincare' : 'Kemasan'),
@@ -250,8 +255,11 @@ class WarehouseStockController extends Controller
                 $pst,
                 $onl,
                 $evt,
-                $totalQty * (int) $s->cost_price,
-            ]);
+            ];
+            if ($canFinancial) {
+                $row[] = $totalQty * (int) $s->cost_price;
+            }
+            $sheet->row($row);
         }
 
         return $sheet->download('template-stok-gudang-junso-'.now('Asia/Jakarta')->format('Ymd').'.xlsx');

@@ -315,6 +315,8 @@ export default function SalesAnalyticsIndex(props: Props) {
                 return;
             }
             router.reload({
+                async: true,
+                showProgress: false,
                 only: [
                     "summary",
                     "products",
@@ -1737,11 +1739,8 @@ function ContentTab({
         <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800">
             Video yang tampil baru dari <b>TikTok Shop</b>. Agar semua video
             akun TikTok, termasuk yang tanpa keranjang, ikut masuk tabel,
-            sambungkan akun di{" "}
-            <a href="/settings" className="font-semibold underline">
-                Pengaturan → Konten TikTok
-            </a>
-            .
+            minta Administrator menghubungkan akun di{" "}
+            <span className="font-semibold">Setelan API → Konten TikTok</span>.
         </div>
     );
 

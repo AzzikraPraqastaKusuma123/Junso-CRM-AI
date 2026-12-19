@@ -22,7 +22,7 @@ import {
     Users,
     X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { requestAccess } from "@/components/activity-feed";
 import { isNotAppMode } from "@/lib/not-app-mode";
@@ -1263,6 +1263,9 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
     const notApp = isNotAppMode();
     const [tab, setTab] = useState<SubTab>("calendar");
     const [gridMonth, setGridMonth] = useState<string>(data.calendar_month);
+    useEffect(() => {
+        setGridMonth(data.calendar_month);
+    }, [data.calendar_month]);
     const [searchText, setSearchText] = useState<string>(data.filters.search);
     const [selectedItem, setSelectedItem] =
         useState<ContentPlannerItemRow | null>(null);
@@ -1565,9 +1568,13 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                 <div className="flex items-center gap-1">
                                     <button
                                         type="button"
-                                        onClick={() =>
-                                            setGridMonth(shiftYm(gridMonth, -1))
-                                        }
+                                        onClick={() => {
+                                            const nextYm = shiftYm(gridMonth, -1);
+                                            setGridMonth(nextYm);
+                                            if (data.filters.month !== "all") {
+                                                applyFilter({ cp_month: nextYm });
+                                            }
+                                        }}
                                         className="rounded-lg border border-border-subtle p-1 text-text-muted hover:bg-surface-muted hover:text-text-primary"
                                         aria-label="Bulan sebelumnya"
                                     >
@@ -1575,9 +1582,13 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={() =>
-                                            setGridMonth(shiftYm(gridMonth, 1))
-                                        }
+                                        onClick={() => {
+                                            const nextYm = shiftYm(gridMonth, 1);
+                                            setGridMonth(nextYm);
+                                            if (data.filters.month !== "all") {
+                                                applyFilter({ cp_month: nextYm });
+                                            }
+                                        }}
                                         className="rounded-lg border border-border-subtle p-1 text-text-muted hover:bg-surface-muted hover:text-text-primary"
                                         aria-label="Bulan berikutnya"
                                     >

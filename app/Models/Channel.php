@@ -22,6 +22,12 @@ class Channel extends Model
         'last_synced_at',
     ];
 
+    protected $hidden = [
+        'credentials',
+        'access_token',
+        'refresh_token',
+    ];
+
     protected function casts(): array
     {
         return [

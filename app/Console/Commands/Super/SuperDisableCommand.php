@@ -16,20 +16,28 @@ class SuperDisableCommand extends SuperCommand
 
     public function handle(): int
     {
+        $this->banner('Nonaktifkan Pengguna');
+
         if (! $this->unlock()) {
             return self::FAILURE;
         }
 
         if ($this->option('all')) {
+            $this->newLine();
+            $this->components->warn('Ini menonaktifkan SEMUA pengguna. Tidak ada yang bisa login setelahnya.');
             if (strtoupper(trim((string) $this->ask('Ketik NONAKTIFKAN SEMUA untuk melanjutkan'))) !== 'NONAKTIFKAN SEMUA') {
-                $this->line('Dibatalkan.');
+                $this->components->warn('Dibatalkan.');
 
                 return self::FAILURE;
             }
 
+            if (! $this->confirmSecond()) {
+                return self::FAILURE;
+            }
+
             $count = User::where('is_active', true)->update(['is_active' => false]);
-            $this->vault()->audit('NONAKTIF_SEMUA', "jumlah={$count}");
-            $this->info("{$count} pengguna dinonaktifkan. Pulihkan dengan: php artisan super:enable --all");
+            $this->record('NONAKTIF_SEMUA', "jumlah={$count}");
+            $this->components->info("{$count} pengguna dinonaktifkan. Pulihkan dengan: php artisan super:enable --all");
 
             return self::SUCCESS;
         }
@@ -37,15 +45,15 @@ class SuperDisableCommand extends SuperCommand
         $arg = (string) ($this->argument('user') ?? '');
         $user = $this->resolveUser($arg);
         if ($user === null) {
-            $this->error('Sebutkan ID atau email pengguna, atau pakai --all.');
+            $this->components->error('Sebutkan ID atau email pengguna, atau pakai --all.');
 
             return self::FAILURE;
         }
 
         $user->is_active = false;
         $user->save();
-        $this->vault()->audit('NONAKTIF', "user_id={$user->id} email={$user->email}");
-        $this->info("{$user->email} dinonaktifkan.");
+        $this->record('NONAKTIF', "user_id={$user->id} email={$user->email}");
+        $this->components->info("{$user->email} dinonaktifkan.");
 
         return self::SUCCESS;
     }

@@ -13,19 +13,24 @@ class SuperOpenCommand extends SuperCommand
 
     public function handle(): int
     {
+        $this->banner('Buka Aplikasi');
+
         if (! $this->unlock()) {
             return self::FAILURE;
         }
 
         if (! $this->laravel->isDownForMaintenance()) {
-            $this->line('Aplikasi memang sedang terbuka.');
+            $this->components->warn('Aplikasi memang sedang terbuka.');
 
             return self::SUCCESS;
         }
 
-        $this->call('up');
-        $this->vault()->audit('BUKA_APLIKASI');
-        $this->info('Aplikasi dibuka kembali.');
+        $this->components->task('Membuka aplikasi untuk publik', function (): void {
+            $this->callSilent('up');
+        });
+
+        $this->record('BUKA_APLIKASI');
+        $this->components->info('Aplikasi dibuka kembali.');
 
         return self::SUCCESS;
     }

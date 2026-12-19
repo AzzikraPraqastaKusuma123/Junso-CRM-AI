@@ -17,8 +17,10 @@ class SuperSetupCommand extends SuperCommand
         $vault = $this->vault();
         $first = ! $vault->isConfigured();
 
+        $this->banner($first ? 'Setel Kunci Pertama' : 'Ganti Kunci');
+
         if (! $first) {
-            $this->warn('Superadmin sudah pernah disiapkan. Masukkan kunci lama untuk menggantinya.');
+            $this->components->warn('Superadmin sudah pernah disiapkan. Masukkan kunci lama untuk menggantinya.');
             if (! $this->unlock()) {
                 return self::FAILURE;
             }
@@ -26,13 +28,13 @@ class SuperSetupCommand extends SuperCommand
 
         $new = (string) $this->secret('Kunci baru superadmin (minimal 8 karakter)');
         if (strlen($new) < 8) {
-            $this->error('Kunci terlalu pendek. Minimal 8 karakter.');
+            $this->components->error('Kunci terlalu pendek. Minimal 8 karakter.');
 
             return self::FAILURE;
         }
 
         if ($new !== (string) $this->secret('Ulangi kunci baru')) {
-            $this->error('Kunci tidak sama. Dibatalkan.');
+            $this->components->error('Kunci tidak sama. Dibatalkan.');
 
             return self::FAILURE;
         }
@@ -40,8 +42,9 @@ class SuperSetupCommand extends SuperCommand
         $vault->setKey($new);
         $vault->audit($first ? 'SETUP' : 'GANTI_KUNCI');
 
-        $this->info('Kunci superadmin tersimpan.');
-        $this->line('Simpan baik-baik. Kalau lupa, kunci tidak bisa dipulihkan dan harus disetel ulang lewat akses server.');
+        $this->newLine();
+        $this->components->info('Kunci superadmin tersimpan.');
+        $this->components->warn('Simpan baik-baik. Kalau lupa, kunci tidak bisa dipulihkan dan harus disetel ulang lewat akses server.');
 
         return self::SUCCESS;
     }

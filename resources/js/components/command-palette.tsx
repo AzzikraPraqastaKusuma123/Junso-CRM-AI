@@ -21,6 +21,7 @@ import {
     ShieldCheck,
     ShoppingBag,
     Sparkles,
+    Terminal,
     UserPlus,
     Users,
     Video,
@@ -134,6 +135,16 @@ function quickRoutesForRole(role: string): PaletteEntry[] {
                 href: "/sync-logs",
                 keywords: "log sync webhook",
                 icon: Activity,
+            },
+            {
+                id: "nav-run-logs",
+                group: "Navigasi Cepat",
+                title: "Log Run Aplikasi",
+                subtitle:
+                    "Console log Laravel, status server, database & scheduler real-time",
+                href: "/admin/run-logs",
+                keywords: "log run aplikasi laravel error console terminal server",
+                icon: Terminal,
             },
             {
                 id: "nav-settings",

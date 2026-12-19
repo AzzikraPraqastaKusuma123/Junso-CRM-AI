@@ -26,6 +26,14 @@ class WebsiteJunsoAdapter implements MarketplaceChannelInterface
         return ChannelCode::WebJunso;
     }
 
+    public function isConfigured(?Channel $channel = null): bool
+    {
+        $baseUrl = trim((string) $this->settings->get('junso_web_base_url'));
+        $secret = trim((string) $this->settings->get('junso_bridge_secret'));
+
+        return $baseUrl !== '' && $secret !== '';
+    }
+
     public function testConnection(Channel $channel): array
     {
         try {
@@ -200,6 +208,100 @@ class WebsiteJunsoAdapter implements MarketplaceChannelInterface
         ]);
 
         return $res->successful();
+    }
+
+    /**
+     * Perbarui harga jual (dan opsional status aktif) varian produk di website junso.id.
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function pushPrice(Channel $channel, ChannelListing $listing, int $price, ?bool $isActive = null): array
+    {
+        $sku = $listing->external_sku ?: $listing->masterSku?->sku;
+        if (! is_string($sku) || trim($sku) === '') {
+            return ['ok' => false, 'message' => 'SKU website junso.id belum tertaut pada listing ini.'];
+        }
+
+        try {
+            $payload = ['price' => max(100, $price)];
+            if ($isActive !== null) {
+                $payload['is_active'] = $isActive;
+            }
+            $res = $this->signedRequest('POST', '/api/bridge/variants/'.rawurlencode($sku).'/price', [], $payload);
+            if ($res->successful()) {
+                return ['ok' => true, 'message' => 'Harga produk berhasil diperbarui di Website junso.id.'];
+            }
+            if ($res->status() === 404) {
+                return ['ok' => false, 'message' => 'Endpoint update harga belum terpasang di Bridge junso.id (deploy folder junso-id-bridge-deploy terbaru ke junso.id).'];
+            }
+
+            return ['ok' => false, 'message' => 'Website junso.id menolak update harga (HTTP '.$res->status().'): '.(string) ($res->json('message') ?? 'Error')];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => 'Gagal menghubungi Bridge Website junso.id: '.$e->getMessage()];
+        }
+    }
+
+    /**
+     * Terapkan harga promo / diskon produk langsung ke Website junso.id lewat Bridge API.
+     *
+     * @param  list<array{external_sku: string, promo_price: int, original_price: int}>  $items
+     * @return array{ok: bool, external_id: string|null, message: string}
+     */
+    public function applyPromotionPrices(string $title, array $items, bool $restoreOriginal = false): array
+    {
+        try {
+            $payloadItems = [];
+            foreach ($items as $item) {
+                $sku = trim((string) ($item['external_sku'] ?? ''));
+                if ($sku === '') {
+                    continue;
+                }
+                $payloadItems[] = [
+                    'sku' => $sku,
+                    'price' => $restoreOriginal
+                        ? max(100, (int) ($item['original_price'] ?? 0))
+                        : max(100, (int) ($item['promo_price'] ?? 0)),
+                ];
+            }
+
+            if ($payloadItems === []) {
+                return ['ok' => false, 'external_id' => null, 'message' => 'Tidak ada SKU Website junso.id yang valid untuk promo ini.'];
+            }
+
+            $res = $this->signedRequest('POST', '/api/bridge/promotions/apply', [], [
+                'title' => $title,
+                'restore' => $restoreOriginal,
+                'items' => $payloadItems,
+            ]);
+
+            if ($res->successful()) {
+                $updated = (int) ($res->json('updated_count') ?? count($payloadItems));
+
+                return [
+                    'ok' => true,
+                    'external_id' => (string) ($res->json('batch_id') ?? 'web-'.time()),
+                    'message' => $restoreOriginal
+                        ? "Harga normal {$updated} SKU dikembalikan di Website junso.id."
+                        : "Harga promo {$updated} SKU aktif di Website junso.id.",
+                ];
+            }
+
+            if ($res->status() === 404) {
+                return [
+                    'ok' => false,
+                    'external_id' => null,
+                    'message' => 'Endpoint promo belum terpasang di Bridge junso.id (unggah BridgeController.php terbaru ke junso.id agar sinkron otomatis).',
+                ];
+            }
+
+            return [
+                'ok' => false,
+                'external_id' => null,
+                'message' => 'Website junso.id menolak promo (HTTP '.$res->status().'): '.(string) ($res->json('message') ?? 'Error'),
+            ];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'external_id' => null, 'message' => 'Gagal menghubungi Bridge Website junso.id: '.$e->getMessage()];
+        }
     }
 
     /**

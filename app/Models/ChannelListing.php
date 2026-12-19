@@ -15,7 +15,9 @@ class ChannelListing extends Model
         'external_sku',
         'external_name',
         'channel_price',
+        'promo_price',
         'sync_stock',
+        'is_active',
         'last_synced_stock',
         'last_synced_at',
     ];
@@ -24,7 +26,9 @@ class ChannelListing extends Model
     {
         return [
             'channel_price' => 'integer',
+            'promo_price' => 'integer',
             'sync_stock' => 'boolean',
+            'is_active' => 'boolean',
             'last_synced_stock' => 'integer',
             'last_synced_at' => 'datetime',
         ];

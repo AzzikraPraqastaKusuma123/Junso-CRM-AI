@@ -2764,7 +2764,7 @@ export default function TasksIndex() {
                                                                       "group" ||
                                                                   activeTask.is_group
                                                                 ? `Grup Tim (dibuat Admin) · ${activeTask.member_count ?? 0} anggota`
-                                                                : `Dari ${activeTask.creator_name} untuk ${activeTask.assignee_name} ·${formatRange(activeTask.start_date, activeTask.end_date)}${activeTask.due_time ? `, batas ${activeTask.due_time} WIB` : ""}`}
+                                                                : `Dari ${activeTask.creator_name} untuk ${activeTask.assignee_name} · ${formatRange(activeTask.start_date, activeTask.end_date)}${activeTask.due_time ? `, batas ${activeTask.due_time} WIB` : ""}`}
                                                         {activeTask.attachments_count >
                                                         0
                                                             ? ` · ${activeTask.attachments_count} lampiran`
@@ -2776,7 +2776,8 @@ export default function TasksIndex() {
 
                                         {/* Aksi Header: tombol utama terlihat, sisanya di menu titik tiga. */}
                                         <div className="flex shrink-0 items-center gap-1.5">
-                                            {activeTask.source_label &&
+                                            {!notApp &&
+                                                activeTask.source_label &&
                                                 (isOwner ||
                                                     isStaffNavigablePath(
                                                         activeTask.source_path,
@@ -4790,13 +4791,10 @@ export default function TasksIndex() {
                     initialId={selectedRecapId}
                     canRegenerate={isOwner}
                     onClose={() => setShowRecap(false)}
-                    onOpenTask={(taskId) =>
-                        router.get(
-                            "/tasks",
-                            { task: taskId, view: "active" },
-                            { preserveScroll: true },
-                        )
-                    }
+                    onOpenTask={(taskId) => {
+                        setShowRecap(false);
+                        openTaskChat(taskId);
+                    }}
                 />
             )}
 

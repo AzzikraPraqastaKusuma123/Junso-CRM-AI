@@ -22,6 +22,8 @@ class SuperWipeCommand extends SuperCommand
 
     public function handle(DatabaseBackupService $backup): int
     {
+        $this->banner('Hapus Semua Data');
+
         if (! $this->unlock()) {
             return self::FAILURE;
         }
@@ -29,18 +31,25 @@ class SuperWipeCommand extends SuperCommand
         $vault = $this->vault();
         $vault->assertNotStoreDatabase();
 
-        $this->warn('PERINGATAN: ini menghapus SEMUA data di database "'.$vault->currentDatabaseName().'".');
+        $this->newLine();
+        $this->components->alert('PERINGATAN: ini menghapus SEMUA data di database "'.$vault->currentDatabaseName().'"');
 
         if (! $this->option('no-backup')) {
-            $this->line('Membuat cadangan lebih dulu...');
-            $result = $backup->createBackup();
+            $result = null;
+            $this->components->task('Membuat cadangan pengaman lebih dulu', function () use ($backup, &$result): void {
+                $result = $backup->createBackup();
+            });
             $vault->audit('CADANGAN_SEBELUM_HAPUS', "file={$result['filename']}");
-            $this->info("Cadangan tersimpan: {$result['filename']}");
+            $this->components->info("Cadangan tersimpan: {$result['filename']}");
         }
 
         if (strtoupper(trim((string) $this->ask('Ketik HAPUS SEMUA DATA untuk melanjutkan'))) !== 'HAPUS SEMUA DATA') {
-            $this->line('Dibatalkan.');
+            $this->components->warn('Dibatalkan.');
 
+            return self::FAILURE;
+        }
+
+        if (! $this->confirmSecond()) {
             return self::FAILURE;
         }
 
@@ -70,7 +79,8 @@ class SuperWipeCommand extends SuperCommand
         }
 
         $vault->audit('HAPUS_SEMUA_DATA', "tabel_dikosongkan={$wiped}");
-        $this->info("Selesai. {$wiped} tabel dikosongkan. Tidak ada pengguna tersisa; buat ulang data lewat seeder atau pembuatan akun.");
+        $this->newLine();
+        $this->components->info("Selesai. {$wiped} tabel dikosongkan. Tidak ada pengguna tersisa; buat ulang data lewat seeder atau pembuatan akun.");
 
         return self::SUCCESS;
     }

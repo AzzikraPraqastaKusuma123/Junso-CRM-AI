@@ -177,10 +177,10 @@ class ShopeeContentLiveService
 
         try {
             $payload = ['code' => $code, 'partner_id' => (int) $this->livePartnerId()];
-            if ($userId !== null && $userId !== '') {
-                $payload['main_account_id'] = (int) $userId;
-            } elseif ($shopId !== null && $shopId !== '') {
+            if ($shopId !== null && $shopId !== '') {
                 $payload['shop_id'] = (int) $shopId;
+            } elseif ($userId !== null && $userId !== '') {
+                $payload['user_id'] = (int) $userId;
             }
 
             $res = $this->tokenPost($this->livePartnerId(), $this->livePartnerKey(), '/api/v2/auth/token/get', $payload);
@@ -604,7 +604,8 @@ class ShopeeContentLiveService
                 'products_pinned' => max($pinnedCount, (int) ($existing?->products_pinned ?? 0)),
                 'orders_count' => max($orders, (int) ($existing?->orders_count ?? 0)),
                 'gmv' => max($gmv, (int) ($existing?->gmv ?? 0)),
-                'last_synced_at' => now(),
+                'last_seen_at' => now(),
+                'metrics_updated_at' => now(),
             ];
 
             if ($existing !== null) {
@@ -759,7 +760,7 @@ class ShopeeContentLiveService
             if (($tok['shop_id'] ?? '') !== '') {
                 $payload['shop_id'] = (int) $tok['shop_id'];
             } elseif (($tok['user_id'] ?? '') !== '') {
-                $payload['merchant_id'] = (int) $tok['user_id'];
+                $payload['user_id'] = (int) $tok['user_id'];
             }
 
             $res = $this->tokenPost($partnerId, $partnerKey, '/api/v2/auth/access_token/get', $payload);

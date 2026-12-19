@@ -261,15 +261,15 @@ class AiMarketingController extends Controller
             Storage::disk('local')->deleteDirectory($chunkDir);
         }
 
-        $detectedMime = @mime_content_type($targetFull) ?: (string) ($validated['file_mime'] ?? 'video/mp4');
-        if (! str_starts_with($detectedMime, 'video/')) {
-            $detectedMime = match ($ext) {
-                'mov', 'qt' => 'video/quicktime',
-                'webm' => 'video/webm',
-                'mkv' => 'video/x-matroska',
-                default => 'video/mp4',
-            };
+        $rawDetected = strtolower((string) (@mime_content_type($targetFull) ?: ''));
+        $head = strtolower((string) @file_get_contents($targetFull, false, null, 0, 512));
+        if ($this->isDangerousActiveUpload($rawDetected, $head)) {
+            @unlink($targetFull);
+
+            return response()->json(['message' => 'File tidak valid atau mengandung konten terlarang. Unggah file video asli.'], 422);
         }
+
+        $detectedMime = $this->safeVideoMime($rawDetected, $ext);
 
         $safeName = preg_replace('/[^\pL\pN._ -]+/u', '-', basename((string) $validated['file_name'])) ?: 'video.'.$ext;
 
@@ -291,12 +291,58 @@ class AiMarketingController extends Controller
         abort_unless(Storage::disk('local')->exists($aiMarketingJob->video_path), 404);
 
         $fullPath = Storage::disk('local')->path($aiMarketingJob->video_path);
+        $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
+        $safeMime = $this->safeVideoMime($aiMarketingJob->video_mime, $ext);
 
         return response()->file($fullPath, [
             'X-Content-Type-Options' => 'nosniff',
-            'Content-Type' => $aiMarketingJob->video_mime ?: 'video/mp4',
+            'Content-Security-Policy' => "sandbox; default-src 'none'",
+            'Content-Type' => $safeMime,
             'Content-Disposition' => 'inline; filename="'.addslashes((string) ($aiMarketingJob->video_name ?: basename($fullPath))).'"',
         ]);
+    }
+
+    private function safeVideoMime(?string $mime, string $ext): string
+    {
+        $allowed = [
+            'video/mp4',
+            'video/quicktime',
+            'video/webm',
+            'video/x-matroska',
+            'video/x-msvideo',
+            'video/x-m4v',
+            'video/mpeg',
+            'video/ogg',
+        ];
+        $normalized = strtolower(trim((string) $mime));
+        if (in_array($normalized, $allowed, true)) {
+            return $normalized;
+        }
+
+        return match (strtolower($ext)) {
+            'mov', 'qt' => 'video/quicktime',
+            'webm' => 'video/webm',
+            'mkv' => 'video/x-matroska',
+            'avi' => 'video/x-msvideo',
+            default => 'video/mp4',
+        };
+    }
+
+    private function isDangerousActiveUpload(string $mime, string $head): bool
+    {
+        foreach (['text/html', 'application/xhtml', 'image/svg', 'javascript', 'x-php', 'text/xml', 'application/xml'] as $bad) {
+            if ($mime !== '' && str_contains($mime, $bad)) {
+                return true;
+            }
+        }
+        $trimmed = ltrim($head);
+        foreach (['<!doctype', '<html', '<script', '<svg', '<?php', '<?xml'] as $sig) {
+            if (str_starts_with($trimmed, $sig)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function store(Request $request): RedirectResponse
@@ -341,6 +387,12 @@ class AiMarketingController extends Controller
                     }
                     $ext = strtolower($file->getClientOriginalExtension());
                     $mime = strtolower((string) $file->getMimeType());
+                    $head = strtolower((string) @file_get_contents($file->getRealPath() ?: '', false, null, 0, 512));
+                    if ($this->isDangerousActiveUpload($mime, $head)) {
+                        $fail('File tidak valid. Unggah file video asli (MP4, MOV, WebM, MKV, atau AVI).');
+
+                        return;
+                    }
                     if (! in_array($ext, self::VIDEO_EXTENSIONS, true) && ! str_starts_with($mime, 'video/')) {
                         $fail('File harus berupa video (MP4, MOV, WebM, MKV, atau AVI).');
 
@@ -370,10 +422,12 @@ class AiMarketingController extends Controller
                 Storage::disk('local')->makeDirectory("ai-marketing-videos/{$user->id}");
                 Storage::disk('local')->move($staging, $dest);
                 $full = Storage::disk('local')->path($dest);
+                $ext = strtolower(pathinfo($full, PATHINFO_EXTENSION));
+                $detected = strtolower((string) (@mime_content_type($full) ?: ''));
                 $videoMeta = [
                     'video_path' => $dest,
                     'video_name' => trim((string) ($validated['uploaded_video_name'] ?? '')) ?: $token,
-                    'video_mime' => trim((string) ($validated['uploaded_video_mime'] ?? '')) ?: 'video/mp4',
+                    'video_mime' => $this->safeVideoMime($detected, $ext),
                     'video_size' => (int) (filesize($full) ?: 0),
                 ];
             } elseif ($file instanceof UploadedFile) {
@@ -385,7 +439,7 @@ class AiMarketingController extends Controller
                 $videoMeta = [
                     'video_path' => $stored,
                     'video_name' => Str::limit($orig, 180, ''),
-                    'video_mime' => $file->getMimeType() ?: ($file->getClientMimeType() ?: 'video/mp4'),
+                    'video_mime' => $this->safeVideoMime($file->getMimeType(), strtolower($file->getClientOriginalExtension())),
                     'video_size' => (int) ($file->getSize() ?? 0),
                 ];
             } else {

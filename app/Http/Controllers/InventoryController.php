@@ -20,6 +20,7 @@ use App\Services\InventoryService;
 use App\Services\OmnichannelSyncService;
 use App\Services\RestockForecastService;
 use App\Services\StockOutflowService;
+use App\Services\StorefrontControlService;
 use App\Services\WarehouseService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,6 +37,7 @@ class InventoryController extends Controller
         RestockForecastService $forecast,
         StockOutflowService $outflow,
         WarehouseService $warehouseService,
+        StorefrontControlService $storefrontControl,
     ): Response {
         $canViewFinancials = $request->user()?->canViewFinancialReports() ?? false;
         $search = trim((string) $request->query('search', ''));
@@ -217,6 +219,8 @@ class InventoryController extends Controller
             'canManageStock' => $request->user()?->hasPermission(Permission::StockManage) ?? false,
             'canInputStock' => $request->user() !== null
                 && ($request->user()->userRole() === UserRole::Owner || $request->user()->hasPermission(Permission::StockManage)),
+            'canEditProducts' => $request->user()?->hasPermission(Permission::ProductsEdit) ?? false,
+            'storefront' => fn (): array => $storefrontControl->buildOverview(),
             // Pesanan menunggu dikemas dan stok keluar per kanal (hanya baca).
             'outflow' => fn (): array => $outflow->summary(),
             'eventSkus' => fn (): array => (function (): array {

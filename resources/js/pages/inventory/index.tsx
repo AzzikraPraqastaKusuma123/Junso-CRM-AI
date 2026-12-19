@@ -24,6 +24,8 @@ import type {
     ValuationReportData,
     WarehouseStockData,
 } from "@/components/warehouse/warehouse-stock-panel";
+import { StorefrontControlPanel } from "@/components/warehouse/storefront-control-panel";
+import type { StorefrontOverviewData } from "@/components/warehouse/storefront-control-panel";
 import { EventSalePanel } from "@/components/event-sale-panel";
 import type { EventSkuOption } from "@/components/event-sale-panel";
 import { SidePanel } from "@/components/side-panel";
@@ -147,11 +149,14 @@ type InventoryProps = SharedProps & {
     valuationReport?: ValuationReportData;
     canManageStock?: boolean;
     canInputStock?: boolean;
+    canEditProducts?: boolean;
+    storefront?: StorefrontOverviewData;
     outflow?: StockOutflow;
     eventSkus?: EventSkuOption[];
 };
 
 export default function InventoryIndex() {
+    const page = usePage<InventoryProps>();
     const {
         auth,
         skus,
@@ -167,14 +172,47 @@ export default function InventoryIndex() {
         valuationReport,
         canManageStock = false,
         canInputStock = false,
+        storefront,
         outflow,
         eventSkus = [],
-    } = usePage<InventoryProps>().props;
-    const [inventoryTab, setInventoryTab] = useState<"gudang" | "ecommerce">(
-        filters.search !== "" || filters.filter !== "all" || !warehouseStock
+    } = page.props;
+    const [inventoryTab, setInventoryTab] = useState<
+        "gudang" | "ecommerce" | "storefront"
+    >(() => {
+        if (typeof window !== "undefined") {
+            const tabParam = new URLSearchParams(window.location.search).get(
+                "tab",
+            );
+            if (tabParam === "toko" || tabParam === "storefront") {
+                return "storefront";
+            }
+            if (tabParam === "ecommerce") {
+                return "ecommerce";
+            }
+        }
+        return filters.search !== "" ||
+            filters.filter !== "all" ||
+            !warehouseStock
             ? "ecommerce"
-            : "gudang",
-    );
+            : "gudang";
+    });
+
+    useEffect(() => {
+        const query = page.url.includes("?") ? page.url.split("?")[1] : "";
+        const tabParam = new URLSearchParams(query).get("tab");
+        if (tabParam === "toko" || tabParam === "storefront") {
+            setInventoryTab("storefront");
+        } else if (tabParam === "ecommerce") {
+            setInventoryTab("ecommerce");
+        } else if (
+            tabParam === null &&
+            filters.search === "" &&
+            filters.filter === "all" &&
+            warehouseStock
+        ) {
+            setInventoryTab("gudang");
+        }
+    }, [page.url, filters.search, filters.filter, warehouseStock]);
     const canViewReports = Boolean(auth.user?.can_view_reports);
     // Semua peran yang membuka halaman ini melihat tombol ubah; tanpa izin,
     // tombol membuka dialog "Minta akses" ke Administrator.
@@ -295,7 +333,7 @@ export default function InventoryIndex() {
             <div className="space-y-3.5">
                 <PageHeader
                     title="Stok Gudang"
-                    description="Kelola stok gudang internal, persediaan awal, serta sinkronisasi stok toko online."
+                    description="Kelola stok gudang internal, katalog SKU, serta stok, harga, dan diskon TikTok Shop, Shopee, dan Website junso.id."
                     actions={
                         showProductTools && inventoryTab === "ecommerce" ? (
                             <>
@@ -339,22 +377,36 @@ export default function InventoryIndex() {
                     }
                 />
 
-                {warehouseStock && (
+                {(warehouseStock || storefront) && (
                     <Tabs
                         label="Tampilan stok"
                         value={inventoryTab}
                         onChange={setInventoryTab}
                         tabs={[
+                            ...(warehouseStock
+                                ? [
+                                      {
+                                          key: "gudang" as const,
+                                          label: "Stok Gudang Internal",
+                                          count: warehouseStock.warehouses
+                                              .length,
+                                      },
+                                  ]
+                                : []),
                             {
-                                key: "gudang",
-                                label: "Stok Gudang Internal",
-                                count: warehouseStock.warehouses.length,
-                            },
-                            {
-                                key: "ecommerce",
-                                label: "Stok Toko Online",
+                                key: "ecommerce" as const,
+                                label: "Master SKU dan Katalog",
                                 count: allCount,
                             },
+                            ...(storefront
+                                ? [
+                                      {
+                                          key: "storefront" as const,
+                                          label: "Toko Online dan Promo",
+                                          count: storefront.listings.length,
+                                      },
+                                  ]
+                                : []),
                         ]}
                     />
                 )}
@@ -366,6 +418,12 @@ export default function InventoryIndex() {
                         canInput={canInputStock}
                         valuationReport={valuationReport}
                         valuationBasePath="/inventory"
+                    />
+                ) : inventoryTab === "storefront" && storefront ? (
+                    <StorefrontControlPanel
+                        data={storefront}
+                        userRole={auth.user?.role}
+                        canInputStock={canInputStock}
                     />
                 ) : (
                     <>
@@ -612,7 +670,7 @@ export default function InventoryIndex() {
                                                     sku.accurate_code.toUpperCase() !==
                                                         sku.sku.toUpperCase() && (
                                                         <span className="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                                                            Kode Acc:{" "}
+                                                            Kode:{" "}
                                                             {sku.accurate_code}
                                                         </span>
                                                     )}
@@ -891,7 +949,7 @@ export default function InventoryIndex() {
                                             </span>
                                             {sku.accurate_code && (
                                                 <span className="rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] text-text-muted">
-                                                    ACC: {sku.accurate_code}
+                                                    Kode: {sku.accurate_code}
                                                 </span>
                                             )}
                                             {sku.is_bundle && (
@@ -1933,7 +1991,7 @@ function AccurateSkuFormModal({
                                     className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
                                 />
                                 <p className="mt-1 text-[10px] text-text-muted">
-                                    Biarkan 0 bila barang khusus stok 7 gudang fisik di tab 1.
+                                    Biarkan 0 bila barang khusus stok gudang fisik di tab pertama.
                                 </p>
                             </div>
                         ) : (

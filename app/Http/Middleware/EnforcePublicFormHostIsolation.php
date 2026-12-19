@@ -24,10 +24,10 @@ class EnforcePublicFormHostIsolation
         $configuredHost = explode('/', (string) $configuredHost)[0];
         $configuredHost = explode(':', (string) $configuredHost)[0];
 
-        $incomingHost = strtolower((string) ($request->headers->get('X-Forwarded-Host') ?: $request->getHost()));
-        $incomingHost = explode(':', $incomingHost)[0];
+        $rawHost = strtolower(explode(':', (string) $request->getHost())[0]);
+        $forwardedHost = strtolower(explode(':', trim((string) $request->headers->get('X-Forwarded-Host', '')))[0]);
 
-        if ($configuredHost !== '' && $incomingHost === $configuredHost) {
+        if ($configuredHost !== '' && ($rawHost === $configuredHost || ($forwardedHost !== '' && $forwardedHost === $configuredHost))) {
             if ($request->path() === '/') {
                 return redirect('/f/affiliate-junso');
             }

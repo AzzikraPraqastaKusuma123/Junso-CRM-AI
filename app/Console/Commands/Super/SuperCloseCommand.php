@@ -15,19 +15,24 @@ class SuperCloseCommand extends SuperCommand
 
     public function handle(): int
     {
+        $this->banner('Tutup Aplikasi');
+
         if (! $this->unlock()) {
             return self::FAILURE;
         }
 
         if ($this->laravel->isDownForMaintenance()) {
-            $this->line('Aplikasi memang sudah tertutup.');
+            $this->components->warn('Aplikasi memang sudah tertutup.');
 
             return self::SUCCESS;
         }
 
-        $this->call('down', ['--retry' => 60]);
-        $this->vault()->audit('TUTUP_APLIKASI');
-        $this->info('Aplikasi ditutup. Buka lagi dengan: php artisan super:open');
+        $this->components->task('Menutup aplikasi untuk publik', function (): void {
+            $this->callSilent('down', ['--retry' => 60]);
+        });
+
+        $this->record('TUTUP_APLIKASI');
+        $this->components->info('Aplikasi ditutup. Buka lagi dengan: php artisan super:open');
 
         return self::SUCCESS;
     }

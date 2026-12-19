@@ -15,18 +15,28 @@ class SuperBackupCommand extends SuperCommand
 
     public function handle(DatabaseBackupService $backup): int
     {
+        $this->banner('Cadangkan Database');
+
         if (! $this->unlock()) {
             return self::FAILURE;
         }
 
         $this->vault()->assertNotStoreDatabase();
 
-        $this->line('Membuat cadangan...');
-        $result = $backup->createBackup();
+        $result = null;
+        $this->components->task('Membuat cadangan database', function () use ($backup, &$result): void {
+            $result = $backup->createBackup();
+        });
 
         $mb = number_format($result['size_bytes'] / 1048576, 2);
         $this->vault()->audit('CADANGAN', "file={$result['filename']} tabel={$result['tables_count']} baris={$result['rows_count']}");
-        $this->info("Cadangan selesai: {$result['filename']} ({$mb} MB, {$result['tables_count']} tabel, {$result['rows_count']} baris).");
+
+        $this->newLine();
+        $this->detail('Berkas', '<options=bold>'.$result['filename'].'</>');
+        $this->detail('Ukuran', $mb.' MB');
+        $this->detail('Isi', $result['tables_count'].' tabel · '.$result['rows_count'].' baris');
+        $this->newLine();
+        $this->components->info('Cadangan selesai.');
 
         return self::SUCCESS;
     }

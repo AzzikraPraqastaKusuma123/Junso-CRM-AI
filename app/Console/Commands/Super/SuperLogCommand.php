@@ -14,6 +14,8 @@ class SuperLogCommand extends SuperCommand
 
     public function handle(): int
     {
+        $this->banner('Catatan Tindakan');
+
         if (! $this->unlock()) {
             return self::FAILURE;
         }
@@ -23,11 +25,13 @@ class SuperLogCommand extends SuperCommand
 
         $this->newLine();
         if ($rows === []) {
-            $this->line('  (catatan masih kosong)');
+            $this->line('  <fg=gray>(catatan masih kosong)</>');
         } else {
             foreach ($rows as $row) {
-                $this->line('  '.$row);
+                $this->line('  <fg=gray>-</> '.$row);
             }
+            $this->newLine();
+            $this->components->info(count($rows).' baris terakhir');
         }
         $this->newLine();
 

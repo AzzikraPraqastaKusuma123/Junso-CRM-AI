@@ -15,29 +15,31 @@ class SuperEnableCommand extends SuperCommand
 
     public function handle(): int
     {
+        $this->banner('Aktifkan Pengguna');
+
         if (! $this->unlock()) {
             return self::FAILURE;
         }
 
         if ($this->option('all')) {
             $count = User::where('is_active', false)->update(['is_active' => true]);
-            $this->vault()->audit('AKTIF_SEMUA', "jumlah={$count}");
-            $this->info("{$count} pengguna diaktifkan kembali.");
+            $this->record('AKTIF_SEMUA', "jumlah={$count}");
+            $this->components->info("{$count} pengguna diaktifkan kembali.");
 
             return self::SUCCESS;
         }
 
         $user = $this->resolveUser((string) ($this->argument('user') ?? ''));
         if ($user === null) {
-            $this->error('Sebutkan ID atau email pengguna, atau pakai --all.');
+            $this->components->error('Sebutkan ID atau email pengguna, atau pakai --all.');
 
             return self::FAILURE;
         }
 
         $user->is_active = true;
         $user->save();
-        $this->vault()->audit('AKTIF', "user_id={$user->id} email={$user->email}");
-        $this->info("{$user->email} diaktifkan kembali.");
+        $this->record('AKTIF', "user_id={$user->id} email={$user->email}");
+        $this->components->info("{$user->email} diaktifkan kembali.");
 
         return self::SUCCESS;
     }

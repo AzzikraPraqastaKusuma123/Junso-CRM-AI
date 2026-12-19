@@ -29,6 +29,7 @@ import {
     formatRupiahCompact,
     statusBadgeClass,
 } from "@/lib/format";
+import { csrfHeaders } from "@/lib/instant-chat";
 import type {
     DailyTaskPreview,
     DashboardPeriod,
@@ -287,17 +288,14 @@ export default function OwnerDashboard() {
     const refreshSummary = async () => {
         setLoadingSummary(true);
         try {
-            const token =
-                document
-                    .querySelector('meta[name="csrf-token"]')
-                    ?.getAttribute("content") ?? "";
             const res = await fetch("/ai-summary", {
                 method: "POST",
+                credentials: "same-origin",
                 headers: {
                     "Content-Type": "application/json",
                     Accept: "application/json",
-                    "X-CSRF-TOKEN": token,
                     "X-Requested-With": "XMLHttpRequest",
+                    ...csrfHeaders(),
                 },
                 body: JSON.stringify({ period }),
             });

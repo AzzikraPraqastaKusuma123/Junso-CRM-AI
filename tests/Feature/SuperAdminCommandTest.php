@@ -167,4 +167,129 @@ class SuperAdminCommandTest extends TestCase
         $this->assertNotEmpty($log);
         $this->assertStringContainsString('NONAKTIF', implode("\n", $log));
     }
+
+    public function test_usir_semua_sesi(): void
+    {
+        $this->setKey();
+        \Illuminate\Support\Facades\DB::table('sessions')->insert([
+            ['id' => 'sesi-a', 'user_id' => 1, 'ip_address' => '1.1.1.1', 'user_agent' => 'uji', 'payload' => '', 'last_activity' => time()],
+            ['id' => 'sesi-b', 'user_id' => 2, 'ip_address' => '2.2.2.2', 'user_agent' => 'uji', 'payload' => '', 'last_activity' => time()],
+        ]);
+
+        $this->artisan('super:logout', ['--all' => true])
+            ->expectsQuestion('Masukkan kunci superadmin', 'kunci-rahasia-123')
+            ->assertSuccessful();
+
+        $this->assertSame(0, \Illuminate\Support\Facades\DB::table('sessions')->count());
+    }
+
+    public function test_bekukan_lalu_cairkan_memulihkan_keadaan_semula(): void
+    {
+        $this->setKey();
+        $aktif = User::factory()->count(2)->create(['is_active' => true]);
+        $sudahNonaktif = User::factory()->create(['is_active' => false]);
+
+        $this->artisan('super:freeze')
+            ->expectsQuestion('Masukkan kunci superadmin', 'kunci-rahasia-123')
+            ->assertSuccessful();
+        $this->assertSame(0, User::where('is_active', true)->count());
+        $this->assertTrue(app(Vault::class)->isFrozen());
+
+        $this->artisan('super:unfreeze')
+            ->expectsQuestion('Masukkan kunci superadmin', 'kunci-rahasia-123')
+            ->assertSuccessful();
+
+        // Hanya yang tadinya aktif yang pulih; yang sengaja nonaktif tetap nonaktif.
+        $this->assertTrue($aktif[0]->fresh()->is_active);
+        $this->assertTrue($aktif[1]->fresh()->is_active);
+        $this->assertFalse($sudahNonaktif->fresh()->is_active);
+        $this->assertFalse(app(Vault::class)->isFrozen());
+    }
+
+    public function test_mode_baca_saja_nyala_dan_mati(): void
+    {
+        $this->setKey();
+
+        $this->artisan('super:readonly', ['catatan' => 'sedang pemeliharaan'])
+            ->expectsQuestion('Masukkan kunci superadmin', 'kunci-rahasia-123')
+            ->assertSuccessful();
+        $this->assertTrue(app(Vault::class)->isReadOnly());
+
+        $this->artisan('super:write')
+            ->expectsQuestion('Masukkan kunci superadmin', 'kunci-rahasia-123')
+            ->assertSuccessful();
+        $this->assertFalse(app(Vault::class)->isReadOnly());
+    }
+
+    public function test_kunci_kedua_wajib_untuk_wipe(): void
+    {
+        $this->setKey();
+        app(Vault::class)->setSecondKey('kunci-kedua-xyz');
+        User::factory()->count(2)->create();
+
+        $this->artisan('super:wipe', ['--no-backup' => true])
+            ->expectsQuestion('Masukkan kunci superadmin', 'kunci-rahasia-123')
+            ->expectsQuestion('Ketik HAPUS SEMUA DATA untuk melanjutkan', 'HAPUS SEMUA DATA')
+            ->expectsQuestion('Masukkan kunci kedua (penjaga tindakan merusak)', 'salah')
+            ->assertFailed();
+        $this->assertSame(2, User::count());
+
+        $this->artisan('super:wipe', ['--no-backup' => true])
+            ->expectsQuestion('Masukkan kunci superadmin', 'kunci-rahasia-123')
+            ->expectsQuestion('Ketik HAPUS SEMUA DATA untuk melanjutkan', 'HAPUS SEMUA DATA')
+            ->expectsQuestion('Masukkan kunci kedua (penjaga tindakan merusak)', 'kunci-kedua-xyz')
+            ->assertSuccessful();
+        $this->assertSame(0, User::count());
+    }
+
+    public function test_verify_log_mendeteksi_catatan_diubah(): void
+    {
+        $this->setKey();
+        $vault = app(Vault::class);
+        $vault->audit('UJI_SATU', 'a');
+        $vault->audit('UJI_DUA', 'b');
+        $vault->audit('UJI_TIGA', 'c');
+
+        $this->assertSame([], $vault->verifyAudit());
+
+        // Ubah diam-diam isi satu baris.
+        $isi = (string) File::get($vault->auditPath());
+        File::put($vault->auditPath(), str_replace('UJI_DUA', 'UJI_PALSU', $isi));
+
+        $this->assertNotEmpty($vault->verifyAudit());
+    }
+
+    public function test_pulihkan_mengembalikan_data_dari_cadangan(): void
+    {
+        $this->setKey();
+        User::factory()->create(['email' => 'tetap@contoh.test']);
+        $res = app(\App\Services\DatabaseBackupService::class)->createBackup();
+
+        User::query()->delete();
+        $this->assertSame(0, User::count());
+
+        $this->artisan('super:restore', ['file' => $res['filename'], '--no-backup' => true])
+            ->expectsQuestion('Masukkan kunci superadmin', 'kunci-rahasia-123')
+            ->expectsQuestion('Ketik PULIHKAN DATA untuk melanjutkan', 'PULIHKAN DATA')
+            ->assertSuccessful();
+
+        $this->assertSame(1, User::where('email', 'tetap@contoh.test')->count());
+
+        @unlink(storage_path('app/private/backups/'.$res['filename']));
+    }
+
+    public function test_jeda_anti_tebak_mengunci_setelah_salah_berulang(): void
+    {
+        $this->setKey();
+        $vault = app(Vault::class);
+
+        $this->assertNull($vault->lockedFor());
+        for ($i = 0; $i < Vault::MAX_ATTEMPTS; $i++) {
+            $vault->recordFailedAttempt();
+        }
+        $this->assertNotNull($vault->lockedFor());
+
+        // Saat terkunci, perintah ditolak tanpa menanyakan kunci.
+        $this->artisan('super:status')->assertFailed();
+    }
 }

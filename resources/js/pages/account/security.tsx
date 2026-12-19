@@ -107,7 +107,12 @@ export default function AccountSecurity() {
             avatar: file,
             remove_avatar: false,
         }));
-        setPhotoPreview(URL.createObjectURL(file));
+        setPhotoPreview((prev) => {
+            if (prev?.startsWith("blob:")) {
+                URL.revokeObjectURL(prev);
+            }
+            return URL.createObjectURL(file);
+        });
     };
 
     const handleClearPhoto = () => {
@@ -116,7 +121,12 @@ export default function AccountSecurity() {
             avatar: null,
             remove_avatar: true,
         }));
-        setPhotoPreview(null);
+        setPhotoPreview((prev) => {
+            if (prev?.startsWith("blob:")) {
+                URL.revokeObjectURL(prev);
+            }
+            return null;
+        });
         if (fileInputRef.current) {
             fileInputRef.current.value = "";
         }

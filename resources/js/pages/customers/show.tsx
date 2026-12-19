@@ -9,6 +9,7 @@ import {
     rfmBadgeClass,
     statusBadgeClass,
 } from "@/lib/format";
+import { csrfHeaders } from "@/lib/instant-chat";
 import type { CustomerInsight, SharedProps } from "@/types";
 
 type CustomerShowProps = SharedProps & {
@@ -57,16 +58,13 @@ export default function CustomerShow() {
     const runAiInsight = async () => {
         setLoading(true);
         try {
-            const token =
-                document
-                    .querySelector('meta[name="csrf-token"]')
-                    ?.getAttribute("content") ?? "";
             const res = await fetch(`/customers/${customer.id}/ai-insight`, {
                 method: "POST",
+                credentials: "same-origin",
                 headers: {
                     Accept: "application/json",
-                    "X-CSRF-TOKEN": token,
                     "X-Requested-With": "XMLHttpRequest",
+                    ...csrfHeaders(),
                 },
             });
             if (res.ok) {

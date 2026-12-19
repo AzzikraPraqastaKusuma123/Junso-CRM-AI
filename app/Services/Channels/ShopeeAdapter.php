@@ -669,6 +669,188 @@ class ShopeeAdapter implements MarketplaceChannelInterface
     }
 
     /**
+     * Perbarui harga jual reguler di Shopee (`POST /api/v2/product/update_price`).
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function pushPrice(Channel $channel, ChannelListing $listing, int $price): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'message' => 'Koneksi API Shopee belum aktif.'];
+        }
+
+        $productId = trim((string) $listing->external_product_id);
+        if ($productId === '' || preg_match('/^(TIKTOK|SHOPEE)-\d+$/i', $productId)) {
+            return ['ok' => false, 'message' => 'Listing belum memiliki item_id resmi Shopee.'];
+        }
+
+        try {
+            $res = $this->callShopApi(
+                $channel,
+                'POST',
+                '/api/v2/product/update_price',
+                [],
+                [
+                    'item_id' => (int) $productId,
+                    'price_list' => [[
+                        'model_id' => $listing->external_variant_id !== '' ? (int) $listing->external_variant_id : 0,
+                        'original_price' => (float) max(100, $price),
+                    ]],
+                ],
+            );
+
+            if (empty($res['error'])) {
+                return ['ok' => true, 'message' => 'Harga berhasil diperbarui di Shopee.'];
+            }
+
+            return ['ok' => false, 'message' => 'Shopee menolak update harga: '.(string) ($res['message'] ?? $res['error'])];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => 'Gagal kirim harga ke Shopee: '.$e->getMessage()];
+        }
+    }
+
+    /**
+     * Buat campaign diskon Shopee (`v2.discount.add_discount` + `v2.discount.add_discount_item`).
+     *
+     * @param  list<array{external_product_id: string, external_variant_id: string, promo_price: int, quantity_limit: int, purchase_limit: int}>  $items
+     * @return array{ok: bool, external_id: string|null, message: string}
+     */
+    public function createDiscountPromotion(
+        Channel $channel,
+        string $title,
+        Carbon $startsAt,
+        Carbon $endsAt,
+        array $items,
+    ): array {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'external_id' => null, 'message' => 'Koneksi API Shopee belum aktif.'];
+        }
+
+        try {
+            $addRes = $this->callShopApi(
+                $channel,
+                'POST',
+                '/api/v2/discount/add_discount',
+                [],
+                [
+                    'discount_name' => mb_substr(trim($title), 0, 100),
+                    'start_time' => max(time() + 3600, $startsAt->timestamp),
+                    'end_time' => max(time() + 7200, $endsAt->timestamp),
+                ],
+            );
+
+            $discountId = (string) ($addRes['response']['discount_id'] ?? '');
+            if (! empty($addRes['error']) || $discountId === '') {
+                return [
+                    'ok' => false,
+                    'external_id' => null,
+                    'message' => 'Shopee menolak buat diskon: '.(string) ($addRes['message'] ?? $addRes['error'] ?? 'Unknown'),
+                ];
+            }
+
+            $byItem = [];
+            foreach ($items as $item) {
+                $pid = trim((string) ($item['external_product_id'] ?? ''));
+                if ($pid === '' || ! ctype_digit($pid)) {
+                    continue;
+                }
+                $byItem[$pid][] = $item;
+            }
+
+            if ($byItem !== []) {
+                $itemList = [];
+                foreach ($byItem as $pid => $rows) {
+                    $hasModels = count($rows) > 1 || ((string) ($rows[0]['external_variant_id'] ?? '') !== '' && (string) $rows[0]['external_variant_id'] !== '0');
+                    if ($hasModels) {
+                        $modelList = [];
+                        foreach ($rows as $r) {
+                            $mRow = [
+                                'model_id' => (int) ($r['external_variant_id'] ?? 0),
+                                'model_promotion_price' => (float) max(100, (int) $r['promo_price']),
+                            ];
+                            if ((int) ($r['quantity_limit'] ?? 0) > 0) {
+                                $mRow['model_promotion_stock'] = (int) $r['quantity_limit'];
+                            }
+                            $modelList[] = $mRow;
+                        }
+                        $itemList[] = [
+                            'item_id' => (int) $pid,
+                            'purchase_limit' => max(0, (int) ($rows[0]['purchase_limit'] ?? 0)),
+                            'model_list' => $modelList,
+                        ];
+                    } else {
+                        $r = $rows[0];
+                        $entry = [
+                            'item_id' => (int) $pid,
+                            'purchase_limit' => max(0, (int) ($r['purchase_limit'] ?? 0)),
+                            'item_promotion_price' => (float) max(100, (int) $r['promo_price']),
+                        ];
+                        if ((int) ($r['quantity_limit'] ?? 0) > 0) {
+                            $entry['item_promotion_stock'] = (int) $r['quantity_limit'];
+                        }
+                        $itemList[] = $entry;
+                    }
+                }
+
+                $itemRes = $this->callShopApi(
+                    $channel,
+                    'POST',
+                    '/api/v2/discount/add_discount_item',
+                    [],
+                    [
+                        'discount_id' => (int) $discountId,
+                        'item_list' => $itemList,
+                    ],
+                );
+                if (! empty($itemRes['error'])) {
+                    return [
+                        'ok' => false,
+                        'external_id' => $discountId,
+                        'message' => 'Diskon Shopee dibuat (ID '.$discountId.'), tetapi gagal menautkan produk: '.(string) ($itemRes['message'] ?? $itemRes['error']),
+                    ];
+                }
+            }
+
+            return [
+                'ok' => true,
+                'external_id' => $discountId,
+                'message' => 'Promo diskon aktif di Shopee (Discount ID: '.$discountId.').',
+            ];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'external_id' => null, 'message' => 'Gagal kirim promo ke Shopee: '.$e->getMessage()];
+        }
+    }
+
+    /**
+     * Akhiri campaign diskon Shopee (`POST /api/v2/discount/end_discount`).
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function endDiscountPromotion(Channel $channel, string $discountId): array
+    {
+        if (! $this->isConfigured($channel) || ! ctype_digit(trim($discountId))) {
+            return ['ok' => false, 'message' => 'Koneksi API Shopee belum aktif atau Discount ID tidak valid.'];
+        }
+
+        try {
+            $res = $this->callShopApi(
+                $channel,
+                'POST',
+                '/api/v2/discount/end_discount',
+                [],
+                ['discount_id' => (int) trim($discountId)],
+            );
+            if (empty($res['error'])) {
+                return ['ok' => true, 'message' => 'Promo diskon berhasil diakhiri di Shopee.'];
+            }
+
+            return ['ok' => false, 'message' => 'Shopee gagal mengakhiri diskon: '.(string) ($res['message'] ?? $res['error'])];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => 'Gagal mengakhiri diskon Shopee: '.$e->getMessage()];
+        }
+    }
+
+    /**
      * Tarik daftar gudang & location_id dari Shopee Open Platform (`GET /api/v2/shop/get_warehouse_detail`).
      *
      * @return array{ok: bool, message: string, warehouses: list<array{location_id: string, warehouse_id: string, warehouse_name: string, address: string}>}

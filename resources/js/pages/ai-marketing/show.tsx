@@ -349,9 +349,11 @@ function ReviewCard({ job }: { job: JobDetail }) {
 function DeliveryCard({
     job,
     preview = false,
+    canOpenNot = true,
 }: {
     job: JobDetail;
     preview?: boolean;
+    canOpenNot?: boolean;
 }) {
     const konten = latestDone(job.steps, "nara")?.output?.konten ?? [];
     const check =
@@ -411,7 +413,7 @@ function DeliveryCard({
                 </p>
             ) : null}
 
-            {!preview && job.task_id ? (
+            {!preview && job.task_id && canOpenNot ? (
                 <Link
                     href={`/tasks?task=${job.task_id}`}
                     className={`${btn.primary} mt-3 w-full`}
@@ -461,7 +463,8 @@ function ActionHistory({ actions }: { actions: JobAction[] }) {
 }
 
 export default function AiMarketingShow() {
-    const { job, agents, demo, focus } = usePage<PageProps>().props;
+    const { auth, job, agents, demo, focus } = usePage<PageProps>().props;
+    const canOpenNot = auth?.user?.role !== "administrator";
     const total = job.steps.length;
     const [revealed, setRevealed] = useState(demo ? 0 : total);
     const [pinned, setPinned] = useState<AgentKey | null>(demo ? null : focus);
@@ -782,6 +785,7 @@ export default function AiMarketingShow() {
                                 {statusMessage}
                                 {job.status === "sent" &&
                                 job.task_id &&
+                                canOpenNot &&
                                 !demo ? (
                                     <>
                                         {" "}
@@ -962,7 +966,12 @@ export default function AiMarketingShow() {
                     {hasAside ? (
                         <aside className="space-y-3.5 @5xl:sticky @5xl:top-4">
                             {showReview ? <ReviewCard job={job} /> : null}
-                            {showDelivery ? <DeliveryCard job={job} /> : null}
+                            {showDelivery ? (
+                                <DeliveryCard
+                                    job={job}
+                                    canOpenNot={canOpenNot}
+                                />
+                            ) : null}
                             {showPreview ? (
                                 <DeliveryCard job={job} preview />
                             ) : null}

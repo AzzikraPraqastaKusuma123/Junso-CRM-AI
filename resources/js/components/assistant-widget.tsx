@@ -675,18 +675,18 @@ export function AssistantWidget({
                     onClick={() => setOpen(true)}
                     aria-label="Buka asisten"
                     title="Asisten Junso · Ctrl + J"
-                    className={`group fixed right-3 ${currentUrl.startsWith("/tasks") ? "bottom-[11.5rem] md:bottom-24" : "bottom-[5.25rem] md:bottom-6"} z-40 inline-flex items-center justify-center rounded-full bg-gradient-to-r from-[#09103a] via-[#13205e] to-[#1b2b73] p-1 text-white shadow-[0_10px_28px_-6px_rgb(9_16_58/0.45)] ring-1 ring-white/15 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_-6px_rgb(9_16_58/0.55)] active:scale-95 md:right-6 md:p-1.5`}
+                    className={`group fixed right-3.5 ${currentUrl.startsWith("/tasks") || currentUrl.startsWith("/update-tim") ? "bottom-[11.5rem] md:bottom-24" : "bottom-[5.25rem] md:bottom-6"} z-40 inline-flex h-[54px] w-[54px] items-center justify-center rounded-full bg-gradient-to-br from-[#1b2d7a] via-[#101c55] to-[#070d2e] p-[3px] text-white shadow-[0_12px_30px_-6px_rgb(9_16_58/0.55),0_0_0_1px_rgba(255,255,255,0.22)] transition-all duration-200 hover:-translate-y-1 hover:scale-[1.03] hover:shadow-[0_18px_36px_-6px_rgb(9_16_58/0.65),0_0_0_2px_rgba(245,184,65,0.55)] active:scale-95 md:right-6 md:h-[58px] md:w-[58px]`}
                 >
-                    <span className="relative">
+                    <span className="relative flex h-full w-full items-center justify-center rounded-full ring-1 ring-white/25">
                         <AssistantAvatar
                             url={avatarUrl}
-                            size={42}
-                            className="ring-2 ring-white/20 md:h-10 md:w-10"
+                            size={0}
+                            className="h-full w-full"
                         />
                         {(!briefingSeen || unreadAdmin) && (
                             <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5">
-                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-75" />
-                                <span className="relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-[#09103a] bg-accent" />
+                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-80" />
+                                <span className="relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-[#09103a] bg-amber-400 shadow-xs" />
                             </span>
                         )}
                     </span>

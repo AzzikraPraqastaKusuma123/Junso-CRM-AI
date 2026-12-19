@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccessController;
 use App\Http\Controllers\AccurateController;
 use App\Http\Controllers\AdminDashboardController;
+use App\Http\Controllers\AdminRunLogController;
 use App\Http\Controllers\AdminTokenMonitorController;
 use App\Http\Controllers\AffiliateHubController;
 use App\Http\Controllers\AffiliateTrackingLinkController;
@@ -30,6 +31,7 @@ use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\ShopeeMediaController;
 use App\Http\Controllers\StockCheckoutController;
+use App\Http\Controllers\StorefrontControlController;
 use App\Http\Controllers\SyncLogController;
 use App\Http\Controllers\SystemAlertController;
 use App\Http\Controllers\TikTokContentController;
@@ -48,7 +50,7 @@ Route::post('/webhooks/shopee', [WebhookController::class, 'shopee'])->middlewar
 Route::post('/webhooks/tiktok', [WebhookController::class, 'tiktok'])->middleware('throttle:120,1')->name('webhooks.tiktok');
 
 // Gambar CAPTCHA sekali pakai untuk halaman login.
-Route::get('/auth/captcha', [AuthController::class, 'captcha'])->name('auth.captcha');
+Route::get('/auth/captcha', [AuthController::class, 'captcha'])->middleware('throttle:30,1')->name('auth.captcha');
 
 // Halaman Publik Terisolasi khusus Pengisian Formulir Anggota Affiliate JUNSO (tanpa akses login/CRM).
 Route::get('/f/{slug}', [PublicAffiliateFormController::class, 'show'])
@@ -83,7 +85,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
 
     Route::get('/account/security', [UserManagementController::class, 'security'])->name('account.security');
     Route::post('/account/profile', [UserManagementController::class, 'updateOwnProfile'])->name('account.profile');
-    Route::put('/account/password', [UserManagementController::class, 'updateOwnPassword'])->name('account.password');
+    Route::put('/account/password', [UserManagementController::class, 'updateOwnPassword'])->middleware('throttle:10,1')->name('account.password');
     Route::post('/account/sessions/revoke-others', [UserManagementController::class, 'revokeOwnOtherSessions'])->name('account.sessions.revoke');
     Route::get('/users/{user}/avatar', [UserManagementController::class, 'showAvatar'])->name('users.avatar.show');
 
@@ -142,7 +144,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
 
         dispatch(function (): void {
             try {
-                \App\Models\CrmSetting::set('scheduler_last_heartbeat_at', now()->toIso8601String());
+                \App\Models\CrmSetting::set('browser_last_refresh_at', now()->toIso8601String());
                 Artisan::call('crm:refresh-marketplace-tokens');
                 Artisan::call('crm:sync-all');
                 Artisan::call('crm:sync-tiktok-content');
@@ -165,7 +167,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/users', [UserManagementController::class, 'store'])->name('users.store');
         Route::patch('/users/{user}', [UserManagementController::class, 'update'])->name('users.update');
         Route::post('/users/{user}/check-password', [UserManagementController::class, 'checkUserPassword'])->middleware('throttle:20,1')->name('users.check-password');
-        Route::post('/users/{user}/reset-password', [UserManagementController::class, 'resetPassword'])->name('users.reset-password');
+        Route::post('/users/{user}/reset-password', [UserManagementController::class, 'resetPassword'])->middleware('throttle:10,1')->name('users.reset-password');
         Route::post('/users/{user}/revoke-sessions', [UserManagementController::class, 'revokeUserSessions'])->name('users.revoke-sessions');
         Route::patch('/password-help/{passwordHelpRequest}/resolve', [PasswordHelpController::class, 'resolve'])->name('password-help.resolve');
         Route::delete('/users/{user}', [UserManagementController::class, 'destroy'])->name('users.destroy');
@@ -225,6 +227,10 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/channels/{channel}/push-stock', [ChannelController::class, 'pushStock'])->name('channels.push-stock');
 
         Route::get('/sync-logs', [SyncLogController::class, 'index'])->name('sync-logs.index');
+        Route::get('/admin/run-logs', [AdminRunLogController::class, 'index'])->name('admin.run-logs.index');
+        Route::get('/admin/run-logs/live', [AdminRunLogController::class, 'live'])->middleware('throttle:60,1')->name('admin.run-logs.live');
+        Route::post('/admin/run-logs/clear', [AdminRunLogController::class, 'clear'])->middleware('throttle:6,1')->name('admin.run-logs.clear');
+        Route::get('/admin/run-logs/download', [AdminRunLogController::class, 'download'])->middleware('throttle:10,1')->name('admin.run-logs.download');
     });
 
     // ------------------------------------------------------------------
@@ -233,7 +239,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     // ------------------------------------------------------------------
     Route::middleware('role:owner')->group(function (): void {
         Route::get('/owner', [DashboardController::class, 'index'])->name('owner.dashboard');
-        Route::post('/ai-summary', [DashboardController::class, 'aiSummary'])->name('dashboard.ai-summary');
+        Route::post('/ai-summary', [DashboardController::class, 'aiSummary'])->middleware('throttle:10,1')->name('dashboard.ai-summary');
         Route::get('/reports/export', [DashboardController::class, 'exportCsv'])->name('reports.export');
         Route::get('/reports/executive-print', [DashboardController::class, 'executivePrint'])->name('reports.executive-print');
         Route::get('/owner/audit', [UserManagementController::class, 'ownerAudit'])->name('owner.audit');
@@ -327,7 +333,25 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             Route::post('/inventory/skus/{masterSku}/listings', [InventoryController::class, 'linkListing'])->name('inventory.listings.store');
             Route::patch('/inventory/listings/{listing}', [InventoryController::class, 'toggleListing'])->name('inventory.listings.toggle');
             Route::patch('/inventory/listings/{listing}/remap', [InventoryController::class, 'remapListing'])->name('inventory.listings.remap');
+
+            // Kendali harga & promo toko online (TikTok Shop, Shopee, Website junso.id).
+            Route::post('/inventory/storefront/listings/{listing}/price', [StorefrontControlController::class, 'updatePrice'])
+                ->middleware('throttle:60,1')
+                ->name('inventory.storefront.listings.price');
+            Route::post('/inventory/storefront/promotions', [StorefrontControlController::class, 'storePromotion'])
+                ->middleware('throttle:30,1')
+                ->name('inventory.storefront.promotions.store');
+            Route::post('/inventory/storefront/promotions/{promotion}/push', [StorefrontControlController::class, 'pushPromotion'])
+                ->middleware('throttle:20,1')
+                ->name('inventory.storefront.promotions.push');
+            Route::post('/inventory/storefront/promotions/{promotion}/end', [StorefrontControlController::class, 'endPromotion'])
+                ->middleware('throttle:20,1')
+                ->name('inventory.storefront.promotions.end');
         });
+
+        Route::post('/inventory/storefront/listings/{listing}/stock', [StorefrontControlController::class, 'updateStock'])
+            ->middleware(['permission:stock.manage,owner,administrator', 'throttle:60,1'])
+            ->name('inventory.storefront.listings.stock');
     });
 
     // Pengelolaan Form Builder, Edit Data Akun Affiliate, & Sinkronisasi/Verifikasi TikTok Affiliate (khusus Owner & Administrator).
@@ -451,8 +475,8 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         });
 
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
-        Route::post('/customers/recalculate-rfm', [CustomerController::class, 'recalculateRfm'])->name('customers.recalculate-rfm');
+        Route::post('/customers/recalculate-rfm', [CustomerController::class, 'recalculateRfm'])->middleware('throttle:10,1')->name('customers.recalculate-rfm');
         Route::get('/customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
-        Route::post('/customers/{customer}/ai-insight', [CustomerController::class, 'aiInsight'])->name('customers.ai-insight');
+        Route::post('/customers/{customer}/ai-insight', [CustomerController::class, 'aiInsight'])->middleware('throttle:10,1')->name('customers.ai-insight');
     });
 });

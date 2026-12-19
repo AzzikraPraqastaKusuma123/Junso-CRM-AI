@@ -843,6 +843,10 @@ class DailyTaskController extends Controller
                 ->whereHas('task', $adminRoomScope)
                 ->selectRaw('COUNT(*) as cnt, COALESCE(MAX(id), 0) as max_id')
                 ->first();
+            $otherLatestMsgId = (int) (DailyTaskMessage::query()
+                ->whereHas('task', $adminRoomScope)
+                ->where('user_id', '!=', $user->id)
+                ->max('id') ?? 0);
 
             $latestMsgId = (int) ($msgAgg->max_id ?? 0);
             $msgCount = (int) ($msgAgg->cnt ?? 0);
@@ -858,6 +862,10 @@ class DailyTaskController extends Controller
                 ->whereHas('task', fn($q) => $q->visibleTo($user))
                 ->selectRaw('COUNT(*) as cnt, COALESCE(MAX(id), 0) as max_id')
                 ->first();
+            $otherLatestMsgId = (int) (DailyTaskMessage::query()
+                ->whereHas('task', fn($q) => $q->visibleTo($user))
+                ->where('user_id', '!=', $user->id)
+                ->max('id') ?? 0);
 
             $latestMsgId = (int) ($msgAgg->max_id ?? 0);
             $msgCount = (int) ($msgAgg->cnt ?? 0);
@@ -877,6 +885,7 @@ class DailyTaskController extends Controller
 
         return response()->json([
             'fingerprint' => $fingerprint,
+            'other_latest_msg_id' => $otherLatestMsgId,
             'server_now_iso' => $nowWib->toIso8601String(),
             'server_clock' => $nowWib->copy()->locale('id')->translatedFormat('l, d M Y · H:i:s') . ' WIB',
         ]);

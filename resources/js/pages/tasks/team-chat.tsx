@@ -43,7 +43,6 @@ import { RichMessage, VideoCard } from "@/components/not/rich-message";
 import { findUrls, isShortTikTok, videosInText } from "@/components/not/video-links";
 import { RolePersonAvatar } from "@/components/owner-note-widgets";
 import { SidePanel } from "@/components/side-panel";
-import CrmLayout from "@/layouts/crm-layout";
 import {
     buildOptimisticMessages,
     formatForwardedLabel,
@@ -598,7 +597,7 @@ export default function TeamUpdateChatPage({
     };
 
     return (
-        <CrmLayout>
+        <>
             <Head title="Update Tim — Junso CRM" />
 
             <div
@@ -1118,7 +1117,8 @@ export default function TeamUpdateChatPage({
                                                     }
                                                 />
 
-                                                {msg.routed_task_id ? (
+                                                {msg.routed_task_id &&
+                                                role !== "administrator" ? (
                                                     <a
                                                         href={`/tasks?task=${msg.routed_task_id}`}
                                                         className={`mt-1.5 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition ${
@@ -1133,6 +1133,19 @@ export default function TeamUpdateChatPage({
                                                             : ""}{" "}
                                                         → Buka di NOT
                                                     </a>
+                                                ) : msg.routed_task_id ? (
+                                                    <span
+                                                        className={`mt-1.5 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${
+                                                            msg.is_mine
+                                                                ? "border-white/35 bg-white/15 text-white"
+                                                                : "border-teal-200 bg-teal-50 text-teal-800"
+                                                        }`}
+                                                    >
+                                                        Masuk NOT
+                                                        {msg.routed_category_label
+                                                            ? ` · ${msg.routed_category_label}`
+                                                            : ""}
+                                                    </span>
                                                 ) : null}
 
                                                 <div
@@ -1642,7 +1655,7 @@ export default function TeamUpdateChatPage({
                     onClose={() => setGroupModal(null)}
                 />
             )}
-        </CrmLayout>
+        </>
     );
 }
 

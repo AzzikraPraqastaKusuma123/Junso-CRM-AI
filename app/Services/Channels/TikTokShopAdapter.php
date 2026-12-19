@@ -377,6 +377,195 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
     }
 
     /**
+     * Perbarui harga jual reguler SKU di TikTok Shop (`POST /product/202309/products/{product_id}/prices/update`).
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function pushPrice(Channel $channel, ChannelListing $listing, int $price): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'message' => 'Koneksi API TikTok Shop belum aktif.'];
+        }
+
+        $productId = trim((string) $listing->external_product_id);
+        $variantId = trim((string) $listing->external_variant_id);
+        if ($productId === '' || $variantId === '' || preg_match('/^(TIKTOK|SHOPEE)-\d+$/i', $productId)) {
+            return ['ok' => false, 'message' => 'Listing belum memiliki product_id / sku_id resmi TikTok Shop.'];
+        }
+
+        try {
+            $res = $this->callApi(
+                $channel,
+                'POST',
+                '/product/202309/products/'.rawurlencode($productId).'/prices/update',
+                [],
+                [
+                    'skus' => [[
+                        'id' => $variantId,
+                        'price' => [
+                            'currency' => 'IDR',
+                            'amount' => (string) max(100, $price),
+                            'sale_price' => (string) max(100, $price),
+                        ],
+                    ]],
+                ],
+                true,
+            );
+            $code = (int) ($res['code'] ?? -1);
+            if ($code === 0) {
+                return ['ok' => true, 'message' => 'Harga berhasil diperbarui di TikTok Shop.'];
+            }
+
+            return ['ok' => false, 'message' => 'TikTok Shop menolak update harga [code '.$code.']: '.(string) ($res['message'] ?? 'Unknown')];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => 'Gagal kirim harga ke TikTok Shop: '.$e->getMessage()];
+        }
+    }
+
+    /**
+     * Buat campaign diskon/promo di TikTok Shop Promotion API (`202309`):
+     * 1) `POST /promotion/202309/activities`
+     * 2) `PUT /promotion/202309/activities/{activity_id}/products`
+     *
+     * @param  list<array{external_product_id: string, external_variant_id: string, promo_price: int, discount_percent: int|null, quantity_limit: int, purchase_limit: int}>  $items
+     * @return array{ok: bool, external_id: string|null, message: string}
+     */
+    public function createDiscountPromotion(
+        Channel $channel,
+        string $title,
+        string $promoType,
+        Carbon $startsAt,
+        Carbon $endsAt,
+        array $items,
+    ): array {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'external_id' => null, 'message' => 'Koneksi API TikTok Shop belum aktif.'];
+        }
+
+        $activityType = match ($promoType) {
+            'flash_sale' => 'FLASHSALE',
+            'percentage' => 'DIRECT_DISCOUNT',
+            default => 'FIXED_PRICE',
+        };
+
+        try {
+            $createRes = $this->callApi(
+                $channel,
+                'POST',
+                '/promotion/202309/activities',
+                [],
+                [
+                    'title' => mb_substr(trim($title), 0, 50),
+                    'activity_type' => $activityType,
+                    'product_level' => 'VARIATION',
+                    'begin_time' => $startsAt->timestamp,
+                    'end_time' => $endsAt->timestamp,
+                ],
+                true,
+            );
+
+            $code = (int) ($createRes['code'] ?? -1);
+            $activityId = trim((string) ($createRes['data']['activity_id'] ?? ''));
+            if ($code !== 0 || $activityId === '') {
+                return [
+                    'ok' => false,
+                    'external_id' => null,
+                    'message' => 'TikTok Shop menolak pembuatan promo [code '.$code.']: '.(string) ($createRes['message'] ?? 'Unknown'),
+                ];
+            }
+
+            $grouped = [];
+            foreach ($items as $item) {
+                $pid = trim((string) ($item['external_product_id'] ?? ''));
+                $vid = trim((string) ($item['external_variant_id'] ?? ''));
+                if ($pid === '' || $vid === '' || preg_match('/^(TIKTOK|SHOPEE)-\d+$/i', $pid)) {
+                    continue;
+                }
+                $skuPayload = [
+                    'id' => $vid,
+                    'quantity_limit' => (int) ($item['quantity_limit'] ?? -1) > 0 ? (int) $item['quantity_limit'] : -1,
+                    'quantity_per_user' => (int) ($item['purchase_limit'] ?? -1) > 0 ? (int) $item['purchase_limit'] : -1,
+                ];
+                if ($activityType === 'DIRECT_DISCOUNT' && ($item['discount_percent'] ?? 0) > 0) {
+                    $skuPayload['discount'] = (string) min(90, max(1, (int) $item['discount_percent']));
+                } else {
+                    $skuPayload['activity_price_amount'] = (string) max(100, (int) $item['promo_price']);
+                }
+                $grouped[$pid][] = $skuPayload;
+            }
+
+            if ($grouped !== []) {
+                $productsPayload = [];
+                foreach ($grouped as $pid => $skus) {
+                    $productsPayload[] = [
+                        'id' => (string) $pid,
+                        'skus' => $skus,
+                    ];
+                }
+
+                $attachRes = $this->callApi(
+                    $channel,
+                    'PUT',
+                    '/promotion/202309/activities/'.rawurlencode($activityId).'/products',
+                    [],
+                    [
+                        'activity_id' => $activityId,
+                        'products' => $productsPayload,
+                    ],
+                    true,
+                );
+                $attachCode = (int) ($attachRes['code'] ?? -1);
+                if ($attachCode !== 0) {
+                    return [
+                        'ok' => false,
+                        'external_id' => $activityId,
+                        'message' => 'Promo TikTok dibuat (ID '.$activityId.'), tetapi gagal menautkan produk [code '.$attachCode.']: '.(string) ($attachRes['message'] ?? 'Unknown'),
+                    ];
+                }
+            }
+
+            return [
+                'ok' => true,
+                'external_id' => $activityId,
+                'message' => 'Promo aktif di TikTok Shop (Activity ID: '.$activityId.').',
+            ];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'external_id' => null, 'message' => 'Gagal kirim promo ke TikTok Shop: '.$e->getMessage()];
+        }
+    }
+
+    /**
+     * Nonaktifkan promo TikTok Shop (`POST /promotion/202309/activities/{activity_id}/deactivate`).
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function endDiscountPromotion(Channel $channel, string $activityId): array
+    {
+        if (! $this->isConfigured($channel) || trim($activityId) === '') {
+            return ['ok' => false, 'message' => 'Koneksi API TikTok Shop belum aktif atau Activity ID kosong.'];
+        }
+
+        try {
+            $res = $this->callApi(
+                $channel,
+                'POST',
+                '/promotion/202309/activities/'.rawurlencode(trim($activityId)).'/deactivate',
+                [],
+                [],
+                true,
+            );
+            $code = (int) ($res['code'] ?? -1);
+            if ($code === 0) {
+                return ['ok' => true, 'message' => 'Promo berhasil dihentikan di TikTok Shop.'];
+            }
+
+            return ['ok' => false, 'message' => 'TikTok Shop gagal menghentikan promo [code '.$code.']: '.(string) ($res['message'] ?? 'Unknown')];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => 'Gagal menghentikan promo TikTok Shop: '.$e->getMessage()];
+        }
+    }
+
+    /**
      * Tarik daftar gudang toko dari TikTok Shop Logistics API (`GET /logistics/202309/warehouses`).
      *
      * @return array{ok: bool, scope_missing: bool, message: string, warehouses: list<array{id: string, name: string, type: string, effect_status: string, is_default: bool}>}
