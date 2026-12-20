@@ -55,6 +55,14 @@ class CrmSettingsService
         'assistant_name' => ['services.assistant.name', 'string'],
         'assistant_avatar_path' => ['services.assistant.avatar_path', 'string'],
         'assistant_briefing_time' => ['services.assistant.briefing_time', 'string'],
+        // Bot grup WhatsApp lewat gerbang tidak resmi (Fonnte / Wablas).
+        'wa_group_enabled' => ['services.wa_group.enabled', 'bool'],
+        'wa_group_provider' => ['services.wa_group.provider', 'string'], // fonnte | wablas
+        'wa_group_token' => ['services.wa_group.token', 'string'],
+        'wa_group_base_url' => ['services.wa_group.base_url', 'string'], // domain server Wablas
+        'wa_group_reply_mode' => ['services.wa_group.reply_mode', 'string'], // mention_or_question | all
+        'wa_group_trigger_word' => ['services.wa_group.trigger_word', 'string'],
+        'wa_group_webhook_secret' => ['services.wa_group.webhook_secret', 'string'],
     ];
 
     public function get(string $key): mixed
@@ -71,7 +79,7 @@ class CrmSettingsService
 
         if ($cast === 'bool') {
             if ($val === null) {
-                return ! in_array($key, ['alert_email_enabled', 'tiktok_publish_enabled'], true);
+                return ! in_array($key, ['alert_email_enabled', 'tiktok_publish_enabled', 'wa_group_enabled'], true);
             }
 
             return filter_var($val, FILTER_VALIDATE_BOOL);
@@ -134,6 +142,8 @@ class CrmSettingsService
         'meta_app_secret',
         'ai_api_key',
         'alert_telegram_bot_token',
+        'wa_group_token',
+        'wa_group_webhook_secret',
     ];
 
     /**

@@ -38,6 +38,8 @@ use App\Http\Controllers\TikTokContentController;
 use App\Http\Controllers\UserManagementController;
 use App\Http\Controllers\WarehouseErpController;
 use App\Http\Controllers\WarehouseStockController;
+use App\Http\Controllers\WaGroupController;
+use App\Http\Controllers\WaGroupWebhookController;
 use App\Http\Controllers\WebChatBridgeController;
 use App\Http\Controllers\WebChatController;
 use App\Http\Controllers\WebhookController;
@@ -56,6 +58,8 @@ Route::prefix('/webhooks/junso/chat')->middleware('throttle:180,1')->group(funct
 });
 Route::post('/webhooks/shopee', [WebhookController::class, 'shopee'])->middleware('throttle:120,1')->name('webhooks.shopee');
 Route::post('/webhooks/tiktok', [WebhookController::class, 'tiktok'])->middleware('throttle:120,1')->name('webhooks.tiktok');
+// Pesan masuk grup WhatsApp dari gerbang Fonnte/Wablas (divalidasi secret bersama).
+Route::post('/webhooks/wa', [WaGroupWebhookController::class, 'handle'])->middleware('throttle:240,1')->name('webhooks.wa');
 
 // Gambar CAPTCHA sekali pakai untuk halaman login.
 Route::get('/auth/captcha', [AuthController::class, 'captcha'])->middleware('throttle:30,1')->name('auth.captcha');
@@ -216,6 +220,11 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::delete('/admin/tokens/backups/{filename}', [AdminTokenMonitorController::class, 'deleteBackup'])->where('filename', '[A-Za-z0-9._-]+')->name('admin.tokens.backups.destroy');
         Route::get('/admin/assistant-reports', [AssistantController::class, 'reports'])->name('admin.assistant-reports.index');
         Route::patch('/admin/assistant-reports/{assistantReport}', [AssistantController::class, 'resolveReport'])->name('admin.assistant-reports.resolve');
+        Route::get('/admin/wa-groups', [WaGroupController::class, 'index'])->name('admin.wa-groups.index');
+        Route::get('/admin/wa-groups/live', [WaGroupController::class, 'live'])->middleware('throttle:60,1')->name('admin.wa-groups.live');
+        Route::post('/admin/wa-groups/{waGroupSession}/reply', [WaGroupController::class, 'reply'])->middleware('throttle:60,1')->name('admin.wa-groups.reply');
+        Route::patch('/admin/wa-groups/{waGroupSession}', [WaGroupController::class, 'update'])->name('admin.wa-groups.update');
+        Route::post('/admin/wa-groups/{waGroupSession}/read', [WaGroupController::class, 'markRead'])->name('admin.wa-groups.read');
         Route::post('/settings/assistant/avatar', [AssistantController::class, 'uploadAvatar'])->name('settings.assistant.avatar');
         Route::delete('/settings/assistant/avatar', [AssistantController::class, 'removeAvatar'])->name('settings.assistant.avatar.remove');
         Route::post('/settings/assistant/test', [AssistantController::class, 'test'])->middleware('throttle:10,1')->name('settings.assistant.test');

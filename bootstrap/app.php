@@ -34,6 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'webhooks/junso/*',
             'webhooks/shopee',
             'webhooks/tiktok',
+            'webhooks/wa',
         ]);
 
         $middleware->web(prepend: [

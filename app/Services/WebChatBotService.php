@@ -613,6 +613,88 @@ BALAS HANYA DALAM FORMAT JSON VALID (tanpa markdown fence):
 PROMPT;
 
         $userPrompt = "RIWAYAT SINGKAT:\n{$recent}\n\nPESAN BARU PENGUNJUNG:\n{$userMessage}";
+
+        $rawText = $this->requestAiJson($provider, $apiKey, $systemPrompt, $userPrompt);
+        if ($rawText === null) {
+            return null;
+        }
+
+        return $this->parseAiReply($rawText, $catalog, $provider);
+    }
+
+    /**
+     * Jawab satu pertanyaan tanpa perlu sesi chat website. Dipakai ulang oleh
+     * bot grup WhatsApp: gabungan konsultasi skincare dan info produk JUNSO.
+     * Selalu berhasil karena ada mesin aturan katalog sebagai cadangan.
+     *
+     * @param  string  $historyText  Riwayat singkat percakapan (boleh kosong).
+     * @return array{reply: string, in_scope: bool, suggest_admin: bool, handoff_reason: string|null, products: list<array<string, mixed>>, engine: string}
+     */
+    public function answerQuestion(string $userMessage, string $historyText = ''): array
+    {
+        $lower = mb_strtolower($userMessage);
+        foreach (self::ESCALATION_KEYWORDS as $kw) {
+            if (str_contains($lower, $kw)) {
+                return [
+                    'reply' => 'Untuk hal ini tim Admin JUNSO akan bantu langsung ya. Mohon tunggu, Admin kami segera membalas di grup ini.',
+                    'in_scope' => false,
+                    'suggest_admin' => true,
+                    'handoff_reason' => 'Membutuhkan bantuan Admin ('.$kw.')',
+                    'products' => [],
+                    'engine' => 'escalation_rule',
+                ];
+            }
+        }
+
+        $catalog = $this->loadLiveCatalog();
+        $provider = strtolower(trim((string) $this->settings->get('ai_provider')));
+        $apiKey = trim((string) $this->settings->get('ai_api_key'));
+
+        if (in_array($provider, ['gemini', 'openai'], true) && $apiKey !== '' && ! app()->runningUnitTests()) {
+            try {
+                $catalogJson = json_encode($catalog, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
+                $systemPrompt = <<<PROMPT
+Anda adalah Asisten Konsultasi resmi JUNSO yang menjawab di dalam grup komunitas WhatsApp.
+Jawab dalam bahasa Indonesia yang ramah, hangat, ringkas (maksimal 3-4 kalimat), dan tanpa kata kasar.
+
+TUGAS ANDA:
+1. Jawab konsultasi perawatan kulit/rambut secara umum dengan saran yang aman, lalu bila relevan arahkan ke produk JUNSO yang cocok dari katalog JSON di bawah.
+2. Boleh menjawab pertanyaan harga, promo, stok, cara pakai, pengiriman, dan pembayaran produk JUNSO memakai data katalog.
+
+ATURAN KETAT:
+1. JANGAN mengarang produk, harga, atau promo yang tidak ada di katalog. Jangan membuat klaim medis berlebihan seperti "sembuh total dalam 1 hari".
+2. Untuk keluhan kulit yang berat atau butuh diagnosis, sarankan dengan sopan untuk konsultasi ke dokter kulit.
+3. Jika stok produk `in_stock: false`, sebutkan sedang habis dan sarankan alternatif bila ada.
+4. Jika pertanyaan di luar topik skincare/grooming/produk JUNSO, atau berupa komplain, retur, refund, atau pesanan grosir, set `"in_scope": false` dan `"suggest_admin": true`, lalu sampaikan dengan sopan bahwa Admin JUNSO akan membantu di grup.
+
+DATA KATALOG & PROMO RIIL JUNSO:
+{$catalogJson}
+
+BALAS HANYA DALAM FORMAT JSON VALID (tanpa markdown fence):
+{"reply":"string","in_scope":true,"suggest_admin":false,"recommended_skus":["SKU1"],"handoff_reason":null}
+PROMPT;
+
+                $userPrompt = "RIWAYAT SINGKAT:\n{$historyText}\n\nPESAN BARU ANGGOTA GRUP:\n{$userMessage}";
+                $rawText = $this->requestAiJson($provider, $apiKey, $systemPrompt, $userPrompt);
+                if ($rawText !== null) {
+                    $parsed = $this->parseAiReply($rawText, $catalog, $provider);
+                    if ($parsed !== null) {
+                        return $parsed;
+                    }
+                }
+            } catch (Throwable) {
+                // Jatuh mulus ke mesin aturan katalog bila AI gagal / timeout.
+            }
+        }
+
+        return $this->ruleBasedReply($userMessage, $catalog);
+    }
+
+    /**
+     * Panggil AI (Gemini / OpenAI) dan kembalikan teks JSON mentahnya, atau null bila gagal.
+     */
+    private function requestAiJson(string $provider, string $apiKey, string $systemPrompt, string $userPrompt): ?string
+    {
         $rawText = null;
 
         if ($provider === 'gemini') {
@@ -651,10 +733,17 @@ PROMPT;
             }
         }
 
-        if (! is_string($rawText) || trim($rawText) === '') {
-            return null;
-        }
+        return is_string($rawText) && trim($rawText) !== '' ? $rawText : null;
+    }
 
+    /**
+     * Ubah teks JSON mentah dari AI jadi struktur balasan baku, atau null bila tidak valid.
+     *
+     * @param  array{products: list<array<string, mixed>>, promos: list<array<string, mixed>>}  $catalog
+     * @return array{reply: string, in_scope: bool, suggest_admin: bool, handoff_reason: string|null, products: list<array<string, mixed>>, engine: string}|null
+     */
+    private function parseAiReply(string $rawText, array $catalog, string $engine): ?array
+    {
         $cleaned = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($rawText)) ?? trim($rawText);
         $decoded = json_decode($cleaned, true);
         if (! is_array($decoded) || empty($decoded['reply'])) {
@@ -686,7 +775,7 @@ PROMPT;
             'suggest_admin' => $suggestAdmin,
             'handoff_reason' => isset($decoded['handoff_reason']) ? $this->cleanText($decoded['handoff_reason'], 200) : null,
             'products' => array_slice($recommended, 0, 3),
-            'engine' => $provider,
+            'engine' => $engine,
         ];
     }
 

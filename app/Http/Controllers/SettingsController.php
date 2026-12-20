@@ -115,6 +115,13 @@ class SettingsController extends Controller
             'auto_sync_stock' => ['required', 'boolean'],
             'assistant_name' => ['nullable', 'string', 'max:40'],
             'assistant_briefing_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
+            'wa_group_enabled' => ['nullable', 'boolean'],
+            'wa_group_provider' => ['nullable', 'in:fonnte,wablas'],
+            'wa_group_token' => ['nullable', 'string', 'max:255'],
+            'wa_group_base_url' => ['nullable', 'url', 'max:255'],
+            'wa_group_reply_mode' => ['nullable', 'in:mention_or_question,all'],
+            'wa_group_trigger_word' => ['nullable', 'string', 'max:40'],
+            'wa_group_webhook_secret' => ['nullable', 'string', 'max:255'],
             'clear_secrets' => ['nullable', 'array'],
             'clear_secrets.*' => ['string', 'in:'.implode(',', CrmSettingsService::SECRET_KEYS)],
         ]);
