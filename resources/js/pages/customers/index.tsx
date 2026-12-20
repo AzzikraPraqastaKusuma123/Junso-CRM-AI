@@ -151,7 +151,7 @@ export default function CustomersIndex() {
                 {repeatOrderQueue.length > 0 && (
                     <SectionCard
                         title={`Antrean Follow-Up Repeat Order Skincare (30–90 Hari · ${repeatDueCount} Pelanggan)`}
-                        subtitle="Siklus habis pakai skincare 1–3 bulan. Klik Chat WA untuk kirim pesan sapaan dan tawaran restock otomatis."
+                        subtitle="Siklus habis pakai skincare 1–3 bulan. Klik Chat WA untuk sapaan dan tawaran restock."
                         action={
                             <button
                                 type="button"

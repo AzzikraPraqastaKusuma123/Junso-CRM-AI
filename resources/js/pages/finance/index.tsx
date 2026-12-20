@@ -224,7 +224,7 @@ export default function FinanceErpIndex() {
             <div className="space-y-3.5">
                 <PageHeader
                     title="Laporan Keuangan"
-                    description="Perhitungan laba bersih riil dari Website junso.id, Shopee, dan TikTok Shop setelah biaya kanal, HPP, kemasan, serta iklan."
+                    description="Laba bersih riil setelah biaya kanal, HPP, kemasan, dan iklan."
                     actions={
                         <>
                             {tiktokReconciliation?.connected && (

@@ -19,12 +19,15 @@ use App\Models\PasswordHelpRequest;
 use App\Models\SyncLog;
 use App\Models\SystemAlert;
 use App\Models\User;
+use App\Models\WebChatSession;
 use App\Services\ActivityService;
 use App\Services\AiMarketing\AiMarketingAccess;
+use App\Services\ApiConnectionMonitorService;
 use App\Services\Assistant\BriefingService;
 use App\Services\Assistant\GeminiAssistant;
 use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
+use App\Services\StockAlertService;
 use App\Services\SystemAlertService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
@@ -118,6 +121,7 @@ class HandleInertiaRequests extends Middleware
                     'passwordHelp' => 0,
                     'openSystemAlerts' => 0,
                     'aiAttention' => 0,
+                    'webChatWaiting' => 0,
                 ];
 
                 if ($user === null || ! $this->hasAppTables()) {
@@ -152,10 +156,17 @@ class HandleInertiaRequests extends Middleware
                         ->count()
                     : 0;
 
+                $webChatWaiting = Schema::hasTable('web_chat_sessions')
+                    ? WebChatSession::query()
+                        ->where(fn ($q) => $q->where('needs_admin', true)->orWhere('unread_for_admin', '>', 0))
+                        ->count()
+                    : 0;
+
                 if ($role === UserRole::Administrator) {
                     return [
                         ...$empty,
                         'unreadTeamUpdates' => $unreadTeamUpdates,
+                        'webChatWaiting' => $webChatWaiting,
                         'connectedChannels' => Channel::query()->where('is_active', true)->count(),
                         'failedSyncs24h' => SyncLog::query()->where('created_at', '>=', $since24h)->where('status', 'failed')->count(),
                         'failedLogins24h' => LoginAuditLog::query()->where('created_at', '>=', $since24h)->whereIn('event', ['captcha_failed', 'login_failed', 'locked_out'])->count(),
@@ -219,6 +230,7 @@ class HandleInertiaRequests extends Middleware
                         'pendingTasks' => $pendingTasks,
                         'unreadTeamUpdates' => $unreadTeamUpdates,
                         'aiAttention' => $aiAttention(),
+                        'webChatWaiting' => $webChatWaiting,
                     ];
                 }
 
@@ -249,6 +261,7 @@ class HandleInertiaRequests extends Middleware
                     'pendingTasks' => $pendingTasks,
                     'unreadTeamUpdates' => $unreadTeamUpdates,
                     'aiAttention' => $aiAttention(),
+                    'webChatWaiting' => $webChatWaiting,
                 ];
             },
             'adminAlerts' => function () use ($user, $role): ?array {
@@ -257,6 +270,20 @@ class HandleInertiaRequests extends Middleware
                 }
 
                 return app(SystemAlertService::class)->summaryForAdmin(6, $role === UserRole::Administrator);
+            },
+            'stockAlerts' => function () use ($user): ?array {
+                if ($user === null || ! $this->hasAppTables()) {
+                    return null;
+                }
+
+                return app(StockAlertService::class)->summary(6);
+            },
+            'apiConnectionStatus' => function () use ($user, $role): ?array {
+                if ($user === null || ! in_array($role, [UserRole::Administrator, UserRole::Owner], true) || ! $this->hasAppTables()) {
+                    return null;
+                }
+
+                return app(ApiConnectionMonitorService::class)->snapshot();
             },
             'quickTaskAssignees' => function () use ($user, $role): array {
                 if ($user === null || ! in_array($role, [UserRole::Owner, UserRole::Karyawan], true) || ! $this->hasAppTables()) {

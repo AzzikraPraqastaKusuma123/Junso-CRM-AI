@@ -4,7 +4,6 @@ import {
     ChevronLeft,
     ChevronRight,
     HelpCircle,
-    Sparkles,
     X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -455,9 +454,9 @@ const ROLE_CHECKLIST: Record<
     }
 > = {
     administrator: {
-        heading: "Panduan Cepat Administrator",
+        heading: "Mulai dari sini",
         subtitle:
-            "3 langkah utama memastikan semua jalur API, token, dan backup selalu sehat.",
+            "Tiga langkah menjaga jalur API, token, dan cadangan tetap sehat.",
         items: [
             {
                 title: "Uji Semua Jalur dan Token AI",
@@ -477,9 +476,9 @@ const ROLE_CHECKLIST: Record<
         ],
     },
     owner: {
-        heading: "Panduan Cepat Owner",
+        heading: "Mulai dari sini",
         subtitle:
-            "Maksimalkan laporan profit riil, prediksi restock, dan laporan eksekutif PDF.",
+            "Tiga langkah untuk laba riil, prediksi stok, dan laporan eksekutif.",
         items: [
             {
                 title: "Lengkapi HPP dan Rekonsiliasi TikTok",
@@ -499,9 +498,9 @@ const ROLE_CHECKLIST: Record<
         ],
     },
     karyawan: {
-        heading: "Panduan Kerja Cepat Tim Operasional",
+        heading: "Mulai dari sini",
         subtitle:
-            "Alur harian anti salah kirim dan jaga repeat order pelanggan skincare.",
+            "Alur harian: packing, follow-up pelanggan, dan tugas NOT.",
         items: [
             {
                 title: "Cek Packing dan Cetak Packing Slip",
@@ -542,24 +541,15 @@ export function RoleOnboardingChecklist({
     const cfg = ROLE_CHECKLIST[role];
 
     return (
-        <section className="rounded-2xl border border-navy/15 bg-gradient-to-br from-navy/[0.03] via-surface to-surface p-4 shadow-xs">
+        <section className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
             <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5">
-                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-navy text-white">
-                        <Sparkles className="h-3.5 w-3.5" />
-                    </span>
-                    <div>
-                        <h2 className="text-sm font-semibold text-text-primary">
-                            {cfg.heading}
-                        </h2>
-                        <p className="text-xs text-text-muted">
-                            {cfg.subtitle} · Tekan{" "}
-                            <kbd className="rounded border border-border-subtle bg-surface px-1 py-0.5 font-mono text-[10px] font-semibold text-navy">
-                                Ctrl+K
-                            </kbd>{" "}
-                            kapan saja untuk loncat menu cepat.
-                        </p>
-                    </div>
+                <div className="min-w-0">
+                    <h2 className="text-sm font-semibold text-text-primary">
+                        {cfg.heading}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-text-muted">
+                        {cfg.subtitle}
+                    </p>
                 </div>
                 <button
                     type="button"

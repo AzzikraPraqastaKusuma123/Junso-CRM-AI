@@ -1231,7 +1231,7 @@ export default function AffiliatesIndex() {
                 {analyticsCreators.length > 0 && (
                     <SectionCard
                         title="Kreator Affiliate Terdeteksi dari TikTok Shop API"
-                        subtitle="Kreator non-toko resmi (@junsoofficial) yang sudah aktif membuat video produk JUNSO — ditarik langsung dari TikTok Shop Analytics API (100% data asli, nol dummy)."
+                        subtitle="Kreator non-toko resmi yang aktif membuat video produk JUNSO, dari TikTok Shop Analytics."
                         action={
                             <div className="flex flex-wrap items-center gap-2">
                                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
@@ -2234,7 +2234,7 @@ export default function AffiliatesIndex() {
                 {tiktokPerformance.unregistered_creators.length > 0 && (
                     <SectionCard
                         title="Kreator TikTok Aktif yang Belum Daftar"
-                        subtitle="Kreator berikut sudah menghasilkan penjualan affiliate di TikTok Shop tetapi @username-nya belum terdaftar di formulir JUNSO. Ajak mereka isi form agar No. WA dan Umur tercatat."
+                        subtitle="Sudah menghasilkan penjualan di TikTok Shop tetapi belum terdaftar di formulir JUNSO. Ajak isi form."
                     >
                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                             {tiktokPerformance.unregistered_creators.map(
@@ -2289,7 +2289,7 @@ export default function AffiliatesIndex() {
                 {/* Panel Transaksi Order Affiliate TikTok Terbaru */}
                 <SectionCard
                     title="Transaksi Affiliate TikTok Terbaru"
-                    subtitle="Pesanan yang berasal dari video, LIVE, atau etalase kreator affiliate. Data tersinkron otomatis dari TikTok Shop."
+                    subtitle="Pesanan dari video, LIVE, atau etalase kreator affiliate. Tersinkron otomatis."
                     action={
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-text-muted">
                             <TrendingUp className="h-3.5 w-3.5 text-teal-600" />

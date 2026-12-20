@@ -348,7 +348,7 @@ export default function LivePage() {
             <div className="space-y-4">
                 <PageHeader
                     title="LIVE dan Konten"
-                    description="Data otomatis dari TikTok Shop, TikTok Organik, serta Shopee Live dan Video. Rupiah hanya terlihat oleh Owner."
+                    description="Data otomatis TikTok dan Shopee Live. Rupiah hanya untuk Owner."
                     actions={
                         canManage && tab === "now" ? (
                             <div className="flex flex-wrap items-center gap-2">

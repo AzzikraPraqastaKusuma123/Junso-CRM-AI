@@ -1714,7 +1714,7 @@ function GroupFormModal({
     return (
         <SidePanel
             title={mode === "edit" ? "Edit Grup Chat" : "Buat Grup Baru"}
-            description="Khusus Administrator. Anggota yang dipilih dapat langsung berdiskusi dan membuat NOT dari pesan grup."
+            description="Khusus Administrator. Anggota terpilih bisa berdiskusi dan membuat NOT."
             onClose={onClose}
         >
             <form onSubmit={submit} className="space-y-4">

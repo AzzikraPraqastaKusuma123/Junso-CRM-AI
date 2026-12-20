@@ -1103,7 +1103,7 @@ export default function UsersIndex() {
                 {/* Audit Log Login dan Percobaan Gagal */}
                 <SectionCard
                     title="Audit Log Keamanan Login"
-                    subtitle="Mencatat setiap keberhasilan login, salah CAPTCHA, salah password, pemblokiran brute-force, dan perubahan sandi"
+                    subtitle="Mencatat login berhasil, salah CAPTCHA atau password, pemblokiran, dan perubahan sandi."
                     action={
                         <span className="inline-flex items-center gap-1 text-xs font-semibold text-navy">
                             <ShieldCheck className="h-4 w-4" />

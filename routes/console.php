@@ -6,7 +6,9 @@ use App\Models\Channel;
 use App\Models\CrmSetting;
 use App\Models\SyncLog;
 use App\Models\SystemAlert;
+use App\Services\ApiConnectionMonitorService;
 use App\Services\Assistant\BriefingService;
+use App\Services\StockAlertService;
 use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\CrmSettingsService;
@@ -388,6 +390,20 @@ Schedule::command('crm:sync-shopee-media')->everyFiveMinutes()->withoutOverlappi
 Schedule::command('crm:recalculate-rfm')->dailyAt('02:00');
 // Tim AI Marketing tetap berjalan walau halamannya ditutup.
 Schedule::command('crm:ai-marketing-run')->everyMinute()->withoutOverlapping(5);
+
+// Pemantauan otomatis stok habis/menipis & status koneksi semua API.
+Artisan::command('crm:check-stock-alerts {--push : Kirim push notifikasi HP untuk stok yang baru menipis/habis}', function (StockAlertService $stockAlerts): void {
+    $res = $stockAlerts->evaluateAll((bool) $this->option('push'));
+    $this->info("Stok diperiksa: {$res['out_of_stock']} habis, {$res['low_stock']} mau habis, {$res['resolved']} pulih.");
+})->purpose('Periksa stok produk habis atau mau habis dan kirim pemberitahuan otomatis');
+
+Artisan::command('crm:check-api-connections {--silent : Hanya perbarui Alert Sistem tanpa kirim notifikasi lonceng/push}', function (ApiConnectionMonitorService $monitor): void {
+    $snap = $monitor->syncAlerts(! (bool) $this->option('silent'));
+    $this->info("Koneksi API: {$snap['connected_count']}/{$snap['total']} terhubung".($snap['disconnected_count'] > 0 ? ' (belum: '.implode(', ', $snap['disconnected_names']).')' : ' (semua terhubung)').'.');
+})->purpose('Periksa kelengkapan seluruh koneksi API dan kirim pemberitahuan bila ada yang belum terhubung');
+
+Schedule::command('crm:check-stock-alerts --push')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('crm:check-api-connections')->everyThirtyMinutes()->withoutOverlapping();
 
 Artisan::command('crm:assistant-briefing {--force : Buat ulang walau sudah ada} {--notify : Kirim notifikasi ke seluruh user sesuai perannya} {--slot=morning : Penanda jadwal notifikasi (morning/evening)}', function (BriefingService $briefings): void {
     $date = $briefings->currentDate();

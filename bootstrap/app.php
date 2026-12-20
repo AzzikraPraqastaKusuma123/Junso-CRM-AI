@@ -31,6 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->validateCsrfTokens(except: [
             'webhooks/junso',
+            'webhooks/junso/*',
             'webhooks/shopee',
             'webhooks/tiktok',
         ]);

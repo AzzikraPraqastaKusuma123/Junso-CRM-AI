@@ -360,7 +360,7 @@ export default function WarehouseErpIndex() {
                 {restockRecommendations.length > 0 && (
                     <SectionCard
                         title="Prediksi Stok Habis dan Saran Restock"
-                        subtitle="Menghitung sisa hari stok berdasarkan transaksi lunas 30 hari terakhir, dengan target cadangan 45 hari."
+                        subtitle="Sisa hari stok dari transaksi lunas 30 hari terakhir, target cadangan 45 hari."
                     >
                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
                             {restockRecommendations.slice(0, 6).map((r) => {

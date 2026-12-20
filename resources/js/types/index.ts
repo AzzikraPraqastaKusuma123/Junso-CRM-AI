@@ -160,6 +160,44 @@ export type AdminAlertsSummary = {
     alerts: SystemAlertItem[];
 };
 
+export type StockAlertItem = {
+    id: number;
+    sku: string;
+    name: string;
+    stock: number;
+    threshold: number;
+    status: "out_of_stock" | "low_stock";
+};
+
+export type StockAlertsSummary = {
+    out_of_stock_count: number;
+    low_stock_count: number;
+    total_count: number;
+    items: StockAlertItem[];
+};
+
+export type ApiConnectionItem = {
+    key: string;
+    name: string;
+    group: "store" | "social" | "ai" | string;
+    configured: boolean;
+    connected: boolean;
+    status: "connected" | "needs_oauth" | "not_configured" | "token_expired" | string;
+    status_label: string;
+    detail: string;
+    action_url: string;
+    action_label: string;
+};
+
+export type ApiConnectionStatusSummary = {
+    total: number;
+    connected_count: number;
+    disconnected_count: number;
+    all_connected: boolean;
+    disconnected_names: string[];
+    items: ApiConnectionItem[];
+};
+
 export type PermissionCode =
     | "products.edit"
     | "stock.manage"
@@ -244,8 +282,11 @@ export type SharedProps = {
         passwordHelp?: number;
         openSystemAlerts?: number;
         aiAttention?: number;
+        webChatWaiting?: number;
     };
     adminAlerts?: AdminAlertsSummary | null;
+    stockAlerts?: StockAlertsSummary | null;
+    apiConnectionStatus?: ApiConnectionStatusSummary | null;
     quickTaskAssignees?: QuickAssigneeOption[];
     quickChatGroups?: QuickGroupOption[];
     pinnedNotes?: PinnedNoteItem[];

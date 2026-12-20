@@ -34,7 +34,7 @@ export default function AssistantReports() {
             <div className="space-y-3.5">
                 <PageHeader
                     title="Laporan Asisten"
-                    description="Masalah yang dilaporkan pengguna lewat asisten AI. Balasan Anda muncul di chat asisten milik pelapor."
+                    description="Masalah yang dilaporkan lewat asisten AI. Balasan muncul di chat pelapor."
                 />
 
                 <Tabs

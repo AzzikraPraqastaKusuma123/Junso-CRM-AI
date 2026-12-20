@@ -1,5 +1,6 @@
 import { Head, router, useForm, usePage } from "@inertiajs/react";
 import {
+    AlertTriangle,
     ArrowRightLeft,
     Download,
     Link2,
@@ -173,6 +174,7 @@ export default function InventoryIndex() {
         canManageStock = false,
         canInputStock = false,
         storefront,
+        stockAlerts,
         outflow,
         eventSkus = [],
     } = page.props;
@@ -333,7 +335,7 @@ export default function InventoryIndex() {
             <div className="space-y-3.5">
                 <PageHeader
                     title="Stok Gudang"
-                    description="Kelola stok gudang internal, katalog SKU, serta stok, harga, dan diskon TikTok Shop, Shopee, dan Website junso.id."
+                    description="Stok gudang, katalog SKU, serta stok, harga, dan diskon toko online."
                     actions={
                         showProductTools && inventoryTab === "ecommerce" ? (
                             <>
@@ -376,6 +378,67 @@ export default function InventoryIndex() {
                         ) : undefined
                     }
                 />
+
+                {stockAlerts && stockAlerts.total_count > 0 && (
+                    <div
+                        role="status"
+                        className="rounded-xl border border-rose-200 bg-rose-50/75 px-4 py-3 text-xs text-rose-950"
+                    >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 font-semibold">
+                                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+                                <span>
+                                    Peringatan Stok:{" "}
+                                    {stockAlerts.out_of_stock_count > 0
+                                        ? `${stockAlerts.out_of_stock_count} produk habis`
+                                        : ""}
+                                    {stockAlerts.out_of_stock_count > 0 &&
+                                    stockAlerts.low_stock_count > 0
+                                        ? " · "
+                                        : ""}
+                                    {stockAlerts.low_stock_count > 0
+                                        ? `${stockAlerts.low_stock_count} produk mau habis`
+                                        : ""}
+                                </span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => applyFilter("low_stock")}
+                                className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-700"
+                            >
+                                Lihat Stok Menipis
+                            </button>
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                            {stockAlerts.items.map((item) => (
+                                <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() =>
+                                        applyFilter("all", item.sku)
+                                    }
+                                    className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                                        item.status === "out_of_stock"
+                                            ? "border-rose-300 bg-white text-rose-700 hover:bg-rose-100"
+                                            : "border-amber-300 bg-white text-amber-800 hover:bg-amber-50"
+                                    }`}
+                                >
+                                    <span className="font-mono font-semibold">
+                                        {item.sku}
+                                    </span>
+                                    <span className="max-w-[160px] truncate">
+                                        {item.name}
+                                    </span>
+                                    <span className="font-semibold tabular-nums">
+                                        {item.stock <= 0
+                                            ? "HABIS"
+                                            : `${item.stock}/${item.threshold}`}
+                                    </span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 {(warehouseStock || storefront) && (
                     <Tabs

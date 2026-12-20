@@ -175,7 +175,7 @@ export default function ChannelsIndex() {
             <div className="space-y-3.5">
                 <PageHeader
                     title="Koneksi Toko Online"
-                    description="Website junso.id, Shopee, dan TikTok Shop disegarkan dan diperbarui tokennya secara otomatis di latar belakang."
+                    description="Website junso.id, Shopee, dan TikTok Shop tersinkron otomatis di latar belakang."
                 />
 
                 <WorkflowStepsBar

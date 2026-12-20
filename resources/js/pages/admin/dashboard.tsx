@@ -159,7 +159,7 @@ export default function AdminDashboard() {
                 <RoleOnboardingChecklist role="administrator" />
                 <PageHeader
                     title="Kontrol Sistem"
-                    description="Pantau kesehatan API, durasi token marketplace, kuota AI, dan keamanan akses tim."
+                    description="Kesehatan API, token marketplace, kuota AI, dan keamanan akses tim."
                     actions={
                         <>
                             <Link
@@ -220,7 +220,7 @@ export default function AdminDashboard() {
 
                 {systemAlerts && (
                     <SectionCard
-                        title="Status Kesehatan API dan Alert Real-Time"
+                        title="Kesehatan API dan alert"
                         action={
                             <div className="flex items-center gap-2">
                                 <button
@@ -566,8 +566,8 @@ export default function AdminDashboard() {
                 {/* Ringkasan Kunci Login Toko (Gratis) dan Pemakaian Token AI Riil */}
                 {tokenMonitor && (
                     <SectionCard
-                        title="Kunci Login API Toko (Gratis) dan Pemakaian Token AI"
-                        subtitle="Sesi login API TikTok Shop dan Shopee gratis dan diperpanjang otomatis. Kuota token hanya berlaku untuk AI."
+                        title="Kunci API toko dan pemakaian token AI"
+                        subtitle="Sesi login API toko online diperpanjang otomatis. Kuota token hanya untuk AI."
                         action={
                             <Link
                                 href="/admin/tokens"

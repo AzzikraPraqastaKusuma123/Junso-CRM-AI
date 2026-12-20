@@ -19,6 +19,7 @@ use App\Services\CrmSettingsService;
 use App\Services\InventoryService;
 use App\Services\OmnichannelSyncService;
 use App\Services\RestockForecastService;
+use App\Services\StockAlertService;
 use App\Services\StockOutflowService;
 use App\Services\StorefrontControlService;
 use App\Services\WarehouseService;
@@ -121,7 +122,10 @@ class InventoryController extends Controller
                     ])->values()->all(),
                 ];
             })
-            ->when($filter === 'low_stock', fn ($col) => $col->filter(fn (array $row): bool => $row['is_low']))
+            ->when($filter === 'low_stock', fn ($col) => $col->filter(
+                fn (array $row): bool => $row['is_low']
+                    || ($row['is_active'] && $row['is_sellable'] && $row['effective_stock'] <= StockAlertService::DEFAULT_LOW_THRESHOLD)
+            ))
             ->values()
             ->all();
 
@@ -464,6 +468,12 @@ class InventoryController extends Controller
 
         if (($originalBuffer !== $masterSku->safety_buffer || $isBundle) && $settings->get('auto_sync_stock')) {
             $inventory->pushSkuAndParentBundles($masterSku);
+        }
+
+        try {
+            app(StockAlertService::class)->evaluateSku($masterSku->refresh());
+        } catch (\Throwable) {
+            // Evaluasi peringatan stok tidak boleh menggagalkan penyimpanan SKU.
         }
 
         // Rincian untuk notifikasi: harga jual boleh dilihat semua, modal hanya Owner.

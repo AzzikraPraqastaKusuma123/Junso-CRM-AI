@@ -339,7 +339,7 @@ export default function AiMarketingIndex() {
             <div className="@container space-y-3.5">
                 <PageHeader
                     title="Tim AI Marketing"
-                    description="Lima agent AI menyiapkan ide sampai skrip konten dan saling memeriksa. Hasil yang lolos langsung dikirim ke NOT untuk orang yang Anda pilih."
+                    description="Lima agent AI menyiapkan konten dari ide sampai skrip, lalu dikirim ke NOT."
                     actions={
                         <>
                             {access.demo ? (
@@ -650,7 +650,7 @@ export default function AiMarketingIndex() {
 
                 <SectionCard
                     title="Anggota tim"
-                    subtitle="Lima agent AI bekerja berurutan, lalu hasilnya dikirim ke NOT. Pilih sampai agent mana tim bekerja. Pekerjaan bisa dilanjutkan kapan saja."
+                    subtitle="Lima agent AI bekerja berurutan, hasilnya dikirim ke NOT. Pilih sampai agent mana tim bekerja."
                 >
                     <ol className="grid grid-cols-1 gap-2 @xl:grid-cols-2 @4xl:grid-cols-3">
                         {agents.map((a, i) => (

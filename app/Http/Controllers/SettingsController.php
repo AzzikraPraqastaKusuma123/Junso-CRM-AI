@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\ChannelCode;
 use App\Models\Channel;
+use App\Services\ApiConnectionMonitorService;
 use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\CrmSettingsService;
@@ -135,6 +136,12 @@ class SettingsController extends Controller
         $validated['shopee_env'] = 'production';
         $validated['tiktok_env'] = 'production';
         $settings->update($validated);
+
+        try {
+            app(ApiConnectionMonitorService::class)->syncAlerts(notifyUsers: false);
+        } catch (\Throwable) {
+            // Evaluasi koneksi API tidak boleh menggagalkan penyimpanan setelan.
+        }
 
         // Setelah simpan API key di dashboard, segarkan seluruh kanal yang sudah terhubung di latar belakang tanpa klik manual.
         if (! app()->runningUnitTests()) {

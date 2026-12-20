@@ -19,8 +19,6 @@ import {
     LogOut,
     Menu,
     MessageSquare,
-    PanelLeftClose,
-    PanelLeftOpen,
     Plus,
     Radio,
     RefreshCw,
@@ -286,26 +284,47 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
 
     const openSystemAlertsCount =
         liveAdminAlerts?.open_count ?? props.navStats?.openSystemAlerts ?? 0;
+    const stockAlerts = props.stockAlerts ?? null;
+    const apiStatus = props.apiConnectionStatus ?? null;
+    const stockAlertTotal =
+        stockAlerts?.total_count ?? props.navStats?.lowStock ?? 0;
+    const apiDisconnectedCount = apiStatus?.disconnected_count ?? 0;
 
-    // Bunyikan nada halus saat jumlah notifikasi baru / alert sistem bertambah secara real-time.
-    const prevSignalRef = useRef<{ unread: number; sysAlerts: number } | null>(
-        null,
-    );
+    const [apiBannerDismissed, setApiBannerDismissed] = useState(false);
+
+    useEffect(() => {
+        try {
+            if (window.sessionStorage.getItem("junso.banner.api.dismissed") === "1") {
+                setApiBannerDismissed(true);
+            }
+        } catch {
+            // Abaikan bila sessionStorage tidak tersedia.
+        }
+    }, []);
+
+    // Bunyikan nada halus saat jumlah notifikasi baru / alert sistem / stok menipis bertambah secara real-time.
+    const prevSignalRef = useRef<{
+        unread: number;
+        sysAlerts: number;
+        lowStock: number;
+    } | null>(null);
     useEffect(() => {
         const current = {
             unread: activity.feed.unread,
             sysAlerts: openSystemAlertsCount,
+            lowStock: stockAlertTotal,
         };
         if (prevSignalRef.current !== null && soundEnabled) {
             if (
                 current.unread > prevSignalRef.current.unread ||
-                current.sysAlerts > prevSignalRef.current.sysAlerts
+                current.sysAlerts > prevSignalRef.current.sysAlerts ||
+                current.lowStock > prevSignalRef.current.lowStock
             ) {
                 playAlertChime();
             }
         }
         prevSignalRef.current = current;
-    }, [activity.feed.unread, openSystemAlertsCount, soundEnabled]);
+    }, [activity.feed.unread, openSystemAlertsCount, stockAlertTotal, soundEnabled]);
 
     useEffect(() => {
         if (!props.flash.error && !props.flash.success) {
@@ -453,6 +472,14 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             href: "/warehouse",
             icon: ClipboardList,
         };
+        const webChat: NavItem = {
+            label: "Chat Website",
+            shortLabel: "Chat Web",
+            href: "/web-chat",
+            icon: MessageSquare,
+            badge: stats?.webChatWaiting,
+            alert: (stats?.webChatWaiting ?? 0) > 0,
+        };
 
         if (role === "administrator") {
             const alertsItem: NavItem = {
@@ -536,7 +563,15 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
 
             return {
                 groups: [
-                    { items: [beranda("/admin"), updateTim, alertsItem, laporanAi] },
+                    {
+                        items: [
+                            beranda("/admin"),
+                            webChat,
+                            updateTim,
+                            alertsItem,
+                            laporanAi,
+                        ],
+                    },
                     {
                         title: "Koneksi dan Sistem",
                         items: [toko, tokensItem, log, runLogs],
@@ -567,7 +602,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     { items: [beranda("/owner"), not] },
                     {
                         title: "Penjualan",
-                        items: [pesanan, acaraOffline, pelanggan, analisis],
+                        items: [pesanan, webChat, acaraOffline, pelanggan, analisis],
                     },
                     {
                         title: "Marketing",
@@ -607,7 +642,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 { items: [beranda("/karyawan"), not] },
                 {
                     title: "Operasional",
-                    items: [pesanan, acaraOffline, stok, tokoPromo, gudang],
+                    items: [pesanan, webChat, acaraOffline, stok, tokoPromo, gudang],
                 },
                 {
                     title: "Konten dan Affiliate",
@@ -659,8 +694,10 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
 
     const alertCount =
         activity.feed.unread +
+        (props.navStats?.webChatWaiting ?? 0) +
         (role === "administrator"
             ? openSystemAlertsCount +
+              (apiDisconnectedCount > 0 ? 1 : 0) +
               (props.navStats?.unreadTeamUpdates ?? 0) +
               (props.navStats?.failedSyncs24h ?? 0) +
               (props.navStats?.failedLogins24h ?? 0) +
@@ -669,12 +706,14 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
               (props.navStats?.passwordHelp ?? 0)
             : role === "owner"
               ? openSystemAlertsCount +
+                (apiDisconnectedCount > 0 ? 1 : 0) +
+                stockAlertTotal +
                 (props.navStats?.pendingTasks ?? 0) +
                 (props.navStats?.readyToShip ?? 0) +
                 (props.navStats?.pendingVips ?? 0)
               : (props.navStats?.pendingTasks ?? 0) +
                 (props.navStats?.readyToShip ?? 0) +
-                (props.navStats?.lowStock ?? 0));
+                stockAlertTotal);
 
     const initials = (user?.name ?? "User")
         .split(" ")
@@ -749,7 +788,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             data-sidebar={mode}
             className="flex h-full flex-col border-r border-slate-800/80 bg-[#0B1120] text-slate-100"
         >
-            <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-3.5 rail:justify-center rail:px-0">
+            <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-3.5 rail:gap-1 rail:px-2">
                 <Link
                     href={homePath}
                     onClick={() => setMobileOpen(false)}
@@ -774,30 +813,62 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     <button
                         type="button"
                         onClick={toggleSidebar}
-                        title="Ciutkan menu"
-                        aria-label="Ciutkan menu"
+                        title={
+                            isSidebarCompact ? "Lebarkan menu" : "Ciutkan menu"
+                        }
+                        aria-label={
+                            isSidebarCompact ? "Lebarkan menu" : "Ciutkan menu"
+                        }
                         aria-expanded={!isSidebarCompact}
-                        className="hidden h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-white/[0.06] hover:text-slate-100 md:inline-flex rail:hidden"
+                        className="hidden h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/[0.10] bg-white/[0.06] text-slate-300 shadow-xs transition-all duration-150 hover:border-white/[0.22] hover:bg-white/[0.14] hover:text-white active:scale-95 md:inline-flex rail:h-6 rail:w-6 rail:rounded-md"
                     >
-                        <PanelLeftClose className="h-4 w-4" />
+                        <svg
+                            viewBox="0 0 16 16"
+                            fill="none"
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 rail:hidden"
+                        >
+                            <path
+                                d="M9.5 4L5.5 8l4 4"
+                                stroke="currentColor"
+                                strokeWidth="1.75"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                            />
+                            <path
+                                d="M12.5 4L8.5 8l4 4"
+                                stroke="currentColor"
+                                strokeWidth="1.75"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                opacity="0.55"
+                            />
+                        </svg>
+                        <svg
+                            viewBox="0 0 16 16"
+                            fill="none"
+                            aria-hidden="true"
+                            className="hidden h-3.5 w-3.5 rail:block"
+                        >
+                            <path
+                                d="M6.5 4l4 4-4 4"
+                                stroke="currentColor"
+                                strokeWidth="1.75"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                            />
+                            <path
+                                d="M3.5 4l4 4-4 4"
+                                stroke="currentColor"
+                                strokeWidth="1.75"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                opacity="0.55"
+                            />
+                        </svg>
                     </button>
                 )}
             </div>
-
-            {showCollapseToggle && (
-                <div className="hidden shrink-0 justify-center border-b border-white/[0.06] py-2 rail:flex">
-                    <button
-                        type="button"
-                        onClick={toggleSidebar}
-                        title="Lebarkan menu"
-                        aria-label="Lebarkan menu"
-                        aria-expanded={!isSidebarCompact}
-                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-white/[0.06] hover:text-slate-100"
-                    >
-                        <PanelLeftOpen className="h-4 w-4" />
-                    </button>
-                </div>
-            )}
 
             <nav
                 aria-label="Menu utama"
@@ -959,8 +1030,8 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     tabletExpanded
                         ? "md:fixed md:inset-y-0 md:left-0 md:z-50 md:w-[244px] md:shadow-2xl lg:relative lg:z-40 lg:shadow-none"
                         : collapsed
-                          ? "relative md:w-[68px]"
-                          : "relative md:w-[68px] lg:w-[244px]"
+                          ? "relative md:w-[76px]"
+                          : "relative md:w-[76px] lg:w-[244px]"
                 }`}
             >
                 <div className="sticky top-0 h-screen">
@@ -1141,6 +1212,124 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         </button>
                                     </div>
                                     <div className="space-y-1.5 text-xs">
+                                        {apiStatus &&
+                                            !apiStatus.all_connected &&
+                                            (role === "administrator" ||
+                                                role === "owner") && (
+                                                <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-2.5">
+                                                    <div className="flex items-center justify-between gap-2 text-[12px] font-semibold text-amber-950">
+                                                        <span>
+                                                            API Belum Terhubung
+                                                            Semua
+                                                        </span>
+                                                        <span className="tabular-nums rounded bg-amber-200/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                                                            {
+                                                                apiStatus.connected_count
+                                                            }
+                                                            /{apiStatus.total}
+                                                        </span>
+                                                    </div>
+                                                    <p className="mt-1 text-[11px] leading-snug text-amber-900/90">
+                                                        Belum aktif:{" "}
+                                                        {apiStatus.disconnected_names.join(
+                                                            ", ",
+                                                        )}
+                                                        .
+                                                    </p>
+                                                    {role ===
+                                                    "administrator" ? (
+                                                        <Link
+                                                            href="/settings"
+                                                            onClick={() =>
+                                                                setNotifOpen(
+                                                                    false,
+                                                                )
+                                                            }
+                                                            className="mt-1.5 inline-flex items-center text-[11px] font-semibold text-navy hover:underline"
+                                                        >
+                                                            Sambungkan di
+                                                            Setelan API →
+                                                        </Link>
+                                                    ) : (
+                                                        <p className="mt-1 text-[10px] text-amber-800">
+                                                            Minta Administrator
+                                                            melengkapi koneksi
+                                                            API di Setelan.
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            )}
+
+                                        {(props.navStats?.webChatWaiting ?? 0) >
+                                            0 && (
+                                            <Link
+                                                href="/web-chat?filter=admin"
+                                                onClick={() =>
+                                                    setNotifOpen(false)
+                                                }
+                                                className="flex items-center justify-between rounded-lg border border-sky-200 bg-sky-50/80 px-2.5 py-2 text-[12px] font-semibold text-sky-950 transition-colors hover:bg-sky-100/80"
+                                            >
+                                                <span>
+                                                    Chat Website butuh balasan
+                                                    Admin
+                                                </span>
+                                                <span className="tabular-nums rounded bg-sky-200/70 px-1.5 py-0.5 text-[10px] font-bold text-sky-900">
+                                                    {
+                                                        props.navStats
+                                                            ?.webChatWaiting
+                                                    }
+                                                </span>
+                                            </Link>
+                                        )}
+
+                                        {stockAlerts &&
+                                            stockAlerts.total_count > 0 && (
+                                                <Link
+                                                    href="/inventory?filter=low_stock"
+                                                    onClick={() =>
+                                                        setNotifOpen(false)
+                                                    }
+                                                    className="block rounded-lg border border-rose-200 bg-rose-50/75 p-2.5 transition-colors hover:bg-rose-100/70"
+                                                >
+                                                    <div className="flex items-center justify-between gap-2 text-[12px] font-semibold text-rose-950">
+                                                        <span>
+                                                            Stok Mau Habis /
+                                                            Habis
+                                                        </span>
+                                                        <span className="tabular-nums rounded bg-rose-200/70 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
+                                                            {
+                                                                stockAlerts.total_count
+                                                            }{" "}
+                                                            SKU
+                                                        </span>
+                                                    </div>
+                                                    <div className="mt-1 space-y-0.5 text-[11px] text-rose-900/90">
+                                                        {stockAlerts.items
+                                                            .slice(0, 3)
+                                                            .map((item) => (
+                                                                <p
+                                                                    key={
+                                                                        item.id
+                                                                    }
+                                                                    className="flex items-center justify-between gap-2 truncate"
+                                                                >
+                                                                    <span className="truncate">
+                                                                        {
+                                                                            item.name
+                                                                        }
+                                                                    </span>
+                                                                    <span className="shrink-0 font-semibold tabular-nums">
+                                                                        {item.stock <=
+                                                                        0
+                                                                            ? "HABIS (0)"
+                                                                            : `Sisa ${item.stock}`}
+                                                                    </span>
+                                                                </p>
+                                                            ))}
+                                                    </div>
+                                                </Link>
+                                            )}
+
                                         {role === "administrator" ? (
                                             <>
                                                 <Link
@@ -1336,11 +1525,10 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                                     className="flex items-center justify-between rounded-lg px-2.5 py-2 text-[13px] text-text-primary transition-colors hover:bg-surface-muted"
                                                 >
                                                     <span>
-                                                        SKU di batas buffer
+                                                        Stok mau habis / habis
                                                     </span>
                                                     <span className="tabular-nums font-semibold text-rose-600">
-                                                        {props.navStats
-                                                            ?.lowStock ?? 0}
+                                                        {stockAlertTotal}
                                                     </span>
                                                 </Link>
                                             </>
@@ -1464,6 +1652,56 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 })()}
 
                 <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 pt-3 pb-24 sm:px-5 sm:pt-4 md:px-6 md:pt-5 md:pb-10 lg:px-8 lg:pt-6">
+                    {apiStatus &&
+                        !apiStatus.all_connected &&
+                        !apiBannerDismissed &&
+                        (role === "administrator" || role === "owner") &&
+                        !url.startsWith("/settings") && (
+                            <div
+                                role="status"
+                                className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950"
+                            >
+                                <div className="flex min-w-0 flex-1 items-center gap-2">
+                                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                                    <span className="leading-snug">
+                                        <strong>
+                                            {apiStatus.disconnected_count} dari{" "}
+                                            {apiStatus.total} koneksi API belum
+                                            terhubung:
+                                        </strong>{" "}
+                                        {apiStatus.disconnected_names.join(", ")}
+                                        .
+                                    </span>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-2">
+                                    {role === "administrator" && (
+                                        <Link
+                                            href="/settings"
+                                            className="rounded-lg bg-navy px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-navy-hover"
+                                        >
+                                            Sambungkan API
+                                        </Link>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setApiBannerDismissed(true);
+                                            try {
+                                                window.sessionStorage.setItem(
+                                                    "junso.banner.api.dismissed",
+                                                    "1",
+                                                );
+                                            } catch {
+                                                // Abaikan.
+                                            }
+                                        }}
+                                        className="rounded-lg px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-200/50"
+                                    >
+                                        Tutup
+                                    </button>
+                                </div>
+                            </div>
+                        )}
                     {!isOnline && (
                         <div
                             role="alert"

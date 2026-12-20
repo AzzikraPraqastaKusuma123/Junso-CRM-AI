@@ -340,7 +340,7 @@ export default function AdminTokensPage() {
             <div className="space-y-4">
                 <PageHeader
                     title="Monitor Kunci Login Toko dan Pemakaian Token AI"
-                    description="Pantau masa aktif kunci login API toko online (100% gratis dan auto-perpanjang) serta jumlah pemakaian token AI riil langsung dari respons resmi Gemini / OpenAI."
+                    description="Masa aktif kunci API toko online dan pemakaian token AI."
                     actions={
                         <>
                             <button
@@ -393,7 +393,7 @@ export default function AdminTokensPage() {
                 {/* 1. Masa Aktif Kunci Login API per Kanal (100% Gratis) */}
                 <SectionCard
                     title="Kunci Login API Toko Online"
-                    subtitle="Koneksi API TikTok Shop, Shopee, Website junso.id, dan Meta gratis, bukan kuota berbayar. Hitung mundur di bawah adalah masa aktif sesi keamanan login yang diperpanjang otomatis oleh sistem."
+                    subtitle="Hitung mundur di bawah adalah masa aktif sesi login yang diperpanjang otomatis."
                     action={
                         <Link
                             href="/channels"

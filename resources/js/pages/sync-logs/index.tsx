@@ -69,7 +69,7 @@ export default function SyncLogsIndex() {
             <div className="space-y-3.5">
                 <PageHeader
                     title="Log Sinkronisasi"
-                    description="Log berhasil disimpan 30 hari, log gagal 90 hari, lalu dibersihkan otomatis setiap pukul 03.00 WIB. Pesanan, stok, dan keuangan tidak ikut terhapus."
+                    description="Log sukses disimpan 30 hari, log gagal 90 hari, lalu dibersihkan otomatis."
                 />
 
                 {syncSummary && (

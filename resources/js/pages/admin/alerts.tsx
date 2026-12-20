@@ -60,7 +60,7 @@ export default function AdminAlertsPage() {
             <div className="space-y-3.5">
                 <PageHeader
                     title="Alert Sistem dan Kesehatan API"
-                    description="Peringatan real-time apabila API TikTok Shop, Shopee, Website junso.id, Webhook, push stok, atau token OAuth mengalami gangguan."
+                    description="Peringatan saat API, webhook, push stok, atau token bermasalah."
                     actions={
                         <>
                             <button

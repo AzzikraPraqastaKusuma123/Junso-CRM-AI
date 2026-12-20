@@ -73,7 +73,7 @@ export default function AdminBackupsPage() {
                 <PageHeader
                     context="Administrator"
                     title="Backup Data"
-                    description="Simpan salinan database dan file unggahan agar data aman saat server bermasalah atau pindah hosting."
+                    description="Salinan database dan file unggahan untuk cadangan dan pindah hosting."
                 />
 
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -123,7 +123,7 @@ export default function AdminBackupsPage() {
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                     <SectionCard
                         title="Backup SQL Polos (.sql)"
-                        subtitle="Seluruh tabel & data database dalam file .sql siap impor langsung di phpMyAdmin."
+                        subtitle="Seluruh tabel dan data dalam file .sql, siap impor di phpMyAdmin."
                     >
                         <button
                             type="button"
@@ -143,7 +143,7 @@ export default function AdminBackupsPage() {
                     </SectionCard>
                     <SectionCard
                         title="Backup Database (.sql.gz)"
-                        subtitle="Semua tabel & data terkompresi .sql.gz. Cepat & hemat ruang untuk salinan harian."
+                        subtitle="Semua tabel dan data terkompresi .sql.gz untuk salinan harian."
                     >
                         <button
                             type="button"
@@ -163,7 +163,7 @@ export default function AdminBackupsPage() {
                     </SectionCard>
                     <SectionCard
                         title="Backup Lengkap (.zip)"
-                        subtitle="Database ditambah foto profil, lampiran NOT, dan file asisten dalam satu ZIP untuk pindah hosting."
+                        subtitle="Database, foto profil, lampiran NOT, dan file asisten dalam satu ZIP."
                     >
                         <button
                             type="button"

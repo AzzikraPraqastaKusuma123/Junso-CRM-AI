@@ -921,7 +921,7 @@ function ProductTab({
 
             <SectionCard
                 title="Penjualan per produk"
-                subtitle="Pcs per kanal, dibandingkan periode sebelumnya. Penjualan paket ikut dihitung ke produk isinya."
+                subtitle="Pcs per kanal dibanding periode sebelumnya. Penjualan paket dihitung ke produk isinya."
                 action={
                     <div className="flex flex-wrap items-center gap-2">
                         <label className="flex items-center gap-1.5 text-xs text-text-muted">

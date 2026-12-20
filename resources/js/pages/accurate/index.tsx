@@ -139,7 +139,7 @@ export default function AccurateIndex() {
             <div className="space-y-3.5">
                 <PageHeader
                     title="Accurate dan Analisis AI"
-                    description="Impor file Excel dari Accurate Online, lalu minta AI membaca omzet, produk, pelanggan, dan biaya."
+                    description="Impor file Excel dari Accurate Online untuk dibaca otomatis."
                     actions={
                         <>
                             <button
@@ -557,7 +557,7 @@ function ImportAccuratePanel({ onClose }: { onClose: () => void }) {
     return (
         <SidePanel
             title="Impor file Accurate"
-            description="Sistem mengenali jenis file secara otomatis. Faktur yang sudah pernah diimpor dilewati, jadi stok tidak terpotong dua kali."
+            description="Jenis file dikenali otomatis. Faktur yang sudah diimpor dilewati."
             onClose={onClose}
         >
             <form onSubmit={submit} className="space-y-4">

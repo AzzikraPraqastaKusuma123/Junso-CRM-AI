@@ -293,7 +293,7 @@ export default function AdminRunLogs() {
             <div className="space-y-4">
                 <PageHeader
                     title="Log Run Aplikasi"
-                    description="Monitor log runtime server, error & warning Laravel, detak scheduler latar belakang, dan proses berjalan secara real-time."
+                    description="Log runtime server, error Laravel, scheduler, dan proses berjalan."
                     actions={
                         <div className="flex flex-wrap items-center gap-2">
                             <span

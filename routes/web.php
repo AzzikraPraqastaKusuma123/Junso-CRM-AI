@@ -38,6 +38,8 @@ use App\Http\Controllers\TikTokContentController;
 use App\Http\Controllers\UserManagementController;
 use App\Http\Controllers\WarehouseErpController;
 use App\Http\Controllers\WarehouseStockController;
+use App\Http\Controllers\WebChatBridgeController;
+use App\Http\Controllers\WebChatController;
 use App\Http\Controllers\WebhookController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -46,6 +48,12 @@ use Illuminate\Support\Facades\Route;
 
 // Inbound webhooks (CSRF dikecualikan di bootstrap/app.php, divalidasi via HMAC signature).
 Route::post('/webhooks/junso', [WebhookController::class, 'junso'])->middleware('throttle:120,1')->name('webhooks.junso');
+Route::prefix('/webhooks/junso/chat')->middleware('throttle:180,1')->group(function (): void {
+    Route::post('/session', [WebChatBridgeController::class, 'session'])->name('webhooks.junso.chat.session');
+    Route::get('/messages', [WebChatBridgeController::class, 'messages'])->name('webhooks.junso.chat.messages');
+    Route::post('/message', [WebChatBridgeController::class, 'message'])->name('webhooks.junso.chat.message');
+    Route::post('/handoff', [WebChatBridgeController::class, 'handoff'])->name('webhooks.junso.chat.handoff');
+});
 Route::post('/webhooks/shopee', [WebhookController::class, 'shopee'])->middleware('throttle:120,1')->name('webhooks.shopee');
 Route::post('/webhooks/tiktok', [WebhookController::class, 'tiktok'])->middleware('throttle:120,1')->name('webhooks.tiktok');
 
@@ -293,6 +301,15 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     // diubah hanya oleh yang diberi izin "Ubah produk & harga jual".
     Route::middleware('role:owner,karyawan,administrator')->group(function (): void {
         Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
+
+        // Chat Website junso.id (Bot AI + Handover ke Admin/Owner/Karyawan di Dashboard CRM).
+        Route::get('/web-chat', [WebChatController::class, 'index'])->name('web-chat.index');
+        Route::get('/web-chat/live', [WebChatController::class, 'live'])->middleware('throttle:120,1')->name('web-chat.live');
+        Route::post('/web-chat/{session}/reply', [WebChatController::class, 'reply'])->middleware('throttle:60,1')->name('web-chat.reply');
+        Route::post('/web-chat/{session}/takeover', [WebChatController::class, 'takeover'])->middleware('throttle:30,1')->name('web-chat.takeover');
+        Route::post('/web-chat/{session}/resume-bot', [WebChatController::class, 'resumeBot'])->middleware('throttle:30,1')->name('web-chat.resume-bot');
+        Route::post('/web-chat/{session}/close', [WebChatController::class, 'close'])->middleware('throttle:30,1')->name('web-chat.close');
+        Route::post('/web-chat/{session}/read', [WebChatController::class, 'markRead'])->middleware('throttle:120,1')->name('web-chat.read');
 
         // Tim AI Marketing: hak menjalankan dan memutuskan dicek di controller (Owner, Administrator, atau izin Karyawan).
         Route::get('/ai-marketing', [AiMarketingController::class, 'index'])->name('ai-marketing.index');

@@ -101,6 +101,14 @@ class InventoryService
             $this->pushSkuAndParentBundles($updated, skipChannel: $skipChannel);
         }
 
+        if ($updated !== null) {
+            try {
+                app(StockAlertService::class)->evaluateSku($updated);
+            } catch (Throwable) {
+                // Notifikasi stok menipis tidak boleh menggagalkan mutasi stok utama.
+            }
+        }
+
         return $updated;
     }
 

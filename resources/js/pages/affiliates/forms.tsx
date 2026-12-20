@@ -336,7 +336,7 @@ export default function AffiliateFormsPage() {
                         ) : (
                             <SectionCard
                                 title={`Daftar Pertanyaan: ${activeEditorForm.title}`}
-                                subtitle="Pertanyaan berikut tampil pada halaman publik link affiliate. Untuk mengubahnya, minta izin “Ubah formulir affiliate” ke Administrator."
+                                subtitle="Pertanyaan ini tampil di halaman publik. Mengubahnya perlu izin dari Administrator."
                             >
                                 <ol className="space-y-2 text-xs">
                                     {activeEditorForm.fields.map((field, i) => (
@@ -452,7 +452,7 @@ function FormBuilderEditor({
     return (
         <SectionCard
             title={`Editor Formulir: ${formItem.title}`}
-            subtitle="Ubah judul, deskripsi, pesan terima kasih, kode undangan, serta tambah/edit/urutkan pertanyaan kapan saja. Perubahan langsung berlaku pada halaman publik."
+            subtitle="Ubah isi dan pertanyaan kapan saja. Perubahan langsung berlaku di halaman publik."
         >
             <form onSubmit={save} className="space-y-5">
                 {errorList.length > 0 && (

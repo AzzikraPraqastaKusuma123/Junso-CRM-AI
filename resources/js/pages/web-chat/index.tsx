@@ -1,0 +1,718 @@
+import { Head, router, usePage } from "@inertiajs/react";
+import {
+    Bot,
+    CheckCircle2,
+    ExternalLink,
+    Globe,
+    Headphones,
+    Mail,
+    MessageSquare,
+    Phone,
+    Search,
+    Send,
+    UserCheck,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { PageHeader } from "@/components/ui";
+import { formatDateTime, formatRupiah } from "@/lib/format";
+import type { SharedProps } from "@/types";
+
+type WebChatCustomer = {
+    id: number;
+    name: string;
+    phone: string | null;
+    email: string | null;
+    rfm_segment: string | null;
+    orders_count: number;
+    membership_status: string | null;
+};
+
+type WebChatSessionRow = {
+    id: number;
+    session_token: string;
+    visitor_name: string;
+    raw_visitor_name: string | null;
+    visitor_phone: string | null;
+    visitor_email: string | null;
+    mode: "bot" | "admin" | "closed" | string;
+    needs_admin: boolean;
+    handoff_reason: string | null;
+    page_url: string | null;
+    assigned_user_name: string | null;
+    unread_for_admin: number;
+    last_message_preview: string | null;
+    last_message_at: string | null;
+    created_at: string | null;
+    customer: WebChatCustomer | null;
+};
+
+type RecommendedProduct = {
+    sku: string;
+    name: string;
+    price: number;
+    promo_price: number | null;
+    in_stock: boolean;
+    stock: number;
+};
+
+type WebChatMessageRow = {
+    id: number;
+    sender_type: "visitor" | "bot" | "admin" | "system" | string;
+    sender_name: string;
+    body: string;
+    meta?: {
+        products?: RecommendedProduct[];
+        suggest_admin?: boolean;
+        handoff?: boolean;
+        engine?: string;
+    };
+    created_at: string | null;
+};
+
+type WebChatPageProps = SharedProps & {
+    filter: string;
+    counts: {
+        all: number;
+        waiting_admin: number;
+        admin_mode: number;
+        bot_mode: number;
+        closed: number;
+    };
+    sessions: WebChatSessionRow[];
+    activeSession: WebChatSessionRow | null;
+    messages: WebChatMessageRow[];
+};
+
+function modeBadge(s: WebChatSessionRow): { label: string; cls: string } {
+    if (s.needs_admin) {
+        return {
+            label: "Butuh Admin",
+            cls: "border-rose-200 bg-rose-50 text-rose-700",
+        };
+    }
+    if (s.mode === "admin") {
+        return {
+            label: "Mode Admin",
+            cls: "border-sky-200 bg-sky-50 text-sky-700",
+        };
+    }
+    if (s.mode === "closed") {
+        return {
+            label: "Selesai",
+            cls: "border-slate-200 bg-slate-100 text-slate-600",
+        };
+    }
+    return {
+        label: "Bot AI",
+        cls: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    };
+}
+
+function waLink(phone: string | null): string | null {
+    if (!phone) return null;
+    const digits = phone.replace(/\D+/g, "");
+    if (digits.length < 8) return null;
+    const normalized = digits.startsWith("0")
+        ? `62${digits.slice(1)}`
+        : digits.startsWith("62")
+          ? digits
+          : `62${digits}`;
+    return `https://wa.me/${normalized}`;
+}
+
+export default function WebChatIndex() {
+    const props = usePage<WebChatPageProps>().props;
+    const [filter, setFilter] = useState(props.filter || "all");
+    const [counts, setCounts] = useState(props.counts);
+    const [sessions, setSessions] = useState<WebChatSessionRow[]>(
+        props.sessions,
+    );
+    const [activeSession, setActiveSession] =
+        useState<WebChatSessionRow | null>(props.activeSession);
+    const [messages, setMessages] = useState<WebChatMessageRow[]>(
+        props.messages,
+    );
+    const [search, setSearch] = useState("");
+    const [draft, setDraft] = useState("");
+    const [sending, setSending] = useState(false);
+    const [busyAction, setBusyAction] = useState<string | null>(null);
+    const bottomRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+        setFilter(props.filter || "all");
+        setCounts(props.counts);
+        setSessions(props.sessions);
+        setActiveSession(props.activeSession);
+        setMessages(props.messages);
+    }, [
+        props.filter,
+        props.counts,
+        props.sessions,
+        props.activeSession,
+        props.messages,
+    ]);
+
+    useEffect(() => {
+        bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    }, [messages.length, activeSession?.id]);
+
+    // Auto-polling live tiap 4 detik agar chat masuk & handoff dari junso.id tampil real-time.
+    useEffect(() => {
+        let cancelled = false;
+        const poll = async () => {
+            if (document.visibilityState !== "visible") return;
+            try {
+                const params = new URLSearchParams({ filter });
+                if (activeSession?.id) {
+                    params.set("session", String(activeSession.id));
+                }
+                const res = await fetch(`/web-chat/live?${params.toString()}`, {
+                    headers: { Accept: "application/json" },
+                    credentials: "same-origin",
+                });
+                if (!res.ok || cancelled) return;
+                const data = (await res.json()) as Partial<WebChatPageProps>;
+                if (cancelled) return;
+                if (data.counts) setCounts(data.counts);
+                if (Array.isArray(data.sessions)) setSessions(data.sessions);
+                if (data.activeSession !== undefined) {
+                    setActiveSession(data.activeSession ?? null);
+                }
+                if (Array.isArray(data.messages)) setMessages(data.messages);
+            } catch {
+                // Abaikan error jaringan sesaat.
+            }
+        };
+
+        const timer = window.setInterval(poll, 4000);
+        return () => {
+            cancelled = true;
+            window.clearInterval(timer);
+        };
+    }, [filter, activeSession?.id]);
+
+    const visibleSessions = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        if (q === "") return sessions;
+        return sessions.filter(
+            (s) =>
+                s.visitor_name.toLowerCase().includes(q) ||
+                (s.visitor_phone ?? "").toLowerCase().includes(q) ||
+                (s.visitor_email ?? "").toLowerCase().includes(q) ||
+                (s.last_message_preview ?? "").toLowerCase().includes(q),
+        );
+    }, [sessions, search]);
+
+    const selectSession = (sessionId: number, nextFilter = filter) => {
+        router.get(
+            "/web-chat",
+            { filter: nextFilter, session: sessionId },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    };
+
+    const changeFilter = (nextFilter: string) => {
+        setFilter(nextFilter);
+        router.get(
+            "/web-chat",
+            { filter: nextFilter },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    };
+
+    const handleSendReply = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!activeSession || !draft.trim() || sending) return;
+        const body = draft.trim();
+        router.post(
+            `/web-chat/${activeSession.id}/reply`,
+            { body },
+            {
+                preserveScroll: true,
+                onStart: () => setSending(true),
+                onFinish: () => setSending(false),
+                onSuccess: () => setDraft(""),
+            },
+        );
+    };
+
+    const runAction = (action: "takeover" | "resume-bot" | "close") => {
+        if (!activeSession || busyAction) return;
+        router.post(
+            `/web-chat/${activeSession.id}/${action}`,
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setBusyAction(action),
+                onFinish: () => setBusyAction(null),
+            },
+        );
+    };
+
+    return (
+        <>
+            <Head title="Chat Website junso.id" />
+
+            <div className="space-y-3.5">
+                <PageHeader
+                    title="Chat Website junso.id"
+                    description="Pantau percakapan Bot AI dan balas pengunjung yang perlu bantuan."
+                />
+
+                {/* Filter bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {[
+                            {
+                                key: "all",
+                                label: `Semua (${counts.all})`,
+                            },
+                            {
+                                key: "admin",
+                                label: `Butuh / Mode Admin (${counts.waiting_admin + counts.admin_mode})`,
+                            },
+                            {
+                                key: "bot",
+                                label: `Bot AI (${counts.bot_mode})`,
+                            },
+                            {
+                                key: "closed",
+                                label: `Selesai (${counts.closed})`,
+                            },
+                        ].map((tab) => (
+                            <button
+                                key={tab.key}
+                                type="button"
+                                onClick={() => changeFilter(tab.key)}
+                                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                                    filter === tab.key
+                                        ? "border-navy bg-navy text-white"
+                                        : "border-border-subtle bg-surface text-text-muted hover:text-text-primary"
+                                }`}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="relative w-full sm:w-64">
+                        <Search className="pointer-events-none absolute top-2.5 left-3 h-3.5 w-3.5 text-text-muted" />
+                        <input
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="Cari nama, nomor WA, pesan..."
+                            className="h-8.5 w-full rounded-lg border border-border-subtle bg-surface pr-3 pl-8 text-xs outline-none focus:border-navy"
+                        />
+                    </div>
+                </div>
+
+                {/* Layout 3 Kolom */}
+                <div className="grid min-h-[580px] grid-cols-1 overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xs lg:grid-cols-12">
+                    {/* Kolom Kiri: Daftar Sesi */}
+                    <div className="flex flex-col border-b border-border-subtle lg:col-span-4 lg:border-r lg:border-b-0 xl:col-span-3">
+                        <div className="border-b border-border-subtle bg-surface-muted/50 px-3.5 py-2.5 text-[11px] font-semibold text-text-muted">
+                            Daftar Percakapan ({visibleSessions.length})
+                        </div>
+                        <div className="max-h-[300px] flex-1 divide-y divide-border-subtle overflow-y-auto lg:max-h-[620px]">
+                            {visibleSessions.length === 0 ? (
+                                <div className="px-4 py-12 text-center text-xs text-text-muted">
+                                    Belum ada chat dari website junso.id pada
+                                    filter ini.
+                                </div>
+                            ) : (
+                                visibleSessions.map((s) => {
+                                    const badge = modeBadge(s);
+                                    const isSelected =
+                                        activeSession?.id === s.id;
+
+                                    return (
+                                        <button
+                                            key={s.id}
+                                            type="button"
+                                            onClick={() => selectSession(s.id)}
+                                            className={`block w-full px-3.5 py-3 text-left transition-colors ${
+                                                isSelected
+                                                    ? "bg-navy/[0.06]"
+                                                    : "hover:bg-surface-muted/60"
+                                            }`}
+                                        >
+                                            <div className="flex items-center justify-between gap-2">
+                                                <p className="truncate text-xs font-semibold text-text-primary">
+                                                    {s.visitor_name}
+                                                </p>
+                                                <span
+                                                    className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium ${badge.cls}`}
+                                                >
+                                                    {badge.label}
+                                                </span>
+                                            </div>
+                                            <p className="mt-1 line-clamp-2 text-[11px] text-text-muted">
+                                                {s.last_message_preview ||
+                                                    "Percakapan baru"}
+                                            </p>
+                                            <div className="mt-1.5 flex items-center justify-between text-[10px] text-text-muted">
+                                                <span>
+                                                    {s.last_message_at
+                                                        ? formatDateTime(
+                                                              s.last_message_at,
+                                                          )
+                                                        : "-"}
+                                                </span>
+                                                {s.unread_for_admin > 0 && (
+                                                    <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-semibold text-white">
+                                                        {s.unread_for_admin}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </button>
+                                    );
+                                })
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Kolom Tengah: Ruang Percakapan */}
+                    <div className="flex flex-col lg:col-span-8 xl:col-span-6 xl:border-r xl:border-border-subtle">
+                        {activeSession ? (
+                            <>
+                                {/* Header Sesi */}
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-surface-muted/40 px-4 py-3">
+                                    <div className="min-w-0">
+                                        <div className="flex items-center gap-2">
+                                            <h2 className="truncate text-sm font-semibold text-text-primary">
+                                                {activeSession.visitor_name}
+                                            </h2>
+                                            <span
+                                                className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                                    modeBadge(activeSession).cls
+                                                }`}
+                                            >
+                                                {modeBadge(activeSession).label}
+                                            </span>
+                                        </div>
+                                        <p className="mt-0.5 text-[11px] text-text-muted">
+                                            {activeSession.visitor_phone ||
+                                                activeSession.visitor_email ||
+                                                "Pengunjung Website junso.id"}
+                                            {activeSession.assigned_user_name
+                                                ? ` · Ditangani ${activeSession.assigned_user_name}`
+                                                : ""}
+                                        </p>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        {activeSession.mode === "bot" && (
+                                            <button
+                                                type="button"
+                                                disabled={busyAction !== null}
+                                                onClick={() =>
+                                                    runAction("takeover")
+                                                }
+                                                className="inline-flex h-7.5 items-center gap-1 rounded-lg border border-navy bg-navy px-2.5 text-[11px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
+                                            >
+                                                <Headphones className="h-3.5 w-3.5" />
+                                                Ambil Alih
+                                            </button>
+                                        )}
+                                        {activeSession.mode === "admin" && (
+                                            <button
+                                                type="button"
+                                                disabled={busyAction !== null}
+                                                onClick={() =>
+                                                    runAction("resume-bot")
+                                                }
+                                                className="inline-flex h-7.5 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-[11px] font-medium text-text-primary hover:bg-surface-muted disabled:opacity-60"
+                                            >
+                                                <Bot className="h-3.5 w-3.5" />
+                                                Aktifkan Bot
+                                            </button>
+                                        )}
+                                        {activeSession.mode !== "closed" && (
+                                            <button
+                                                type="button"
+                                                disabled={busyAction !== null}
+                                                onClick={() =>
+                                                    runAction("close")
+                                                }
+                                                className="inline-flex h-7.5 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
+                                            >
+                                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                                Selesai
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Stream Pesan */}
+                                <div className="max-h-[440px] flex-1 space-y-3 overflow-y-auto bg-surface-muted/25 p-4 lg:max-h-[490px]">
+                                    {messages.map((msg) => {
+                                        if (msg.sender_type === "system") {
+                                            return (
+                                                <div
+                                                    key={msg.id}
+                                                    className="flex justify-center"
+                                                >
+                                                    <span className="rounded-full border border-border-subtle bg-surface px-3 py-1 text-[11px] text-text-muted">
+                                                        {msg.body}
+                                                    </span>
+                                                </div>
+                                            );
+                                        }
+
+                                        const isAdmin =
+                                            msg.sender_type === "admin";
+                                        const isBot = msg.sender_type === "bot";
+
+                                        return (
+                                            <div
+                                                key={msg.id}
+                                                className={`flex flex-col ${
+                                                    isAdmin
+                                                        ? "items-end"
+                                                        : "items-start"
+                                                }`}
+                                            >
+                                                <span className="mb-1 text-[10px] font-medium text-text-muted">
+                                                    {msg.sender_name}
+                                                    {isBot ? " (Bot AI)" : ""} ·{" "}
+                                                    {msg.created_at
+                                                        ? formatDateTime(
+                                                              msg.created_at,
+                                                          )
+                                                        : ""}
+                                                </span>
+                                                <div
+                                                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line ${
+                                                        isAdmin
+                                                            ? "rounded-br-sm bg-navy text-white"
+                                                            : isBot
+                                                              ? "rounded-bl-sm border border-indigo-200/80 bg-indigo-50/70 text-text-primary"
+                                                              : "rounded-bl-sm border border-border-subtle bg-surface text-text-primary shadow-2xs"
+                                                    }`}
+                                                >
+                                                    {msg.body}
+
+                                                    {msg.meta?.products &&
+                                                        msg.meta.products
+                                                            .length > 0 && (
+                                                            <div className="mt-2 space-y-1.5 border-t border-indigo-200/60 pt-2">
+                                                                {msg.meta.products.map(
+                                                                    (p) => (
+                                                                        <div
+                                                                            key={
+                                                                                p.sku
+                                                                            }
+                                                                            className="flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[11px]"
+                                                                        >
+                                                                            <span className="truncate font-medium text-text-primary">
+                                                                                {
+                                                                                    p.name
+                                                                                }
+                                                                            </span>
+                                                                            <span className="shrink-0 font-semibold tabular-nums text-navy">
+                                                                                {formatRupiah(
+                                                                                    p.promo_price ??
+                                                                                        p.price,
+                                                                                )}
+                                                                            </span>
+                                                                        </div>
+                                                                    ),
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                    <div ref={bottomRef} />
+                                </div>
+
+                                {/* Composer Balasan Admin */}
+                                <form
+                                    onSubmit={handleSendReply}
+                                    className="border-t border-border-subtle bg-surface p-3"
+                                >
+                                    <div className="flex items-end gap-2">
+                                        <textarea
+                                            rows={2}
+                                            value={draft}
+                                            onChange={(e) =>
+                                                setDraft(e.target.value)
+                                            }
+                                            onKeyDown={(e) => {
+                                                if (
+                                                    e.key === "Enter" &&
+                                                    !e.shiftKey
+                                                ) {
+                                                    e.preventDefault();
+                                                    handleSendReply(e);
+                                                }
+                                            }}
+                                            placeholder="Ketik balasan untuk pengunjung junso.id (Bot otomatis jeda saat Anda membalas)..."
+                                            className="flex-1 resize-none rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={
+                                                sending || !draft.trim()
+                                            }
+                                            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-navy px-4 text-xs font-medium text-white hover:bg-navy-hover disabled:opacity-50"
+                                        >
+                                            <Send className="h-3.5 w-3.5" />
+                                            Kirim
+                                        </button>
+                                    </div>
+                                </form>
+                            </>
+                        ) : (
+                            <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
+                                <MessageSquare className="h-10 w-10 text-text-muted/40" />
+                                <p className="mt-3 text-sm font-semibold text-text-primary">
+                                    Pilih Percakapan Website
+                                </p>
+                                <p className="mt-1 max-w-sm text-xs text-text-muted">
+                                    Semua chat pengunjung dari widget{" "}
+                                    <span className="font-medium text-text-primary">
+                                        Tanya JUNSO
+                                    </span>{" "}
+                                    di website junso.id akan masuk ke sini
+                                    secara otomatis.
+                                </p>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Kolom Kanan: Info Pengunjung & Konteks CRM */}
+                    <div className="hidden flex-col bg-surface-muted/20 p-4 xl:col-span-3 xl:flex">
+                        <h3 className="text-xs font-semibold text-text-primary">
+                            Info Pengunjung
+                        </h3>
+                        {activeSession ? (
+                            <div className="mt-3 space-y-3 text-xs">
+                                <div className="space-y-2 rounded-xl border border-border-subtle bg-surface p-3">
+                                    <div>
+                                        <p className="text-[10px] text-text-muted">
+                                            Nama
+                                        </p>
+                                        <p className="font-semibold text-text-primary">
+                                            {activeSession.visitor_name}
+                                        </p>
+                                    </div>
+                                    {activeSession.visitor_phone && (
+                                        <div>
+                                            <p className="text-[10px] text-text-muted">
+                                                WhatsApp
+                                            </p>
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="inline-flex items-center gap-1 font-mono text-text-primary">
+                                                    <Phone className="h-3 w-3 text-text-muted" />
+                                                    {
+                                                        activeSession.visitor_phone
+                                                    }
+                                                </span>
+                                                {waLink(
+                                                    activeSession.visitor_phone,
+                                                ) && (
+                                                    <a
+                                                        href={
+                                                            waLink(
+                                                                activeSession.visitor_phone,
+                                                            )!
+                                                        }
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="inline-flex items-center gap-0.5 text-[11px] font-medium text-emerald-700 hover:underline"
+                                                    >
+                                                        WA
+                                                        <ExternalLink className="h-3 w-3" />
+                                                    </a>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+                                    {activeSession.visitor_email && (
+                                        <div>
+                                            <p className="text-[10px] text-text-muted">
+                                                Email
+                                            </p>
+                                            <p className="inline-flex items-center gap-1 text-text-primary">
+                                                <Mail className="h-3 w-3 text-text-muted" />
+                                                {activeSession.visitor_email}
+                                            </p>
+                                        </div>
+                                    )}
+                                    {activeSession.page_url && (
+                                        <div>
+                                            <p className="text-[10px] text-text-muted">
+                                                Halaman Dibuka
+                                            </p>
+                                            <p className="inline-flex items-center gap-1 break-all text-[11px] text-text-muted">
+                                                <Globe className="h-3 w-3 shrink-0" />
+                                                {activeSession.page_url}
+                                            </p>
+                                        </div>
+                                    )}
+                                    {activeSession.handoff_reason && (
+                                        <div className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-900">
+                                            <p className="font-semibold">
+                                                Alasan Pengalihan:
+                                            </p>
+                                            <p className="mt-0.5">
+                                                {activeSession.handoff_reason}
+                                            </p>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {activeSession.customer && (
+                                    <div className="space-y-2 rounded-xl border border-border-subtle bg-surface p-3">
+                                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-navy">
+                                            <UserCheck className="h-3.5 w-3.5" />
+                                            Terdaftar di CRM Pelanggan
+                                        </div>
+                                        <p className="text-[11px] text-text-muted">
+                                            Total pesanan:{" "}
+                                            <strong className="text-text-primary">
+                                                {
+                                                    activeSession.customer
+                                                        .orders_count
+                                                }
+                                            </strong>
+                                        </p>
+                                        {activeSession.customer.rfm_segment && (
+                                            <p className="text-[11px] text-text-muted">
+                                                Segmen:{" "}
+                                                <strong className="text-text-primary uppercase">
+                                                    {
+                                                        activeSession.customer
+                                                            .rfm_segment
+                                                    }
+                                                </strong>
+                                            </p>
+                                        )}
+                                        {activeSession.customer
+                                            .membership_status && (
+                                            <p className="text-[11px] text-text-muted">
+                                                Skin Club:{" "}
+                                                <strong className="text-text-primary">
+                                                    {
+                                                        activeSession.customer
+                                                            .membership_status
+                                                    }
+                                                </strong>
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        ) : (
+                            <p className="mt-3 text-xs text-text-muted">
+                                Pilih sesi chat untuk melihat detail pengunjung.
+                            </p>
+                        )}
+                    </div>
+                </div>
+            </div>
+        </>
+    );
+}
