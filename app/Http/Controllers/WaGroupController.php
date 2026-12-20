@@ -117,10 +117,52 @@ class WaGroupController extends Controller
                 'enabled' => $bot->isEnabled(),
                 'provider' => strtolower(trim((string) $settings->get('wa_group_provider'))) ?: 'fonnte',
                 'reply_mode' => strtolower(trim((string) $settings->get('wa_group_reply_mode'))) ?: 'mention_or_question',
+                'base_url' => trim((string) $settings->get('wa_group_base_url')),
+                'trigger_word' => trim((string) $settings->get('wa_group_trigger_word')),
                 'gateway_ready' => $token !== '',
+                'token_set' => $token !== '',
                 'webhook_set' => trim((string) $settings->get('wa_group_webhook_secret')) !== '',
                 'webhook_url' => url('/webhooks/wa'),
             ],
         ];
+    }
+
+    public function saveConfig(Request $request, CrmSettingsService $settings): RedirectResponse
+    {
+        $validated = $request->validate([
+            'wa_group_enabled' => ['required', 'boolean'],
+            'wa_group_provider' => ['required', 'in:fonnte,wablas'],
+            'wa_group_reply_mode' => ['required', 'in:mention_or_question,all'],
+            'wa_group_base_url' => ['nullable', 'url', 'max:255'],
+            'wa_group_trigger_word' => ['nullable', 'string', 'max:40'],
+            'wa_group_token' => ['nullable', 'string', 'max:255'],
+            'wa_group_webhook_secret' => ['nullable', 'string', 'max:255'],
+            'clear_token' => ['nullable', 'boolean'],
+            'clear_webhook_secret' => ['nullable', 'boolean'],
+        ]);
+
+        $values = [
+            'wa_group_enabled' => (bool) $validated['wa_group_enabled'],
+            'wa_group_provider' => $validated['wa_group_provider'],
+            'wa_group_reply_mode' => $validated['wa_group_reply_mode'],
+            'wa_group_base_url' => $validated['wa_group_base_url'] ?? '',
+            'wa_group_trigger_word' => $validated['wa_group_trigger_word'] ?? '',
+        ];
+
+        // Rahasia hanya diubah bila diisi, atau dikosongkan secara eksplisit.
+        if (! empty($validated['clear_token'])) {
+            $values['wa_group_token'] = null;
+        } elseif (trim((string) ($validated['wa_group_token'] ?? '')) !== '') {
+            $values['wa_group_token'] = $validated['wa_group_token'];
+        }
+        if (! empty($validated['clear_webhook_secret'])) {
+            $values['wa_group_webhook_secret'] = null;
+        } elseif (trim((string) ($validated['wa_group_webhook_secret'] ?? '')) !== '') {
+            $values['wa_group_webhook_secret'] = $validated['wa_group_webhook_secret'];
+        }
+
+        $settings->update($values);
+
+        return back()->with('success', 'Pengaturan bot grup WhatsApp disimpan.');
     }
 }

@@ -387,12 +387,7 @@ class DailyTaskController extends Controller
             return $response;
         }
 
-        // Hanya Administrator yang boleh membuat grup baru (> 1 orang).
-        if ($recipientIds->count() > 1 && $user->userRole() !== UserRole::Administrator) {
-            abort(403, 'Hanya Administrator yang dapat membuat grup chat baru. Untuk chat personal, pilih 1 orang.');
-        }
-
-        // Untuk Semua tim: langsung kirim ke grup permanen "Chat Semua Orang · Update Terbaru" tanpa membuat grup baru.
+        // Untuk Semua tim: langsung kirim ke grup "Chat Semua Orang · Update Terbaru" tanpa membuat grup baru.
         if (!$isPrivate) {
             $globalRoom = DailyTask::ensureGlobalRoom();
             if ($globalRoom !== null) {
@@ -425,58 +420,153 @@ class DailyTaskController extends Controller
             }
         }
 
-        // Chat personal 1-ke-1 (Owner maupun Karyawan): selalu pakai 1 room chat permanen per pasangan user,
-        // tanpa membuat room baru dan tanpa judul room terpisah.
-        if ($recipientIds->count() === 1) {
-            /** @var User $peer */
-            $peer = User::query()->where('is_active', true)->findOrFail($recipientIds->first());
+        // Chat personal 1-ke-1 (bisa ceklis 1 atau banyak orang sekaligus — japri ke room personal masing-masing,
+        // TIDAK membuat grup baru dan TIDAK membuat banyak room NOT duplikat).
+        if ($recipientIds->isNotEmpty()) {
+            $peers = User::query()
+                ->where('is_active', true)
+                ->whereIn('id', $recipientIds->all())
+                ->get()
+                ->keyBy('id');
+
             $category = (string) ($validated['category'] ?? 'operasional');
-            $directRoom = DailyTask::findOrCreateDirectRoom($user, $peer, $category);
-
-            $roomUpdates = ['title' => $peer->name, 'description' => null];
-            if ($isPinned) {
-                $roomUpdates['is_pinned_note'] = true;
-                $roomUpdates['source_path'] = $sourcePath;
-                $roomUpdates['source_label'] = $sourceLabel;
-            }
-            if ((bool) ($validated['is_daily_routine'] ?? false)) {
-                $roomUpdates['is_daily_routine'] = true;
-            }
-            $hasTimeWindow = trim((string) ($validated['start_time'] ?? '')) !== ''
-                || trim((string) ($validated['due_time'] ?? '')) !== '';
-            if ($startDate !== $endDate || $hasTimeWindow) {
-                $roomUpdates['task_date'] = $startDate;
-                $roomUpdates['start_date'] = $startDate;
-                $roomUpdates['end_date'] = $endDate;
-                $roomUpdates['start_time'] = isset($validated['start_time']) && trim($validated['start_time']) !== '' ? trim($validated['start_time']) : $directRoom->start_time;
-                $roomUpdates['due_time'] = isset($validated['due_time']) && trim($validated['due_time']) !== '' ? trim($validated['due_time']) : $directRoom->due_time;
-            }
-            $directRoom->forceFill($roomUpdates)->save();
-
-            DailyTaskRead::query()
-                ->where('daily_task_id', $directRoom->id)
-                ->whereNotNull('hidden_at')
-                ->update(['hidden_at' => null]);
-
             $fullText = $buildRoomMessageText();
             $isPriorityNote = in_array($validated['priority'] ?? '', [TaskPriority::High->value, TaskPriority::Urgent->value], true);
-            [$response, $firstMessage] = $this->postIntoExistingRoom(
-                request: $request,
-                user: $user,
-                room: $directRoom,
-                fullText: $fullText,
-                files: $files,
-                roomKind: DailyTask::KIND_DIRECT,
-                isSystemRoom: false,
-                isDailyNote: $isPinned || $isPriorityNote || (bool) ($validated['is_daily_routine'] ?? false),
-                routedCategory: null,
-                successText: "Pesan masuk ke {$peer->name}.",
-            );
+            $isDailyNoteFlag = $isPinned || $isPriorityNote || (bool) ($validated['is_daily_routine'] ?? false);
+            $hasTimeWindow = trim((string) ($validated['start_time'] ?? '')) !== ''
+                || trim((string) ($validated['due_time'] ?? '')) !== '';
 
-            $snippet = Str::limit($firstMessage?->message ?? 'Pesan baru', 75);
-            $this->notifyPrivate($request, $directRoom, "Mengirim pesan personal: \"{$snippet}\"");
+            $directRoomIds = [];
+            $peerNames = [];
+            $primaryRoom = null;
+            $primaryCreatedMessages = [];
+            /** @var list<array<string, mixed>> $storedFirstFiles */
+            $storedFirstFiles = [];
 
-            return $response;
+            foreach ($recipientIds as $peerIdx => $peerId) {
+                /** @var User|null $peer */
+                $peer = $peers->get($peerId);
+                if ($peer === null) {
+                    continue;
+                }
+
+                $directRoom = DailyTask::findOrCreateDirectRoom($user, $peer, $category);
+
+                $roomUpdates = ['title' => $peer->name, 'description' => null];
+                if ($isPinned) {
+                    $roomUpdates['is_pinned_note'] = true;
+                    $roomUpdates['source_path'] = $sourcePath;
+                    $roomUpdates['source_label'] = $sourceLabel;
+                }
+                if ((bool) ($validated['is_daily_routine'] ?? false)) {
+                    $roomUpdates['is_daily_routine'] = true;
+                }
+                if ($startDate !== $endDate || $hasTimeWindow) {
+                    $roomUpdates['task_date'] = $startDate;
+                    $roomUpdates['start_date'] = $startDate;
+                    $roomUpdates['end_date'] = $endDate;
+                    $roomUpdates['start_time'] = isset($validated['start_time']) && trim($validated['start_time']) !== '' ? trim($validated['start_time']) : $directRoom->start_time;
+                    $roomUpdates['due_time'] = isset($validated['due_time']) && trim($validated['due_time']) !== '' ? trim($validated['due_time']) : $directRoom->due_time;
+                }
+                $directRoom->forceFill($roomUpdates)->save();
+
+                DailyTaskRead::query()
+                    ->where('daily_task_id', $directRoom->id)
+                    ->whereNotNull('hidden_at')
+                    ->update(['hidden_at' => null]);
+
+                $itemsToCreate = $files !== [] ? $files : [null];
+                $createdForPeer = [];
+                $lastMsgId = null;
+
+                foreach ($itemsToCreate as $fileIdx => $file) {
+                    if ($file === null) {
+                        $attachment = [];
+                    } elseif ($peerIdx === 0) {
+                        $attachment = $this->storeAttachment($file, $directRoom->id);
+                        $storedFirstFiles[$fileIdx] = $attachment;
+                    } else {
+                        $baseAtt = $storedFirstFiles[$fileIdx] ?? [];
+                        $attachment = [];
+                        if (! empty($baseAtt['attachment_path']) && Storage::disk('local')->exists((string) $baseAtt['attachment_path'])) {
+                            $ext = pathinfo((string) $baseAtt['attachment_path'], PATHINFO_EXTENSION);
+                            $newPath = "task-attachments/{$directRoom->id}/" . Str::random(40) . ($ext !== '' ? '.' . $ext : '');
+                            Storage::disk('local')->copy((string) $baseAtt['attachment_path'], $newPath);
+                            $attachment = [
+                                ...$baseAtt,
+                                'attachment_path' => $newPath,
+                            ];
+                        }
+                    }
+
+                    $curText = ($fileIdx === 0 && $fullText !== '')
+                        ? $fullText
+                        : ('Lampiran: ' . ($attachment['attachment_name'] ?? 'file'));
+
+                    $msg = DailyTaskMessage::query()->create([
+                        'daily_task_id' => $directRoom->id,
+                        'user_id' => $user->id,
+                        'message' => $curText,
+                        'message_type' => $user->userRole() === UserRole::Karyawan ? 'feedback' : 'reply',
+                        'is_daily_note' => $isDailyNoteFlag && $fileIdx === 0,
+                        'routed_category' => null,
+                        ...$attachment,
+                    ]);
+                    $createdForPeer[] = $msg;
+                    $lastMsgId = $msg->id;
+                }
+
+                if ($lastMsgId !== null) {
+                    $this->markTaskReadForUser($directRoom, $user->id, $lastMsgId);
+                }
+
+                $firstMsg = $createdForPeer[0] ?? null;
+                $snippet = Str::limit($firstMsg?->message ?? 'Pesan baru', 75);
+                $this->notifyPrivate($request, $directRoom, "Mengirim pesan personal: \"{$snippet}\"");
+
+                if ($primaryRoom === null) {
+                    $primaryRoom = $directRoom;
+                    $primaryCreatedMessages = $createdForPeer;
+                }
+                $directRoomIds[] = $directRoom->id;
+                $peerNames[] = $peer->name;
+            }
+
+            if ($primaryRoom !== null) {
+                $successText = count($peerNames) === 1
+                    ? "Pesan masuk ke {$peerNames[0]}."
+                    : 'Pesan personal terkirim ke ' . count($peerNames) . ' orang (' . implode(', ', $peerNames) . ').';
+
+                if ($request->expectsJson()) {
+                    $isOp = $user->hasAnyRole(UserRole::Owner, UserRole::Karyawan);
+                    $loaded = DailyTaskMessage::query()
+                        ->with([
+                            'sender:id,name,role,is_active,avatar_path,avatar_preset,updated_at',
+                            'replyTo.sender:id,name',
+                            'decisionMarker:id,name',
+                        ])
+                        ->whereIn('id', array_map(fn(DailyTaskMessage $m): int => $m->id, $primaryCreatedMessages))
+                        ->orderBy('id')
+                        ->get();
+
+                    return response()->json([
+                        'ok' => true,
+                        'task_id' => $primaryRoom->id,
+                        'task_ids' => $directRoomIds,
+                        'room_kind' => DailyTask::KIND_DIRECT,
+                        'is_system_room' => false,
+                        'messages' => $loaded->map(
+                            fn(DailyTaskMessage $m): array => $this->presentMessage($m, $user, $primaryRoom, false, $isOp)
+                        )->values()->all(),
+                        'flash_success' => $successText,
+                    ]);
+                }
+
+                return back()
+                    ->with('created_task_id', $primaryRoom->id)
+                    ->with('created_task_ids', $directRoomIds)
+                    ->with('success', $successText);
+            }
         }
 
         $task = DailyTask::query()->create([

@@ -105,6 +105,7 @@ class HandleInertiaRequests extends Middleware
                 'access_required' => fn () => $request->session()->get('access_required'),
                 // ID NOT yang baru dibuat, dipakai jendela Kirim Note untuk mengirim file berikutnya satu per satu.
                 'created_task_id' => fn () => $request->session()->get('created_task_id'),
+                'created_task_ids' => fn () => $request->session()->get('created_task_ids'),
             ],
             'navStats' => function () use ($user, $role): array {
                 $empty = [

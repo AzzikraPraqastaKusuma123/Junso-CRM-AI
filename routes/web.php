@@ -222,6 +222,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::patch('/admin/assistant-reports/{assistantReport}', [AssistantController::class, 'resolveReport'])->name('admin.assistant-reports.resolve');
         Route::get('/admin/wa-groups', [WaGroupController::class, 'index'])->name('admin.wa-groups.index');
         Route::get('/admin/wa-groups/live', [WaGroupController::class, 'live'])->middleware('throttle:60,1')->name('admin.wa-groups.live');
+        Route::post('/admin/wa-groups/config', [WaGroupController::class, 'saveConfig'])->name('admin.wa-groups.config');
         Route::post('/admin/wa-groups/{waGroupSession}/reply', [WaGroupController::class, 'reply'])->middleware('throttle:60,1')->name('admin.wa-groups.reply');
         Route::patch('/admin/wa-groups/{waGroupSession}', [WaGroupController::class, 'update'])->name('admin.wa-groups.update');
         Route::post('/admin/wa-groups/{waGroupSession}/read', [WaGroupController::class, 'markRead'])->name('admin.wa-groups.read');

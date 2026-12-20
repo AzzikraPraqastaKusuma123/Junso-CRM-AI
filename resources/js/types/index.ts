@@ -260,6 +260,7 @@ export type SharedProps = {
         /** Perubahan ditolak karena belum punya izin ini. */
         access_required?: PermissionCode | null;
         created_task_id?: number | null;
+        created_task_ids?: number[] | null;
     };
     /** Identitas asisten chat, diatur Administrator di Setelan API. */
     assistant?: {

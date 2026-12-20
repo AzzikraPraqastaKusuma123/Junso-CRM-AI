@@ -560,6 +560,12 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 href: "/settings",
                 icon: Settings,
             };
+            const waGroups: NavItem = {
+                label: "Bot Grup WA",
+                shortLabel: "Grup WA",
+                href: "/admin/wa-groups",
+                icon: MessageSquare,
+            };
 
             return {
                 groups: [
@@ -567,6 +573,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         items: [
                             beranda("/admin"),
                             webChat,
+                            waGroups,
                             updateTim,
                             alertsItem,
                             laporanAi,
