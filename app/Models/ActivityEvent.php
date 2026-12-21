@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\UserRole;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,6 +23,21 @@ class ActivityEvent extends Model
     {
         $query
             ->where(fn (Builder $q) => $q->whereNull('actor_id')->orWhere('actor_id', '!=', $user->id))
+            ->where(fn (Builder $q) => $q->whereNull('target_user_id')->orWhere('target_user_id', $user->id))
+            ->where(fn (Builder $q) => $q->whereNull('target_role')->orWhere('target_role', $user->userRole()->value));
+    }
+
+    /**
+     * Cakupan untuk halaman Riwayat Aktivitas: Admin dan Owner melihat semua,
+     * karyawan melihat yang ditujukan untuknya atau umum, termasuk aksinya sendiri.
+     */
+    public function scopeAuditFor(Builder $query, User $user): void
+    {
+        if (in_array($user->userRole(), [UserRole::Administrator, UserRole::Owner], true)) {
+            return;
+        }
+
+        $query
             ->where(fn (Builder $q) => $q->whereNull('target_user_id')->orWhere('target_user_id', $user->id))
             ->where(fn (Builder $q) => $q->whereNull('target_role')->orWhere('target_role', $user->userRole()->value));
     }

@@ -2,12 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\UserRole;
+use App\Models\WaGroupAnnouncement;
 use App\Models\WaGroupSession;
 use App\Services\CrmSettingsService;
+use App\Services\WaGroupCommunityService;
 use App\Services\WhatsAppGroupBotService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -17,9 +22,93 @@ use Inertia\Response;
  */
 class WaGroupController extends Controller
 {
-    public function index(Request $request, WhatsAppGroupBotService $bot, CrmSettingsService $settings): Response
+    public function index(Request $request, WhatsAppGroupBotService $bot, CrmSettingsService $settings, WaGroupCommunityService $community): Response
     {
-        return Inertia::render('admin/wa-groups', $this->buildPayload($request, $bot, $settings));
+        return Inertia::render('admin/wa-groups', [
+            ...$this->buildPayload($request, $bot, $settings),
+            // Dihitung hanya saat halaman dibuka, tidak ikut penyegaran berkala.
+            'announcements' => fn (): array => $this->announcementList(),
+            'summary' => fn (): array => $community->summary(7),
+            'approvedGroups' => fn (): array => WaGroupSession::query()->where('is_allowed', true)->orderBy('group_name')->get()
+                ->map(fn (WaGroupSession $s): array => ['id' => $s->id, 'name' => $s->displayGroupName()])->values()->all(),
+            'commands' => WaGroupCommunityService::COMMANDS,
+        ]);
+    }
+
+    // -------------------------------------------------- Pengumuman terjadwal
+
+    public function storeAnnouncement(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'body' => ['required', 'string', 'max:2000'],
+            'send_at' => ['required', 'date_format:Y-m-d\TH:i'],
+            'wa_group_session_id' => ['nullable', 'integer', 'exists:wa_group_sessions,id'],
+        ], [
+            'body.required' => 'Tulis isi pengumuman.',
+            'send_at.required' => 'Pilih waktu kirim.',
+        ]);
+
+        $sendAt = Carbon::createFromFormat('Y-m-d\TH:i', $data['send_at'], 'Asia/Jakarta')->utc();
+        if ($sendAt->lt(now()->subMinute())) {
+            throw ValidationException::withMessages(['send_at' => 'Waktu kirim sudah lewat. Pilih waktu yang akan datang.']);
+        }
+        if (! empty($data['wa_group_session_id']) && ! WaGroupSession::query()->whereKey($data['wa_group_session_id'])->where('is_allowed', true)->exists()) {
+            throw ValidationException::withMessages(['wa_group_session_id' => 'Grup ini belum disetujui.']);
+        }
+
+        WaGroupAnnouncement::query()->create([
+            'wa_group_session_id' => $data['wa_group_session_id'] ?? null,
+            'body' => trim($data['body']),
+            'send_at' => $sendAt,
+            'status' => WaGroupAnnouncement::STATUS_SCHEDULED,
+            'created_by' => $request->user()?->id,
+        ]);
+
+        $request->attributes->set('activity_message', 'Menjadwalkan pengumuman grup WA untuk '
+            .$sendAt->copy()->setTimezone('Asia/Jakarta')->format('d/m H:i').' WIB: '.mb_strimwidth(trim($data['body']), 0, 80, '...'));
+
+        return back()->with('success', 'Pengumuman dijadwalkan.');
+    }
+
+    public function cancelAnnouncement(WaGroupAnnouncement $announcement): RedirectResponse
+    {
+        if ($announcement->status !== WaGroupAnnouncement::STATUS_SCHEDULED) {
+            return back()->with('error', 'Pengumuman ini sudah terkirim atau sudah dibatalkan.');
+        }
+        $announcement->update(['status' => WaGroupAnnouncement::STATUS_CANCELLED]);
+
+        return back()->with('success', 'Pengumuman dibatalkan.');
+    }
+
+    public function liveDraft(WaGroupCommunityService $community): JsonResponse
+    {
+        $draft = $community->liveAnnouncementDraft();
+        if ($draft === null) {
+            return response()->json(['message' => 'Belum ada jadwal LIVE yang akan datang.'], 404);
+        }
+
+        return response()->json($draft);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function announcementList(): array
+    {
+        $active = [WaGroupAnnouncement::STATUS_SCHEDULED, 'sending'];
+        $upcoming = WaGroupAnnouncement::query()->with(['session', 'creator:id,name'])
+            ->whereIn('status', $active)->orderBy('send_at')->limit(20)->get();
+        $recent = WaGroupAnnouncement::query()->with(['session', 'creator:id,name'])
+            ->whereNotIn('status', $active)->orderByDesc('updated_at')->limit(10)->get();
+
+        return $upcoming->concat($recent)->map(fn (WaGroupAnnouncement $a): array => [
+            'id' => $a->id,
+            'body' => $a->body,
+            'send_at' => $a->send_at?->toIso8601String(),
+            'sent_at' => $a->sent_at?->toIso8601String(),
+            'status' => $a->status,
+            'target' => $a->session?->displayGroupName() ?? 'Semua grup yang disetujui',
+            'creator' => $a->creator?->name,
+            'result' => $a->result,
+        ])->values()->all();
     }
 
     public function live(Request $request, WhatsAppGroupBotService $bot, CrmSettingsService $settings): JsonResponse
@@ -104,6 +193,10 @@ class WaGroupController extends Controller
                     ->map(fn ($m): array => $bot->serializeMessage($m))
                     ->values()
                     ->all();
+
+                // Penanda anggota: nomor pengirim yang cocok dengan pelanggan CRM.
+                $members = app(WaGroupCommunityService::class)->membersByPhone(array_column($messages, 'sender_phone'));
+                $messages = array_map(fn (array $m): array => [...$m, 'member' => $members[$m['sender_phone'] ?? ''] ?? null], $messages);
             }
         }
 
@@ -122,13 +215,19 @@ class WaGroupController extends Controller
                 'gateway_ready' => $token !== '',
                 'token_set' => $token !== '',
                 'webhook_set' => trim((string) $settings->get('wa_group_webhook_secret')) !== '',
-                'webhook_url' => url('/webhooks/wa'),
+                'webhook_url' => url('/webhooks/wa').'?secret=ISI_KUNCI_PENGAMAN',
+                'can_configure' => $request->user()?->role === UserRole::Administrator,
+                'cooldown_seconds' => WhatsAppGroupBotService::GROUP_COOLDOWN_SECONDS,
+                'hourly_limit' => WhatsAppGroupBotService::HOURLY_LIMIT,
             ],
         ];
     }
 
     public function saveConfig(Request $request, CrmSettingsService $settings): RedirectResponse
     {
+        // Token dan kunci gerbang termasuk pengaturan API: khusus Administrator.
+        abort_unless($request->user()?->role === UserRole::Administrator, 403);
+
         $validated = $request->validate([
             'wa_group_enabled' => ['required', 'boolean'],
             'wa_group_provider' => ['required', 'in:fonnte,wablas'],
@@ -159,6 +258,15 @@ class WaGroupController extends Controller
             $values['wa_group_webhook_secret'] = null;
         } elseif (trim((string) ($validated['wa_group_webhook_secret'] ?? '')) !== '') {
             $values['wa_group_webhook_secret'] = $validated['wa_group_webhook_secret'];
+        }
+
+        $secretAfter = array_key_exists('wa_group_webhook_secret', $values)
+            ? trim((string) $values['wa_group_webhook_secret'])
+            : trim((string) $settings->get('wa_group_webhook_secret'));
+        if ($values['wa_group_enabled'] && $secretAfter === '') {
+            throw ValidationException::withMessages([
+                'wa_group_webhook_secret' => 'Isi kunci pengaman webhook dulu sebelum menyalakan bot. Tanpa kunci ini siapa pun bisa mengirim pesan palsu ke bot.',
+            ]);
         }
 
         $settings->update($values);

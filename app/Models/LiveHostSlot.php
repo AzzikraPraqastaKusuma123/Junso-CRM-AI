@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** Satu blok jadwal live, contoh: TikTok FEVES jam 19 sampai 22, host Tasya. */
 class LiveHostSlot extends Model
 {
+    use RecordsHistory;
+
     protected $fillable = [
         'slot_date', 'start_hour', 'end_hour', 'lane', 'live_crew_id',
         'location', 'note', 'created_by', 'updated_by',

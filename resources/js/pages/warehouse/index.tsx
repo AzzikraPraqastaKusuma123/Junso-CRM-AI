@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { PageHeader, SectionCard, Tabs } from "@/components/ui";
+import { RecordHistoryButton } from "@/components/record-history";
 import { WarehouseStockPanel } from "@/components/warehouse/warehouse-stock-panel";
 import type {
     ValuationReportData,
@@ -611,6 +612,10 @@ export default function WarehouseErpIndex() {
                                                         )}
                                                     </>
                                                 )}
+                                                <RecordHistoryButton
+                                                    type="po"
+                                                    id={po.id}
+                                                />
                                             </div>
                                         </div>
 

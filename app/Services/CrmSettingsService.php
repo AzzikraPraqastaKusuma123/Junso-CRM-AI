@@ -51,6 +51,10 @@ class CrmSettingsService
         'ai_model' => ['services.ai.model', 'string'],
         'ai_daily_token_limit' => ['services.ai.daily_token_limit', 'int'],
         'ai_monthly_token_limit' => ['services.ai.monthly_token_limit', 'int'],
+        // Model AI berat, dipakai asisten hanya untuk pertanyaan analisis yang rumit.
+        'ai_heavy_model' => ['services.ai.heavy_model', 'string'],
+        // Batas token AI asisten per orang per hari, 0 berarti tanpa batas.
+        'ai_user_daily_token_limit' => ['services.ai.user_daily_token_limit', 'int'],
         'auto_sync_stock' => ['services.omnichannel.auto_sync_stock', 'bool'],
         'assistant_name' => ['services.assistant.name', 'string'],
         'assistant_avatar_path' => ['services.assistant.avatar_path', 'string'],

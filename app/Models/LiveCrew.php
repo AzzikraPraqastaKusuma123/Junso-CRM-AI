@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** Host atau operator live, termasuk freelance. */
 class LiveCrew extends Model
 {
+    use RecordsHistory;
+
     public const ROLE_HOST = 'host';
 
     public const ROLE_OPERATOR = 'operator';

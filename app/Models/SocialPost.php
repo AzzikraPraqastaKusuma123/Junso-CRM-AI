@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -11,18 +12,23 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class SocialPost extends Model
 {
+    use RecordsHistory;
+
     public const INSTAGRAM = 'instagram';
 
     public const FACEBOOK = 'facebook';
 
     public const TIKTOK = 'tiktok';
 
-    public const PLATFORMS = [self::INSTAGRAM, self::FACEBOOK, self::TIKTOK];
+    public const THREADS = 'threads';
+
+    public const PLATFORMS = [self::INSTAGRAM, self::FACEBOOK, self::TIKTOK, self::THREADS];
 
     public const PLATFORM_LABELS = [
         self::INSTAGRAM => 'Instagram',
         self::FACEBOOK => 'Facebook',
         self::TIKTOK => 'TikTok',
+        self::THREADS => 'Threads',
     ];
 
     /** Nama platform di Content Planner. */
@@ -30,6 +36,7 @@ class SocialPost extends Model
         self::INSTAGRAM => 'INSTAGRAM',
         self::FACEBOOK => 'FACEBOOK',
         self::TIKTOK => 'TIKTOK',
+        self::THREADS => 'THREADS',
     ];
 
     public const SCHEDULED = 'scheduled';

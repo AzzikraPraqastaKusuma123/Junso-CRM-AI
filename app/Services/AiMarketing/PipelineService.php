@@ -280,6 +280,12 @@ class PipelineService
                     'tara' => $this->runTara($job, $settings),
                     'ari' => $this->runAri($job, $settings),
                 };
+            } catch (VideoStillProcessing $e) {
+                // Bukan kegagalan: pekerjaan tetap berjalan dan dicek lagi di putaran berikutnya.
+                AiMarketingJob::query()->whereKey($job->id)->where('status', AiMarketingJob::RUNNING)
+                    ->update(['status_message' => $e->getMessage()]);
+
+                return false;
             } catch (Throwable $e) {
                 $message = match (true) {
                     $e instanceof ConnectionException => 'Koneksi ke AI terputus atau terlalu lama. Coba lagi.',
@@ -1012,7 +1018,12 @@ class PipelineService
         );
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * Video dikirim ke Gemini sekali saja. Bila Gemini masih memproses, nama file disimpan
+     * dan pekerjaan menunggu; putaran berikutnya hanya mengecek status, tidak mengunggah ulang.
+     *
+     * @return list<array<string, mixed>>
+     */
     private function ensureVideoMediaPart(AiMarketingJob $job): array
     {
         if (! $job->video_path) {
@@ -1020,13 +1031,28 @@ class PipelineService
         }
 
         $expires = $job->gemini_file_expires_at;
-        if ($job->gemini_file_uri && $expires !== null && $expires->gt(now()->addMinutes(5))) {
-            return [[
-                'fileData' => [
-                    'mimeType' => $job->video_mime ?: 'video/mp4',
-                    'fileUri' => $job->gemini_file_uri,
-                ],
-            ]];
+        $fresh = $expires !== null && $expires->gt(now()->addMinutes(5));
+        $part = fn (string $mime, string $uri): array => [['fileData' => ['mimeType' => $mime, 'fileUri' => $uri]]];
+
+        if ($fresh && $job->gemini_file_uri) {
+            return $part($job->video_mime ?: 'video/mp4', $job->gemini_file_uri);
+        }
+
+        // Sudah terkirim dan sedang diproses: cek statusnya saja.
+        if ($fresh && $job->gemini_file_name) {
+            $state = $this->ai->geminiFileState($job->gemini_file_name);
+            if ($state['state'] === 'ACTIVE' && $state['uri'] !== '') {
+                $job->forceFill(['gemini_file_uri' => $state['uri']])->save();
+
+                return $part($state['mimeType'] ?: ($job->video_mime ?: 'video/mp4'), $state['uri']);
+            }
+            if ($state['state'] === 'PROCESSING') {
+                throw new VideoStillProcessing('Gemini masih memproses video. Dilanjutkan otomatis dalam 1 menit.');
+            }
+            $job->forceFill(['gemini_file_uri' => null, 'gemini_file_name' => null, 'gemini_file_expires_at' => null])->save();
+            if ($state['state'] === 'FAILED') {
+                throw new RuntimeException('Gemini gagal memproses video. Coba unggah ulang dengan format MP4 H.264.');
+            }
         }
 
         $uploaded = $this->ai->uploadGeminiFile(
@@ -1035,18 +1061,18 @@ class PipelineService
             $job->video_name,
         );
 
+        $active = $uploaded['state'] === 'ACTIVE';
         $job->forceFill([
-            'gemini_file_uri' => $uploaded['uri'],
+            'gemini_file_uri' => $active ? $uploaded['uri'] : null,
             'gemini_file_name' => $uploaded['name'],
             'gemini_file_expires_at' => $uploaded['expiresAt'] ? Carbon::parse($uploaded['expiresAt']) : now()->addHours(47),
         ])->save();
 
-        return [[
-            'fileData' => [
-                'mimeType' => $uploaded['mimeType'],
-                'fileUri' => $uploaded['uri'],
-            ],
-        ]];
+        if (! $active) {
+            throw new VideoStillProcessing('Video sudah terkirim, Gemini masih memprosesnya. Dilanjutkan otomatis dalam 1 menit.');
+        }
+
+        return $part($uploaded['mimeType'], $uploaded['uri']);
     }
 
     /**

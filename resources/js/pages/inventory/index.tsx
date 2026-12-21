@@ -20,6 +20,7 @@ import {
     WorkflowStepsBar,
 } from "@/components/ui";
 import { useAccess } from "@/components/activity-feed";
+import { RecordHistoryButton } from "@/components/record-history";
 import { WarehouseStockPanel } from "@/components/warehouse/warehouse-stock-panel";
 import type {
     ValuationReportData,
@@ -178,6 +179,10 @@ export default function InventoryIndex() {
         outflow,
         eventSkus = [],
     } = page.props;
+    // Stok per lokasi gudang sudah ada di halaman Gudang untuk Owner dan Karyawan.
+    // Admin tidak bisa membuka halaman Gudang, jadi tabnya tetap tampil di sini untuk Admin.
+    const showWarehouseTab =
+        Boolean(warehouseStock) && auth.user?.role === "administrator";
     const [inventoryTab, setInventoryTab] = useState<
         "gudang" | "ecommerce" | "storefront"
     >(() => {
@@ -194,7 +199,7 @@ export default function InventoryIndex() {
         }
         return filters.search !== "" ||
             filters.filter !== "all" ||
-            !warehouseStock
+            !showWarehouseTab
             ? "ecommerce"
             : "gudang";
     });
@@ -210,11 +215,11 @@ export default function InventoryIndex() {
             tabParam === null &&
             filters.search === "" &&
             filters.filter === "all" &&
-            warehouseStock
+            showWarehouseTab
         ) {
             setInventoryTab("gudang");
         }
-    }, [page.url, filters.search, filters.filter, warehouseStock]);
+    }, [page.url, filters.search, filters.filter, showWarehouseTab]);
     const canViewReports = Boolean(auth.user?.can_view_reports);
     // Semua peran yang membuka halaman ini melihat tombol ubah; tanpa izin,
     // tombol membuka dialog "Minta akses" ke Administrator.
@@ -440,13 +445,13 @@ export default function InventoryIndex() {
                     </div>
                 )}
 
-                {(warehouseStock || storefront) && (
+                {(showWarehouseTab || storefront) && (
                     <Tabs
                         label="Tampilan stok"
                         value={inventoryTab}
                         onChange={setInventoryTab}
                         tabs={[
-                            ...(warehouseStock
+                            ...(showWarehouseTab && warehouseStock
                                 ? [
                                       {
                                           key: "gudang" as const,
@@ -474,7 +479,7 @@ export default function InventoryIndex() {
                     />
                 )}
 
-                {inventoryTab === "gudang" && warehouseStock ? (
+                {inventoryTab === "gudang" && showWarehouseTab && warehouseStock ? (
                     <WarehouseStockPanel
                         data={warehouseStock}
                         canManage={canManageStock}
@@ -980,6 +985,10 @@ export default function InventoryIndex() {
                                                         ? "Kirim..."
                                                         : "Push"}
                                                 </button>
+                                                <RecordHistoryButton
+                                                    type="produk"
+                                                    id={sku.id}
+                                                />
                                             </div>
                                         </td>
                                     </tr>

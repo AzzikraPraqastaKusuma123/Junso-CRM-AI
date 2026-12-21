@@ -277,7 +277,7 @@ class HandleInertiaRequests extends Middleware
                     return null;
                 }
 
-                return app(StockAlertService::class)->summary(6);
+                return app(StockAlertService::class)->summary(50);
             },
             'apiConnectionStatus' => function () use ($user, $role): ?array {
                 if ($user === null || ! in_array($role, [UserRole::Administrator, UserRole::Owner], true) || ! $this->hasAppTables()) {

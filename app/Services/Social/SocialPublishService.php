@@ -34,6 +34,7 @@ class SocialPublishService
         private readonly InstagramPublisher $instagram,
         private readonly FacebookPublisher $facebook,
         private readonly TikTokPublisher $tiktok,
+        private readonly ThreadsPublisher $threads,
         private readonly SystemAlertService $alerts,
     ) {}
 
@@ -48,6 +49,7 @@ class SocialPublishService
             SocialPost::INSTAGRAM => $this->instagram,
             SocialPost::FACEBOOK => $this->facebook,
             SocialPost::TIKTOK => $this->tiktok,
+            SocialPost::THREADS => $this->threads,
             default => throw new RuntimeException("Platform {$platform} tidak dikenal."),
         };
     }
@@ -150,7 +152,7 @@ class SocialPublishService
     private function prepareUpcoming(array &$stats): int
     {
         $candidates = collect();
-        foreach ([SocialPost::INSTAGRAM, SocialPost::FACEBOOK] as $platform) {
+        foreach ([SocialPost::INSTAGRAM, SocialPost::FACEBOOK, SocialPost::THREADS] as $platform) {
             $publisher = $this->publisher($platform);
             if (! $publisher instanceof PreparablePublisher) {
                 continue;

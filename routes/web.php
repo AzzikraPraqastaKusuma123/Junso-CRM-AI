@@ -1,6 +1,9 @@
 <?php
 
 use App\Http\Controllers\AccessController;
+use App\Http\Controllers\ActivityLogController;
+use App\Http\Controllers\RecordHistoryController;
+use App\Http\Controllers\WebsiteAdminController;
 use App\Http\Controllers\AccurateController;
 use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AdminRunLogController;
@@ -21,6 +24,7 @@ use App\Http\Controllers\FinanceErpController;
 use App\Http\Controllers\HostLiveScheduleController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\KaryawanDashboardController;
+use App\Http\Controllers\KnowledgeController;
 use App\Http\Controllers\LiveMonitorController;
 use App\Http\Controllers\LivePageController;
 use App\Http\Controllers\OrderController;
@@ -143,6 +147,69 @@ Route::middleware(['auth', 'role'])->group(function (): void {
     Route::post('/access-requests', [AccessController::class, 'store'])->middleware('throttle:10,1')->name('access-requests.store');
     Route::get('/activity', [AccessController::class, 'feed'])->name('activity.feed');
     Route::post('/activity/read', [AccessController::class, 'markRead'])->name('activity.read');
+    // Halaman Riwayat Aktivitas: log siapa input dan siapa edit (semua peran).
+    Route::get('/riwayat-aktivitas', [ActivityLogController::class, 'index'])->middleware('throttle:120,1')->name('activity-log.index');
+    Route::get('/riwayat-data/{type}/{id}', [RecordHistoryController::class, 'show'])->whereNumber('id')->middleware('throttle:120,1')->name('record-history.show');
+
+    // SOP Zikra: Analisis Marketplace, Operasional dan Affiliate, Asisten Konten, QC Pesanan.
+    require __DIR__.'/agents.php';
+
+    // Bot grup komunitas WhatsApp: pantau, setujui grup, dan balas manual. Owner dan Administrator.
+    Route::middleware('role:owner,administrator')->group(function (): void {
+            Route::get('/admin/wa-groups', [WaGroupController::class, 'index'])->name('admin.wa-groups.index');
+            Route::get('/admin/wa-groups/live', [WaGroupController::class, 'live'])->middleware('throttle:60,1')->name('admin.wa-groups.live');
+            Route::post('/admin/wa-groups/config', [WaGroupController::class, 'saveConfig'])->name('admin.wa-groups.config');
+            Route::post('/admin/wa-groups/announcements', [WaGroupController::class, 'storeAnnouncement'])->middleware('throttle:30,1')->name('admin.wa-groups.announcements.store');
+            Route::post('/admin/wa-groups/announcements/{announcement}/cancel', [WaGroupController::class, 'cancelAnnouncement'])->name('admin.wa-groups.announcements.cancel');
+            Route::get('/admin/wa-groups/live-draft', [WaGroupController::class, 'liveDraft'])->middleware('throttle:30,1')->name('admin.wa-groups.live-draft');
+            Route::post('/admin/wa-groups/{waGroupSession}/reply', [WaGroupController::class, 'reply'])->middleware('throttle:60,1')->name('admin.wa-groups.reply');
+            Route::patch('/admin/wa-groups/{waGroupSession}', [WaGroupController::class, 'update'])->name('admin.wa-groups.update');
+            Route::post('/admin/wa-groups/{waGroupSession}/read', [WaGroupController::class, 'markRead'])->name('admin.wa-groups.read');
+
+            // Pusat pengetahuan toko untuk Chat Website, bot grup WA, dan AI asisten.
+            Route::get('/pengetahuan', [KnowledgeController::class, 'index'])->name('knowledge.index');
+            Route::post('/pengetahuan', [KnowledgeController::class, 'store'])->middleware('throttle:60,1')->name('knowledge.store');
+            Route::put('/pengetahuan/{entry}', [KnowledgeController::class, 'update'])->middleware('throttle:60,1')->name('knowledge.update');
+            Route::delete('/pengetahuan/{entry}', [KnowledgeController::class, 'destroy'])->name('knowledge.destroy');
+    });
+
+    // Panel admin junso.id di CRM, lewat Bridge bertanda tangan. Khusus Owner dan Administrator.
+    Route::middleware(['role:owner,administrator', 'throttle:120,1'])
+        ->prefix('/website-admin')
+        ->name('website-admin.')
+        ->controller(WebsiteAdminController::class)
+        ->group(function (): void {
+            Route::get('/', 'index')->name('index');
+            Route::get('/detail/{kind}/{id}', 'show')->whereNumber('id')->name('show');
+            Route::get('/biteship-balance', 'biteshipBalance')->name('biteship-balance');
+            Route::get('/orders/{order}/proof/{proof}', 'proof')->whereNumber(['order', 'proof'])->name('orders.proof');
+            Route::get('/orders/{order}/label', 'label')->whereNumber('order')->name('orders.label');
+            Route::post('/orders/{order}/accept', 'acceptPayment')->whereNumber('order')->name('orders.accept');
+            Route::post('/orders/{order}/reject', 'rejectPayment')->whereNumber('order')->name('orders.reject');
+            Route::post('/orders/{order}/complete', 'completeOrder')->whereNumber('order')->name('orders.complete');
+            Route::post('/orders/{order}/cancel', 'cancelOrder')->whereNumber('order')->name('orders.cancel');
+            Route::post('/members/{member}/points', 'adjustPoints')->whereNumber('member')->name('members.points');
+            Route::post('/memberships/{membership}/activate', 'activateMembership')->whereNumber('membership')->name('memberships.activate');
+            Route::post('/memberships/{membership}/reject', 'rejectMembership')->whereNumber('membership')->name('memberships.reject');
+            Route::post('/vouchers', 'storeVoucher')->name('vouchers.store');
+            Route::post('/vouchers/{batch}', 'updateVoucher')->whereNumber('batch')->name('vouchers.update');
+            Route::post('/vouchers/{batch}/delete', 'destroyVoucher')->whereNumber('batch')->name('vouchers.destroy');
+            Route::get('/vouchers/{batch}/export', 'exportVoucher')->whereNumber('batch')->name('vouchers.export');
+            Route::post('/vouchers/{batch}/codes', 'importVoucherCodes')->whereNumber('batch')->name('vouchers.codes.store');
+            Route::post('/vouchers/{batch}/codes/{voucher}/delete', 'destroyVoucherCode')->whereNumber(['batch', 'voucher'])->name('vouchers.codes.destroy');
+            Route::post('/products', 'storeProduct')->name('products.store');
+            Route::post('/products/{product}', 'updateProduct')->whereNumber('product')->name('products.update');
+            Route::post('/products/{product}/delete', 'destroyProduct')->whereNumber('product')->name('products.destroy');
+            Route::post('/testimonials', 'storeTestimonial')->name('testimonials.store');
+            Route::post('/testimonials/{testimonial}', 'updateTestimonial')->whereNumber('testimonial')->name('testimonials.update');
+            Route::post('/testimonials/{testimonial}/delete', 'destroyTestimonial')->whereNumber('testimonial')->name('testimonials.destroy');
+            Route::post('/pages', 'storePage')->name('pages.store');
+            Route::post('/pages/{page}', 'updatePage')->whereNumber('page')->name('pages.update');
+            Route::post('/pages/{page}/delete', 'destroyPage')->whereNumber('page')->name('pages.destroy');
+            Route::post('/settings', 'updateSettings')->name('settings.update');
+            Route::post('/settings/branding', 'updateBranding')->name('settings.branding');
+            Route::post('/settings/banners', 'updateBanners')->name('settings.banners');
+        });
 
     // Segarkan otomatis di latar belakang semua API terhubung saat aplikasi dibuka (maks 1x per 90 detik).
     Route::post('/auto-refresh-apis', function () {
@@ -220,12 +287,6 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::delete('/admin/tokens/backups/{filename}', [AdminTokenMonitorController::class, 'deleteBackup'])->where('filename', '[A-Za-z0-9._-]+')->name('admin.tokens.backups.destroy');
         Route::get('/admin/assistant-reports', [AssistantController::class, 'reports'])->name('admin.assistant-reports.index');
         Route::patch('/admin/assistant-reports/{assistantReport}', [AssistantController::class, 'resolveReport'])->name('admin.assistant-reports.resolve');
-        Route::get('/admin/wa-groups', [WaGroupController::class, 'index'])->name('admin.wa-groups.index');
-        Route::get('/admin/wa-groups/live', [WaGroupController::class, 'live'])->middleware('throttle:60,1')->name('admin.wa-groups.live');
-        Route::post('/admin/wa-groups/config', [WaGroupController::class, 'saveConfig'])->name('admin.wa-groups.config');
-        Route::post('/admin/wa-groups/{waGroupSession}/reply', [WaGroupController::class, 'reply'])->middleware('throttle:60,1')->name('admin.wa-groups.reply');
-        Route::patch('/admin/wa-groups/{waGroupSession}', [WaGroupController::class, 'update'])->name('admin.wa-groups.update');
-        Route::post('/admin/wa-groups/{waGroupSession}/read', [WaGroupController::class, 'markRead'])->name('admin.wa-groups.read');
         Route::post('/settings/assistant/avatar', [AssistantController::class, 'uploadAvatar'])->name('settings.assistant.avatar');
         Route::delete('/settings/assistant/avatar', [AssistantController::class, 'removeAvatar'])->name('settings.assistant.avatar.remove');
         Route::post('/settings/assistant/test', [AssistantController::class, 'test'])->middleware('throttle:10,1')->name('settings.assistant.test');

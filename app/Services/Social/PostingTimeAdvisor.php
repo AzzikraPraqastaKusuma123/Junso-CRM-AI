@@ -225,7 +225,7 @@ class PostingTimeAdvisor
      */
     private function orderPlatforms(array $platforms): array
     {
-        $order = [SocialPost::TIKTOK, SocialPost::INSTAGRAM, SocialPost::FACEBOOK];
+        $order = [SocialPost::TIKTOK, SocialPost::INSTAGRAM, SocialPost::FACEBOOK, SocialPost::THREADS];
 
         return array_values(array_filter($order, fn (string $p): bool => in_array($p, $platforms, true)));
     }

@@ -36,7 +36,7 @@ class WaGatewayFactory
      * untuk membaca pesan masuk, jadi tetap bisa walau belum dikonfigurasi penuh.
      *
      * @param  array<string, mixed>  $payload
-     * @return array{group_jid: string, group_name: string, sender_name: string, sender_phone: string, body: string, mentioned_bot: bool}|null
+     * @return array{group_jid: string, group_name: string, sender_name: string, sender_phone: string, body: string, mentioned_bot: bool, message_id: string, from_me: bool}|null
      */
     public function parse(array $payload): ?array
     {

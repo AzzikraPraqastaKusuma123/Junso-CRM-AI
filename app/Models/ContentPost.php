@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsHistory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ContentPost extends Model
 {
+    use RecordsHistory;
+
     public const PILLARS = [
         ['value' => 'edukasi', 'label' => 'Edukasi Kulit'],
         ['value' => 'review', 'label' => 'Review Produk'],

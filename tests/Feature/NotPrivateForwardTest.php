@@ -48,19 +48,25 @@ class NotPrivateForwardTest extends TestCase
         ]);
     }
 
+    public function test_checking_many_people_sends_to_each_personal_chat_without_new_group(): void
+    {
+        $this->actingAs($this->budi)->post('/tasks', [
+            'description' => 'Rencana kejutan ulang tahun Owner',
+            'recipient_ids' => [$this->sari->id, $this->dika->id],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->post('/tasks', [
+            'description' => 'Info untuk Sari dan Dika',
+            'recipient_ids' => [$this->sari->id, $this->dika->id],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame(0, DailyTask::query()->where('room_kind', DailyTask::KIND_GROUP)->count());
+        $this->assertSame(4, DailyTask::query()->where('room_kind', DailyTask::KIND_DIRECT)->count());
+    }
+
     public function test_only_administrator_can_create_custom_multi_person_groups(): void
     {
         $admin = User::query()->create(['name' => 'Admin Grup', 'email' => 'admin-grp@example.test', 'role' => UserRole::Administrator, 'password' => 'Rahasia1234']);
 
-        // Karyawan & Owner dilarang membuat grup baru (> 1 orang).
-        $this->actingAs($this->budi)->post('/tasks', [
-            'description' => 'Rencana kejutan ulang tahun Owner',
-            'recipient_ids' => [$this->sari->id, $this->dika->id],
-        ])->assertForbidden();
-        $this->actingAs($this->owner)->post('/tasks', [
-            'description' => 'Grup buatan Owner',
-            'recipient_ids' => [$this->sari->id, $this->dika->id],
-        ])->assertForbidden();
         $this->actingAs($this->owner)->post('/update-tim/groups', [
             'name' => 'Grup Ditolak',
             'member_ids' => [$this->sari->id, $this->dika->id],

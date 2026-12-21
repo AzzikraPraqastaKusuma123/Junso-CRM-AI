@@ -46,6 +46,13 @@ class FonnteGateway implements WaGatewayInterface
         }
     }
 
+    public function sendPrivateMessage(string $phone, string $text): array
+    {
+        $result = $this->sendGroupMessage(preg_replace('/\D+/', '', $phone) ?? '', $text);
+
+        return $result['ok'] ? ['ok' => true, 'message' => 'Terkirim lewat chat pribadi.'] : $result;
+    }
+
     public function parseInbound(array $payload): ?array
     {
         // Fonnte mengirim nama grup di "group" saat pesan berasal dari grup.
@@ -70,6 +77,10 @@ class FonnteGateway implements WaGatewayInterface
             'sender_phone' => $senderPhone,
             'body' => $body,
             'mentioned_bot' => isset($payload['mentioned']) ? (bool) $payload['mentioned'] : false,
+            'message_id' => trim((string) ($payload['inboxid'] ?? $payload['id'] ?? $payload['message_id'] ?? '')),
+            // Pesan dari nomor bot sendiri, misalnya Admin mengetik langsung dari HP bot.
+            'from_me' => filter_var($payload['fromMe'] ?? $payload['from_me'] ?? false, FILTER_VALIDATE_BOOL)
+                || ($senderPhone !== '' && preg_replace('/\D+/', '', $senderPhone) === preg_replace('/\D+/', '', (string) ($payload['device'] ?? ''))),
         ];
     }
 }

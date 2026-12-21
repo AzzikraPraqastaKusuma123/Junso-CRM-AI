@@ -1141,6 +1141,7 @@ function ScheduleFormModal(props: ScheduleFormModalProps) {
                             people={props.employees!}
                             value={recipientIds}
                             currentUserId={props.currentUserId}
+                            allowMulti
                             onChange={setRecipientIds}
                         />
                     )}

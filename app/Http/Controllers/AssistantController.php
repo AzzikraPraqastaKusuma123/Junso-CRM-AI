@@ -67,7 +67,9 @@ class AssistantController extends Controller
             } catch (Throwable $e) {
                 Log::warning('Asisten: Gemini gagal, memakai mesin aturan', ['error' => $e->getMessage()]);
                 $res = $rules->answer($user, $validated['message'], $context, $page, $fileIds, $history);
-                $res['notice'] = 'Model AI sedang tidak bisa dihubungi, jadi jawaban ini dari mesin data bawaan. Bila berulang, laporkan ke Admin.';
+                $res['notice'] = str_starts_with($e->getMessage(), 'Kuota AI asisten Anda')
+                    ? $e->getMessage().' Jawaban ini dari mesin data bawaan.'
+                    : 'Model AI sedang tidak bisa dihubungi, jadi jawaban ini dari mesin data bawaan. Bila berulang, laporkan ke Admin.';
 
                 return response()->json($res);
             }

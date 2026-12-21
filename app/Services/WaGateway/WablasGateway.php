@@ -54,6 +54,32 @@ class WablasGateway implements WaGatewayInterface
         }
     }
 
+    public function sendPrivateMessage(string $phone, string $text): array
+    {
+        if ($this->token === '') {
+            return ['ok' => false, 'message' => 'Token Wablas belum diisi.'];
+        }
+
+        try {
+            $res = Http::timeout(15)
+                ->withHeaders(['Authorization' => $this->token])
+                ->post($this->base().'/api/v2/send-message', [
+                    'data' => [
+                        ['phone' => preg_replace('/\D+/', '', $phone), 'message' => $text],
+                    ],
+                ]);
+
+            $ok = $res->successful() && (bool) ($res->json('status') ?? false);
+
+            return [
+                'ok' => $ok,
+                'message' => $ok ? 'Terkirim lewat chat pribadi.' : (string) ($res->json('message') ?? 'Gagal mengirim via Wablas.'),
+            ];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => 'Wablas tidak terjangkau: '.$e->getMessage()];
+        }
+    }
+
     public function parseInbound(array $payload): ?array
     {
         $isGroup = filter_var($payload['isGroup'] ?? false, FILTER_VALIDATE_BOOL)
@@ -75,6 +101,8 @@ class WablasGateway implements WaGatewayInterface
             'sender_phone' => trim((string) ($payload['sender'] ?? '')),
             'body' => $body,
             'mentioned_bot' => isset($payload['mentioned']) ? (bool) $payload['mentioned'] : false,
+            'message_id' => trim((string) ($payload['id'] ?? $payload['message_id'] ?? '')),
+            'from_me' => filter_var($payload['isFromMe'] ?? $payload['fromMe'] ?? false, FILTER_VALIDATE_BOOL),
         ];
     }
 }

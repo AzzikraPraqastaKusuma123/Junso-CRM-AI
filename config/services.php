@@ -84,6 +84,12 @@ return [
         'graph_version' => env('META_GRAPH_VERSION', 'v27.0'),
     ],
 
+    // Threads memakai App ID dan App Secret khusus Threads dari dashboard Meta, diisi langsung di .env.
+    'threads' => [
+        'app_id' => env('THREADS_APP_ID'),
+        'app_secret' => env('THREADS_APP_SECRET'),
+    ],
+
     // Mesin posting terjadwal. Nyalakan HANYA di server hosting agar video tidak terposting dua kali
     // bila salinan CRM di laptop juga menjalankan jadwal.
     'social_publish' => [

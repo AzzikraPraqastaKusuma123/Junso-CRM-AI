@@ -30,6 +30,7 @@ class DataRetentionService
             ['table' => 'sync_logs', 'label' => 'Log sinkron gagal', 'days' => 90, 'column' => 'created_at',
                 'where' => fn (Builder $q) => $q->where('status', 'failed')],
             ['table' => 'activity_events', 'label' => 'Notifikasi perubahan', 'days' => 90, 'column' => 'created_at', 'where' => null],
+            ['table' => 'record_histories', 'label' => 'Riwayat per data', 'days' => 365, 'column' => 'created_at', 'where' => null],
             ['table' => 'live_session_snapshots', 'label' => 'Rincian angka per menit saat LIVE', 'days' => 90, 'column' => 'captured_at', 'where' => null],
             ['table' => 'login_audit_logs', 'label' => 'Audit login', 'days' => 180, 'column' => 'created_at', 'where' => null],
             ['table' => 'system_alerts', 'label' => 'Alert sistem yang sudah selesai', 'days' => 90, 'column' => 'resolved_at',

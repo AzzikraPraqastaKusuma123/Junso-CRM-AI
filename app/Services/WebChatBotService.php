@@ -493,7 +493,7 @@ class WebChatBotService
      *   promos: list<array{title: string, type: string, discount_percent: int|null, ends_at: string|null}>
      * }
      */
-    private function loadLiveCatalog(): array
+    public function loadLiveCatalog(): array
     {
         $webChannel = Channel::query()->where('code', ChannelCode::WebJunso->value)->first();
         $listingsBySku = $webChannel !== null
@@ -571,7 +571,10 @@ class WebChatBotService
                 ->all();
         }
 
-        return ['products' => $products, 'promos' => $promos];
+        // Pusat pengetahuan toko: tanya jawab dan info toko yang ditulis tim di CRM.
+        $knowledge = app(KnowledgeService::class)->publicForBots();
+
+        return ['products' => $products, 'promos' => $promos, 'pengetahuan_toko' => $knowledge];
     }
 
     /**
@@ -603,6 +606,7 @@ ATURAN KETAT:
 1. HANYA jawab pertanyaan seputar produk JUNSO, rekomendasi perawatan kulit/rambut memakai produk JUNSO, harga, promo, stok, cara pakai, pengiriman, pembayaran, atau keanggotaan Skin Club menggunakan data katalog JSON berikut.
 2. JANGAN mengarang produk, harga, atau promo yang tidak ada di katalog. Jangan membuat klaim medis berlebihan (seperti "sembuh total dalam 1 hari").
 3. Jika stok suatu produk `in_stock: false`, sebutkan bahwa stoknya sedang habis dan sarankan alternatif lain bila ada.
+PENGETAHUAN: Bagian pengetahuan_toko berisi info resmi toko seperti jam operasional, pengiriman, retur, dan tanya jawab. Utamakan isi bagian itu bila pertanyaannya cocok.
 4. Jika pertanyaan pengunjung DI LUAR KONTEKS (misalnya topik umum di luar JUNSO, komplain, retur, refund, cek masalah pembayaran pribadi, pesanan grosir/reseller, atau data tidak ada di katalog), set `"in_scope": false` dan `"suggest_admin": true`, lalu arahkan dengan sopan untuk menekan tombol "Hubungi Admin" agar langsung dibantu tim Admin JUNSO di Dashboard CRM.
 
 DATA KATALOG & PROMO RIIL JUNSO:
@@ -665,6 +669,7 @@ ATURAN KETAT:
 1. JANGAN mengarang produk, harga, atau promo yang tidak ada di katalog. Jangan membuat klaim medis berlebihan seperti "sembuh total dalam 1 hari".
 2. Untuk keluhan kulit yang berat atau butuh diagnosis, sarankan dengan sopan untuk konsultasi ke dokter kulit.
 3. Jika stok produk `in_stock: false`, sebutkan sedang habis dan sarankan alternatif bila ada.
+PENGETAHUAN: Bagian pengetahuan_toko berisi info resmi toko seperti jam operasional, pengiriman, retur, dan tanya jawab. Utamakan isi bagian itu bila pertanyaannya cocok.
 4. Jika pertanyaan di luar topik skincare/grooming/produk JUNSO, atau berupa komplain, retur, refund, atau pesanan grosir, set `"in_scope": false` dan `"suggest_admin": true`, lalu sampaikan dengan sopan bahwa Admin JUNSO akan membantu di grup.
 
 DATA KATALOG & PROMO RIIL JUNSO:
@@ -790,6 +795,19 @@ PROMPT;
         $lower = mb_strtolower($userMessage);
         $products = $catalog['products'];
         $promos = $catalog['promos'];
+
+        // Jawaban dari pusat pengetahuan toko bila judulnya cocok dengan pertanyaan.
+        $known = app(KnowledgeService::class)->search($userMessage, publicOnly: true, limit: 1);
+        if ($known !== []) {
+            return [
+                'reply' => Str::limit($known[0]['isi'], 900),
+                'in_scope' => true,
+                'suggest_admin' => false,
+                'handoff_reason' => null,
+                'products' => [],
+                'engine' => 'knowledge',
+            ];
+        }
 
         // Sapaan singkat
         if (preg_match('/^(halo|hai|hi|hello|pagi|siang|sore|malam|permisi|assalamualaikum)\b/iu', trim($lower))) {

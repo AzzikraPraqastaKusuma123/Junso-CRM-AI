@@ -14,6 +14,7 @@ use App\Services\Social\InstagramPublisher;
 use App\Services\Social\MetaConnectionService;
 use App\Services\Social\PostingTimeAdvisor;
 use App\Services\Social\SocialPublishService;
+use App\Services\Social\ThreadsPublisher;
 use App\Services\Social\TikTokPublisher;
 use App\Services\TikTokContentService;
 use Carbon\CarbonImmutable;
@@ -51,6 +52,7 @@ class SocialScheduleController extends Controller
         SocialPost::INSTAGRAM => 2200,
         SocialPost::FACEBOOK => 5000,
         SocialPost::TIKTOK => 2200,
+        SocialPost::THREADS => ThreadsPublisher::CAPTION_MAX,
     ];
 
     public const STATUS_LABELS = [
@@ -490,7 +492,7 @@ class SocialScheduleController extends Controller
         if ($video === null) {
             throw ValidationException::withMessages(['platform' => 'Unggah video konten ini dulu.']);
         }
-        if (in_array($platform, [SocialPost::INSTAGRAM, SocialPost::FACEBOOK], true) && ! in_array($video->extension(), self::META_EXTENSIONS, true)) {
+        if (in_array($platform, [SocialPost::INSTAGRAM, SocialPost::FACEBOOK, SocialPost::THREADS], true) && ! in_array($video->extension(), self::META_EXTENSIONS, true)) {
             throw ValidationException::withMessages(['platform' => SocialPost::PLATFORM_LABELS[$platform].' hanya menerima video MP4 atau MOV.']);
         }
         if ($platform === SocialPost::FACEBOOK && ($problem = $this->facebookDurationProblem($video->duration_seconds)) !== null) {
@@ -596,6 +598,7 @@ class SocialScheduleController extends Controller
             SocialPost::FACEBOOK => FacebookPublisher::DAILY_LIMIT,
             SocialPost::INSTAGRAM => InstagramPublisher::DAILY_LIMIT,
             SocialPost::TIKTOK => TikTokPublisher::DAILY_LIMIT,
+            SocialPost::THREADS => ThreadsPublisher::DAILY_LIMIT,
             default => null,
         };
         if ($limit === null) {

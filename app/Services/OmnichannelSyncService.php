@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\ChannelCode;
 use App\Enums\UnifiedOrderStatus;
+use App\Enums\UserRole;
 use App\Models\Channel;
 use App\Models\ChannelListing;
 use App\Models\ContentPost;
@@ -335,6 +336,7 @@ class OmnichannelSyncService
         }
 
         $count = 0;
+        $newOrders = [];
 
         foreach ($rows as $row) {
             // Order historis sebelum sinkronisasi awal sudah mengurangi stok di toko asalnya,
@@ -351,9 +353,14 @@ class OmnichannelSyncService
                     && $orderedAt->lt(now()->subDay())
                     && in_array($statusUnified, [UnifiedOrderStatus::Completed, UnifiedOrderStatus::Cancelled], true));
 
-            $this->upsertNormalizedOrder($channel, $row, affectStock: ! $isHistoricalPull);
+            $saved = $this->upsertNormalizedOrder($channel, $row, affectStock: ! $isHistoricalPull);
+            if (! $isHistoricalPull && $this->isFreshNewOrder($saved)) {
+                $newOrders[] = $saved;
+            }
             $count++;
         }
+
+        $this->notifyNewOrders($channel, $newOrders);
 
         if ($channel->code === ChannelCode::TikTok) {
             $this->detectLiveFromOrders($rows);
@@ -1567,6 +1574,9 @@ class OmnichannelSyncService
         });
 
         $order = $result['order']->fresh(['channel', 'items.masterSku']);
+        if ($order !== null) {
+            $order->wasRecentlyCreated = $result['order']->wasRecentlyCreated;
+        }
         if ($order !== null && $affectStock) {
             if ($order->status_unified === UnifiedOrderStatus::Cancelled) {
                 $this->inventory->restoreForCancelledOrder($order, $channel);
@@ -1636,7 +1646,8 @@ class OmnichannelSyncService
             if (in_array($event, ['order.created', 'order.paid', 'order.updated', 'order.cancelled'], true)) {
                 if (isset($data['order']) && is_array($data['order'])) {
                     $normalized = $this->webAdapter->normalizeOrder($data['order']);
-                    $this->upsertNormalizedOrder($webChannel, $normalized);
+                    $saved = $this->upsertNormalizedOrder($webChannel, $normalized);
+                    $this->notifyNewOrders($webChannel, $this->isFreshNewOrder($saved) ? [$saved] : []);
                 } elseif (app()->runningUnitTests()) {
                     $this->syncOrders($webChannel, now()->subMinutes(10));
                 } else {
@@ -1669,6 +1680,8 @@ class OmnichannelSyncService
                 return ['handled' => false, 'message' => 'Event tidak dikenali.'];
             }
 
+            $this->notifyWebAdminEvent($event, $data);
+
             SyncLog::query()->create([
                 'channel_id' => $webChannel->id,
                 'direction' => 'inbound',
@@ -1695,6 +1708,67 @@ class OmnichannelSyncService
 
             return ['handled' => false, 'message' => $e->getMessage()];
         }
+    }
+
+    /**
+     * Hal yang perlu ditindak di admin junso.id masuk ke lonceng Owner dan Administrator.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function notifyWebAdminEvent(string $event, array $data): void
+    {
+        $status = (string) ($data['status'] ?? '');
+        if ($event === 'order.updated' && $status === 'menunggu_verifikasi') {
+            $number = trim((string) ($data['order_number'] ?? ''));
+            $message = 'Bukti transfer masuk'.($number !== '' ? " untuk pesanan #{$number}" : '').'. Cek lalu terima atau tolak pembayarannya.';
+            $link = '/website-admin?tab=pesanan&status=menunggu_verifikasi';
+        } elseif ($event === 'membership.updated' && $status === 'pending') {
+            $message = 'Pendaftaran Skin Club baru menunggu persetujuan.';
+            $link = '/website-admin?tab=skin-club&status=pending';
+        } else {
+            return;
+        }
+
+        foreach ([UserRole::Owner, UserRole::Administrator] as $role) {
+            app(ActivityService::class)->record(null, 'Website junso.id', $message, null, $link, null, $role, 'website-admin.incoming');
+        }
+    }
+
+    /** Pesanan yang benar-benar baru masuk: baru dibuat, tidak batal, dipesan dalam 24 jam terakhir. */
+    private function isFreshNewOrder(OmnichannelOrder $order): bool
+    {
+        return $order->wasRecentlyCreated
+            && $order->status_unified !== UnifiedOrderStatus::Cancelled
+            && $order->ordered_at !== null
+            && $order->ordered_at->gte(now()->subDay());
+    }
+
+    /**
+     * Satu notifikasi lonceng per sekali sinkron, supaya lonceng tidak banjir.
+     *
+     * @param  list<OmnichannelOrder>  $orders
+     */
+    private function notifyNewOrders(Channel $channel, array $orders): void
+    {
+        if ($orders === []) {
+            return;
+        }
+
+        $count = count($orders);
+        if ($count === 1) {
+            $order = $orders[0];
+            $order->loadMissing('items');
+            $qty = (int) $order->items->sum('qty');
+            $first = $order->items->first()?->product_name;
+            $detail = $qty > 0 ? " · {$qty} barang".($first ? ", {$first}" : '') : '';
+            $message = "Pesanan baru #{$order->order_number} dari {$channel->name}{$detail}";
+        } else {
+            $numbers = collect($orders)->take(3)->map(fn (OmnichannelOrder $o): string => '#'.$o->order_number)->implode(', ');
+            $rest = $count > 3 ? ' dan '.($count - 3).' lainnya' : '';
+            $message = "{$count} pesanan baru dari {$channel->name}: {$numbers}{$rest}";
+        }
+
+        app(ActivityService::class)->record(null, 'Pesanan', $message, null, '/orders', null, null, 'orders.incoming');
     }
 
     private function findCustomer(?int $junsoUserId, ?string $phoneNormalized, ?string $email): ?CrmCustomer

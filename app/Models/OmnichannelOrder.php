@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsHistory;
 use App\Enums\UnifiedOrderStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class OmnichannelOrder extends Model
 {
+    use RecordsHistory;
+
     /** Sumber angka potongan yang berasal dari laporan resmi marketplace. */
     public const OFFICIAL_FEE_SOURCES = ['tiktok_settled', 'tiktok_estimate', 'shopee_escrow'];
 

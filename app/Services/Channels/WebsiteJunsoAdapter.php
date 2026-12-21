@@ -390,7 +390,18 @@ class WebsiteJunsoAdapter implements MarketplaceChannelInterface
      * @param  array<string, mixed>  $query
      * @param  array<string, mixed>|null  $jsonBody
      */
-    private function signedRequest(string $method, string $path, array $query = [], ?array $jsonBody = null): Response
+    /**
+     * Panel admin junso.id lewat Bridge: aksi dijalankan atas nama akun admin toko.
+     *
+     * @param  array<string, mixed>  $query
+     * @param  array<string, mixed>|null  $jsonBody
+     */
+    public function adminRequest(string $method, string $path, array $query = [], ?array $jsonBody = null, int $timeout = 20): Response
+    {
+        return $this->signedRequest($method, '/api/bridge/admin'.$path, $query, $jsonBody, $timeout);
+    }
+
+    private function signedRequest(string $method, string $path, array $query = [], ?array $jsonBody = null, ?int $timeout = null): Response
     {
         $baseUrl = rtrim((string) $this->settings->get('junso_web_base_url'), '/');
         $secret = (string) $this->settings->get('junso_bridge_secret');
@@ -413,7 +424,7 @@ class WebsiteJunsoAdapter implements MarketplaceChannelInterface
         }
 
         $pending = Http::connectTimeout(5)
-            ->timeout((int) config('services.junso_web.timeout', 10))
+            ->timeout($timeout ?? (int) config('services.junso_web.timeout', 10))
             ->withHeaders([
                 'Accept' => 'application/json',
                 'X-Bridge-Timestamp' => $timestamp,

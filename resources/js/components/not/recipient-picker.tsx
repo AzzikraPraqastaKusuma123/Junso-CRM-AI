@@ -170,7 +170,7 @@ export function RecipientPicker({
                     <Lock className="h-3.5 w-3.5 shrink-0 text-violet-700" />
                     <p className="min-w-0 flex-1 text-[11px] text-text-muted">
                         {allowMulti
-                            ? "Atau centang orang tertentu. Hanya Anda dan yang dicentang yang bisa melihat."
+                            ? "Atau centang satu atau beberapa orang. Pesan masuk ke chat personal masing-masing, tanpa membuat grup baru."
                             : "Atau pilih 1 orang untuk chat personal (otomatis lanjut di ruang yang sudah ada). Grup baru hanya dibuat oleh Admin."}
                     </p>
                 </div>

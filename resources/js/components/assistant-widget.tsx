@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AssistantAvatar } from "@/components/assistant-avatar";
+import { VoiceInputButton } from "@/components/voice-input-button";
 import {
     AssistantBlockView,
     AssistantRichText,
@@ -1272,6 +1273,13 @@ export function AssistantWidget({
                                 >
                                     <Paperclip className="h-4 w-4" />
                                 </button>
+                                <VoiceInputButton
+                                    disabled={busy}
+                                    onText={(text) => {
+                                        setInput(text.slice(0, 500));
+                                        inputRef.current?.focus();
+                                    }}
+                                />
                                 <textarea
                                     ref={inputRef}
                                     value={input}

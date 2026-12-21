@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ChannelPromotion extends Model
 {
+    use RecordsHistory;
+
     public const TYPE_PERCENTAGE = 'percentage';
 
     public const TYPE_FIXED_PRICE = 'fixed_price';

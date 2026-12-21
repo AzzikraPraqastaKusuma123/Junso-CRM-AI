@@ -112,6 +112,8 @@ class SettingsController extends Controller
             'ai_model' => ['nullable', 'string', 'max:100'],
             'ai_daily_token_limit' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
             'ai_monthly_token_limit' => ['nullable', 'integer', 'min:0', 'max:2000000000'],
+            'ai_heavy_model' => ['nullable', 'string', 'max:100'],
+            'ai_user_daily_token_limit' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'auto_sync_stock' => ['required', 'boolean'],
             'assistant_name' => ['nullable', 'string', 'max:40'],
             'assistant_briefing_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],

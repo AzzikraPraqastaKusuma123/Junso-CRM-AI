@@ -1008,11 +1008,12 @@ class OmnichannelHubTest extends TestCase
             'source_label' => 'Inventori & SKU',
         ])->assertRedirect();
 
-        // Owner dilarang membuat grup baru (> 1 orang), jadi untuk seluruh tim pakai pinned NOT tim langsung.
+        // Centang 2 orang tidak membuat grup baru: masuk ke chat personal masing-masing.
         $this->actingAs($owner)->post('/tasks', [
             'title' => 'Prioritaskan paket ekspres hari ini',
             'recipient_ids' => [$karyawanA->id, $karyawanB->id],
-        ])->assertForbidden();
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(0, DailyTask::query()->where('room_kind', DailyTask::KIND_GROUP)->count());
 
         $teamNote = DailyTask::query()->create([
             'created_by' => $owner->id,

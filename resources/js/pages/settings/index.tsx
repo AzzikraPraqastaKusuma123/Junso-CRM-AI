@@ -50,6 +50,8 @@ type SettingsProps = SharedProps & {
         ai_api_key: string;
         ai_model: string;
         ai_daily_token_limit?: number;
+        ai_heavy_model?: string;
+        ai_user_daily_token_limit?: number;
         ai_monthly_token_limit?: number;
         auto_sync_stock: boolean;
         assistant_name: string;
@@ -195,6 +197,10 @@ export default function SettingsIndex() {
         alert_email_recipients: settings.alert_email_recipients ?? "",
         ai_daily_token_limit: Number(settings.ai_daily_token_limit ?? 0),
         ai_monthly_token_limit: Number(settings.ai_monthly_token_limit ?? 0),
+        ai_heavy_model: settings.ai_heavy_model ?? "",
+        ai_user_daily_token_limit: Number(
+            settings.ai_user_daily_token_limit ?? 0,
+        ),
         clear_secrets: [] as SecretKey[],
     });
 
@@ -1031,6 +1037,64 @@ export default function SettingsIndex() {
                                         </p>
                                     </div>
                                 )}
+
+                                <div
+                                    className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+                                    data-tour="settings-ai-engine"
+                                >
+                                    <div>
+                                        <Field
+                                            label="Model Berat untuk Analisis Rumit (opsional)"
+                                            value={form.data.ai_heavy_model}
+                                            onChange={(v) =>
+                                                form.setData("ai_heavy_model", v)
+                                            }
+                                            placeholder={
+                                                form.data.ai_provider === "openai"
+                                                    ? "gpt-4o"
+                                                    : "gemini-3.5-flash"
+                                            }
+                                        />
+                                        <p className="mt-1 text-[11px] text-text-muted">
+                                            Dipakai AI asisten hanya untuk
+                                            strategi, proyeksi, perbandingan,
+                                            atau pertanyaan panjang. Pertanyaan
+                                            biasa tetap memakai model utama
+                                            yang hemat.
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <label className="mb-1 block text-xs font-semibold text-text-primary">
+                                            Batas Token AI Asisten per Orang
+                                            per Hari (0 = tanpa batas)
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            step={1000}
+                                            value={
+                                                form.data
+                                                    .ai_user_daily_token_limit
+                                            }
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    "ai_user_daily_token_limit",
+                                                    Math.max(
+                                                        0,
+                                                        Number(
+                                                            e.target.value,
+                                                        ) || 0,
+                                                    ),
+                                                )
+                                            }
+                                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                                        />
+                                        <p className="mt-1 text-[11px] text-text-muted">
+                                            Supaya satu akun tidak menghabiskan
+                                            kuota AI seluruh tim.
+                                        </p>
+                                    </div>
+                                </div>
 
                                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                     <div>

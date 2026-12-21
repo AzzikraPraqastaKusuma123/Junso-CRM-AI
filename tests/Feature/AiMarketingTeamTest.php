@@ -15,6 +15,7 @@ use App\Models\MasterSku;
 use App\Models\OmnichannelOrder;
 use App\Models\User;
 use App\Services\AiMarketing\AiMarketingConfig;
+use App\Services\AiMarketing\PipelineService;
 use App\Services\CrmSettingsService;
 use App\Services\OmnichannelSyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -1056,5 +1057,80 @@ class AiMarketingTeamTest extends TestCase
                 ->where('job.brief.kpi_conversion.metrics.cpa', 24194)
                 ->where('job.brief.kpi_conversion.metrics.roas', 3.9)
                 ->where('job.steps.0.output.analisis_video.evaluasi_konversi.skor_kesiapan_konversi', 84));
+    }
+
+    public function test_video_still_processing_waits_without_failing_or_reuploading(): void
+    {
+        Storage::fake('local');
+        $this->configureAi();
+        $sku = $this->product();
+        $owner = $this->user(UserRole::Owner);
+
+        $chunk = UploadedFile::fake()->createWithContent('part0.mp4', str_repeat('A', 512));
+        $token = (string) $this->actingAs($owner)->postJson('/ai-marketing/videos/chunk', [
+            'upload_id' => 'videoproses1',
+            'chunk_index' => 0,
+            'total_chunks' => 1,
+            'file_name' => 'video-besar.mp4',
+            'file_mime' => 'video/mp4',
+            'chunk' => $chunk,
+        ])->assertOk()->json('token');
+
+        $this->actingAs($owner)->post('/ai-marketing/jobs', [
+            'mode' => 'video',
+            'target' => 'raka',
+            'product_id' => $sku->id,
+            'goal' => 'penjualan',
+            'platform' => 'tiktok',
+            'content_count' => 1,
+            'uploaded_video_token' => $token,
+            'uploaded_video_name' => 'video-besar.mp4',
+            'uploaded_video_mime' => 'video/mp4',
+        ])->assertRedirect();
+        $job = AiMarketingJob::query()->latest('id')->firstOrFail();
+
+        $uploads = 0;
+        $active = false;
+        Http::fake(function (Request $request) use (&$uploads, &$active) {
+            $url = $request->url();
+            if ($url === 'https://generativelanguage.googleapis.com/upload/v1beta/files') {
+                $uploads++;
+
+                return Http::response([], 200, ['X-Goog-Upload-URL' => 'https://upload.gemini.test/session-2']);
+            }
+            if ($url === 'https://upload.gemini.test/session-2') {
+                return Http::response(['file' => ['name' => 'files/videobesar', 'uri' => 'https://generativelanguage.googleapis.com/v1beta/files/videobesar', 'mimeType' => 'video/mp4', 'state' => 'PROCESSING']], 200);
+            }
+            if ($url === 'https://generativelanguage.googleapis.com/v1beta/files/videobesar') {
+                return Http::response(['name' => 'files/videobesar', 'uri' => 'https://generativelanguage.googleapis.com/v1beta/files/videobesar', 'mimeType' => 'video/mp4', 'state' => $active ? 'ACTIVE' : 'PROCESSING'], 200);
+            }
+
+            return Http::response(['error' => ['message' => 'tidak diharapkan']], 500);
+        });
+
+        $pipeline = app(PipelineService::class);
+
+        // Putaran 1: video terkirim sekali, Gemini masih memproses, pekerjaan tetap berjalan tanpa langkah gagal.
+        $pipeline->advance($job);
+        $job->refresh();
+        $this->assertSame(AiMarketingJob::RUNNING, $job->status);
+        $this->assertSame('files/videobesar', $job->gemini_file_name);
+        $this->assertNull($job->gemini_file_uri);
+        $this->assertStringContainsString('masih memproses', (string) $job->status_message);
+        $this->assertSame(0, $job->steps()->count());
+        $this->assertSame(1, $uploads);
+
+        // Putaran 2: masih diproses, hanya status yang dicek tanpa unggah ulang.
+        $pipeline->advance($job);
+        $this->assertSame(AiMarketingJob::RUNNING, $job->refresh()->status);
+        $this->assertSame(1, $uploads);
+
+        // Putaran 3: Gemini selesai, alamat video disimpan dan Raka mulai bekerja.
+        $active = true;
+        $pipeline->advance($job);
+        $job->refresh();
+        $this->assertSame(1, $uploads);
+        $this->assertSame('https://generativelanguage.googleapis.com/v1beta/files/videobesar', $job->gemini_file_uri);
+        $this->assertSame(1, $job->steps()->where('agent', 'raka')->count());
     }
 }

@@ -4,10 +4,13 @@ namespace App\Services\Assistant;
 
 use App\Enums\Permission;
 use App\Enums\UserRole;
+use App\Models\AiTokenUsage;
+use App\Models\AssistantAction;
 use App\Models\AssistantFile;
 use App\Models\User;
 use App\Services\AssistantService;
 use App\Services\CrmSettingsService;
+use App\Services\KnowledgeService;
 use App\Services\TokenMonitorService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
@@ -48,6 +51,9 @@ class GeminiAssistant
     /** @var list<array{role: string, text: string}> untuk laporan ke Admin */
     private array $history = [];
 
+    /** Model khusus untuk satu jawaban, misalnya model berat untuk analisis rumit. */
+    private ?string $taskModel = null;
+
     public function __construct(
         private readonly CrmSettingsService $settings,
         private readonly DataCatalog $catalog,
@@ -76,6 +82,10 @@ class GeminiAssistant
 
     public function model(): string
     {
+        if ($this->taskModel !== null) {
+            return $this->taskModel;
+        }
+
         $configured = trim((string) $this->settings->get('ai_model'));
         if ($configured !== '') {
             return $configured;
@@ -93,6 +103,7 @@ class GeminiAssistant
     public function answer(User $user, string $message, array $history = [], ?string $page = null, array $fileIds = [], array $context = []): array
     {
         $this->assertWithinBudget();
+        $this->assertUserBudget($user);
 
         $this->extraBlocks = [];
         $this->history = [...$history, ['role' => 'user', 'text' => $message]];
@@ -100,11 +111,54 @@ class GeminiAssistant
         $earlier = $this->files->owned($user, array_map('strval', (array) ($context['file_ids'] ?? [])));
         $this->contextFiles = $attached->isNotEmpty() ? $attached->pluck('id')->all() : $earlier->pluck('id')->all();
 
-        if ($this->provider() === 'openai') {
-            return $this->answerWithOpenAi($user, $message, $history, $page, $attached, $earlier);
+        $this->taskModel = $this->modelForTask($message, $attached->isNotEmpty());
+        try {
+            if ($this->provider() === 'openai') {
+                return $this->answerWithOpenAi($user, $message, $history, $page, $attached, $earlier);
+            }
+
+            return $this->answerWithGemini($user, $message, $history, $page, $attached, $earlier);
+        } finally {
+            $this->taskModel = null;
+        }
+    }
+
+    /**
+     * Model berat hanya untuk pertanyaan rumit: strategi, proyeksi, perbandingan,
+     * pertanyaan panjang, atau ada lampiran. Selain itu tetap model utama yang hemat.
+     */
+    public function modelForTask(string $message, bool $hasFiles = false): ?string
+    {
+        $heavy = trim((string) $this->settings->get('ai_heavy_model'));
+        if ($heavy === '') {
+            return null;
         }
 
-        return $this->answerWithGemini($user, $message, $history, $page, $attached, $earlier);
+        $lower = mb_strtolower($message);
+        $complex = $hasFiles
+            || mb_strlen($message) > 280
+            || preg_match('/\b(strategi|proyeksi|prediksi|ramal|bandingkan|perbandingan|analisis mendalam|evaluasi|rencana|kenapa turun|penyebab|rekomendasi strategi)\b/u', $lower) === 1;
+
+        return $complex ? $heavy : null;
+    }
+
+    /** Batas token asisten per orang per hari, dihitung sejak 00.00 WIB. */
+    private function assertUserBudget(User $user): void
+    {
+        $limit = (int) $this->settings->get('ai_user_daily_token_limit');
+        if ($limit <= 0) {
+            return;
+        }
+
+        $since = now()->setTimezone('Asia/Jakarta')->startOfDay()->utc();
+        $used = (int) AiTokenUsage::query()
+            ->where('user_id', $user->id)
+            ->where('created_at', '>=', $since)
+            ->sum('total_tokens');
+
+        if ($used >= $limit) {
+            throw new RuntimeException('Kuota AI asisten Anda hari ini sudah habis. Coba lagi besok atau minta Administrator menaikkan batas per orang.');
+        }
     }
 
     /**
@@ -262,9 +316,11 @@ class GeminiAssistant
     }
 
     /**
-     * Unggah video lokal ke Google Gemini Files API (resumable upload) dan tunggu siap dipakai.
+     * Unggah video lokal ke Google Gemini Files API (resumable upload) lalu tunggu sebentar.
+     * Video besar bisa masih PROCESSING: hasilnya dikembalikan dengan state itu supaya
+     * pemanggil mengecek lagi nanti lewat geminiFileState tanpa mengunggah ulang.
      *
-     * @return array{uri: string, name: string, mimeType: string, expiresAt: ?string}
+     * @return array{uri: string, name: string, mimeType: string, expiresAt: ?string, state: string}
      */
     public function uploadGeminiFile(string $diskPath, string $mimeType, ?string $displayName = null): array
     {
@@ -343,7 +399,7 @@ class GeminiAssistant
         }
 
         $attempts = 0;
-        while ($state === 'PROCESSING' && $attempts < 24) {
+        while ($state === 'PROCESSING' && $attempts < 20) {
             $attempts++;
             if (! app()->runningUnitTests()) {
                 usleep(1_500_000);
@@ -364,14 +420,42 @@ class GeminiAssistant
         if ($state === 'FAILED') {
             throw new RuntimeException('Gemini gagal memproses video. Coba unggah ulang dengan format MP4 H.264.');
         }
-        if ($state !== 'ACTIVE') {
-            throw new RuntimeException('Gemini masih memproses video. Tunggu beberapa detik lalu klik Coba lagi.');
-        }
 
         return [
             'uri' => $uri,
             'name' => $name,
             'mimeType' => (string) ($file['mimeType'] ?? $mime),
+            'expiresAt' => isset($file['expirationTime']) ? (string) $file['expirationTime'] : null,
+            'state' => $state === 'ACTIVE' ? 'ACTIVE' : 'PROCESSING',
+        ];
+    }
+
+    /**
+     * Cek status video yang sudah diunggah ke Gemini. GONE berarti file sudah tidak ada.
+     *
+     * @return array{state: string, uri: string, mimeType: string, expiresAt: ?string}
+     */
+    public function geminiFileState(string $name): array
+    {
+        $res = Http::timeout(20)
+            ->withHeaders(['x-goog-api-key' => (string) $this->settings->get('ai_api_key')])
+            ->acceptJson()
+            ->get('https://generativelanguage.googleapis.com/v1beta/'.ltrim($name, '/'));
+
+        if ($res->status() === 404 || $res->status() === 403) {
+            return ['state' => 'GONE', 'uri' => '', 'mimeType' => '', 'expiresAt' => null];
+        }
+        if ($res->failed()) {
+            throw new RuntimeException('Gagal mengecek status video di Gemini. Dicoba lagi otomatis.');
+        }
+
+        $file = (array) ($res->json('file') ?? $res->json());
+        $state = strtoupper((string) ($file['state'] ?? 'PROCESSING'));
+
+        return [
+            'state' => in_array($state, ['ACTIVE', 'FAILED'], true) ? $state : 'PROCESSING',
+            'uri' => (string) ($file['uri'] ?? ''),
+            'mimeType' => (string) ($file['mimeType'] ?? ''),
             'expiresAt' => isset($file['expirationTime']) ? (string) $file['expirationTime'] : null,
         ];
     }
@@ -813,6 +897,12 @@ class GeminiAssistant
             'usulkan_acc_tugas' => $this->proposeReview($user, $args),
             'laporkan_ke_admin' => $this->proposeReport($user, (string) ($args['ringkasan'] ?? ''), $page),
             'minta_akses' => $this->proposeAccess($user, (string) ($args['izin'] ?? ''), (string) ($args['alasan'] ?? '')),
+            'cari_pengetahuan' => $this->store()->searchKnowledge((string) ($args['pertanyaan'] ?? '')),
+            'status_website_admin' => $this->store()->websiteStatus($user),
+            'status_grup_wa' => $this->store()->waGroupStatus($user),
+            'usulkan_terima_pembayaran' => $this->presentProposal($this->store()->proposeAcceptPayment($user, (int) ($args['pesanan_id'] ?? 0)), 'Kartu terima pembayaran tampil di chat. Pembayaran baru diterima setelah pengguna menekan ACC.'),
+            'usulkan_balasan_grup_wa' => $this->presentProposal($this->store()->proposeWaReply($user, (int) ($args['grup_id'] ?? 0), (string) ($args['isi'] ?? '')), 'Kartu balasan grup tampil di chat. Pesan baru terkirim setelah pengguna menekan ACC.'),
+            'usulkan_pengumuman_grup_wa' => $this->presentProposal($this->store()->proposeWaAnnouncement($user, (string) ($args['isi'] ?? ''), (string) ($args['waktu'] ?? ''), isset($args['grup_id']) && (int) $args['grup_id'] > 0 ? (int) $args['grup_id'] : null), 'Kartu pengumuman tampil di chat. Pengumuman baru dijadwalkan setelah pengguna menekan ACC.'),
             default => throw new InvalidArgumentException("Alat '{$name}' tidak dikenal."),
         };
     }
@@ -913,6 +1003,37 @@ class GeminiAssistant
     }
 
     /** @return array<string, mixed> */
+    /** Aturan alat website, grup WA, dan pusat pengetahuan untuk instruksi AI. */
+    private function storeGuide(User $user): string
+    {
+        $titles = array_slice(app(KnowledgeService::class)->titles(), 0, 30);
+        $lines = [
+            '',
+            'Pusat Pengetahuan dan Sumber:',
+            '- Untuk pertanyaan SOP, kebijakan toko, pengiriman, retur, jam buka, atau cara menjawab pelanggan, panggil `cari_pengetahuan` dulu dan pakai isinya.',
+            $titles !== [] ? '- Judul yang tersedia: '.implode('; ', $titles).'.' : '- Pusat Pengetahuan masih kosong. Sarankan Owner atau Admin mengisinya di menu Pusat Pengetahuan.',
+            '- Di akhir jawaban yang memakai data, tulis satu baris "Sumber:" berisi halaman CRM tempat data bisa dicek, misalnya /website-admin, /admin/wa-groups, /pengetahuan, /orders, atau /inventory.',
+        ];
+        if (AssistantStoreToolkit::canManageStore($user)) {
+            $lines[] = '- Website dan grup WA: pakai `status_website_admin` dan `status_grup_wa` untuk membaca. Aksi `usulkan_terima_pembayaran`, `usulkan_balasan_grup_wa`, dan `usulkan_pengumuman_grup_wa` hanya menyiapkan kartu ACC. Sebelum usul terima pembayaran, ingatkan pengguna untuk mengecek bukti transfer.';
+        }
+
+        return implode("\n", $lines)."\n";
+    }
+
+    private function store(): AssistantStoreToolkit
+    {
+        return app(AssistantStoreToolkit::class);
+    }
+
+    /** @return array<string, mixed> */
+    private function presentProposal(AssistantAction $action, string $message): array
+    {
+        $this->extraBlocks[] = $this->actions->present($action);
+
+        return ['ok' => true, 'status' => 'MENUNGGU ACC', 'pesan' => $message];
+    }
+
     private function proposeReport(User $user, string $summary, ?string $page): array
     {
         $action = $this->actions->proposeReport($user, $summary, $page, $this->history);
@@ -1098,6 +1219,8 @@ Format dan Kualitas Jawaban (WAJIB IKUTI DI SETIAP CHAT):
 FMT,
         };
 
+        $storeGuide = $this->storeGuide($user);
+
         return <<<PROMPT
 Kamu adalah "{$name}", penasihat analisis data, proyeksi, dan strategi senior untuk brand skincare pria **Junso Indonesia** di Junso CRM.
 Waktu sekarang: {$now} WIB | Pengguna: {$user->name} | Halaman aktif: {$page}
@@ -1127,7 +1250,7 @@ Aturan Keamanan dan Aksi:
 - Kamu HANYA MEMBACA data. Tidak bisa mengubah stok/harga/order/pengaturan langsung.
 - Aksi yang boleh disiapkan (SEMUANYA butuh tombol ACC pengguna): `usulkan_not` (khusus Owner, panggil `cari_karyawan` dulu), `usulkan_acc_tugas` (khusus Owner), `laporkan_ke_admin`, dan `minta_akses`. Jangan pernah mengklaim sudah terkirim; katakan "silakan tekan ACC".
 - DILARANG mengarang angka. Jika data kosong atau kanal belum terhubung, sebutkan jujur apa adanya.
-
+{$storeGuide}
 {$formatGuide}
 PROMPT;
     }
@@ -1266,7 +1389,38 @@ PROMPT;
             ],
         ];
 
-        return [...$aggregated, ...$systemStatusTool, ...$this->dataTools($str), ...$common, ...$ownerTools];
+        $storeTools = [[
+            'name' => 'cari_pengetahuan',
+            'description' => 'Mencari jawaban di Pusat Pengetahuan toko: jam operasional, pengiriman, retur, SOP, tanya jawab pelanggan.',
+            'parameters' => ['type' => 'OBJECT', 'properties' => ['pertanyaan' => $str], 'required' => ['pertanyaan']],
+        ]];
+        if (AssistantStoreToolkit::canManageStore($user)) {
+            $storeTools = [...$storeTools,
+                ['name' => 'status_website_admin', 'description' => 'Ringkasan website junso.id: pesanan menunggu bayar, transfer menunggu verifikasi beserta daftar pesanannya, Skin Club menunggu.'],
+                ['name' => 'status_grup_wa', 'description' => 'Status bot grup WA: grup, mode, pesan belum dibaca, pertanyaan yang butuh admin, rangkuman 7 hari.'],
+                [
+                    'name' => 'usulkan_terima_pembayaran',
+                    'description' => 'Menyiapkan USULAN menerima pembayaran transfer pesanan website (butuh ACC). Ambil pesanan_id dari status_website_admin.',
+                    'parameters' => ['type' => 'OBJECT', 'properties' => ['pesanan_id' => ['type' => 'INTEGER']], 'required' => ['pesanan_id']],
+                ],
+                [
+                    'name' => 'usulkan_balasan_grup_wa',
+                    'description' => 'Menyiapkan USULAN balasan admin ke grup WA (butuh ACC). Ambil grup_id dari status_grup_wa.',
+                    'parameters' => ['type' => 'OBJECT', 'properties' => ['grup_id' => ['type' => 'INTEGER'], 'isi' => $str], 'required' => ['grup_id', 'isi']],
+                ],
+                [
+                    'name' => 'usulkan_pengumuman_grup_wa',
+                    'description' => 'Menyiapkan USULAN pengumuman terjadwal ke grup WA (butuh ACC). Kosongkan grup_id untuk semua grup yang disetujui.',
+                    'parameters' => ['type' => 'OBJECT', 'properties' => [
+                        'isi' => $str,
+                        'waktu' => ['type' => 'STRING', 'description' => 'YYYY-MM-DD HH:MM dalam WIB.'],
+                        'grup_id' => ['type' => 'INTEGER'],
+                    ], 'required' => ['isi', 'waktu']],
+                ],
+            ];
+        }
+
+        return [...$aggregated, ...$systemStatusTool, ...$this->dataTools($str), ...$common, ...$ownerTools, ...$storeTools];
     }
 
     /**

@@ -466,3 +466,13 @@ Artisan::command('crm:backup-database', function (DatabaseBackupService $backups
 })->purpose('Buat backup harian database SQL terkompresi (.sql.gz) dengan retensi otomatis 14 hari');
 
 Schedule::command('crm:backup-database')->timezone('Asia/Jakarta')->dailyAt('02:30')->withoutOverlapping();
+
+// Bot grup WhatsApp: kirim pengumuman terjadwal tiap menit, dan rangkuman 7 hari tiap Senin pagi.
+Schedule::command('crm:wa-group-community announcements')->everyMinute()->withoutOverlapping(10);
+Schedule::command('crm:wa-group-community weekly')->timezone('Asia/Jakarta')->weeklyOn(1, '08:00')->withoutOverlapping();
+// Peringatan proaktif AI asisten tiap 30 menit, jam 07.00 sampai 22.00 WIB.
+Schedule::command('crm:assistant-watch')->timezone('Asia/Jakarta')->everyThirtyMinutes()->between('07:00', '22:00')->withoutOverlapping(20);
+// Peringatan QC Pesanan tiap 10 menit: menjelang cutoff, serah-terima, dan komplain berulang.
+Schedule::command('crm:qc-watch')->everyTenMinutes()->withoutOverlapping(8);
+Schedule::command('crm:jadwal-ai-sync')->everyFiveMinutes()->withoutOverlapping(4);
+Schedule::command('crm:affiliate-screen')->everyTenMinutes()->withoutOverlapping(8);

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\UserRole;
 use App\Models\ActivityEvent;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Throwable;
 
@@ -69,7 +70,137 @@ class ActivityService
         'ai-marketing.brand.update' => ['Tim AI Marketing', '/ai-marketing', 'Memperbarui profil brand Tim AI Marketing'],
         'ai-marketing.products.update' => ['Tim AI Marketing', '/ai-marketing', 'Memperbarui data klaim produk'],
         'ai-marketing.settings.update' => ['Tim AI Marketing', '/ai-marketing', 'Memperbarui pengaturan Tim AI Marketing'],
+        'ai-marketing.store' => ['Tim AI Marketing', '/ai-marketing', 'Membuat job Tim AI Marketing'],
+        // Gudang
+        'warehouse.stock.input' => ['Gudang', '/warehouse', 'Input stok masuk gudang'],
+        'warehouse.stock.opening' => ['Gudang', '/warehouse', 'Mencatat stok awal gudang'],
+        'warehouse.stock.transfer' => ['Gudang', '/warehouse', 'Transfer stok antar lokasi'],
+        'warehouse.stock.items.store' => ['Gudang', '/warehouse', 'Menambah item gudang'],
+        'warehouse.stock.import-accurate' => ['Gudang', '/warehouse', 'Mengimpor stok dari Accurate'],
+        'warehouse.checkouts.store' => ['Gudang', '/warehouse', 'Membuat checkout stok keluar'],
+        'warehouse.checkouts.complete' => ['Gudang', '/warehouse', 'Menyelesaikan checkout stok'],
+        'warehouse.checkouts.cancel' => ['Gudang', '/warehouse', 'Membatalkan checkout stok'],
+        // Acara offline
+        'warehouse.events.store' => ['Acara Offline', '/warehouse', 'Membuat acara booth'],
+        'warehouse.events.stock' => ['Acara Offline', '/warehouse', 'Menambah stok acara booth'],
+        'warehouse.events.start' => ['Acara Offline', '/warehouse', 'Memulai acara booth'],
+        'warehouse.events.close' => ['Acara Offline', '/warehouse', 'Menutup acara booth'],
+        // Pesanan tambahan
+        'orders.update' => ['Pesanan', '/orders', 'Mengubah data pesanan'],
+        'orders.event.store' => ['Pesanan', '/orders', 'Menambah pesanan acara offline'],
+        'inventory.listings.remap' => ['Produk', '/inventory', 'Memetakan ulang listing produk'],
+        // Keuangan tambahan
+        'finance.accurate.import' => ['Keuangan', '/finance', 'Mengimpor mutasi bank Accurate', true, 'Memperbarui data keuangan'],
+        'finance.reconcile-tiktok' => ['Keuangan', '/finance', 'Rekonsiliasi TikTok', true, 'Memperbarui data keuangan'],
+        'finance.reconcile-shopee' => ['Keuangan', '/finance', 'Rekonsiliasi Shopee', true, 'Memperbarui data keuangan'],
+        // Affiliate
+        'affiliates.forms.store' => ['Affiliate', '/affiliates/forms', 'Membuat formulir affiliate'],
+        'affiliates.forms.update' => ['Affiliate', '/affiliates/forms', 'Mengubah formulir affiliate'],
+        'affiliates.forms.toggle' => ['Affiliate', '/affiliates/forms', 'Mengubah status formulir affiliate'],
+        'affiliates.forms.destroy' => ['Affiliate', '/affiliates/forms', 'Menghapus formulir affiliate'],
+        'affiliates.submissions.update' => ['Affiliate', '/affiliates', 'Mengubah data submission affiliate'],
+        'affiliates.submissions.destroy' => ['Affiliate', '/affiliates', 'Menghapus submission affiliate'],
+        'affiliates.tracking-links.store' => ['Affiliate', '/affiliates', 'Membuat tracking link'],
+        'affiliates.tracking-links.toggle' => ['Affiliate', '/affiliates', 'Mengubah status tracking link'],
+        'affiliates.tracking-links.destroy' => ['Affiliate', '/affiliates', 'Menghapus tracking link'],
+        // Rencana konten
+        'tasks.content-planner.items.store' => ['Rencana Konten', '/tasks', 'Membuat item rencana konten'],
+        'tasks.content-planner.items.update' => ['Rencana Konten', '/tasks', 'Mengubah item rencana konten'],
+        'tasks.content-planner.items.status' => ['Rencana Konten', '/tasks', 'Mengubah status rencana konten'],
+        'tasks.content-planner.items.destroy' => ['Rencana Konten', '/tasks', 'Menghapus item rencana konten'],
+        'tasks.content-planner.import' => ['Rencana Konten', '/tasks', 'Mengimpor rencana konten'],
+        'tasks.content-planner.social.posts.store' => ['Social Posting', '/tasks', 'Menjadwalkan postingan social'],
+        'tasks.content-planner.social.posts.update' => ['Social Posting', '/tasks', 'Mengubah postingan social'],
+        'tasks.content-planner.social.posts.cancel' => ['Social Posting', '/tasks', 'Membatalkan postingan social'],
+        // Jadwal live host
+        'tasks.host-live.slots.store' => ['Jadwal Live', '/tasks', 'Menambah slot jadwal live'],
+        'tasks.host-live.slots.update' => ['Jadwal Live', '/tasks', 'Mengubah slot jadwal live'],
+        'tasks.host-live.slots.destroy' => ['Jadwal Live', '/tasks', 'Menghapus slot jadwal live'],
+        'tasks.host-live.shifts' => ['Jadwal Live', '/tasks', 'Mengatur shift live'],
+        'tasks.host-live.copy-day' => ['Jadwal Live', '/tasks', 'Menyalin jadwal live'],
+        'tasks.host-live.crews.store' => ['Jadwal Live', '/tasks', 'Menambah crew live'],
+        'tasks.host-live.crews.update' => ['Jadwal Live', '/tasks', 'Mengubah crew live'],
+        // Jadwal NOT
+        'tasks.schedule.store' => ['NOT', '/tasks', 'Menjadwalkan NOT'],
+        'tasks.schedule' => ['NOT', '/tasks', 'Mengubah jadwal NOT'],
+        // Live monitor
+        'live.schedules.store' => ['Live dan Konten', '/live', 'Membuat jadwal live monitor'],
+        'live.schedules.cancel' => ['Live dan Konten', '/live', 'Membatalkan jadwal live monitor'],
+        // Panel admin junso.id di CRM.
+        'website-admin.orders.accept' => ['Website junso.id', '/website-admin', 'Menerima pembayaran pesanan website'],
+        'website-admin.orders.reject' => ['Website junso.id', '/website-admin', 'Menolak pembayaran pesanan website'],
+        'website-admin.orders.complete' => ['Website junso.id', '/website-admin', 'Menandai selesai pesanan website'],
+        'website-admin.orders.cancel' => ['Website junso.id', '/website-admin', 'Membatalkan pesanan website'],
+        'website-admin.members.points' => ['Website junso.id', '/website-admin?tab=member', 'Menyesuaikan poin member website'],
+        'website-admin.memberships.activate' => ['Website junso.id', '/website-admin?tab=skin-club', 'Mengaktifkan Skin Club'],
+        'website-admin.memberships.reject' => ['Website junso.id', '/website-admin?tab=skin-club', 'Menolak pendaftaran Skin Club'],
+        'website-admin.vouchers.store' => ['Website junso.id', '/website-admin?tab=voucher', 'Membuat batch voucher'],
+        'website-admin.vouchers.update' => ['Website junso.id', '/website-admin?tab=voucher', 'Mengubah batch voucher'],
+        'website-admin.vouchers.destroy' => ['Website junso.id', '/website-admin?tab=voucher', 'Menghapus batch voucher'],
+        'website-admin.vouchers.codes.store' => ['Website junso.id', '/website-admin?tab=voucher', 'Menambah kode voucher'],
+        'website-admin.vouchers.codes.destroy' => ['Website junso.id', '/website-admin?tab=voucher', 'Menghapus kode voucher'],
+        'admin.wa-groups.reply' => ['Grup WA', '/admin/wa-groups', 'Membalas pesan di grup WA'],
+        'admin.wa-groups.update' => ['Grup WA', '/admin/wa-groups', 'Mengubah izin atau mode bot di grup WA'],
+        'admin.wa-groups.config' => ['Grup WA', '/admin/wa-groups', 'Mengubah pengaturan bot grup WA'],
+        'admin.wa-groups.announcements.store' => ['Grup WA', '/admin/wa-groups', 'Menjadwalkan pengumuman grup WA'],
+        'admin.wa-groups.announcements.cancel' => ['Grup WA', '/admin/wa-groups', 'Membatalkan pengumuman grup WA'],
+        'knowledge.store' => ['Pengetahuan', '/pengetahuan', 'Menambah pengetahuan toko'],
+        'knowledge.update' => ['Pengetahuan', '/pengetahuan', 'Mengubah pengetahuan toko'],
+        'knowledge.destroy' => ['Pengetahuan', '/pengetahuan', 'Menghapus pengetahuan toko'],
+        'website-admin.products.store' => ['Website junso.id', '/website-admin?tab=produk', 'Membuat produk website'],
+        'website-admin.products.update' => ['Website junso.id', '/website-admin?tab=produk', 'Mengubah produk website'],
+        'website-admin.products.destroy' => ['Website junso.id', '/website-admin?tab=produk', 'Menghapus produk website'],
+        'website-admin.testimonials.store' => ['Website junso.id', '/website-admin?tab=testimoni', 'Membuat testimoni website'],
+        'website-admin.testimonials.update' => ['Website junso.id', '/website-admin?tab=testimoni', 'Mengubah testimoni website'],
+        'website-admin.testimonials.destroy' => ['Website junso.id', '/website-admin?tab=testimoni', 'Menghapus testimoni website'],
+        'website-admin.pages.store' => ['Website junso.id', '/website-admin?tab=halaman', 'Membuat halaman website'],
+        'website-admin.pages.update' => ['Website junso.id', '/website-admin?tab=halaman', 'Mengubah halaman website'],
+        'website-admin.pages.destroy' => ['Website junso.id', '/website-admin?tab=halaman', 'Menghapus halaman website'],
+        'website-admin.settings.update' => ['Website junso.id', '/website-admin?tab=pengaturan', 'Mengubah pengaturan toko website'],
+        'website-admin.settings.branding' => ['Website junso.id', '/website-admin?tab=pengaturan', 'Mengubah branding website'],
+        'website-admin.settings.banners' => ['Website junso.id', '/website-admin?tab=pengaturan', 'Mengubah banner depan website'],
     ];
+
+    /** Rute input manual yang perubahannya boleh dicatat per baris data. Sinkron otomatis dikecualikan. */
+    public function isRecordableRoute(?string $name): bool
+    {
+        if ($name === null || $name === '' || preg_match('/sync|recalculate|push-all/', $name) === 1) {
+            return false;
+        }
+
+        return isset(self::ROUTES[$name])
+            || in_array($name, [...self::ADMIN_ONLY, 'account.profile'], true);
+    }
+
+    /** Jenis aksi diturunkan dari nama rute untuk badge Baru/Edit/Hapus. */
+    public static function kindOf(?string $action): string
+    {
+        if ($action === null || $action === '') {
+            return 'lain';
+        }
+
+        foreach (['.destroy', '.cancel', '.close', '.end', '.disconnect', '.remove', 'bulk-destroy'] as $needle) {
+            if (str_contains($action, $needle)) {
+                return 'hapus';
+            }
+        }
+
+        if (
+            str_ends_with($action, '.store')
+            || str_contains($action, '.import')
+            || in_array($action, ['warehouse.stock.input', 'warehouse.stock.opening', 'warehouse.stock.transfer', 'orders.import-csv', 'orders.incoming'], true)
+        ) {
+            return 'baru';
+        }
+
+        foreach (['.update', '.status', '.toggle', '.remap', '.pin', '.hide', '.schedule', '.adjust', '.price', '.stock', '.receive', '.approve', '.submit', '.start', '.push', '.ship', '.link-skus', '.decide', '.resolve', '.recalculate', 'shifts', 'copy-day'] as $needle) {
+            if (str_contains($action, $needle)) {
+                return 'edit';
+            }
+        }
+
+        return 'lain';
+    }
 
     /** Akun tim hanya diberitahukan ke Administrator lain. */
     private const ADMIN_ONLY = ['users.store', 'users.update', 'users.destroy', 'users.reset-password'];
@@ -178,5 +309,110 @@ class ActivityService
                 'created_at' => $e->created_at?->toIso8601String(),
             ])->values()->all(),
         ];
+    }
+
+    /**
+     * Log riwayat lengkap untuk halaman Riwayat Aktivitas, dengan filter + halaman.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed>
+     */
+    public function paginatedLog(User $user, array $filters, int $perPage = 30): array
+    {
+        $query = ActivityEvent::query()->auditFor($user)->with('actor:id,name,role');
+
+        $module = $filters['module'] ?? null;
+        if (is_string($module) && $module !== '') {
+            $query->where('module', $module);
+        }
+
+        $actorId = $filters['actor_id'] ?? null;
+        if (is_numeric($actorId)) {
+            $query->where('actor_id', (int) $actorId);
+        }
+
+        $kind = is_string($filters['kind'] ?? null) ? $filters['kind'] : '';
+        if (in_array($kind, ['baru', 'edit', 'hapus'], true)) {
+            $this->applyKindFilter($query, $kind);
+        }
+
+        $q = $filters['q'] ?? null;
+        if (is_string($q) && trim($q) !== '') {
+            $term = '%'.trim($q).'%';
+            $query->where(function (Builder $w) use ($term): void {
+                $w->where('message', 'like', $term)
+                    ->orWhere('public_message', 'like', $term)
+                    ->orWhere('module', 'like', $term)
+                    ->orWhereHas('actor', fn (Builder $a) => $a->where('name', 'like', $term));
+            });
+        }
+
+        $from = $filters['from'] ?? null;
+        if (is_string($from) && $from !== '') {
+            try {
+                $query->where('created_at', '>=', \Illuminate\Support\Carbon::parse($from)->startOfDay());
+            } catch (Throwable) {
+            }
+        }
+        $to = $filters['to'] ?? null;
+        if (is_string($to) && $to !== '') {
+            try {
+                $query->where('created_at', '<=', \Illuminate\Support\Carbon::parse($to)->endOfDay());
+            } catch (Throwable) {
+            }
+        }
+
+        $page = $query->latest('id')->paginate($perPage)->withQueryString();
+        $page->through(fn (ActivityEvent $e): array => [
+            'id' => $e->id,
+            'kind' => self::kindOf($e->action),
+            'module' => $e->module,
+            'message' => $e->messageFor($user),
+            'actor' => $e->actor?->name ?? 'Sistem',
+            'actor_role' => $e->actor?->userRole()->label(),
+            'link' => $e->link,
+            'created_at' => $e->created_at?->toIso8601String(),
+        ]);
+
+        $scoped = ActivityEvent::query()->auditFor($user);
+        $modules = (clone $scoped)->whereNotNull('module')->distinct()->orderBy('module')->pluck('module')->all();
+        $actorIds = (clone $scoped)->whereNotNull('actor_id')->distinct()->pluck('actor_id')->all();
+        $actors = User::query()->whereIn('id', $actorIds)->orderBy('name')->get(['id', 'name', 'role'])
+            ->map(fn (User $u): array => ['id' => $u->id, 'name' => $u->name, 'role' => $u->userRole()->label()])
+            ->all();
+
+        return ['events' => $page, 'modules' => $modules, 'actors' => $actors];
+    }
+
+    /** Terjemahkan jenis Baru/Edit/Hapus ke pola nama rute untuk filter SQL. */
+    private function applyKindFilter(Builder $query, string $kind): void
+    {
+        $hapus = static function (Builder $w): void {
+            foreach (['%.destroy', '%.cancel', '%.close', '%.end', '%.disconnect', '%.remove', '%bulk-destroy%'] as $p) {
+                $w->orWhere('action', 'like', $p);
+            }
+        };
+        $baru = static function (Builder $w): void {
+            $w->where('action', 'like', '%.store')
+                ->orWhere('action', 'like', '%import%')
+                ->orWhereIn('action', ['warehouse.stock.input', 'warehouse.stock.opening', 'warehouse.stock.transfer', 'orders.import-csv']);
+        };
+
+        if ($kind === 'hapus') {
+            $query->where($hapus);
+
+            return;
+        }
+
+        $query->whereNot($hapus);
+
+        if ($kind === 'baru') {
+            $query->where($baru);
+
+            return;
+        }
+
+        // edit = bukan hapus, bukan baru.
+        $query->whereNot($baru);
     }
 }

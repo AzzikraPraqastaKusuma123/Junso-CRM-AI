@@ -11,6 +11,12 @@ import {
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { PageHeader, SectionCard, btn } from "@/components/ui";
+import {
+    WaGroupAnnouncementsCard,
+    WaGroupCommandsCard,
+    WaGroupSummaryCard,
+} from "@/components/wa-group-community";
+import type { WaAnnouncement, WaSummary } from "@/components/wa-group-community";
 import { formatDateTime } from "@/lib/format";
 import type { SharedProps } from "@/types";
 
@@ -34,6 +40,14 @@ type WaMessage = {
     sender_phone: string | null;
     body: string;
     delivered: boolean;
+    skipped: string | null;
+    link?: boolean;
+    member?: {
+        name: string;
+        member_no: string | null;
+        membership: string | null;
+        segment: string | null;
+    } | null;
     created_at: string | null;
 };
 
@@ -51,13 +65,30 @@ type WaGroupsPageProps = SharedProps & {
         token_set: boolean;
         webhook_set: boolean;
         webhook_url: string;
+        can_configure: boolean;
+        cooldown_seconds: number;
+        hourly_limit: number;
     };
+    summary?: WaSummary;
+    announcements?: WaAnnouncement[];
+    approvedGroups?: Array<{ id: number; name: string }>;
+    commands: Record<string, string>;
 };
 
 const MODE_LABEL: Record<WaSession["mode"], string> = {
     bot: "Bot menjawab",
     admin: "Admin menangani",
     off: "Dimatikan",
+};
+
+const SKIP_LABEL: Record<string, string> = {
+    group_not_approved: "Tidak dijawab bot: grup belum disetujui.",
+    bot_off: "Tidak dijawab bot: bot sedang mati.",
+    admin_mode: "Tidak dijawab bot: grup sedang ditangani Admin.",
+    group_cooldown: "Tidak dijawab bot: jeda antar balasan di grup ini.",
+    sender_cooldown: "Tidak dijawab bot: anggota ini baru saja dijawab.",
+    hourly_limit: "Tidak dijawab bot: batas balasan per jam tercapai.",
+    link_flagged: "Ditandai: pesan berisi tautan, cek apakah spam.",
 };
 
 const SENDER_STYLE: Record<WaMessage["sender_type"], string> = {
@@ -68,7 +99,7 @@ const SENDER_STYLE: Record<WaMessage["sender_type"], string> = {
 };
 
 export default function WaGroupsPage() {
-    const { sessions, selectedSession, messages, config } =
+    const { sessions, selectedSession, messages, config, summary, announcements, approvedGroups, commands } =
         usePage<WaGroupsPageProps>().props;
 
     // Segarkan daftar dan percakapan berkala tanpa pindah halaman.
@@ -111,7 +142,18 @@ export default function WaGroupsPage() {
                     description="Pantau konsultasi anggota di grup, atur bot per grup, dan balas langsung."
                 />
 
-                <ConfigCard config={config} />
+                {config.can_configure ? (
+                    <ConfigCard config={config} />
+                ) : (
+                    <ConfigInfo config={config} />
+                )}
+
+                {summary && <WaGroupSummaryCard summary={summary} />}
+
+                <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+                    <WaGroupAnnouncementsCard announcements={announcements ?? []} groups={approvedGroups ?? []} />
+                    <WaGroupCommandsCard commands={commands} />
+                </div>
 
                 <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[320px_1fr]">
                     <SectionCard title="Grup" className="lg:max-h-[70vh] lg:overflow-y-auto">
@@ -148,9 +190,15 @@ export default function WaGroupsPage() {
                                                     {s.last_message_preview ??
                                                         "Belum ada pesan."}
                                                 </p>
-                                                <span className="mt-1 inline-block rounded-md bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-text-muted">
-                                                    {MODE_LABEL[s.mode]}
-                                                </span>
+                                                {s.is_allowed ? (
+                                                    <span className="mt-1 inline-block rounded-md bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-text-muted">
+                                                        {MODE_LABEL[s.mode]}
+                                                    </span>
+                                                ) : (
+                                                    <span className="mt-1 inline-block rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                                                        Menunggu persetujuan
+                                                    </span>
+                                                )}
                                             </button>
                                         </li>
                                     );
@@ -322,12 +370,21 @@ function ConfigCard({ config }: { config: WaGroupsPageProps["config"] }) {
 
                 <div className="rounded-lg border border-border-subtle bg-surface-muted/50 p-2.5">
                     <p className="text-[11px] font-medium text-text-muted">
-                        Alamat webhook untuk disetel di dasbor gerbang:
+                        Alamat webhook untuk disetel di dasbor gerbang. Ganti ISI_KUNCI_PENGAMAN dengan kunci pengaman webhook di atas:
                     </p>
                     <code className="mt-0.5 block break-all text-[12px] text-text-primary">
                         {config.webhook_url}
                     </code>
                 </div>
+
+                {Object.values(form.errors)[0] && (
+                    <p className="text-xs text-rose-700">
+                        {Object.values(form.errors)[0]}
+                    </p>
+                )}
+                <p className="text-[11px] text-text-muted">
+                    Grup baru menunggu persetujuan dulu. Bot memberi jeda {config.cooldown_seconds} detik antar balasan di satu grup dan paling banyak {config.hourly_limit} balasan per jam, supaya nomor bot lebih aman dari blokir.
+                </p>
 
                 <div className="flex items-center justify-between gap-2">
                     <Link
@@ -346,6 +403,30 @@ function ConfigCard({ config }: { config: WaGroupsPageProps["config"] }) {
                     </button>
                 </div>
             </form>
+        </SectionCard>
+    );
+}
+
+function ConfigInfo({ config }: { config: WaGroupsPageProps["config"] }) {
+    return (
+        <SectionCard
+            title="Status bot grup"
+            subtitle="Token dan kunci gerbang diatur oleh Administrator."
+        >
+            <div className="flex flex-wrap gap-2 text-[12px]">
+                <span
+                    className={`rounded-md px-2 py-1 font-semibold ${config.enabled ? "bg-emerald-50 text-emerald-800" : "bg-surface-muted text-text-muted"}`}
+                >
+                    {config.enabled ? "Bot menyala" : "Bot mati"}
+                </span>
+                <span
+                    className={`rounded-md px-2 py-1 font-semibold ${config.gateway_ready && config.webhook_set ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}
+                >
+                    {config.gateway_ready && config.webhook_set
+                        ? "Gerbang siap"
+                        : "Gerbang belum lengkap"}
+                </span>
+            </div>
         </SectionCard>
     );
 }
@@ -456,10 +537,26 @@ function Conversation({
                     }`}
                 >
                     <Power className="h-3.5 w-3.5" />
-                    {session.is_allowed ? "Diizinkan" : "Diblokir"}
+                    {session.is_allowed ? "Diizinkan" : "Belum disetujui"}
                 </button>
             }
         >
+            {!session.is_allowed && (
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900">
+                    <span>
+                        Grup ini belum disetujui. Bot tidak akan menjawab di sini sampai Anda menyetujuinya.
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => onToggleAllowed(session)}
+                        className={btn.primary}
+                    >
+                        <ShieldCheck className="h-4 w-4" />
+                        Setujui grup ini
+                    </button>
+                </div>
+            )}
+
             <div className="mb-3 flex flex-wrap gap-1.5">
                 {modeBtn("bot", "Bot", Bot)}
                 {modeBtn("admin", "Admin", UserCog)}
@@ -484,10 +581,27 @@ function Conversation({
                                         : m.sender_type === "admin"
                                           ? m.sender_name ?? "Admin"
                                           : m.sender_name ?? "Anggota"}
+                                    {m.member && (
+                                        <span
+                                            className="ml-1.5 rounded-full bg-emerald-50 px-1.5 py-px text-[10px] font-medium text-emerald-700"
+                                            title={`Pelanggan CRM: ${m.member.name}${m.member.segment ? `, segmen ${m.member.segment}` : ""}`}
+                                        >
+                                            {m.member.member_no
+                                                ? `Member ${m.member.member_no}`
+                                                : "Pelanggan"}
+                                        </span>
+                                    )}
                                 </span>
                                 <span>{formatDateTime(m.created_at)}</span>
                             </div>
                             <p className="whitespace-pre-line">{m.body}</p>
+                            {m.skipped && SKIP_LABEL[m.skipped] && (
+                                <p
+                                    className={`mt-1 text-[10px] font-medium ${m.link ? "text-rose-600" : "text-text-muted"}`}
+                                >
+                                    {SKIP_LABEL[m.skipped]}
+                                </p>
+                            )}
                             {!m.delivered &&
                                 (m.sender_type === "bot" ||
                                     m.sender_type === "admin") && (

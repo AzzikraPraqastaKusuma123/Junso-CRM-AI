@@ -260,6 +260,22 @@ class AiInsightService
     /**
      * @return array<string, mixed>|null
      */
+    /**
+     * Perintah JSON bebas untuk agen kerja tim. Null bila Gemini belum diatur atau gagal,
+     * supaya pemanggil memakai hasil cadangan tanpa AI.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function promptJson(string $prompt, string $feature): ?array
+    {
+        $apiKey = (string) $this->settings->get('ai_api_key');
+        if ((string) $this->settings->get('ai_provider') !== 'gemini' || $apiKey === '') {
+            return null;
+        }
+
+        return $this->callGeminiRaw($apiKey, (string) $this->settings->get('ai_model') ?: 'gemini-3.5-flash-lite', $prompt, $feature);
+    }
+
     private function callGeminiRaw(string $apiKey, string $model, string $prompt, string $feature = 'customer.insight'): ?array
     {
         $genConfig = ['responseMimeType' => 'application/json'];

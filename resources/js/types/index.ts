@@ -231,6 +231,35 @@ export type ActivityItem = {
 
 export type ActivityFeedData = { unread: number; items: ActivityItem[] };
 
+export type ActivityLogKind = "baru" | "edit" | "hapus" | "lain";
+
+export type ActivityLogItem = {
+    id: number;
+    kind: ActivityLogKind;
+    module: string;
+    message: string;
+    actor: string;
+    actor_role: string | null;
+    link: string | null;
+    created_at: string | null;
+};
+
+export type ActivityLogActor = { id: number; name: string; role: string };
+
+export type RecordHistoryEvent = "created" | "updated" | "deleted";
+
+export type RecordHistoryItem = {
+    id: number;
+    type: string;
+    type_label: string;
+    record_id: number;
+    label: string | null;
+    event: RecordHistoryEvent;
+    actor: string;
+    fields: Array<{ field: string; old: string | null; new: string | null }>;
+    created_at: string | null;
+};
+
 export type SharedProps = {
     /** Notifikasi perubahan data oleh pengguna lain. */
     activity?: ActivityFeedData;

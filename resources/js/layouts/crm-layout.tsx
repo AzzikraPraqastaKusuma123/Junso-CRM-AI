@@ -1,6 +1,8 @@
 import { Link, router, usePage } from "@inertiajs/react";
 import {
+    CalendarClock,
     Activity,
+    Globe,
     AlertTriangle,
     BarChart3,
     Bell,
@@ -38,6 +40,11 @@ import {
     LifeBuoy,
     ChevronDown,
     Sparkles,
+    LibraryBig,
+    Handshake,
+    PackageCheck,
+    PenSquare,
+    TrendingUp,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -53,6 +60,7 @@ import {
 } from "@/components/activity-feed";
 import { AssistantWidget } from "@/components/assistant-widget";
 import { CommandPalette } from "@/components/command-palette";
+import { PageTourButton } from "@/components/page-tour";
 import { SearchResults, useGlobalSearch } from "@/components/global-search";
 import { useLiveSync } from "@/hooks/use-live-sync";
 import type { AdminAlertsSummary, SharedProps } from "@/types";
@@ -65,6 +73,8 @@ type NavItem = {
     badge?: number;
     /** Badge merah: butuh perhatian (stok minimum, sync/login gagal). */
     alert?: boolean;
+    /** Sub-menu dari item di atasnya, ditampilkan menjorok. */
+    sub?: boolean;
 };
 
 type NavGroup = { title?: string; items: NavItem[] };
@@ -402,6 +412,18 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             icon: ClipboardCheck,
             badge: stats?.pendingTasks,
         };
+        const riwayat: NavItem = {
+            label: "Riwayat Aktivitas",
+            shortLabel: "Riwayat",
+            href: "/riwayat-aktivitas",
+            icon: Activity,
+        };
+        const websiteAdmin: NavItem = {
+            label: "Admin Website",
+            shortLabel: "Website",
+            href: "/website-admin",
+            icon: Globe,
+        };
         const pesanan: NavItem = {
             label: "Pesanan",
             shortLabel: "Pesanan",
@@ -471,6 +493,17 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             shortLabel: "Gudang",
             href: "/warehouse",
             icon: ClipboardList,
+        };
+        // SOP Zikra: tiga agen AI dan QC Pesanan, terbuka untuk semua peran.
+        const agenSop: NavGroup = {
+            title: "Agen AI SOP",
+            items: [
+                { label: "Analisis Marketplace", shortLabel: "Marketplace", href: "/agen/marketplace", icon: TrendingUp },
+                { label: "Operasional dan Affiliate", shortLabel: "Operasional", href: "/agen/operasional", icon: Handshake },
+                { label: "QC Pesanan dan Komplain", shortLabel: "QC", href: "/agen/qc", icon: PackageCheck, sub: true },
+                { label: "Asisten Konten", shortLabel: "Konten", href: "/agen/konten", icon: PenSquare },
+                { label: "Jadwal AI", shortLabel: "Jadwal", href: "/agen/jadwal", icon: CalendarClock, sub: true },
+            ],
         };
         const webChat: NavItem = {
             label: "Chat Website",
@@ -574,6 +607,12 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             beranda("/admin"),
                             webChat,
                             waGroups,
+                            {
+                                label: "Pusat Pengetahuan",
+                                shortLabel: "Pengetahuan",
+                                href: "/pengetahuan",
+                                icon: LibraryBig,
+                            },
                             updateTim,
                             alertsItem,
                             laporanAi,
@@ -581,7 +620,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     },
                     {
                         title: "Koneksi dan Sistem",
-                        items: [toko, tokensItem, log, runLogs],
+                        items: [toko, tokensItem, log, runLogs, riwayat],
                     },
                     {
                         title: "Akun dan Keamanan",
@@ -592,12 +631,14 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         items: [
                             produkAdmin,
                             tokoPromo,
+                            websiteAdmin,
                             affiliate,
                             affiliateForms,
                             live,
                             timAi,
                         ],
                     },
+                    agenSop,
                 ],
                 mobileSlots: [beranda("/admin"), updateTim, alertsItem, tokensItem],
             };
@@ -609,12 +650,32 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     { items: [beranda("/owner"), not] },
                     {
                         title: "Penjualan",
-                        items: [pesanan, webChat, acaraOffline, pelanggan, analisis],
+                        items: [
+                            pesanan,
+                            webChat,
+                            websiteAdmin,
+                            {
+                                label: "Bot Grup WA",
+                                shortLabel: "Grup WA",
+                                href: "/admin/wa-groups",
+                                icon: MessageSquare,
+                            },
+                            {
+                                label: "Pusat Pengetahuan",
+                                shortLabel: "Pengetahuan",
+                                href: "/pengetahuan",
+                                icon: LibraryBig,
+                            },
+                            acaraOffline,
+                            pelanggan,
+                            analisis,
+                        ],
                     },
                     {
                         title: "Marketing",
                         items: [timAi, live, affiliate, affiliateForms],
                     },
+                    agenSop,
                     { title: "Gudang dan Toko", items: [stok, tokoPromo, gudang] },
                     {
                         title: "Keuangan dan Kontrol",
@@ -637,6 +698,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 href: "/owner/audit",
                                 icon: ShieldCheck,
                             },
+                            riwayat,
                         ],
                     },
                 ],
@@ -649,15 +711,21 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 { items: [beranda("/karyawan"), not] },
                 {
                     title: "Operasional",
-                    items: [pesanan, webChat, acaraOffline, stok, tokoPromo, gudang],
+                    items: [
+                        pesanan,
+                        webChat,
+                        { ...stok, label: "Stok dan Toko", shortLabel: "Stok" },
+                        { ...gudang, label: "Gudang", shortLabel: "Gudang" },
+                    ],
                 },
                 {
                     title: "Konten dan Affiliate",
                     items: [timAi, live, affiliate, affiliateForms],
                 },
+                agenSop,
                 {
                     title: "Pelanggan dan Laporan",
-                    items: [pelanggan, analisis],
+                    items: [pelanggan, analisis, riwayat],
                 },
             ],
             mobileSlots: [beranda("/karyawan"), not, pesanan, stok],
@@ -755,7 +823,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 onClick={() => setMobileOpen(false)}
                 aria-current={active ? "page" : undefined}
                 title={item.label}
-                className={`group relative flex h-8.5 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors duration-150 rail:mx-auto rail:h-9 rail:w-9 rail:justify-center rail:px-0 ${
+                className={`group relative flex h-8.5 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors duration-150 ${item.sub ? "ml-5 text-[12.5px]" : ""} rail:mx-auto rail:h-9 rail:w-9 rail:justify-center rail:px-0 ${
                     active
                         ? "bg-white/[0.10] font-medium text-white ring-1 ring-inset ring-white/[0.08]"
                         : "text-slate-400 hover:bg-white/[0.05] hover:text-slate-100"
@@ -1188,6 +1256,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 </button>
                             )}
 
+                            <PageTourButton />
                             <div className="relative" ref={notifRef}>
                             <button
                                 type="button"
@@ -1310,17 +1379,21 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                                             SKU
                                                         </span>
                                                     </div>
-                                                    <div className="mt-1 space-y-0.5 text-[11px] text-rose-900/90">
-                                                        {stockAlerts.items
-                                                            .slice(0, 3)
-                                                            .map((item) => (
+                                                    <div className="mt-1 max-h-48 space-y-0.5 overflow-y-auto text-[11px] text-rose-900/90">
+                                                        {stockAlerts.items.map(
+                                                            (item) => (
                                                                 <p
                                                                     key={
                                                                         item.id
                                                                     }
-                                                                    className="flex items-center justify-between gap-2 truncate"
+                                                                    className="flex items-center justify-between gap-2"
                                                                 >
-                                                                    <span className="truncate">
+                                                                    <span className="min-w-0 truncate">
+                                                                        <span className="font-semibold">
+                                                                            {
+                                                                                item.sku
+                                                                            }
+                                                                        </span>{" "}
                                                                         {
                                                                             item.name
                                                                         }
@@ -1329,10 +1402,11 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                                                         {item.stock <=
                                                                         0
                                                                             ? "HABIS (0)"
-                                                                            : `Sisa ${item.stock}`}
+                                                                            : `${item.stock}/${item.threshold}`}
                                                                     </span>
                                                                 </p>
-                                                            ))}
+                                                            ),
+                                                        )}
                                                     </div>
                                                 </Link>
                                             )}
@@ -1545,6 +1619,13 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         feed={activity.feed}
                                         onNavigate={() => setNotifOpen(false)}
                                     />
+                                    <Link
+                                        href="/riwayat-aktivitas"
+                                        onClick={() => setNotifOpen(false)}
+                                        className="mt-1 block rounded-lg bg-surface-muted px-2.5 py-2 text-center text-[12px] font-semibold text-text-secondary transition-colors hover:bg-surface-muted/70"
+                                    >
+                                        Lihat semua riwayat
+                                    </Link>
                                     </div>
                             )}
                             </div>

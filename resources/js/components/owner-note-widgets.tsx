@@ -1029,6 +1029,7 @@ export function OwnerQuickNoteModal({
                             form.setData("group_id", groupId)
                         }
                         currentUserId={currentUserId}
+                        allowMulti
                         onChange={(ids) => form.setData("recipient_ids", ids)}
                     />
                     {recipientError && (

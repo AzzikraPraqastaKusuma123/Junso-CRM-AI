@@ -22,6 +22,7 @@ import { useAccess } from "@/components/activity-feed";
 import { EventSalePanel } from "@/components/event-sale-panel";
 import { SidePanel } from "@/components/side-panel";
 import { btn, PageHeader, Pagination, WorkflowStepsBar } from "@/components/ui";
+import { RecordHistoryButton } from "@/components/record-history";
 import {
     channelBadgeClass,
     channelColorHex,
@@ -647,6 +648,10 @@ export default function OrdersIndex() {
                                                 >
                                                     Rincian
                                                 </Link>
+                                                <RecordHistoryButton
+                                                    type="pesanan"
+                                                    id={order.id}
+                                                />
                                             </div>
                                         </td>
                                     </tr>

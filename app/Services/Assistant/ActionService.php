@@ -32,6 +32,8 @@ use RuntimeException;
  *  - review_task  : Owner meng-ACC (selesai) atau meminta revisi tugas karyawan.
  *  - report_admin : semua peran melaporkan masalah asisten ke Administrator.
  *  - request_access : semua peran meminta izin ubah data ke Administrator.
+ *  - web_accept_payment, wa_group_reply, wa_group_announcement : Owner dan
+ *    Administrator, dijalankan oleh AssistantStoreToolkit.
  */
 class ActionService
 {
@@ -262,7 +264,9 @@ class ActionService
                 [['label' => 'Pesan', 'value' => $p['message']]],
                 'ACC dan kirim ke Admin',
             ],
-            default => ['Aksi', [], 'ACC'],
+            default => in_array($a->type, AssistantStoreToolkit::ACTION_TYPES, true)
+                ? app(AssistantStoreToolkit::class)->present($a->type, $p)
+                : ['Aksi', [], 'ACC'],
         };
 
         return [
@@ -304,6 +308,7 @@ class ActionService
                 'review_task' => $this->runReview($user, $a->payload),
                 'report_admin' => $this->runReport($user, $a->payload),
                 'request_access' => $this->runAccess($user, $a->payload),
+                'web_accept_payment', 'wa_group_reply', 'wa_group_announcement' => app(AssistantStoreToolkit::class)->run($user, $a->type, $a->payload),
                 default => throw new RuntimeException('Jenis aksi tidak dikenal.'),
             });
             $a->update(['status' => 'approved', 'result' => $result, 'executed_at' => now()]);

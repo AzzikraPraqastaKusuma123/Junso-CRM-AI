@@ -168,6 +168,37 @@ class PermissionAndActivityTest extends TestCase
         $this->assertSame('Memperbarui data keuangan', $staffMsg);
     }
 
+    public function test_activity_log_page_lists_who_created_and_edited(): void
+    {
+        $this->actingAs($this->owner)->put("/inventory/skus/{$this->sku->id}", $this->skuPayload(['price' => 130000]));
+
+        $this->actingAs($this->admin)->get('/riwayat-aktivitas')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('activity/index')
+                ->where('events.data.0.kind', 'edit')
+                ->where('events.data.0.actor', 'Owner Junso')
+                ->where('events.data.0.module', 'Produk')
+                ->has('modules')
+                ->has('actors'));
+    }
+
+    public function test_activity_log_masks_finance_for_karyawan(): void
+    {
+        $this->actingAs($this->owner)->post('/finance/expenses', [
+            'title' => 'Iklan Meta',
+            'category' => 'ads_meta',
+            'amount' => 500000,
+            'expense_date' => now()->toDateString(),
+        ]);
+
+        $this->actingAs($this->staff)->get('/riwayat-aktivitas?module=Keuangan')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('activity/index')
+                ->where('events.data.0.message', 'Memperbarui data keuangan'));
+    }
+
     public function test_assistant_prepares_access_request_card(): void
     {
         $this->staff->syncPermissions([]);

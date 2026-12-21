@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ChannelListing extends Model
 {
+    use RecordsHistory;
+
     protected $fillable = [
         'channel_id',
         'master_sku_id',

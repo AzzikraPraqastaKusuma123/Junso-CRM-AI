@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class MasterSku extends Model
 {
+    use RecordsHistory;
+
     protected $fillable = [
         'sku',
         'accurate_code',
