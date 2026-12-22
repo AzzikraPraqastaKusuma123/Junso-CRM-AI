@@ -77,10 +77,10 @@ export function RecipientPicker({
                     {label}
                 </p>
                 <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                         isTeam || activeGroup
-                            ? "bg-sky-50 text-sky-800"
-                            : "bg-violet-50 text-violet-800"
+                            ? "bg-slate-100 text-slate-700"
+                            : "bg-indigo-50 text-navy"
                     }`}
                 >
                     {activeGroup ? (
@@ -96,11 +96,11 @@ export function RecipientPicker({
                     ) : (
                         <>
                             <Lock className="h-3 w-3" />
-                            {allowMulti
-                                ? `Pribadi, ${picked.length} penerima`
+                            {picked.length > 1
+                                ? `Japri personal · ${picked.length} ruang`
                                 : picked[0]
-                                  ? picked[0].name
-                                  : "Pribadi 1-ke-1"}
+                                  ? `Japri · ${picked[0].name}`
+                                  : "Japri personal"}
                         </>
                     )}
                 </span>
@@ -113,8 +113,8 @@ export function RecipientPicker({
                     aria-pressed={isTeam}
                     className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
                         isTeam
-                            ? "border-sky-300 bg-sky-50/70"
-                            : "border-border-subtle bg-surface hover:border-sky-300"
+                            ? "border-navy/40 bg-indigo-50/60"
+                            : "border-border-subtle bg-surface hover:border-navy/30"
                     }`}
                 >
                     <RolePersonAvatar variant="team" size="sm" />
@@ -123,7 +123,7 @@ export function RecipientPicker({
                             Semua tim (Chat Bersama)
                         </span>
                         <span className="block text-[11px] text-text-muted">
-                            Langsung masuk ke Chat Semua Orang · Update Terbaru (tanpa buat grup baru)
+                            Langsung masuk ke Chat Semua Orang (tanpa buat grup baru)
                         </span>
                     </span>
                     <CheckBox on={isTeam} />
@@ -141,8 +141,8 @@ export function RecipientPicker({
                                     aria-pressed={selected}
                                     className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
                                         selected
-                                            ? "border-sky-300 bg-sky-50/70"
-                                            : "border-border-subtle bg-surface hover:border-sky-300"
+                                            ? "border-navy/40 bg-indigo-50/60"
+                                            : "border-border-subtle bg-surface hover:border-navy/30"
                                     }`}
                                 >
                                     <RolePersonAvatar variant="team" size="sm" />
@@ -166,12 +166,12 @@ export function RecipientPicker({
             </div>
 
             <div className="rounded-xl border border-border-subtle bg-surface">
-                <div className="flex items-center gap-2 border-b border-border-subtle px-3 py-2">
-                    <Lock className="h-3.5 w-3.5 shrink-0 text-violet-700" />
+                <div className="flex items-center gap-2 border-b border-border-subtle bg-surface-muted/40 px-3 py-2">
+                    <Lock className="h-3.5 w-3.5 shrink-0 text-navy" />
                     <p className="min-w-0 flex-1 text-[11px] text-text-muted">
                         {allowMulti
-                            ? "Atau centang satu atau beberapa orang. Pesan masuk ke chat personal masing-masing, tanpa membuat grup baru."
-                            : "Atau pilih 1 orang untuk chat personal (otomatis lanjut di ruang yang sudah ada). Grup baru hanya dibuat oleh Admin."}
+                            ? "Centang 1 atau beberapa orang — pesan otomatis masuk ke chat personal masing-masing tanpa membuat grup baru."
+                            : "Atau pilih 1 orang untuk chat personal (otomatis lanjut di ruang yang sudah ada)."}
                     </p>
                 </div>
                 {options.length > 6 && (
@@ -200,9 +200,9 @@ export function RecipientPicker({
                                     type="button"
                                     onClick={() => toggle(p.id)}
                                     aria-pressed={on}
-                                    className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left ${
+                                    className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors ${
                                         on
-                                            ? "bg-violet-50"
+                                            ? "bg-indigo-50/75"
                                             : "hover:bg-surface-muted/70"
                                     }`}
                                 >
@@ -224,7 +224,7 @@ export function RecipientPicker({
                                             {p.role_label}
                                         </span>
                                     </span>
-                                    <CheckBox on={on} tone="violet" />
+                                    <CheckBox on={on} />
                                 </button>
                             </li>
                         );
@@ -235,22 +235,14 @@ export function RecipientPicker({
     );
 }
 
-function CheckBox({
-    on,
-    tone = "sky",
-}: {
-    on: boolean;
-    tone?: "sky" | "violet";
-}) {
-    const onClass =
-        tone === "violet"
-            ? "border-violet-600 bg-violet-600 text-white"
-            : "border-sky-600 bg-sky-600 text-white";
+function CheckBox({ on }: { on: boolean }) {
     return (
         <span
             aria-hidden
-            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
-                on ? onClass : "border-border-subtle bg-surface"
+            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                on
+                    ? "border-navy bg-navy text-white"
+                    : "border-border-subtle bg-surface"
             }`}
         >
             {on && <Check className="h-3.5 w-3.5" />}

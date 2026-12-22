@@ -13,6 +13,7 @@ use App\Models\SocialPost;
 use App\Models\User;
 use App\Services\Agents\AiScheduleService;
 use App\Services\TikTokContentService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 
 /**
@@ -39,6 +40,12 @@ class UploadPageService
         return $user !== null && ($user->userRole() === UserRole::Owner || $user->hasPermission(Permission::ContentPlannerManage));
     }
 
+    /** Semua akun aktif tim boleh mengunggah. Yang bukan penyetuju hanya bisa mengirim draf untuk disetujui. */
+    public static function canUpload(?User $user): bool
+    {
+        return $user !== null && (bool) $user->is_active && in_array($user->userRole(), [UserRole::Owner, UserRole::Administrator, UserRole::Karyawan], true);
+    }
+
     /** @return array<string, mixed> */
     public function data(Request $request): array
     {
@@ -48,6 +55,8 @@ class UploadPageService
 
         return [
             'canEdit' => self::canEdit($user),
+            'canUpload' => self::canUpload($user),
+            'userId' => $user?->id,
             'canToggleTikTok' => in_array($user?->userRole(), [UserRole::Owner, UserRole::Administrator], true),
             'today' => now(self::TZ)->toDateString(),
             'rules' => UploadRules::forClient(),
@@ -86,6 +95,119 @@ class UploadPageService
                 ->get()
                 ->map(fn (AiSchedulePlan $p): array => $this->present($p))
                 ->all(),
+        ];
+    }
+
+    /**
+     * Jadwal seluruh tim untuk kalender Harian, Mingguan, dan Bulanan: draf Upload Konten, postingan terjadwal dari
+     * Upload Konten, Jadwal AI, dan Content Planner. Ditolak dan dibatalkan tidak tampil.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function calendar(CarbonImmutable $from, CarbonImmutable $to, ?User $user): array
+    {
+        $names = User::query()->pluck('name', 'id');
+        $events = [];
+
+        $slots = AiScheduleSlot::query()
+            ->whereIn('status', [AiScheduleSlot::DRAFT, AiScheduleSlot::SCHEDULED])
+            ->whereHas('plan', fn ($q) => $q->where('status', '!=', AiSchedulePlan::CANCELLED))
+            ->with(['plan', 'post', 'broadcast'])
+            ->where(function ($q) use ($from, $to): void {
+                $q->whereBetween('scheduled_at', [$from->utc(), $to->utc()])
+                    ->orWhereHas('post', fn ($p) => $p->whereBetween('scheduled_at', [$from->utc(), $to->utc()]))
+                    ->orWhereHas('broadcast', fn ($b) => $b->whereBetween('scheduled_at', [$from->utc(), $to->utc()]));
+            })
+            ->get();
+        foreach ($slots as $slot) {
+            $plan = $slot->plan;
+            $target = AiScheduleService::target($slot);
+            $status = $slot->status === AiScheduleSlot::DRAFT ? 'menunggu' : self::status($target?->status);
+            if ($status === null) {
+                continue;
+            }
+            $kind = (string) ($plan->media_kind ?: 'video');
+            $format = $slot->format ?? UploadRules::defaultFormat($kind, $slot->platform);
+            $events[] = $this->event(
+                'slot-'.$slot->id,
+                $target?->scheduled_at ?? $slot->scheduled_at,
+                $slot->platform,
+                UploadRules::formatLabel((string) $format, $slot->platform),
+                (string) ($plan->title ?? ''),
+                (string) ($slot->caption ?? ''),
+                $status,
+                (string) ($names[$plan->created_by] ?? ''),
+                $user !== null && $plan->created_by === $user->id,
+                $target?->post_url,
+                $target?->last_error,
+                ! empty($plan->images) && ! SocialBroadcast::isVideoPath((string) $plan->images[0]) ? route('agents.upload.media', [$plan, 0]) : null,
+                $plan->id,
+            );
+        }
+
+        $linkedPosts = $slots->pluck('social_post_id')->filter()->all();
+        SocialPost::query()->with('item:id,title,creator_name')->whereNotIn('id', $linkedPosts)
+            ->whereBetween('scheduled_at', [$from->utc(), $to->utc()])->get()
+            ->each(function (SocialPost $p) use (&$events, $names, $user): void {
+                $status = self::status($p->status);
+                if ($status === null) {
+                    return;
+                }
+                $events[] = $this->event('post-'.$p->id, $p->scheduled_at, $p->platform, in_array($p->platform, [SocialPost::FACEBOOK, SocialPost::INSTAGRAM], true) ? 'Reels' : 'Video',
+                    (string) ($p->item->title ?? ''), (string) ($p->caption ?? ''), $status, (string) ($p->item->creator_name ?? $names[$p->created_by] ?? ''),
+                    $user !== null && $p->created_by === $user->id, $p->post_url, $p->last_error, null, null);
+            });
+
+        SocialBroadcast::query()->whereNull('ai_schedule_slot_id')->where('kind', SocialBroadcast::KIND_CONTENT)
+            ->whereBetween('scheduled_at', [$from->utc(), $to->utc()])->get()
+            ->each(function (SocialBroadcast $b) use (&$events, $names, $user): void {
+                $status = self::status($b->status);
+                if ($status === null) {
+                    return;
+                }
+                $events[] = $this->event('siaran-'.$b->id, $b->scheduled_at, $b->platform, UploadRules::formatLabel($b->format, $b->platform),
+                    (string) ($b->title ?? ''), (string) ($b->caption ?? ''), $status, (string) ($names[$b->created_by] ?? ''),
+                    $user !== null && $b->created_by === $user->id, $b->post_url, $b->last_error, null, null);
+            });
+
+        usort($events, fn (array $a, array $b): int => strcmp($a['at'], $b['at']));
+
+        return $events;
+    }
+
+    /** Status untuk kalender. Null berarti tidak ditampilkan. */
+    private static function status(?string $status): ?string
+    {
+        return match ($status) {
+            'scheduled', 'prepared', 'waiting_live' => 'terjadwal',
+            'publishing', 'processing' => 'proses',
+            'published' => 'tayang',
+            'failed' => 'gagal',
+            default => null,
+        };
+    }
+
+    /** @return array<string, mixed> */
+    private function event(string $id, mixed $at, string $platform, string $format, string $title, string $caption, string $status, string $pic, bool $mine, ?string $url, ?string $error, ?string $thumb, ?int $planId): array
+    {
+        $local = $at !== null ? CarbonImmutable::parse($at)->timezone(self::TZ) : null;
+
+        return [
+            'id' => $id,
+            'at' => $local?->toIso8601String() ?? '',
+            'date' => $local?->toDateString(),
+            'time' => $local?->format('H:i'),
+            'platform' => $platform,
+            'format' => $format,
+            'title' => $title !== '' ? $title : 'Tanpa judul',
+            'caption' => mb_substr($caption, 0, 400),
+            'status' => $status,
+            'pic' => $pic,
+            'mine' => $mine,
+            'url' => $url,
+            'error' => $error !== null ? mb_substr($error, 0, 300) : null,
+            'thumb' => $thumb,
+            'plan_id' => $planId,
         ];
     }
 

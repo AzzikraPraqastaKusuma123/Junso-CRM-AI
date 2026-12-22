@@ -109,6 +109,7 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
     const [menuOpen, setMenuOpen] = useState(false);
     const [isOnline, setIsOnline] = useState(true);
     const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
+    const [mobileRoomOpen, setMobileRoomOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement | null>(null);
     const [viewport, setViewport] = useState<{
         height: number;
@@ -157,6 +158,12 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
             setInstallEvent(e as InstallPromptEvent);
         };
         const onInstalled = () => setInstallEvent(null);
+        const onMobileRoom = (e: Event) => {
+            const open = Boolean(
+                (e as CustomEvent<{ open?: boolean }>).detail?.open,
+            );
+            setMobileRoomOpen(open);
+        };
         const onDocClick = (e: MouseEvent) => {
             if (
                 menuRef.current &&
@@ -169,12 +176,14 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
         window.addEventListener("offline", onOffline);
         window.addEventListener("beforeinstallprompt", onPrompt);
         window.addEventListener("appinstalled", onInstalled);
+        window.addEventListener("junso:not-mobile-chat", onMobileRoom);
         document.addEventListener("click", onDocClick);
         return () => {
             window.removeEventListener("online", onOnline);
             window.removeEventListener("offline", onOffline);
             window.removeEventListener("beforeinstallprompt", onPrompt);
             window.removeEventListener("appinstalled", onInstalled);
+            window.removeEventListener("junso:not-mobile-chat", onMobileRoom);
             document.removeEventListener("click", onDocClick);
         };
     }, []);
@@ -347,8 +356,12 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
             style={viewport ? { height: viewport.height } : undefined}
         >
             <header
-                className={`relative z-40 shrink-0 bg-gradient-to-r from-[#09103A] via-[#0D174D] to-[#132166] px-3.5 pt-[max(env(safe-area-inset-top),0.65rem)] pb-2.5 text-white shadow-sm ${
-                    viewport?.keyboard ? "hidden" : ""
+                className={`relative z-40 shrink-0 bg-navy px-3.5 pt-[max(env(safe-area-inset-top),0.65rem)] pb-2.5 text-white shadow-sm ${
+                    viewport?.keyboard
+                        ? "hidden"
+                        : mobileRoomOpen && !onProfile
+                          ? "hidden lg:block"
+                          : ""
                 }`}
             >
                 <div className="mx-auto flex max-w-[1440px] items-center gap-3">

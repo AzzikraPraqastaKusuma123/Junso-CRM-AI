@@ -52,7 +52,7 @@ class NotGroupService
     public const GROUPS = [
         self::DAILY => [
             'title' => 'Laporan Harian Junso',
-            'description' => 'Ringkasan kemarin dikirim otomatis tiap pagi pukul 08.00 WIB: penjualan, produk terlaris, stok, LIVE, konten, QC, affiliate, tugas terlambat, dan jadwal hari ini. Omzet hanya tampil bila semua anggota grup adalah Owner.',
+            'description' => 'Ruang Asisten Harian JUNSO: kirim otomatis link LIVE & konten baru secara real-time, kabar aktivitas penting (stok, QC, affiliate, persetujuan konten), serta rekap harian otomatis pagi pukul 08.00 WIB dan sore pukul 18.00 WIB.',
         ],
         self::CONTENT => [
             'title' => 'Laporan Konten dan Live',
@@ -96,16 +96,52 @@ class NotGroupService
         return $id > 0 ? DailyTask::query()->where('room_kind', DailyTask::KIND_GROUP)->find($id) : null;
     }
 
+    /**
+     * Grup Laporan Harian selalu di urutan paling atas daftar NOT. Urutan ruang lain tidak berubah.
+     *
+     * @param  list<array<string, mixed>>  $rooms
+     * @return list<array<string, mixed>>
+     */
+    public static function pinDailyFirst(array $rooms): array
+    {
+        $id = (int) CrmSetting::get('not_group_'.self::DAILY);
+        if ($id <= 0) {
+            return $rooms;
+        }
+        $pinned = array_values(array_filter($rooms, fn (array $r): bool => (int) ($r['id'] ?? 0) === $id));
+        $rest = array_values(array_filter($rooms, fn (array $r): bool => (int) ($r['id'] ?? 0) !== $id));
+
+        return [...$pinned, ...$rest];
+    }
+
     /** True bila ruang ini salah satu grup khusus, yang tidak boleh dihapus. */
     public function isSpecial(DailyTask $task): bool
     {
+        return $this->specialKey($task) !== null;
+    }
+
+    /** Kode grup khusus (DAILY/CONTENT/VIDEO/IT) jika cocok. */
+    public function specialKey(DailyTask $task): ?string
+    {
         foreach (array_keys(self::GROUPS) as $key) {
             if ((int) CrmSetting::get($this->settingKey($key)) === (int) $task->id) {
-                return true;
+                return $key;
             }
         }
 
-        return false;
+        return null;
+    }
+
+    /** Nama identitas Asisten Otomatis untuk ruang grup khusus. */
+    public function botLabel(DailyTask $task): ?string
+    {
+        return match ($this->specialKey($task)) {
+            self::DAILY => 'Asisten Harian JUNSO',
+            self::CONTENT => 'Asisten Konten & LIVE',
+            self::VIDEO => 'Asisten Konten Video',
+            self::IT => 'Asisten Sistem IT',
+            default => null,
+        };
     }
 
     private function create(string $key): ?DailyTask

@@ -82,6 +82,8 @@ export type UploadBoardData = Props;
 
 export type Props = {
     canEdit: boolean;
+    canUpload: boolean;
+    userId: number | null;
     canToggleTikTok: boolean;
     today: string;
     rules: Rules;

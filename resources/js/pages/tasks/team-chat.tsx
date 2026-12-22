@@ -21,6 +21,7 @@ import {
     X,
 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { AssistantAvatar } from "@/components/assistant-avatar";
 import { LiveCameraModal } from "@/components/live-camera-modal";
 import {
     AttachmentBlock,
@@ -659,15 +660,23 @@ export default function TeamUpdateChatPage({
                                                 : "hover:bg-surface-muted/60"
                                         }`}
                                     >
-                                        <span
-                                            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                                                itemSys
-                                                    ? "bg-indigo-100 text-navy"
-                                                    : "bg-sky-100 text-sky-800"
-                                            }`}
-                                        >
-                                            <Users className="h-4 w-4" />
-                                        </span>
+                                        {item.is_assistant_room ? (
+                                            <AssistantAvatar
+                                                size={36}
+                                                shape="circle"
+                                                className="mt-0.5 shadow-2xs ring-1 ring-navy/15"
+                                            />
+                                        ) : (
+                                            <span
+                                                className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                                                    itemSys
+                                                        ? "bg-indigo-100 text-navy"
+                                                        : "bg-sky-100 text-sky-800"
+                                                }`}
+                                            >
+                                                <Users className="h-4 w-4" />
+                                            </span>
+                                        )}
                                         <div className="min-w-0 flex-1">
                                             <div className="flex items-center justify-between gap-1.5">
                                                 <p className="flex min-w-0 items-center gap-1 text-xs font-semibold text-text-primary">
@@ -756,15 +765,23 @@ export default function TeamUpdateChatPage({
                                     <ArrowLeft className="h-4 w-4" />
                                 </button>
                             )}
-                            <span
-                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                                    isSystemRoom
-                                        ? "bg-indigo-100 text-navy"
-                                        : "bg-sky-100 text-sky-800"
-                                }`}
-                            >
-                                <Users className="h-4 w-4" />
-                            </span>
+                            {activeRoom.is_assistant_room ? (
+                                <AssistantAvatar
+                                    size={36}
+                                    shape="circle"
+                                    className="shadow-2xs ring-1 ring-navy/15"
+                                />
+                            ) : (
+                                <span
+                                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                                        isSystemRoom
+                                            ? "bg-indigo-100 text-navy"
+                                            : "bg-sky-100 text-sky-800"
+                                    }`}
+                                >
+                                    <Users className="h-4 w-4" />
+                                </span>
+                            )}
                             <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                     <h1 className="truncate text-sm font-semibold text-text-primary">
@@ -772,8 +789,8 @@ export default function TeamUpdateChatPage({
                                     </h1>
                                     {isSystemRoom ? (
                                         <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-navy">
-                                            <Lock className="h-3 w-3" />
-                                            Permanen · Anti-Hapus
+                                            <Users className="h-3 w-3" />
+                                            Grup Semua Tim
                                         </span>
                                     ) : (
                                         <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
@@ -987,6 +1004,60 @@ export default function TeamUpdateChatPage({
                                         }
                                     />
                                 );
+
+                                if (msg.is_bot) {
+                                    const botClock = formatClock(msg.created_at);
+                                    const botFullWib = formatFullDateTimeWib(
+                                        msg.created_at,
+                                    );
+                                    return (
+                                        <Fragment key={msg.id}>
+                                            {showDateDivider && (
+                                                <div className="my-1 flex justify-center">
+                                                    <span className="rounded-full border border-border-subtle bg-surface/95 px-3 py-0.5 text-[11px] font-semibold text-text-muted shadow-2xs">
+                                                        {formatChatDateDivider(
+                                                            curDateKey,
+                                                            todayDate,
+                                                        )}
+                                                    </span>
+                                                </div>
+                                            )}
+                                            <div className="flex items-start gap-2.5">
+                                                <AssistantAvatar
+                                                    size={36}
+                                                    shape="circle"
+                                                    className="mt-0.5 shadow-sm ring-1 ring-navy/15"
+                                                />
+                                                <div className="min-w-0 max-w-2xl flex-1 rounded-2xl rounded-tl-md border border-slate-200/90 bg-surface px-4 py-3 text-xs text-text-primary shadow-[0_1px_3px_rgba(9,16,58,0.04)]">
+                                                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="text-[13px] font-semibold tracking-tight text-navy">
+                                                                {msg.sender_name}
+                                                            </span>
+                                                            <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10.5px] font-medium text-navy ring-1 ring-inset ring-navy/10">
+                                                                {msg.sender_role_label ||
+                                                                    "Otomatis"}
+                                                            </span>
+                                                        </div>
+                                                        <span
+                                                            title={botFullWib}
+                                                            className="text-[11px] text-text-muted tabular-nums"
+                                                        >
+                                                            {botClock
+                                                                ? `${botClock} WIB`
+                                                                : ""}
+                                                        </span>
+                                                    </div>
+                                                    <RichMessage
+                                                        text={msg.message}
+                                                        collapseAfter={16}
+                                                        className="mt-2 text-left text-[12.5px] leading-relaxed text-text-primary"
+                                                    />
+                                                </div>
+                                            </div>
+                                        </Fragment>
+                                    );
+                                }
 
                                 return (
                                     <Fragment key={msg.id}>

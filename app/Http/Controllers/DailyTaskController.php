@@ -162,6 +162,7 @@ class DailyTaskController extends Controller
             ->map($present)
             ->values()
             ->all();
+        $tasks = \App\Services\Not\NotGroupService::pinDailyFirst($tasks);
 
         // NOT yang dibuka dari Note atau Timeline tetap tampil walau di luar filter, misalnya sudah diarsip.
         if ($selectedTaskId !== null && $selectedTaskId !== $globalRoom?->id && !in_array($selectedTaskId, array_column($tasks, 'id'), true)) {
@@ -671,6 +672,7 @@ class DailyTaskController extends Controller
             ->map(fn(DailyTask $g): array => $this->presentTask($g, $user, $todayWib, useTeamAttachmentRoute: true))
             ->values()
             ->all();
+        $customGroups = \App\Services\Not\NotGroupService::pinDailyFirst($customGroups);
 
         $canCreateGroup = $user->userRole() === UserRole::Administrator;
         $groupMembers = $canCreateGroup
@@ -1028,48 +1030,103 @@ class DailyTaskController extends Controller
             'scope' => ['nullable', Rule::in(['daily', 'today'])],
             'category' => ['required', Rule::in(array_column(self::CATEGORIES, 'value'))],
             'priority' => ['nullable', Rule::enum(TaskPriority::class)],
+            'title' => ['nullable', 'string', 'max:140'],
+            'recipient_ids' => ['nullable', 'array'],
+            'recipient_ids.*' => ['integer', 'exists:users,id'],
         ]);
 
         $scope = (string) ($validated['scope'] ?? 'today');
-        $todayWib = now(self::TZ)->toDateString();
         $rawText = trim((string) ($message->message ?? ''));
-        $firstLine = trim((string) preg_split('/\r?\n/', $rawText)[0]);
-        $fallbackTitle = $message->attachment_name ? 'Urgensi lampiran ' . $message->attachment_name : 'Instruksi dari Chat';
-        $taskTitle = Str::limit($firstLine !== '' ? $firstLine : $fallbackTitle, 140, '...');
-        $isDaily = $scope === 'daily';
+        $customTitle = trim((string) ($validated['title'] ?? ''));
+        $fallbackText = $message->attachment_name ? 'Lampiran: ' . $message->attachment_name : 'Instruksi NOT';
+        $catText = $this->categoryLabel($validated['category']);
+        $prioLabel = isset($validated['priority']) && $validated['priority'] === TaskPriority::Urgent->value ? ' · Urgen' : '';
 
-        $notTask = DailyTask::query()->create([
-            'created_by' => $user->id,
-            'assigned_to' => null,
-            'is_private' => false,
-            'is_daily_routine' => $isDaily,
-            'title' => $taskTitle,
-            'description' => $rawText !== '' ? $rawText : $fallbackTitle,
-            'category' => $validated['category'],
-            'priority' => $validated['priority'] ?? TaskPriority::High->value,
-            'status' => TaskStatus::Pending,
-            'task_date' => $todayWib,
-            'start_date' => $todayWib,
-            'end_date' => $todayWib,
-            'source_path' => $dailyTask->is_system_room ? '/update-tim' : "/tasks?task={$dailyTask->id}",
-            'source_label' => $dailyTask->is_system_room ? 'Dari Chat Permanen' : 'Dari Chat NOT',
-        ]);
+        $recIds = collect($validated['recipient_ids'] ?? [])
+            ->map(fn($id): int => (int) $id)
+            ->reject(fn(int $id): bool => $id === $user->id)
+            ->unique()
+            ->values();
 
-        if ($message->attachment_path !== null) {
-            $this->copyMessageToTask($message, $notTask, $user, $dailyTask->title);
+        // Tidak pernah membuat room NOT baru dengan judul:
+        // - Jika ceklis 1 atau beberapa orang -> langsung masuk ke Personal Chat yang sudah ada masing-masing.
+        // - Jika Semua Tim (tanpa ceklis orang) -> ditandai langsung di ruang chat yang sudah ada.
+        $routedRoomId = $dailyTask->id;
+        $peerNames = [];
+
+        if ($recIds->isNotEmpty()) {
+            $peers = User::query()
+                ->where('is_active', true)
+                ->whereIn('id', $recIds->all())
+                ->get()
+                ->keyBy('id');
+
+            $bodyText = $rawText !== '' ? $rawText : $fallbackText;
+            $headerLine = $customTitle !== '' ? "[NOT · {$catText}{$prioLabel}] {$customTitle}" : "[NOT · {$catText}{$prioLabel}]";
+            $composed = "{$headerLine}\n{$bodyText}";
+            $primaryDirectId = null;
+
+            foreach ($recIds as $peerId) {
+                /** @var User|null $peer */
+                $peer = $peers->get($peerId);
+                if ($peer === null) {
+                    continue;
+                }
+
+                $directRoom = DailyTask::findOrCreateDirectRoom($user, $peer, $validated['category']);
+                DailyTaskRead::query()
+                    ->where('daily_task_id', $directRoom->id)
+                    ->whereNotNull('hidden_at')
+                    ->update(['hidden_at' => null]);
+
+                $attachment = [];
+                if ($message->attachment_path !== null && Storage::disk('local')->exists((string) $message->attachment_path)) {
+                    $ext = pathinfo((string) $message->attachment_path, PATHINFO_EXTENSION);
+                    $newPath = "task-attachments/{$directRoom->id}/" . Str::random(40) . ($ext !== '' ? '.' . $ext : '');
+                    Storage::disk('local')->copy((string) $message->attachment_path, $newPath);
+                    $attachment = [
+                        'attachment_path' => $newPath,
+                        'attachment_name' => $message->attachment_name,
+                        'attachment_mime' => $message->attachment_mime,
+                        'attachment_size' => $message->attachment_size,
+                    ];
+                }
+
+                $directMsg = DailyTaskMessage::query()->create([
+                    'daily_task_id' => $directRoom->id,
+                    'user_id' => $user->id,
+                    'message' => $composed,
+                    'message_type' => $user->userRole() === UserRole::Karyawan ? 'feedback' : 'reply',
+                    'is_daily_note' => true,
+                    'routed_scope' => $scope,
+                    'routed_category' => $validated['category'],
+                    ...$attachment,
+                ]);
+                $this->markTaskReadForUser($directRoom, $user->id, $directMsg->id);
+                $this->notifyPrivate($request, $directRoom, "Mengirim NOT ({$catText}): \"" . Str::limit($bodyText, 75) . '"');
+
+                $primaryDirectId ??= $directRoom->id;
+                $peerNames[] = $peer->name;
+            }
+
+            if ($primaryDirectId !== null) {
+                $routedRoomId = $primaryDirectId;
+            }
         }
 
         $message->timestamps = false;
         $message->forceFill([
-            'routed_task_id' => $notTask->id,
+            'routed_task_id' => $routedRoomId,
             'routed_scope' => $scope,
             'routed_category' => $validated['category'],
             'is_daily_note' => true,
         ])->saveQuietly();
 
-        $catText = $this->categoryLabel($validated['category']);
+        $flash = $peerNames !== []
+            ? 'NOT masuk ke chat personal ' . implode(', ', $peerNames) . " ({$catText})."
+            : "Pesan ditandai sebagai NOT di ruang ini ({$catText}).";
 
-        return back()->with('success', "Pesan dimasukkan ke NOT ({$catText}).");
+        return back()->with('success', $flash);
     }
 
     public function togglePin(Request $request, DailyTask $dailyTask): RedirectResponse
@@ -2029,10 +2086,11 @@ class DailyTaskController extends Controller
             'priority_label' => $task->priority->label(),
             'status' => $task->status->value,
             'status_label' => $isSystemRoom
-                ? 'Permanen'
+                ? 'Semua Tim'
                 : ($isGroup ? "{$memberCount} anggota" : ($isDirect ? ($peer?->userRole()->label() ?? 'Chat Personal') : $task->status->label())),
             'room_kind' => $roomKind,
             'is_group' => $isGroup,
+            'is_assistant_room' => $isGroup && app(NotGroupService::class)->isSpecial($task),
             'member_count' => $memberCount,
             'peer_name' => $peer?->name,
             'peer_role_label' => $peer?->userRole()->label(),
@@ -2110,17 +2168,24 @@ class DailyTaskController extends Controller
             }
         }
 
+        $botLabel = $msg->message_type === 'status_update'
+            ? app(NotGroupService::class)->botLabel($task)
+            : null;
+        $isBot = $botLabel !== null;
+
         return [
             'id' => $msg->id,
             'user_id' => $msg->user_id,
-            'sender_name' => $msg->sender?->name ?? 'Pengguna',
-            'sender_role' => $msg->sender?->userRole()->value ?? 'karyawan',
-            'sender_role_label' => $msg->sender?->userRole()->label() ?? 'Karyawan',
-            'sender_avatar_url' => $msg->sender?->avatarUrl(),
-            'sender_avatar_preset' => $msg->sender?->resolvedAvatarPreset() ?? 'staff_casual',
-            'is_mine' => $msg->user_id === $user->id,
-            'can_delete' => $this->canDeleteMessage($user, $msg, $task),
-            'can_reply_private' => $isOperationalMember
+            'is_bot' => $isBot,
+            'sender_name' => $isBot ? $botLabel : ($msg->sender?->name ?? 'Pengguna'),
+            'sender_role' => $isBot ? 'bot' : ($msg->sender?->userRole()->value ?? 'karyawan'),
+            'sender_role_label' => $isBot ? 'Otomatis' : ($msg->sender?->userRole()->label() ?? 'Karyawan'),
+            'sender_avatar_url' => $isBot ? null : $msg->sender?->avatarUrl(),
+            'sender_avatar_preset' => $isBot ? null : ($msg->sender?->resolvedAvatarPreset() ?? 'staff_casual'),
+            'is_mine' => !$isBot && $msg->user_id === $user->id,
+            'can_delete' => !$isBot && $this->canDeleteMessage($user, $msg, $task),
+            'can_reply_private' => !$isBot
+                && $isOperationalMember
                 && $msg->user_id !== $user->id
                 && ($msg->sender?->is_active ?? false)
                 && in_array($msg->sender?->userRole(), [UserRole::Owner, UserRole::Karyawan], true),
@@ -2230,55 +2295,50 @@ class DailyTaskController extends Controller
             ...((array) $request->file('attachments', [])),
         ]));
 
-        // Instruksi dari Chat Permanen yang langsung dimasukkan ke NOT bagian Harian / Hari Ini.
+        // Instruksi NOT dari Chat Bersama: tidak membuat room NOT baru dengan judul.
+        // - Jika ada penerima spesifik (instruction_recipient_ids): masuk ke Personal Chat yang sudah ada masing-masing.
+        // - Jika Semua Tim (tanpa penerima spesifik): tetap di Chat Semua Orang dan ditandai sebagai NOT (is_daily_note).
         $instructionScope = $isSystemRoom ? (string) ($validated['instruction_scope'] ?? 'none') : 'none';
         $instructionCategory = (string) ($validated['instruction_category'] ?? 'operasional');
-        $batchKey = trim((string) ($validated['instruction_batch_key'] ?? ''));
-        $cacheKey = ($isSystemRoom && $batchKey !== '') ? "not_route_batch_{$user->id}_{$batchKey}" : null;
-        $routedTask = null;
+        $isNotInstruction = in_array($instructionScope, ['daily', 'today'], true);
+        $recIds = $isNotInstruction
+            ? collect($validated['instruction_recipient_ids'] ?? [])
+                ->map(fn($id): int => (int) $id)
+                ->reject(fn(int $id): bool => $id === $user->id)
+                ->unique()
+                ->values()
+            : collect();
 
-        if (in_array($instructionScope, ['daily', 'today'], true)) {
-            $cachedId = $cacheKey !== null ? cache()->get($cacheKey) : null;
-            if (is_int($cachedId) || (is_string($cachedId) && ctype_digit($cachedId))) {
-                $routedTask = DailyTask::query()->find((int) $cachedId);
-            }
+        /** @var list<DailyTask> $targetDirectRooms */
+        $targetDirectRooms = [];
+        /** @var list<string> $targetPeerNames */
+        $targetPeerNames = [];
+        if ($isNotInstruction && $recIds->isNotEmpty()) {
+            $peers = User::query()
+                ->where('is_active', true)
+                ->whereIn('id', $recIds->all())
+                ->get()
+                ->keyBy('id');
 
-            if ($routedTask === null) {
-                $todayWib = now(self::TZ)->toDateString();
-                $recIds = collect($validated['instruction_recipient_ids'] ?? [])
-                    ->map(fn($id): int => (int) $id)
-                    ->reject(fn(int $id): bool => $id === $user->id)
-                    ->unique()
-                    ->values();
-                $firstLine = trim((string) preg_split('/\r?\n/', $rawText)[0]);
-                $fallbackName = isset($files[0]) ? 'Instruksi lampiran ' . $files[0]->getClientOriginalName() : 'Instruksi dari Chat Permanen';
-                $taskTitle = Str::limit($firstLine !== '' ? $firstLine : $fallbackName, 140, '...');
-
-                $routedTask = DailyTask::query()->create([
-                    'created_by' => $user->id,
-                    'assigned_to' => $recIds->count() === 1 ? $recIds->first() : null,
-                    'is_private' => $recIds->isNotEmpty(),
-                    'is_daily_routine' => $instructionScope === 'daily',
-                    'title' => $taskTitle,
-                    'description' => $rawText !== '' ? $rawText : $fallbackName,
-                    'category' => $instructionCategory,
-                    'priority' => $validated['instruction_priority'] ?? TaskPriority::Normal->value,
-                    'status' => TaskStatus::Pending,
-                    'task_date' => $todayWib,
-                    'start_date' => $todayWib,
-                    'end_date' => $todayWib,
-                    'source_path' => '/update-tim',
-                    'source_label' => 'Dari Chat Permanen',
-                ]);
-                if ($recIds->isNotEmpty()) {
-                    $routedTask->recipients()->syncWithoutDetaching($recIds->all());
+            foreach ($recIds as $peerId) {
+                /** @var User|null $peer */
+                $peer = $peers->get($peerId);
+                if ($peer === null) {
+                    continue;
                 }
-                if ($cacheKey !== null) {
-                    cache()->put($cacheKey, $routedTask->id, now()->addMinutes(15));
-                }
-                $this->notifyPrivate($request, $routedTask, "Mengirim instruksi NOT \"{$taskTitle}\" untuk Anda");
+                $directRoom = DailyTask::findOrCreateDirectRoom($user, $peer, $instructionCategory);
+                DailyTaskRead::query()
+                    ->where('daily_task_id', $directRoom->id)
+                    ->whereNotNull('hidden_at')
+                    ->update(['hidden_at' => null]);
+                $targetDirectRooms[] = $directRoom;
+                $targetPeerNames[] = $peer->name;
             }
         }
+
+        $primaryRoutedRoomId = $isNotInstruction
+            ? ($targetDirectRooms[0]->id ?? $dailyTask->id)
+            : null;
 
         $itemsToCreate = $files !== [] ? $files : [null];
         $createdMessages = [];
@@ -2286,11 +2346,13 @@ class DailyTaskController extends Controller
         $messageBody = $rawText;
         $isProof = false;
         $isDailyNote = false;
+        $catText = $this->categoryLabel($instructionCategory);
+        $prioLabel = ($validated['instruction_priority'] ?? 'normal') === TaskPriority::Urgent->value ? ' · Urgen' : '';
 
         foreach ($itemsToCreate as $idx => $file) {
             $attachment = $this->storeAttachment($file, $dailyTask->id);
             $curProof = !$isSystemRoom && (bool) ($validated['is_proof'] ?? false) && $attachment['attachment_path'] !== null;
-            $curDailyNote = ((bool) ($validated['is_daily_note'] ?? false) || $routedTask !== null) && $idx === 0;
+            $curDailyNote = ((bool) ($validated['is_daily_note'] ?? false) || $isNotInstruction) && $idx === 0;
             $isProof = $isProof || $curProof;
             $isDailyNote = $isDailyNote || $curDailyNote;
 
@@ -2308,9 +2370,9 @@ class DailyTaskController extends Controller
                 'daily_task_id' => $dailyTask->id,
                 'user_id' => $user->id,
                 'reply_to_message_id' => $idx === 0 && isset($validated['reply_to_message_id']) ? (int) $validated['reply_to_message_id'] : null,
-                'routed_task_id' => $routedTask?->id,
-                'routed_scope' => $routedTask !== null ? $instructionScope : null,
-                'routed_category' => $routedTask !== null ? $instructionCategory : null,
+                'routed_task_id' => $primaryRoutedRoomId,
+                'routed_scope' => $isNotInstruction ? $instructionScope : null,
+                'routed_category' => $isNotInstruction ? $instructionCategory : null,
                 'message' => $curText,
                 'message_type' => $user->userRole() === UserRole::Karyawan ? 'feedback' : 'reply',
                 'is_proof' => $curProof,
@@ -2320,9 +2382,38 @@ class DailyTaskController extends Controller
             $createdMessages[] = $msg;
             $lastMsgId = $msg->id;
 
-            if ($routedTask !== null && $attachment['attachment_path'] !== null) {
-                $this->copyMessageToTask($msg, $routedTask, $user, 'Instruksi dari Chat Permanen');
+            // Jika target personal diceklis, kirim langsung ke Personal Chat yang sudah ada milik tiap orang.
+            foreach ($targetDirectRooms as $directRoom) {
+                $directAtt = [];
+                if (!empty($attachment['attachment_path']) && Storage::disk('local')->exists((string) $attachment['attachment_path'])) {
+                    $ext = pathinfo((string) $attachment['attachment_path'], PATHINFO_EXTENSION);
+                    $newPath = "task-attachments/{$directRoom->id}/" . Str::random(40) . ($ext !== '' ? '.' . $ext : '');
+                    Storage::disk('local')->copy((string) $attachment['attachment_path'], $newPath);
+                    $directAtt = [
+                        ...$attachment,
+                        'attachment_path' => $newPath,
+                    ];
+                }
+                $directText = $idx === 0
+                    ? "[NOT · {$catText}{$prioLabel}]\n{$curText}"
+                    : $curText;
+
+                $directMsg = DailyTaskMessage::query()->create([
+                    'daily_task_id' => $directRoom->id,
+                    'user_id' => $user->id,
+                    'message' => $directText,
+                    'message_type' => $user->userRole() === UserRole::Karyawan ? 'feedback' : 'reply',
+                    'is_daily_note' => $idx === 0,
+                    'routed_scope' => $instructionScope,
+                    'routed_category' => $instructionCategory,
+                    ...$directAtt,
+                ]);
+                $this->markTaskReadForUser($directRoom, $user->id, $directMsg->id);
             }
+        }
+
+        foreach ($targetDirectRooms as $directRoom) {
+            $this->notifyPrivate($request, $directRoom, "Mengirim NOT ({$catText}): \"" . Str::limit($messageBody, 75) . '"');
         }
 
         $createdIds = array_map(fn(DailyTaskMessage $m): int => $m->id, $createdMessages);
@@ -2348,18 +2439,18 @@ class DailyTaskController extends Controller
             app(ActivityService::class)->record(
                 actor: $user,
                 module: 'Update Tim',
-                message: $routedTask !== null
-                ? 'Instruksi (' . $this->categoryLabel($instructionCategory) . ") di Chat Semua Orang: {$snippet}"
+                message: $isNotInstruction
+                ? 'NOT (' . $catText . ") di Chat Semua Orang: {$snippet}"
                 : "Update terbaru di Chat Semua Orang: {$snippet}",
-                link: $routedTask !== null ? "/tasks?task={$routedTask->id}" : '/update-tim',
+                link: $primaryRoutedRoomId !== null ? "/tasks?task={$primaryRoutedRoomId}" : '/update-tim',
                 action: 'team-chat.messages.store',
             );
         }
 
-        if ($routedTask !== null) {
-            $scopeText = $instructionScope === 'daily' ? 'Harian' : 'Hari Ini';
-            $catText = $this->categoryLabel($instructionCategory);
-            $successText = "Update terkirim ke Chat Permanen dan masuk ke NOT {$scopeText} ({$catText}).";
+        if ($isNotInstruction) {
+            $successText = $targetPeerNames !== []
+                ? 'NOT masuk ke chat personal ' . implode(', ', $targetPeerNames) . " ({$catText})."
+                : "NOT terkirim di Chat Semua Orang ({$catText}) untuk semua tim.";
         } else {
             $successText = $isSystemRoom
                 ? 'Update terbaru berhasil dikirim ke semua tim.'
@@ -2369,7 +2460,7 @@ class DailyTaskController extends Controller
         }
 
         if ($request->expectsJson()) {
-            return $this->sentMessagesResponse($user, $dailyTask, $allowAdmin, $createdIds, $routedTask?->id, $successText);
+            return $this->sentMessagesResponse($user, $dailyTask, $allowAdmin, $createdIds, $primaryRoutedRoomId, $successText);
         }
 
         return back()->with('success', $successText);
@@ -2467,6 +2558,7 @@ class DailyTaskController extends Controller
             $routedTask = DailyTask::query()
                 ->whereKey($routedTaskId)
                 ->where('is_system_room', false)
+                ->where('room_kind', DailyTask::KIND_TASK)
                 ->first();
             if ($routedTask === null) {
                 continue;

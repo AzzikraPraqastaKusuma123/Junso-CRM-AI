@@ -8,6 +8,7 @@ use App\Http\Middleware\LockAffiliateFormVisitor;
 use App\Http\Middleware\RecordActivity;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SuperReadOnly;
+use App\Http\Middleware\ThrottlePerRoute;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -59,6 +60,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => EnsureUserHasRole::class,
             'permission' => EnsureUserHasPermission::class,
+            // Setiap rute punya penghitung batas permintaan sendiri, lihat ThrottlePerRoute.
+            'throttle' => ThrottlePerRoute::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

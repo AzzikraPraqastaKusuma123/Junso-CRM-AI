@@ -69,6 +69,11 @@ Route::prefix('/agen')->middleware('throttle:120,1')->group(function (): void {
     Route::post('/upload/compose', [UploadContentController::class, 'compose'])->middleware('throttle:10,1,upload-compose')->name('agents.upload.compose');
     Route::post('/upload/ai-caption', [UploadContentController::class, 'aiCaption'])->middleware('throttle:12,1,upload-ai')->name('agents.upload.ai-caption');
     Route::get('/upload/suggest-times', [UploadContentController::class, 'suggestTimes'])->middleware('throttle:30,1,upload-suggest')->name('agents.upload.suggest-times');
+    Route::get('/upload/calendar', [UploadContentController::class, 'calendar'])->middleware('throttle:60,1,upload-calendar')->name('agents.upload.calendar');
+    Route::get('/upload/library', [UploadContentController::class, 'library'])->middleware('throttle:60,1,upload-library')->name('agents.upload.library');
+    Route::get('/upload/library/file', [UploadContentController::class, 'libraryFile'])->withoutMiddleware('throttle:120,1')->middleware('throttle:600,1,upload-library-file')->name('agents.upload.library.file');
+    Route::post('/upload/library/use', [UploadContentController::class, 'libraryUse'])->middleware('throttle:30,1,upload-library-use')->name('agents.upload.library.use');
+    Route::get('/upload/analytics', [UploadContentController::class, 'analytics'])->middleware('throttle:30,1,upload-analytics')->name('agents.upload.analytics');
     Route::get('/upload/temp', [UploadContentController::class, 'tempMedia'])->withoutMiddleware('throttle:120,1')->middleware('throttle:300,1,upload-temp')->name('agents.upload.temp');
     Route::put('/upload/slots/{slot}', [UploadContentController::class, 'updateSlot'])->name('agents.upload.slot.update');
     Route::post('/upload/slots/{slot}/approve', [UploadContentController::class, 'approve'])->middleware('throttle:30,1')->name('agents.upload.slot.approve');

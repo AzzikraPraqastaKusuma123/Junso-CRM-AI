@@ -46,6 +46,7 @@ import {
 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { LiveCameraModal } from "@/components/live-camera-modal";
+import { AssistantAvatar } from "@/components/assistant-avatar";
 import {
     AttachmentBlock,
     formatChatDateDivider,
@@ -237,10 +238,10 @@ export default function TasksIndex() {
     const notApp = isNotAppMode();
     const boardHeightClass = notApp
         ? "min-h-0 flex-1"
-        : "h-[calc(100dvh-11.5rem)] min-h-[400px] sm:h-[calc(100dvh-10rem)] sm:min-h-[460px] lg:h-[calc(100vh-9.5rem)] lg:min-h-[580px]";
+        : "h-[calc(100dvh-10.5rem)] min-h-[420px] md:h-auto md:min-h-0 md:flex-1";
     const boardFrameClass = notApp
         ? "rounded-none border-0 bg-surface lg:rounded-2xl lg:border lg:border-border-subtle lg:shadow-xs"
-        : "rounded-2xl border border-border-subtle bg-surface shadow-xs";
+        : "bg-surface";
     const isNotesView = filters.view === "notes";
     const [guideOpen, openGuide, closeGuide] = useNotOnboarding();
     const [showFilters, setShowFilters] = useState(false);
@@ -252,15 +253,9 @@ export default function TasksIndex() {
         (filters.view === "archive" || filters.view === "hidden" ? 1 : 0);
 
     const isOwner = canAssign;
-    const accentBg = isOwner
-        ? "bg-navy hover:bg-navy-hover"
-        : "bg-teal-700 hover:bg-teal-800";
-    const bubbleMine = isOwner
-        ? "bg-navy text-white"
-        : "bg-teal-700 text-white";
-    const activeRowClass = isOwner
-        ? "bg-indigo-50/75 border-l-[3px] border-l-navy"
-        : "bg-teal-50/75 border-l-[3px] border-l-teal-700";
+    const accentBg = "bg-navy hover:bg-navy-hover";
+    const bubbleMine = "bg-navy text-white";
+    const activeRowClass = "bg-indigo-50/75 border-l-[3px] border-l-navy";
 
     const allConversations = useMemo(
         () => (globalRoom ? [globalRoom, ...tasks] : tasks),
@@ -282,6 +277,24 @@ export default function TasksIndex() {
     const [openingMode, setOpeningMode] = useState<typeof mode | null>(null);
     const openingTokenRef = useRef(0);
     const shownMode = openingMode ?? mode;
+
+    // Aplikasi HP: sembunyikan header global "NOT Junso" saat masuk ruang chat agar tidak double header.
+    useEffect(() => {
+        if (!notApp || typeof window === "undefined") {
+            return;
+        }
+        const open = shownMode === "chat" && mobileChatOpen;
+        window.dispatchEvent(
+            new CustomEvent("junso:not-mobile-chat", { detail: { open } }),
+        );
+        return () => {
+            window.dispatchEvent(
+                new CustomEvent("junso:not-mobile-chat", {
+                    detail: { open: false },
+                }),
+            );
+        };
+    }, [notApp, shownMode, mobileChatOpen]);
     const [cameraOpen, setCameraOpen] = useState(false);
     const [drafts, setDrafts] = useState<Record<number, string>>(() => {
         if (typeof window === "undefined") return {};
@@ -313,9 +326,13 @@ export default function TasksIndex() {
     const [permPriority, setPermPriority] = useState<"normal" | "urgent">(
         "normal",
     );
+    const [permRecipientIds, setPermRecipientIds] = useState<number[]>([]);
     const [promoteMsgId, setPromoteMsgId] = useState<number | null>(null);
     const [promoteScope, setPromoteScope] = useState<"today" | "daily">(
         "today",
+    );
+    const [promoteRecipientIds, setPromoteRecipientIds] = useState<number[]>(
+        [],
     );
     const [promoteCategory, setPromoteCategory] =
         useState<string>("operasional");
@@ -951,6 +968,7 @@ export default function TasksIndex() {
             instructionScope?: "none" | "daily" | "today";
             instructionCategory?: string;
             instructionPriority?: "normal" | "urgent";
+            instructionRecipientIds?: number[];
             batchKey?: string | null;
             clientKey: string;
             signature: string;
@@ -1003,6 +1021,9 @@ export default function TasksIndex() {
                 opts.instructionCategory ?? "operasional",
             );
             fd.append("instruction_priority", opts.instructionPriority ?? "normal");
+            (opts.instructionRecipientIds ?? []).forEach((id) =>
+                fd.append("instruction_recipient_ids[]", String(id)),
+            );
             if (opts.batchKey) {
                 fd.append("instruction_batch_key", opts.batchKey);
             }
@@ -1117,6 +1138,9 @@ export default function TasksIndex() {
             instructionScope: activeTask.is_system_room ? permScope : "none",
             instructionCategory: permCategory,
             instructionPriority: permPriority,
+            instructionRecipientIds: activeTask.is_system_room
+                ? permRecipientIds
+                : [],
             batchKey:
                 activeTask.is_system_room && permScope !== "none"
                     ? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
@@ -1148,6 +1172,7 @@ export default function TasksIndex() {
         if (opts.instructionScope !== "none") {
             setPermScope("none");
             setPermPriority("normal");
+            setPermRecipientIds([]);
         }
         setFileNotice(null);
         if (fileInputRef.current) fileInputRef.current.value = "";
@@ -1368,27 +1393,27 @@ export default function TasksIndex() {
                 className={
                     notApp
                         ? "relative flex min-h-0 flex-1 flex-col sm:gap-2"
-                        : "space-y-2"
+                        : "flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200/90 bg-surface shadow-[0_1px_3px_rgba(9,16,58,0.04)]"
                 }
             >
-                {/* Bar Navigasi & Aksi Ringkas. Di aplikasi HP digantikan Bottom Navigation Bar pada layar ponsel. */}
+                {/* Bar Navigasi Workspace Executive Minimal. Di aplikasi HP digantikan Bottom Navigation Bar pada layar ponsel. */}
                 <div
-                    className={`flex-wrap items-center justify-between gap-2 ${
+                    className={`items-center justify-between gap-2 ${
                         notApp
                             ? shownMode === "chat" && mobileChatOpen
                                 ? "hidden lg:flex"
-                                : "hidden sm:flex sm:px-3 sm:pt-2 lg:px-0 lg:pt-0"
-                            : "flex"
+                                : "hidden flex-wrap sm:flex sm:px-3 sm:pt-2 lg:px-0 lg:pt-0"
+                            : "flex shrink-0 flex-wrap border-b border-slate-200/80 bg-surface px-3 sm:px-4"
                     }`}
                 >
                     <div
                         role="tablist"
                         aria-label="Tampilan NOT"
-                        className={`max-w-full min-w-0 rounded-xl border border-border-subtle bg-surface p-1 shadow-xs ${
+                        className={
                             notApp
-                                ? "grid w-full grid-cols-6 sm:inline-flex sm:w-auto"
-                                : "inline-flex overflow-x-auto"
-                        }`}
+                                ? "grid w-full max-w-full min-w-0 grid-cols-6 rounded-xl border border-border-subtle bg-surface p-1 shadow-xs sm:inline-flex sm:w-auto"
+                                : "no-scrollbar -mb-px flex min-w-0 items-center gap-0.5 overflow-x-auto"
+                        }
                     >
                         {(
                             [
@@ -1430,58 +1455,77 @@ export default function TasksIndex() {
                                     aria-selected={active}
                                     aria-label={o.l}
                                     onClick={() => switchMode(o.v)}
-                                    className={`inline-flex items-center rounded-lg font-medium whitespace-nowrap transition-colors sm:px-3 ${
+                                    className={
                                         notApp
-                                            ? "h-12 flex-col justify-center gap-0.5 px-1 text-[11px] sm:h-9 sm:flex-row sm:gap-1.5 sm:text-[13px]"
-                                            : "h-8 gap-1.5 px-2.5 text-[13px]"
-                                    } ${
-                                        active
-                                            ? `${accentBg} text-white shadow-xs`
-                                            : "text-text-muted hover:bg-surface-muted hover:text-text-primary"
-                                    }`}
+                                            ? `inline-flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[11px] font-medium whitespace-nowrap transition-colors sm:h-9 sm:flex-row sm:gap-1.5 sm:px-3 sm:text-[13px] ${
+                                                  active
+                                                      ? `${accentBg} text-white shadow-xs`
+                                                      : "text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                                              }`
+                                            : `inline-flex h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-[13px] whitespace-nowrap transition-colors ${
+                                                  active
+                                                      ? "border-navy font-semibold text-navy"
+                                                      : "border-transparent font-medium text-text-muted hover:border-slate-300 hover:text-text-primary"
+                                              }`
+                                    }
                                 >
-                                    <Icon className="h-4 w-4" />
+                                    <Icon
+                                        className={
+                                            notApp
+                                                ? "h-4 w-4"
+                                                : `h-3.5 w-3.5 ${active ? "text-navy" : "text-slate-400"}`
+                                        }
+                                    />
                                     {notApp ? o.l.replace("Jadwal ", "") : o.l}
                                 </button>
                             );
                         })}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <span className="hidden rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs text-text-muted tabular-nums xl:inline-block">
-                            {stats.pending + stats.in_progress + stats.revision}{" "}
-                            aktif · {stats.submitted} cek · {stats.completed}{" "}
-                            selesai
+                    <div className="flex shrink-0 items-center gap-1.5 py-1.5 text-xs">
+                        <span className="hidden items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-[11.5px] text-text-muted tabular-nums xl:inline-flex">
+                            <span className="h-1.5 w-1.5 rounded-full bg-navy" />
+                            <span>
+                                <strong className="font-semibold text-text-primary">
+                                    {stats.pending +
+                                        stats.in_progress +
+                                        stats.revision}
+                                </strong>{" "}
+                                aktif
+                            </span>
+                            <span className="text-slate-300">·</span>
+                            <span>
+                                <strong className="font-semibold text-text-primary">
+                                    {stats.submitted}
+                                </strong>{" "}
+                                cek
+                            </span>
+                            <span className="text-slate-300">·</span>
+                            <span className="text-emerald-700">
+                                <strong className="font-semibold">
+                                    {stats.completed}
+                                </strong>{" "}
+                                selesai
+                            </span>
                         </span>
                         <button
                             type="button"
                             onClick={() => setShowRecap(true)}
                             title="Ringkasan mingguan: selesai, tertunda, dan keputusan penting"
-                            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-surface px-2.5 text-[12.5px] font-medium text-text-primary transition-colors hover:bg-surface-muted"
                         >
-                            <CalendarRange className="h-4 w-4 text-violet-600" />
+                            <CalendarRange className="h-3.5 w-3.5 text-navy" />
                             <span className="hidden sm:inline">Ringkasan</span>
                         </button>
                         <button
                             type="button"
                             onClick={openGuide}
                             aria-label="Buka panduan NOT"
-                            title="Panduan NOT"
-                            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-text-muted shadow-xs hover:bg-surface-muted hover:text-text-primary"
+                            title="Panduan singkat NOT"
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-surface text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary"
                         >
                             <CircleHelp className="h-4 w-4" />
-                            <span className="hidden md:inline">Panduan</span>
                         </button>
-                        {(isOwner || canCreateNote) && (
-                            <button
-                                type="button"
-                                onClick={() => setShowCreateModal(true)}
-                                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3 text-[13px] font-medium text-white shadow-xs hover:bg-navy-hover sm:px-3.5"
-                            >
-                                <Plus className="h-4 w-4" />
-                                {isOwner ? "Buat tugas" : "Buat NOT"}
-                            </button>
-                        )}
                     </div>
                 </div>
 
@@ -1575,7 +1619,7 @@ export default function TasksIndex() {
                                                 }
                                                 aria-label="Ringkasan mingguan"
                                                 title="Ringkasan mingguan"
-                                                className="flex h-10 w-10 items-center justify-center rounded-full border border-border-subtle/80 bg-surface text-violet-600 shadow-2xs transition active:scale-95 active:bg-surface-muted"
+                                                className="flex h-10 w-10 items-center justify-center rounded-full border border-border-subtle/80 bg-surface text-navy shadow-2xs transition active:scale-95 active:bg-surface-muted"
                                             >
                                                 <CalendarRange className="h-[18px] w-[18px]" />
                                             </button>
@@ -2036,7 +2080,7 @@ export default function TasksIndex() {
                                                                 : "Kirim update terbaru untuk Owner, Admin & Karyawan";
 
                                                             return (
-                                                                <div className="bg-indigo-50/35">
+                                                                <div className="bg-slate-50/40">
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => {
@@ -2049,59 +2093,39 @@ export default function TasksIndex() {
                                                                                 globalRoom.id,
                                                                             );
                                                                         }}
-                                                                        className={`flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors ${
+                                                                        className={`flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors ${
                                                                             gSelected
                                                                                 ? activeRowClass
-                                                                                : "hover:bg-indigo-50/70"
+                                                                                : "hover:bg-surface-muted/60"
                                                                         } ${selectTasksMode ? "opacity-60" : ""}`}
                                                                     >
-                                                                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-navy">
-                                                                            <Users className="h-5 w-5" />
+                                                                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-navy text-white shadow-2xs">
+                                                                            <Users className="h-4 w-4" />
                                                                         </span>
                                                                         <div className="min-w-0 flex-1">
                                                                             <div className="flex items-center justify-between gap-2">
-                                                                                <p className="flex min-w-0 items-center gap-1 text-[13px] font-semibold text-text-primary">
-                                                                                    <Lock
-                                                                                        aria-label="Ruang permanen"
-                                                                                        className="h-3 w-3 shrink-0 text-navy"
-                                                                                    />
-                                                                                    <span className="truncate">
-                                                                                        {
-                                                                                            globalRoom.title
-                                                                                        }
-                                                                                    </span>
+                                                                                <p className="truncate text-[13px] font-semibold text-text-primary">
+                                                                                    {
+                                                                                        globalRoom.title
+                                                                                    }
                                                                                 </p>
                                                                                 {gTime && (
-                                                                                    <span className="tabular-nums shrink-0 text-[11px] text-text-muted">
+                                                                                    <span className="shrink-0 text-[11px] text-text-muted tabular-nums">
                                                                                         {
                                                                                             gTime
                                                                                         }
                                                                                     </span>
                                                                                 )}
                                                                             </div>
-                                                                            <p className="mt-0.5 truncate text-[11px] font-medium text-navy/80">
-                                                                                Owner,
-                                                                                Admin
-                                                                                &amp;
-                                                                                Semua
-                                                                                Karyawan
-                                                                            </p>
-                                                                            <p className="mt-0.5 truncate text-xs text-text-primary/80">
-                                                                                {
-                                                                                    gPreview
-                                                                                }
-                                                                            </p>
-                                                                            <div className="mt-1.5 flex items-center justify-between gap-1.5">
-                                                                                <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-navy">
-                                                                                    <Lock className="h-2.5 w-2.5" />
-                                                                                    Permanen
-                                                                                    ·
-                                                                                    Anti-Hapus
-                                                                                </span>
+                                                                            <div className="mt-0.5 flex items-center justify-between gap-2">
+                                                                                <p className="min-w-0 flex-1 truncate text-xs text-text-muted">
+                                                                                    {
+                                                                                        gPreview
+                                                                                    }
+                                                                                </p>
                                                                                 {gUnread >
                                                                                     0 && (
-                                                                                    <span className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-full bg-navy px-1.5 py-0.5 text-[11px] font-semibold text-white">
-                                                                                        <MessageCircle className="h-3 w-3" />
+                                                                                    <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-navy px-1.5 text-[11px] font-semibold text-white tabular-nums">
                                                                                         {
                                                                                             gUnread
                                                                                         }
@@ -2176,19 +2200,19 @@ export default function TasksIndex() {
                                                                         g.id,
                                                                     );
                                                                 }}
-                                                                className={`flex w-full items-start gap-3 px-3.5 py-3 text-left transition-colors ${
+                                                                className={`flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors ${
                                                                     selectTasksMode &&
                                                                     picked
                                                                         ? "bg-rose-50/70"
                                                                         : selected
                                                                           ? activeRowClass
-                                                                          : "bg-indigo-50/20 hover:bg-indigo-50/50"
+                                                                          : "hover:bg-surface-muted/60"
                                                                 } ${selectTasksMode && !g.can_delete ? "opacity-50" : ""}`}
                                                             >
                                                                 {selectTasksMode && (
                                                                     <span
                                                                         aria-hidden
-                                                                        className={`mt-2 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border ${
+                                                                        className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border ${
                                                                             !g.can_delete
                                                                                 ? "border-border-subtle bg-surface-muted"
                                                                                 : picked
@@ -2201,57 +2225,44 @@ export default function TasksIndex() {
                                                                         )}
                                                                     </span>
                                                                 )}
-                                                                <RolePersonAvatar
-                                                                    variant="team"
-                                                                    size="md"
-                                                                    title={`Grup ${g.title}`}
-                                                                />
+                                                                {g.is_assistant_room ? (
+                                                                    <AssistantAvatar
+                                                                        size={36}
+                                                                        shape="circle"
+                                                                        className="shadow-2xs ring-1 ring-navy/15"
+                                                                    />
+                                                                ) : (
+                                                                    <RolePersonAvatar
+                                                                        variant="team"
+                                                                        size="md"
+                                                                        title={`Grup ${g.title}`}
+                                                                    />
+                                                                )}
                                                                 <div className="min-w-0 flex-1">
                                                                     <div className="flex items-center justify-between gap-2">
-                                                                        <p className="flex min-w-0 items-center gap-1 text-[13px] font-semibold text-text-primary">
-                                                                            <Users
-                                                                                aria-label="Grup tim"
-                                                                                className="h-3 w-3 shrink-0 text-navy"
-                                                                            />
-                                                                            <span className="truncate">
-                                                                                {
-                                                                                    g.title
-                                                                                }
-                                                                            </span>
+                                                                        <p className="truncate text-[13px] font-semibold text-text-primary">
+                                                                            {
+                                                                                g.title
+                                                                            }
                                                                         </p>
-                                                                        <span className="tabular-nums shrink-0 text-[11px] text-text-muted">
+                                                                        <span className="shrink-0 text-[11px] text-text-muted tabular-nums">
                                                                             {
                                                                                 lastTime
                                                                             }
                                                                         </span>
                                                                     </div>
-                                                                    <p className="mt-0.5 truncate text-[11px] text-text-muted">
-                                                                        Grup
-                                                                        Admin ·{" "}
-                                                                        {g.member_count ??
-                                                                            0}{" "}
-                                                                        anggota
-                                                                    </p>
-                                                                    <p className="mt-0.5 truncate text-xs text-text-primary/80">
-                                                                        {
-                                                                            previewText
-                                                                        }
-                                                                    </p>
-                                                                    <div className="mt-1.5 flex items-center justify-between gap-1.5">
-                                                                        <span className="rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-navy">
-                                                                            Grup
-                                                                        </span>
+                                                                    <div className="mt-0.5 flex items-center justify-between gap-2">
+                                                                        <p className="min-w-0 flex-1 truncate text-xs text-text-muted">
+                                                                            {
+                                                                                previewText
+                                                                            }
+                                                                        </p>
                                                                         {incomingUnread >
                                                                             0 && (
                                                                             <span
                                                                                 title={`${incomingUnread} chat masuk belum dibaca`}
-                                                                                className={`tabular-nums inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-semibold text-white ${
-                                                                                    isOwner
-                                                                                        ? "bg-navy"
-                                                                                        : "bg-teal-700"
-                                                                                }`}
+                                                                                className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-navy px-1.5 text-[11px] font-semibold text-white tabular-nums"
                                                                             >
-                                                                                <MessageCircle className="h-3 w-3" />
                                                                                 {
                                                                                     incomingUnread
                                                                                 }
@@ -2465,44 +2476,50 @@ export default function TasksIndex() {
                                                                 </span>
                                                             </div>
 
-                                                            <p className="mt-0.5 truncate text-[11px] text-text-muted">
-                                                                {isDirectRoom
-                                                                    ? (t.peer_role_label ??
-                                                                      "Tim")
-                                                                    : isGroupRoom
-                                                                      ? `Grup Admin · ${t.member_count ?? 0} anggota`
-                                                                      : t.is_private
-                                                                        ? `Pribadi · ${t.creator_name} dengan ${t.assignee_name}`
-                                                                        : isOwner
-                                                                          ? `Untuk ${t.assignee_name}`
-                                                                          : `Dari ${t.creator_name}`}
-                                                            </p>
+                                                            <div className="mt-0.5 flex items-center justify-between gap-2">
+                                                                <p className="min-w-0 flex-1 truncate text-xs text-text-muted">
+                                                                    {previewText}
+                                                                </p>
+                                                                {incomingUnread >
+                                                                    0 && (
+                                                                    <span
+                                                                        title={`${incomingUnread} chat masuk belum dibaca`}
+                                                                        className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-navy px-1.5 text-[11px] font-semibold text-white tabular-nums"
+                                                                    >
+                                                                        {
+                                                                            incomingUnread
+                                                                        }
+                                                                    </span>
+                                                                )}
+                                                            </div>
 
-                                                            <p className="mt-0.5 truncate text-xs text-text-primary/80">
-                                                                {previewText}
-                                                            </p>
-
-                                                            <div className="mt-1.5 flex items-center justify-between gap-1.5">
-                                                                <div className="flex items-center gap-1 overflow-hidden">
-                                                                    {isDirectRoom ? (
-                                                                        <span className="rounded-md border border-teal-200 bg-teal-50 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-teal-800">
-                                                                            Personal
-                                                                        </span>
-                                                                    ) : isGroupRoom ? (
-                                                                        <span className="rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-navy">
+                                                            {(!isDirectRoom ||
+                                                                t.is_overdue ||
+                                                                t.proof_count >
+                                                                    0 ||
+                                                                (t.decisions_count ??
+                                                                    0) > 0 ||
+                                                                t.is_pinned_note) && (
+                                                                <div className="mt-1.5 flex items-center gap-1 overflow-hidden">
+                                                                    {isDirectRoom ? null : isGroupRoom ? (
+                                                                        <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-medium whitespace-nowrap text-slate-700">
                                                                             Grup
+                                                                            ·{" "}
+                                                                            {t.member_count ??
+                                                                                0}{" "}
+                                                                            anggota
                                                                         </span>
                                                                     ) : (
                                                                         <>
                                                                             <span
-                                                                                className={`rounded-md border px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${statusPillClass(t.status)}`}
+                                                                                className={`rounded-md border px-1.5 py-0.5 text-[10.5px] font-medium whitespace-nowrap ${statusPillClass(t.status)}`}
                                                                             >
                                                                                 {
                                                                                     t.status_label
                                                                                 }
                                                                             </span>
                                                                             <span
-                                                                                className="truncate rounded-md border border-border-subtle bg-surface-muted/70 px-1.5 py-0.5 text-[11px] whitespace-nowrap text-text-muted"
+                                                                                className="truncate rounded-md border border-border-subtle bg-surface-muted/70 px-1.5 py-0.5 text-[10.5px] whitespace-nowrap text-text-muted"
                                                                                 title="Label NOT"
                                                                             >
                                                                                 {
@@ -2512,23 +2529,24 @@ export default function TasksIndex() {
                                                                         </>
                                                                     )}
                                                                     {t.is_overdue && (
-                                                                        <span className="shrink-0 rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-rose-700">
+                                                                        <span className="shrink-0 rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-rose-700">
                                                                             Terlambat
                                                                         </span>
                                                                     )}
-                                                                    {t.start_date !==
-                                                                        t.end_date && (
-                                                                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded border border-border-subtle bg-surface px-1.5 py-0.5 text-[11px] whitespace-nowrap text-text-muted">
-                                                                            <CalendarDays className="h-2.5 w-2.5" />
-                                                                            {formatRange(
-                                                                                t.start_date,
-                                                                                t.end_date,
-                                                                            )}
-                                                                        </span>
-                                                                    )}
+                                                                    {!isDirectRoom &&
+                                                                        t.start_date !==
+                                                                            t.end_date && (
+                                                                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded border border-border-subtle bg-surface px-1.5 py-0.5 text-[10.5px] whitespace-nowrap text-text-muted">
+                                                                                <CalendarDays className="h-2.5 w-2.5" />
+                                                                                {formatRange(
+                                                                                    t.start_date,
+                                                                                    t.end_date,
+                                                                                )}
+                                                                            </span>
+                                                                        )}
                                                                     {t.proof_count >
                                                                         0 && (
-                                                                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-emerald-700">
+                                                                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-emerald-700">
                                                                             <Paperclip className="h-2.5 w-2.5" />
                                                                             {
                                                                                 t.proof_count
@@ -2540,7 +2558,7 @@ export default function TasksIndex() {
                                                                         0) >
                                                                         0 && (
                                                                         <span
-                                                                            className="inline-flex shrink-0 items-center gap-0.5 rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-violet-800"
+                                                                            className="inline-flex shrink-0 items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-navy"
                                                                             title="Keputusan penting"
                                                                         >
                                                                             <Flag className="h-2.5 w-2.5" />
@@ -2553,24 +2571,7 @@ export default function TasksIndex() {
                                                                         <Pin className="h-3 w-3 shrink-0 text-navy" />
                                                                     )}
                                                                 </div>
-
-                                                                {incomingUnread >
-                                                                    0 && (
-                                                                    <span
-                                                                        title={`${incomingUnread} chat masuk belum dibaca`}
-                                                                        className={`tabular-nums inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-semibold text-white ${
-                                                                            isOwner
-                                                                                ? "bg-navy"
-                                                                                : "bg-teal-700"
-                                                                        }`}
-                                                                    >
-                                                                        <MessageCircle className="h-3 w-3" />
-                                                                        {
-                                                                            incomingUnread
-                                                                        }
-                                                                    </span>
-                                                                )}
-                                                            </div>
+                                                            )}
                                                         </div>
                                                     </button>
                                                 );
@@ -2640,8 +2641,14 @@ export default function TasksIndex() {
                                 </div>
                             ) : (
                                 <>
-                                    {/* Header Chat */}
-                                    <header className="z-10 flex items-center justify-between gap-2 border-b border-border-subtle bg-surface px-3 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-4">
+                                    {/* Header Chat (Di Aplikasi HP tampil sebagai header native tunggal tanpa double header) */}
+                                    <header
+                                        className={`z-10 flex items-center justify-between gap-2 border-b px-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-4 ${
+                                            notApp
+                                                ? "border-navy/15 bg-navy pt-[max(env(safe-area-inset-top),0.65rem)] pb-2.5 text-white lg:border-border-subtle lg:bg-surface lg:py-2.5 lg:text-text-primary"
+                                                : "border-border-subtle bg-surface py-2.5"
+                                        }`}
+                                    >
                                         <div className="flex min-w-0 flex-1 items-center gap-2">
                                             <button
                                                 type="button"
@@ -2649,62 +2656,80 @@ export default function TasksIndex() {
                                                     setMobileChatOpen(false)
                                                 }
                                                 aria-label="Kembali ke daftar tugas"
-                                                className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-text-primary transition hover:bg-surface-muted active:bg-surface-muted lg:hidden"
+                                                className={`-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition lg:hidden ${
+                                                    notApp
+                                                        ? "text-white hover:bg-white/15 active:bg-white/20"
+                                                        : "text-text-primary hover:bg-surface-muted active:bg-surface-muted"
+                                                }`}
                                             >
                                                 <ArrowLeft className="h-5 w-5" />
                                             </button>
 
-                                            <RolePersonAvatar
-                                                variant={
-                                                    activeTask.room_kind ===
-                                                    "direct"
-                                                        ? activeTask.peer_role_label ===
-                                                          "Owner"
-                                                            ? "owner"
-                                                            : "karyawan"
-                                                        : activeTask.room_kind ===
-                                                                "group" ||
-                                                            activeTask.is_group ||
-                                                            activeTask.is_system_room
-                                                          ? "team"
-                                                          : isOwner
-                                                            ? activeTask.assigned_to ===
-                                                                  null &&
-                                                              !activeTask.is_private
-                                                                ? "team"
+                                            {activeTask.is_assistant_room ? (
+                                                <AssistantAvatar
+                                                    size={36}
+                                                    shape="circle"
+                                                    className="shadow-2xs ring-1 ring-white/25 lg:ring-navy/15"
+                                                />
+                                            ) : (
+                                                <RolePersonAvatar
+                                                    variant={
+                                                        activeTask.room_kind ===
+                                                        "direct"
+                                                            ? activeTask.peer_role_label ===
+                                                              "Owner"
+                                                                ? "owner"
                                                                 : "karyawan"
-                                                            : "owner"
-                                                }
-                                                avatarUrl={
-                                                    activeTask.room_kind ===
-                                                    "direct"
-                                                        ? activeTask.peer_avatar_url
-                                                        : activeTask.room_kind ===
-                                                                "group" ||
-                                                            activeTask.is_group
-                                                          ? null
-                                                          : isOwner
-                                                            ? activeTask.assignee_avatar_url
-                                                            : activeTask.creator_avatar_url
-                                                }
-                                                preset={
-                                                    activeTask.room_kind ===
-                                                    "direct"
-                                                        ? activeTask.peer_avatar_preset
-                                                        : activeTask.room_kind ===
-                                                                "group" ||
-                                                            activeTask.is_group
-                                                          ? null
-                                                          : isOwner
-                                                            ? activeTask.assignee_avatar_preset
-                                                            : activeTask.creator_avatar_preset
-                                                }
-                                                size="md"
-                                            />
+                                                            : activeTask.room_kind ===
+                                                                    "group" ||
+                                                                activeTask.is_group ||
+                                                                activeTask.is_system_room
+                                                              ? "team"
+                                                              : isOwner
+                                                                ? activeTask.assigned_to ===
+                                                                      null &&
+                                                                  !activeTask.is_private
+                                                                    ? "team"
+                                                                    : "karyawan"
+                                                                : "owner"
+                                                    }
+                                                    avatarUrl={
+                                                        activeTask.room_kind ===
+                                                        "direct"
+                                                            ? activeTask.peer_avatar_url
+                                                            : activeTask.room_kind ===
+                                                                    "group" ||
+                                                                activeTask.is_group
+                                                              ? null
+                                                              : isOwner
+                                                                ? activeTask.assignee_avatar_url
+                                                                : activeTask.creator_avatar_url
+                                                    }
+                                                    preset={
+                                                        activeTask.room_kind ===
+                                                        "direct"
+                                                            ? activeTask.peer_avatar_preset
+                                                            : activeTask.room_kind ===
+                                                                    "group" ||
+                                                                activeTask.is_group
+                                                              ? null
+                                                              : isOwner
+                                                                ? activeTask.assignee_avatar_preset
+                                                                : activeTask.creator_avatar_preset
+                                                    }
+                                                    size="md"
+                                                />
+                                            )}
 
                                             <div className="min-w-0 flex-1">
                                                 <div className="flex min-w-0 items-center gap-1.5">
-                                                    <h2 className="truncate text-sm font-semibold text-text-primary">
+                                                    <h2
+                                                        className={`truncate text-sm font-semibold ${
+                                                            notApp
+                                                                ? "text-white lg:text-text-primary"
+                                                                : "text-text-primary"
+                                                        }`}
+                                                    >
                                                         {activeTask.room_kind ===
                                                         "direct"
                                                             ? (activeTask.peer_name ??
@@ -2720,38 +2745,50 @@ export default function TasksIndex() {
                                                                 ? "border-indigo-200 bg-indigo-50 text-navy"
                                                                 : activeTask.room_kind ===
                                                                     "direct"
-                                                                  ? "border-teal-200 bg-teal-50 text-teal-800"
+                                                                  ? "border-slate-200 bg-slate-100 text-slate-700"
                                                                   : statusPillClass(
                                                                         activeTask.status,
                                                                     )
                                                         }`}
                                                     >
-                                                        {activeTask.room_kind ===
-                                                        "direct"
-                                                            ? "Personal"
-                                                            : activeTask.status_label}
+                                                        {activeTask.is_system_room
+                                                            ? "Semua Tim"
+                                                            : activeTask.room_kind ===
+                                                                "direct"
+                                                              ? "Personal"
+                                                              : activeTask.status_label}
                                                     </span>
                                                 </div>
-                                                <p className="flex min-w-0 items-center gap-1 truncate text-[11px] text-text-muted">
+                                                <p
+                                                    className={`flex min-w-0 items-center gap-1 truncate text-[11px] ${
+                                                        notApp
+                                                            ? "text-white/75 lg:text-text-muted"
+                                                            : "text-text-muted"
+                                                    }`}
+                                                >
                                                     <span
                                                         className={`shrink-0 rounded border px-1 py-px font-semibold whitespace-nowrap sm:hidden ${
-                                                            activeTask.is_system_room ||
-                                                            activeTask.room_kind ===
-                                                                "group" ||
-                                                            activeTask.is_group
-                                                                ? "border-indigo-200 bg-indigo-50 text-navy"
-                                                                : activeTask.room_kind ===
-                                                                    "direct"
-                                                                  ? "border-teal-200 bg-teal-50 text-teal-800"
-                                                                  : statusPillClass(
-                                                                        activeTask.status,
-                                                                    )
+                                                            notApp
+                                                                ? "border-white/25 bg-white/15 text-white"
+                                                                : activeTask.is_system_room ||
+                                                                    activeTask.room_kind ===
+                                                                        "group" ||
+                                                                    activeTask.is_group
+                                                                  ? "border-indigo-200 bg-indigo-50 text-navy"
+                                                                  : activeTask.room_kind ===
+                                                                      "direct"
+                                                                    ? "border-slate-200 bg-slate-100 text-slate-700"
+                                                                    : statusPillClass(
+                                                                          activeTask.status,
+                                                                      )
                                                         }`}
                                                     >
-                                                        {activeTask.room_kind ===
-                                                        "direct"
-                                                            ? "Personal"
-                                                            : activeTask.status_label}
+                                                        {activeTask.is_system_room
+                                                            ? "Semua Tim"
+                                                            : activeTask.room_kind ===
+                                                                "direct"
+                                                              ? "Personal"
+                                                              : activeTask.status_label}
                                                     </span>
                                                     {activeTask.is_private &&
                                                         activeTask.room_kind !==
@@ -2769,7 +2806,7 @@ export default function TasksIndex() {
                                                         )}
                                                     <span className="truncate">
                                                         {activeTask.is_system_room
-                                                            ? `Owner, Admin & Karyawan · Pesan bisa dihapus pengirimnya & bisa dijadikan NOT`
+                                                            ? "Owner, Admin & seluruh Karyawan"
                                                             : activeTask.room_kind ===
                                                                 "direct"
                                                               ? (activeTask.peer_role_label ??
@@ -2804,7 +2841,7 @@ export default function TasksIndex() {
                                                             activeTask.source_path
                                                         }
                                                         title={`Buka halaman ${activeTask.source_label}`}
-                                                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2 text-[11px] font-semibold text-teal-800 hover:bg-teal-100"
+                                                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 text-[11px] font-semibold text-navy hover:bg-indigo-100"
                                                     >
                                                         <MapPin className="h-3.5 w-3.5" />
                                                         <span className="hidden xl:inline">
@@ -2824,7 +2861,11 @@ export default function TasksIndex() {
                                                         liveClockWib ||
                                                         "Sinkronisasi real-time WIB aktif"
                                                     }
-                                                    className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-emerald-200/80 bg-emerald-50 text-[11px] font-semibold text-emerald-800 sm:h-8 sm:w-auto sm:gap-1.5 sm:rounded-lg sm:px-2.5"
+                                                    className={`inline-flex h-7 w-7 items-center justify-center rounded-full border text-[11px] font-semibold sm:h-8 sm:w-auto sm:gap-1.5 sm:rounded-lg sm:px-2.5 ${
+                                                        notApp
+                                                            ? "border-white/20 bg-white/12 text-white lg:border-emerald-200/80 lg:bg-emerald-50 lg:text-emerald-800"
+                                                            : "border-emerald-200/80 bg-emerald-50 text-emerald-800"
+                                                    }`}
                                                 >
                                                     <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
                                                     <span className="hidden sm:inline">
@@ -2833,7 +2874,7 @@ export default function TasksIndex() {
                                                 </span>
                                             ) : !isOwner &&
                                               !activeTask.can_act ? (
-                                                <span className="inline-flex h-8 items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 text-[11px] font-semibold text-teal-800">
+                                                <span className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 px-2.5 text-[11px] font-semibold text-slate-700">
                                                     <MessageCircle className="h-3.5 w-3.5" />
                                                     Diskusi Tim
                                                 </span>
@@ -2869,7 +2910,7 @@ export default function TasksIndex() {
                                                                         true,
                                                                     )
                                                                 }
-                                                                className="inline-flex h-8 items-center gap-1 rounded-lg bg-teal-700 px-2.5 text-[11px] font-semibold text-white hover:bg-teal-800"
+                                                                className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
                                                             >
                                                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                                                 {currentFile
@@ -2924,6 +2965,7 @@ export default function TasksIndex() {
                                             )}
 
                                             <TaskActionsMenu
+                                                darkOnMobile={notApp}
                                                 items={[
                                                     !activeTask.is_system_room &&
                                                         activeTask.can_schedule && {
@@ -3060,27 +3102,30 @@ export default function TasksIndex() {
                                                     el.clientHeight <
                                                 110;
                                         }}
-                                        className={`min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5 sm:p-4 ${
+                                        className={`min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#F5F7FA] p-3.5 sm:p-5 ${
                                             notApp ? "overflow-x-hidden" : ""
                                         }`}
-                                        style={{
-                                            backgroundImage:
-                                                "radial-gradient(#DFE3EC 1px, transparent 1px)",
-                                            backgroundSize: "18px 18px",
-                                        }}
                                     >
                                         {activeTask.room_kind === "direct" ? (
                                             <div className="flex justify-center">
-                                                <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200/80 bg-surface/95 px-3 py-1 text-[11px] font-semibold text-teal-800 shadow-2xs">
-                                                    <Lock className="h-3 w-3" />
+                                                <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-surface px-3 py-1 text-[11px] font-semibold text-slate-700 shadow-2xs">
+                                                    <Lock className="h-3 w-3 text-navy" />
                                                     {activeTask.peer_name ??
                                                         activeTask.title}
+                                                </span>
+                                            </div>
+                                        ) : activeTask.is_system_room ? (
+                                            <div className="flex justify-center">
+                                                <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-surface px-3 py-1 text-[11px] font-semibold text-navy shadow-2xs">
+                                                    <Users className="h-3 w-3" />
+                                                    Grup Semua Tim · Owner, Admin
+                                                    &amp; Karyawan
                                                 </span>
                                             </div>
                                         ) : activeTask.room_kind ===
                                               "group" || activeTask.is_group ? (
                                             <div className="flex justify-center">
-                                                <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/80 bg-surface/95 px-3 py-1 text-[11px] font-semibold text-navy shadow-2xs">
+                                                <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-surface px-3 py-1 text-[11px] font-semibold text-navy shadow-2xs">
                                                     <Users className="h-3 w-3" />
                                                     Grup Tim ·{" "}
                                                     {activeTask.title} (
@@ -3300,6 +3345,58 @@ export default function TasksIndex() {
                                                     msg.message_type ===
                                                     "status_update"
                                                 ) {
+                                                    if (msg.is_bot) {
+                                                        return (
+                                                            <Fragment
+                                                                key={msg.id}
+                                                            >
+                                                                {
+                                                                    dateDividerNode
+                                                                }
+                                                                <div className="flex items-start gap-2.5">
+                                                                    <AssistantAvatar
+                                                                        size={36}
+                                                                        shape="circle"
+                                                                        className="mt-0.5 shadow-sm ring-1 ring-navy/15"
+                                                                    />
+                                                                    <div className="min-w-0 max-w-2xl flex-1 rounded-2xl rounded-tl-md border border-slate-200/90 bg-surface px-4 py-3 text-xs text-text-primary shadow-[0_1px_3px_rgba(9,16,58,0.04)]">
+                                                                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                                                                            <div className="flex items-center gap-2">
+                                                                                <span className="text-[13px] font-semibold tracking-tight text-navy">
+                                                                                    {
+                                                                                        msg.sender_name
+                                                                                    }
+                                                                                </span>
+                                                                                <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10.5px] font-medium text-navy ring-1 ring-inset ring-navy/10">
+                                                                                    {msg.sender_role_label ||
+                                                                                        "Otomatis"}
+                                                                                </span>
+                                                                            </div>
+                                                                            <span
+                                                                                title={
+                                                                                    msgFullWib
+                                                                                }
+                                                                                className="text-[11px] text-text-muted tabular-nums"
+                                                                            >
+                                                                                {msgClock
+                                                                                    ? `${msgClock} WIB`
+                                                                                    : ""}
+                                                                            </span>
+                                                                        </div>
+                                                                        <RichMessage
+                                                                            text={
+                                                                                msg.message
+                                                                            }
+                                                                            collapseAfter={
+                                                                                16
+                                                                            }
+                                                                            className="mt-2 text-left text-[12.5px] leading-relaxed text-text-primary"
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                            </Fragment>
+                                                        );
+                                                    }
                                                     return (
                                                         <Fragment key={msg.id}>
                                                             {dateDividerNode}
@@ -3423,7 +3520,9 @@ export default function TasksIndex() {
                                                                     )}
                                                                 </span>
                                                             )}
-                                                        {!msg.is_mine && (
+                                                        {!msg.is_mine &&
+                                                            activeTask.room_kind !==
+                                                                "direct" && (
                                                             <RolePersonAvatar
                                                                 variant={
                                                                     senderVariant
@@ -3788,11 +3887,84 @@ export default function TasksIndex() {
                                                                     className="mt-2 space-y-1.5 rounded-xl border border-amber-200 bg-amber-50 p-2 text-[11px] text-slate-900"
                                                                 >
                                                                     <p className="font-bold text-amber-950">
-                                                                        Masukkan
-                                                                        pesan
-                                                                        ini ke
-                                                                        NOT:
+                                                                        Jadikan NOT (masuk ke chat yang sudah ada):
                                                                     </p>
+                                                                    <div className="flex flex-wrap gap-1">
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                setPromoteRecipientIds(
+                                                                                    [],
+                                                                                )
+                                                                            }
+                                                                            className={`rounded-md border px-2 py-0.5 text-[10.5px] font-semibold ${
+                                                                                promoteRecipientIds.length ===
+                                                                                0
+                                                                                    ? "border-navy bg-navy text-white"
+                                                                                    : "border-amber-200 bg-white text-slate-700"
+                                                                            }`}
+                                                                        >
+                                                                            Semua Tim (Ruang ini)
+                                                                        </button>
+                                                                        {employees
+                                                                            .filter(
+                                                                                (
+                                                                                    emp,
+                                                                                ) =>
+                                                                                    emp.id !==
+                                                                                    auth
+                                                                                        ?.user
+                                                                                        ?.id,
+                                                                            )
+                                                                            .map(
+                                                                                (
+                                                                                    emp,
+                                                                                ) => {
+                                                                                    const on =
+                                                                                        promoteRecipientIds.includes(
+                                                                                            emp.id,
+                                                                                        );
+                                                                                    return (
+                                                                                        <button
+                                                                                            key={
+                                                                                                emp.id
+                                                                                            }
+                                                                                            type="button"
+                                                                                            onClick={() =>
+                                                                                                setPromoteRecipientIds(
+                                                                                                    (
+                                                                                                        prev,
+                                                                                                    ) =>
+                                                                                                        prev.includes(
+                                                                                                            emp.id,
+                                                                                                        )
+                                                                                                            ? prev.filter(
+                                                                                                                  (
+                                                                                                                      id,
+                                                                                                                  ) =>
+                                                                                                                      id !==
+                                                                                                                      emp.id,
+                                                                                                              )
+                                                                                                            : [
+                                                                                                                  ...prev,
+                                                                                                                  emp.id,
+                                                                                                              ],
+                                                                                                )
+                                                                                            }
+                                                                                            className={`rounded-md border px-2 py-0.5 text-[10.5px] font-semibold ${
+                                                                                                on
+                                                                                                    ? "border-navy bg-navy text-white"
+                                                                                                    : "border-amber-200 bg-white text-slate-700 hover:border-navy/50"
+                                                                                            }`}
+                                                                                        >
+                                                                                            {
+                                                                                                emp.name
+                                                                                            }
+                                                                                        </button>
+                                                                                    );
+                                                                                },
+                                                                            )}
+                                                                    </div>
                                                                     <div className="flex flex-wrap gap-1.5">
                                                                         <select
                                                                             value={
@@ -3870,22 +4042,29 @@ export default function TasksIndex() {
                                                                                             promoteCategory,
                                                                                         priority:
                                                                                             promotePriority,
+                                                                                        recipient_ids:
+                                                                                            promoteRecipientIds,
                                                                                     },
                                                                                     {
                                                                                         preserveScroll: true,
                                                                                         onSuccess:
-                                                                                            () =>
+                                                                                            () => {
                                                                                                 setPromoteMsgId(
                                                                                                     null,
-                                                                                                ),
+                                                                                                );
+                                                                                                setPromoteRecipientIds(
+                                                                                                    [],
+                                                                                                );
+                                                                                            },
                                                                                     },
                                                                                 )
                                                                             }
                                                                             className="rounded-lg bg-navy px-2.5 py-1 font-semibold text-white"
                                                                         >
-                                                                            Kirim
-                                                                            ke
-                                                                            NOT
+                                                                            {promoteRecipientIds.length >
+                                                                            0
+                                                                                ? `Kirim Japri (${promoteRecipientIds.length})`
+                                                                                : "Simpan NOT"}
                                                                         </button>
                                                                     </div>
                                                                 </div>
@@ -4012,21 +4191,6 @@ export default function TasksIndex() {
                                                                         null,
                                                                     )
                                                                 }
-                                                            />
-                                                        )}
-                                                        {msg.is_mine && (
-                                                            <RolePersonAvatar
-                                                                variant={
-                                                                    senderVariant
-                                                                }
-                                                                avatarUrl={
-                                                                    msg.sender_avatar_url
-                                                                }
-                                                                preset={
-                                                                    msg.sender_avatar_preset
-                                                                }
-                                                                size="sm"
-                                                                title={`Anda (${msg.sender_role_label})`}
                                                             />
                                                         )}
                                                     </div>
@@ -4373,40 +4537,14 @@ export default function TasksIndex() {
                                             </div>
                                         )}
 
-                                    {/* Composer: Kamera, File, Note, Teks, Kirim untuk semua Owner dan Karyawan */}
-                                    {activeTask.is_system_room && (
-                                        <div className="flex flex-wrap items-center gap-1.5 border-t border-indigo-200/70 bg-indigo-50/40 px-3 py-1.5 text-[11px]">
-                                            <span className="font-semibold text-navy">
-                                                Instruksi ke Bagian:
-                                            </span>
-                                            {(
-                                                [
-                                                    ["none", "Chat Biasa"],
-                                                    ["today", "+ Masuk NOT"],
-                                                ] as const
-                                            ).map(([val, lbl]) => (
-                                                <button
-                                                    key={val}
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setPermScope(val)
-                                                    }
-                                                    className={`rounded-lg border px-2 py-0.5 font-semibold transition ${
-                                                        (val === "none" &&
-                                                            permScope ===
-                                                                "none") ||
-                                                        (val !== "none" &&
-                                                            permScope !==
-                                                                "none")
-                                                            ? "border-navy bg-navy text-white"
-                                                            : "border-border-subtle bg-surface text-text-muted hover:text-text-primary"
-                                                    }`}
-                                                >
-                                                    {lbl}
-                                                </button>
-                                            ))}
-                                            {permScope !== "none" && (
-                                                <>
+                                    {/* Opsi routing ke NOT: muncul rapi hanya saat tombol NOT diaktifkan */}
+                                    {activeTask.is_system_room &&
+                                        permScope !== "none" && (
+                                            <div className="space-y-1.5 border-t border-indigo-200/70 bg-indigo-50/40 px-3 py-2 text-[11px]">
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <span className="font-semibold text-navy">
+                                                        NOT:
+                                                    </span>
                                                     <select
                                                         value={permCategory}
                                                         onChange={(e) =>
@@ -4427,7 +4565,6 @@ export default function TasksIndex() {
                                                                         cat.value
                                                                     }
                                                                 >
-                                                                    Masuk:{" "}
                                                                     {cat.label}
                                                                 </option>
                                                             ),
@@ -4456,17 +4593,105 @@ export default function TasksIndex() {
                                                             ? "Urgen"
                                                             : "Normal"}
                                                     </button>
-                                                </>
-                                            )}
-                                        </div>
-                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setPermScope(
+                                                                "none",
+                                                            );
+                                                            setPermRecipientIds(
+                                                                [],
+                                                            );
+                                                            setMarkAsDailyNote(
+                                                                (prev) => ({
+                                                                    ...prev,
+                                                                    [activeTask.id]:
+                                                                        false,
+                                                                }),
+                                                            );
+                                                        }}
+                                                        className="ml-auto inline-flex h-6 items-center gap-1 rounded-lg px-2 font-semibold text-text-muted hover:bg-surface hover:text-text-primary"
+                                                    >
+                                                        <X className="h-3 w-3" />
+                                                        Batal
+                                                    </button>
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-1">
+                                                    <span className="text-[10.5px] font-medium text-text-muted">
+                                                        Tujuan:
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setPermRecipientIds(
+                                                                [],
+                                                            )
+                                                        }
+                                                        className={`rounded-md border px-2 py-0.5 text-[10.5px] font-semibold transition ${
+                                                            permRecipientIds.length ===
+                                                            0
+                                                                ? "border-navy bg-navy text-white"
+                                                                : "border-border-subtle bg-surface text-text-muted hover:text-text-primary"
+                                                        }`}
+                                                    >
+                                                        Semua Tim (Grup ini)
+                                                    </button>
+                                                    {employees
+                                                        .filter(
+                                                            (emp) =>
+                                                                emp.id !==
+                                                                auth?.user?.id,
+                                                        )
+                                                        .map((emp) => {
+                                                            const picked =
+                                                                permRecipientIds.includes(
+                                                                    emp.id,
+                                                                );
+                                                            return (
+                                                                <button
+                                                                    key={emp.id}
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setPermRecipientIds(
+                                                                            (
+                                                                                prev,
+                                                                            ) =>
+                                                                                prev.includes(
+                                                                                    emp.id,
+                                                                                )
+                                                                                    ? prev.filter(
+                                                                                          (
+                                                                                              id,
+                                                                                          ) =>
+                                                                                              id !==
+                                                                                              emp.id,
+                                                                                      )
+                                                                                    : [
+                                                                                          ...prev,
+                                                                                          emp.id,
+                                                                                      ],
+                                                                        )
+                                                                    }
+                                                                    className={`rounded-md border px-2 py-0.5 text-[10.5px] font-semibold transition ${
+                                                                        picked
+                                                                            ? "border-navy bg-navy text-white"
+                                                                            : "border-border-subtle bg-surface text-text-muted hover:border-navy/40 hover:text-text-primary"
+                                                                    }`}
+                                                                >
+                                                                    {emp.name}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                </div>
+                                            </div>
+                                        )}
 
                                     <form
                                         onSubmit={sendChatMessage}
                                         className={
                                             notApp
                                                 ? "flex flex-row items-end gap-1.5 border-t border-border-subtle/80 bg-surface px-2.5 pt-2 pb-[max(env(safe-area-inset-bottom),0.55rem)] sm:gap-2 sm:p-3"
-                                                : "flex flex-col gap-2 border-t border-border-subtle bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3"
+                                                : "flex flex-col gap-2 border-t border-slate-200/90 bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3 lg:pr-18"
                                         }
                                     >
                                         <input
@@ -4499,8 +4724,8 @@ export default function TasksIndex() {
                                                 aria-label="Kamera Live"
                                                 className={
                                                     notApp
-                                                        ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-50 text-teal-700 transition active:scale-95 hover:bg-teal-100 sm:h-[38px] sm:w-auto sm:gap-1 sm:rounded-xl sm:border sm:border-teal-200 sm:px-2.5 sm:text-[11px] sm:font-semibold sm:text-teal-800"
-                                                        : "inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-teal-200 bg-teal-50/80 px-2.5 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 sm:h-[38px]"
+                                                        ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-muted/80 text-navy transition active:scale-95 hover:bg-indigo-50 sm:h-[38px] sm:w-auto sm:gap-1 sm:rounded-xl sm:border sm:border-border-subtle sm:bg-surface sm:px-2.5 sm:text-[11px] sm:font-semibold"
+                                                        : "inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
                                                 }
                                             >
                                                 <Camera className={notApp ? "h-[18px] w-[18px] sm:h-3.5 sm:w-3.5" : "h-3.5 w-3.5"} />
@@ -4717,20 +4942,12 @@ export default function TasksIndex() {
                                     onClick={() => switchMode(item.v)}
                                     aria-current={active ? "page" : undefined}
                                     className={`relative flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 transition active:scale-95 ${
-                                        active
-                                            ? isOwner
-                                                ? "text-navy"
-                                                : "text-teal-700"
-                                            : "text-text-muted"
+                                        active ? "text-navy" : "text-text-muted"
                                     }`}
                                 >
                                     <span
                                         className={`relative flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
-                                            active
-                                                ? isOwner
-                                                    ? "bg-indigo-100/90"
-                                                    : "bg-teal-100/90"
-                                                : ""
+                                            active ? "bg-indigo-100/90" : ""
                                         }`}
                                     >
                                         <Icon
@@ -4901,8 +5118,10 @@ type TaskMenuItem = {
 /** Menu titik tiga untuk aksi yang jarang dipakai, supaya kepala chat tetap rapi. */
 function TaskActionsMenu({
     items,
+    darkOnMobile = false,
 }: {
     items: Array<TaskMenuItem | false | null | undefined>;
+    darkOnMobile?: boolean;
 }) {
     const [open, setOpen] = useState(false);
     const boxRef = useRef<HTMLDivElement | null>(null);
@@ -4933,7 +5152,11 @@ function TaskActionsMenu({
                 aria-expanded={open}
                 aria-label="Aksi lain"
                 title="Aksi lain"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border-subtle bg-surface text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                    darkOnMobile
+                        ? "border-white/20 bg-white/10 text-white hover:bg-white/20 lg:border-border-subtle lg:bg-surface lg:text-text-muted lg:hover:bg-surface-muted lg:hover:text-text-primary"
+                        : "border-border-subtle bg-surface text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                }`}
             >
                 <MoreVertical className="h-4 w-4" />
             </button>
@@ -5027,9 +5250,6 @@ function CreateTaskModal({
     const modalFileRef = useRef<HTMLInputElement | null>(null);
     const [modalFileNotice, setModalFileNotice] = useState<string | null>(null);
 
-    const isPersonalSingle =
-        form.data.group_id === null && form.data.recipient_ids.length === 1;
-
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         if (
@@ -5041,7 +5261,7 @@ function CreateTaskModal({
         }
         form.transform((data) => ({
             ...data,
-            title: isPersonalSingle ? "" : data.title,
+            title: data.title,
             start_time: showOptions ? data.start_time : "",
             due_time: showOptions ? data.due_time : "",
             task_date: showOptions ? data.start_date : todayDate,
@@ -5405,25 +5625,23 @@ function CreateTaskModal({
 
                         {showOptions && (
                             <div className="mt-2.5 space-y-2.5 rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
-                                {!isPersonalSingle && (
-                                    <div>
-                                        <label className="mb-1 block text-[11px] font-semibold text-text-muted">
-                                            Judul singkat, boleh dikosongkan
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={form.data.title}
-                                            onChange={(e) =>
-                                                form.setData(
-                                                    "title",
-                                                    e.target.value,
-                                                )
-                                            }
-                                            placeholder="Otomatis dari baris pertama catatan"
-                                            className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs outline-none focus:border-navy"
-                                        />
-                                    </div>
-                                )}
+                                <div>
+                                    <label className="mb-1 block text-[11px] font-semibold text-text-muted">
+                                        Judul di dalam pesan (opsional — tidak membuat ruang chat baru)
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={form.data.title}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                "title",
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="Contoh: Cek stok gudang sore ini"
+                                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs outline-none focus:border-navy"
+                                    />
+                                </div>
                                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                                     <div>
                                         <label className="mb-1 block text-[11px] font-semibold text-text-muted">

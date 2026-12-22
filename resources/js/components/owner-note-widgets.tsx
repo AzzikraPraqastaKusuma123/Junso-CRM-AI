@@ -664,8 +664,8 @@ export function OwnerQuickNoteModal({
         name: string;
         pct: number;
     } | null>(null);
-    /** NOT sudah dibuat tetapi sebagian file belum terkirim. Kirim lagi meneruskan ke NOT ini. */
-    const [pendingTaskId, setPendingTaskId] = useState<number | null>(null);
+    /** NOT sudah dibuat tetapi sebagian file belum terkirim. Kirim lagi meneruskan ke ruang NOT ini. */
+    const [pendingTaskIds, setPendingTaskIds] = useState<number[]>([]);
     const cancelledRef = useRef(false);
     const cancelRef = useRef<(() => void) | null>(null);
 
@@ -699,7 +699,7 @@ export function OwnerQuickNoteModal({
 
     useEffect(() => {
         if (!open) {
-            setPendingTaskId(null);
+            setPendingTaskIds([]);
             setSendError(null);
             setDragOver(false);
             return;
@@ -735,7 +735,7 @@ export function OwnerQuickNoteModal({
 
     const finishSend = () => {
         setSending(null);
-        setPendingTaskId(null);
+        setPendingTaskIds([]);
         setSendError(null);
         setFileNotice(null);
         form.reset("title", "description", "attachments", "group_id");
@@ -792,8 +792,8 @@ export function OwnerQuickNoteModal({
             );
         });
 
-    /** Kirim sisa file satu per satu ke NOT yang sama. Berhenti di file yang gagal. */
-    const runQueue = async (taskId: number, files: File[], done: number) => {
+    /** Kirim sisa file satu per satu ke ruang NOT tujuan (termasuk multi-japri). Berhenti di file yang gagal. */
+    const runQueue = async (taskIds: number[], files: File[], done: number) => {
         const total = done + files.length;
         for (let i = 0; i < files.length; i++) {
             if (cancelledRef.current) {
@@ -805,11 +805,21 @@ export function OwnerQuickNoteModal({
                 name: files[i].name,
                 pct: 0,
             });
-            const problem = await uploadOne(taskId, files[i]);
+            let problem: string | null = null;
+            for (const tid of taskIds) {
+                if (cancelledRef.current) {
+                    problem = "cancel";
+                    break;
+                }
+                problem = await uploadOne(tid, files[i]);
+                if (problem !== null) {
+                    break;
+                }
+            }
             if (problem !== null || cancelledRef.current) {
                 const left = files.slice(i);
                 setSending(null);
-                setPendingTaskId(taskId);
+                setPendingTaskIds(taskIds);
                 form.setData("attachments", left);
                 setSendError(
                     problem === "cancel" || problem === null
@@ -832,12 +842,12 @@ export function OwnerQuickNoteModal({
         setSendError(null);
 
         // NOT sudah dibuat sebelumnya, tinggal lanjutkan file yang tersisa.
-        if (pendingTaskId !== null) {
+        if (pendingTaskIds.length > 0) {
             if (files.length === 0) {
                 finishSend();
                 return;
             }
-            void runQueue(pendingTaskId, files, 0);
+            void runQueue(pendingTaskIds, files, 0);
             return;
         }
 
@@ -848,12 +858,10 @@ export function OwnerQuickNoteModal({
         ) {
             return;
         }
-        const isPersonalSingle =
-            form.data.group_id === null && form.data.recipient_ids.length === 1;
         const [first, ...rest] = files;
         form.transform((data) => ({
             ...data,
-            title: isPersonalSingle ? "" : data.title,
+            title: data.title,
             due_time: showOptions ? data.due_time : "",
             attachments: first ? [first] : [],
         }));
@@ -880,12 +888,20 @@ export function OwnerQuickNoteModal({
             onSuccess: (page) => {
                 const flash = (
                     page.props as {
-                        flash?: { created_task_id?: number | null };
+                        flash?: {
+                            created_task_id?: number | null;
+                            created_task_ids?: number[] | null;
+                        };
                     }
                 ).flash;
-                const taskId = flash?.created_task_id ?? null;
-                if (rest.length > 0 && taskId) {
-                    void runQueue(taskId, rest, 1);
+                const taskIds =
+                    flash?.created_task_ids && flash.created_task_ids.length > 0
+                        ? flash.created_task_ids
+                        : flash?.created_task_id
+                          ? [flash.created_task_id]
+                          : [];
+                if (rest.length > 0 && taskIds.length > 0) {
+                    void runQueue(taskIds, rest, 1);
                     return;
                 }
                 finishSend();
@@ -1014,10 +1030,10 @@ export function OwnerQuickNoteModal({
                     }}
                     className="mt-4 space-y-3.5"
                 >
-                    {pendingTaskId !== null && (
+                    {pendingTaskIds.length > 0 && (
                         <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900">
                             NOT sudah terkirim. File yang tersisa akan masuk ke
-                            NOT yang sama.
+                            ruang NOT yang sama.
                         </p>
                     )}
                     <RecipientPicker
@@ -1097,7 +1113,7 @@ export function OwnerQuickNoteModal({
                         {canPin &&
                             form.data.group_id === null &&
                             form.data.recipient_ids.length > 0 && (
-                            <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 px-2.5 py-1 text-[11px] font-semibold text-teal-900">
+                            <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2.5 py-1 text-[11px] font-semibold text-navy">
                                 <input
                                     type="checkbox"
                                     checked={form.data.is_pinned_note}
@@ -1107,7 +1123,7 @@ export function OwnerQuickNoteModal({
                                             e.target.checked,
                                         )
                                     }
-                                    className="h-3.5 w-3.5 accent-teal-700"
+                                    className="h-3.5 w-3.5 accent-navy"
                                 />
                                 Tempel di layar staf
                             </label>
@@ -1129,7 +1145,7 @@ export function OwnerQuickNoteModal({
                             <button
                                 type="button"
                                 onClick={() => setCameraOpen(true)}
-                                className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-text-primary hover:border-navy hover:text-navy"
                             >
                                 <Camera className="h-3.5 w-3.5" />
                                 Kamera Live
@@ -1354,7 +1370,7 @@ export function OwnerQuickNoteModal({
                                 disabled={
                                     form.processing ||
                                     sending !== null ||
-                                    (pendingTaskId === null &&
+                                    (pendingTaskIds.length === 0 &&
                                         !form.data.description.trim() &&
                                         !form.data.title.trim() &&
                                         form.data.attachments.length === 0)
@@ -1362,7 +1378,7 @@ export function OwnerQuickNoteModal({
                                 className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                             >
                                 <Send className="h-3.5 w-3.5" />
-                                {pendingTaskId !== null
+                                {pendingTaskIds.length > 0
                                     ? "Kirim sisa file"
                                     : "Kirim Note"}
                             </button>

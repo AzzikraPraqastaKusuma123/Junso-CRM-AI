@@ -15,20 +15,22 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isNotAppMode } from "@/lib/not-app-mode";
 
-type Platform = "instagram" | "facebook" | "tiktok";
+type Platform = "instagram" | "facebook" | "tiktok" | "threads";
 
-const PLATFORMS: Platform[] = ["instagram", "facebook", "tiktok"];
+const PLATFORMS: Platform[] = ["instagram", "facebook", "tiktok", "threads"];
 
 const PLATFORM_LABEL: Record<Platform, string> = {
     instagram: "Instagram",
     facebook: "Facebook",
     tiktok: "TikTok",
+    threads: "Threads",
 };
 
 const PLATFORM_DOT: Record<Platform, string> = {
     instagram: "bg-pink-500",
     facebook: "bg-blue-600",
     tiktok: "bg-slate-900",
+    threads: "bg-neutral-700",
 };
 
 const STATUS_STYLE: Record<string, string> = {
@@ -165,6 +167,7 @@ const PLATFORM_SHORT: Record<Platform, string> = {
     instagram: "IG",
     facebook: "FB",
     tiktok: "TT",
+    threads: "TH",
 };
 
 const inputCls =
@@ -459,6 +462,9 @@ function SocialSchedulePanelContent({
         tiktok: data.posts.filter(
             (p) => p.platform === "tiktok" && ACTIVE.includes(p.status),
         ).length,
+        threads: data.posts.filter(
+            (p) => p.platform === "threads" && ACTIVE.includes(p.status),
+        ).length,
     };
     const anyReady = PLATFORMS.some((p) => data.connections[p].ready);
     const hasAnyActive = PLATFORMS.some((p) => activeCountByPlatform[p] > 0);
@@ -705,7 +711,7 @@ function ConnectionStatus({
     connections: SocialPayload["connections"];
 }) {
     const missing = PLATFORMS.filter((p) => !connections[p].ready);
-    const metaMissing = missing.filter((p) => p !== "tiktok");
+    const metaMissing = missing.filter((p) => p === "instagram" || p === "facebook");
 
     return (
         <div className="space-y-1.5">
@@ -743,6 +749,9 @@ function ConnectionStatus({
                             : ""}
                         {missing.includes("tiktok")
                             ? `${metaMissing.length > 0 ? "," : ""} bagian TikTok dengan mencentang izin posting video otomatis lalu menyambungkan ulang akun TikTok`
+                            : ""}
+                        {missing.includes("threads")
+                            ? `${metaMissing.length > 0 || missing.includes("tiktok") ? "," : ""} dan Threads lewat tombol Sambungkan Threads di menu Jadwal AI`
                             : ""}
                         .
                     </p>
@@ -981,6 +990,7 @@ function ScheduleForm({
             instagram: emptyDraft(caption, initialDate, plannerTime),
             facebook: emptyDraft(caption, initialDate, plannerTime),
             tiktok: emptyDraft(caption, initialDate, plannerTime),
+            threads: emptyDraft(caption, initialDate, plannerTime),
         };
         if (editing) {
             d[editing.platform] = {
@@ -1453,7 +1463,7 @@ function ScheduleForm({
 
             {selected.length > 0 && (
                 <div className="space-y-0.5 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] text-indigo-900">
-                    {selected.some((p) => p !== "tiktok") && (
+                    {selected.some((p) => p === "instagram" || p === "facebook") && (
                         <>
                             <p>
                                 <b>Aturan Meta API:</b> Instagram disiapkan{" "}
@@ -1476,6 +1486,13 @@ function ScheduleForm({
                                 Reels/24 jam).
                             </p>
                         </>
+                    )}
+                    {selected.includes("threads") && (
+                        <p>
+                            <b>Aturan Threads API:</b> caption maksimal{" "}
+                            {data.limits.caption_max.threads ?? 500} karakter, batas{" "}
+                            {data.limits.daily_limit.threads ?? 250} posting/24 jam.
+                        </p>
                     )}
                     {selected.includes("tiktok") && (
                         <p>

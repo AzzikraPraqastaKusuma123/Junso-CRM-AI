@@ -12,6 +12,7 @@ import type { TaskPriorityCode, TaskStatusCode } from "@/types";
 export type TaskMessageRow = {
     id: number;
     user_id: number;
+    is_bot?: boolean;
     sender_name: string;
     sender_role: string;
     sender_role_label: string;
@@ -69,6 +70,7 @@ export type TaskRow = {
     is_pinned_note: boolean;
     source_path: string | null;
     source_label: string | null;
+    is_assistant_room?: boolean;
     creator_name: string;
     creator_role_label: string;
     creator_avatar_url?: string | null;

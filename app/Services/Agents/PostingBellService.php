@@ -104,6 +104,21 @@ class PostingBellService
         }
     }
 
+    /** Lonceng ke Owner dan karyawan berizin bahwa karyawan mengunggah konten yang menunggu persetujuan. */
+    public function uploadSubmitted(int $planId, User $uploader, string $title, int $platforms): void
+    {
+        if (! $this->mark('upload', $planId, 'diajukan')) {
+            return;
+        }
+        $message = "{$uploader->name} mengunggah konten untuk {$platforms} platform: {$title}. Periksa dan setujui di Upload Konten.";
+        $this->activity->record(null, self::MODULE, $message, null, '/tasks?mode=upload', null, UserRole::Owner, 'posting.upload_submitted');
+        foreach ($this->editors() as $user) {
+            if ($user->id !== $uploader->id) {
+                $this->activity->record(null, self::MODULE, $message, null, '/tasks?mode=upload', $user, null, 'posting.upload_submitted');
+            }
+        }
+    }
+
     private function postMessage(string $event, string $platform, string $title, mixed $at, ?string $error, ?string $format): string
     {
         $what = $format ? "{$format} \"{$title}\"" : $title;

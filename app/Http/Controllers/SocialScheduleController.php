@@ -14,6 +14,7 @@ use App\Services\Social\InstagramPublisher;
 use App\Services\Social\MetaConnectionService;
 use App\Services\Social\PostingTimeAdvisor;
 use App\Services\Social\SocialPublishService;
+use App\Services\Social\ThreadsConnectionService;
 use App\Services\Social\ThreadsPublisher;
 use App\Services\Social\TikTokPublisher;
 use App\Services\TikTokContentService;
@@ -152,6 +153,10 @@ class SocialScheduleController extends Controller
                     'ready' => $tiktokContent->canPublish(),
                     'account' => $tiktokStatus['display_name'] ?? null,
                 ],
+                SocialPost::THREADS => [
+                    'ready' => app(ThreadsConnectionService::class)->isConnected(),
+                    'account' => app(ThreadsConnectionService::class)->status()['username'] ?? null,
+                ],
             ],
             'publish_enabled_here' => SocialPublishService::enabledHere(),
             'limits' => [
@@ -173,6 +178,7 @@ class SocialScheduleController extends Controller
                     SocialPost::INSTAGRAM => InstagramPublisher::DAILY_LIMIT,
                     SocialPost::FACEBOOK => FacebookPublisher::DAILY_LIMIT,
                     SocialPost::TIKTOK => TikTokPublisher::DAILY_LIMIT,
+                    SocialPost::THREADS => ThreadsPublisher::DAILY_LIMIT,
                 ],
                 'caption_max' => self::CAPTION_MAX,
             ],

@@ -15,11 +15,12 @@ class NotGroupsCommand extends Command
 {
     protected $signature = 'crm:not-groups
         {--report : Kirim laporan Maintenance IT harian}
-        {--daily : Kirim Laporan Harian Junso}
+        {--daily : Kirim Laporan Harian Junso (pagi 08.00 WIB)}
+        {--evening : Kirim rekap aktivitas harian sore (18.00 WIB) ke Laporan Harian Junso}
         {--weekly : Kirim laporan Maintenance IT mingguan}
         {--force : Kirim walau sudah terkirim pada periode ini}';
 
-    protected $description = 'Kelola grup NOT otomatis: laporan harian, konten dan LIVE, video konten baru, dan Maintenance IT';
+    protected $description = 'Kelola grup NOT otomatis: Bot Harian (LIVE, konten, aktivitas), laporan harian, video konten baru, dan Maintenance IT';
 
     public function handle(NotGroupService $groups, NotReportService $reports): int
     {
@@ -36,6 +37,11 @@ class NotGroupsCommand extends Command
 
             return self::SUCCESS;
         }
+        if ($this->option('evening')) {
+            $this->info($reports->sendEvening($force) ? 'Rekap aktivitas sore Laporan Harian Junso terkirim.' : 'Rekap aktivitas sore sudah terkirim hari ini atau grup belum ada.');
+
+            return self::SUCCESS;
+        }
         if ($this->option('weekly')) {
             $this->info($reports->sendWeeklyIt($force) ? 'Laporan IT mingguan terkirim.' : 'Laporan IT mingguan sudah terkirim minggu ini atau grup belum ada.');
 
@@ -44,6 +50,7 @@ class NotGroupsCommand extends Command
 
         $this->info('Video masuk Content Planner: '.$groups->importVideos());
         $this->info('Kabar konten dan LIVE terkirim: '.$reports->contentFeed());
+        $this->info('Bot Harian (LIVE, konten & aktivitas) terkirim: '.$reports->dailyLiveFeed());
 
         return self::SUCCESS;
     }

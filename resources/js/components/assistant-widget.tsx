@@ -676,7 +676,12 @@ export function AssistantWidget({
                     onClick={() => setOpen(true)}
                     aria-label="Buka asisten"
                     title="Asisten Junso · Ctrl + J"
-                    className={`group fixed right-3.5 ${currentUrl.startsWith("/tasks") || currentUrl.startsWith("/update-tim") ? "bottom-[11.5rem] md:bottom-24" : "bottom-[5.25rem] md:bottom-6"} z-40 inline-flex h-[54px] w-[54px] items-center justify-center rounded-full bg-gradient-to-br from-[#1b2d7a] via-[#101c55] to-[#070d2e] p-[3px] text-white shadow-[0_12px_30px_-6px_rgb(9_16_58/0.55),0_0_0_1px_rgba(255,255,255,0.22)] transition-all duration-200 hover:-translate-y-1 hover:scale-[1.03] hover:shadow-[0_18px_36px_-6px_rgb(9_16_58/0.65),0_0_0_2px_rgba(245,184,65,0.55)] active:scale-95 md:right-6 md:h-[58px] md:w-[58px]`}
+                    className={`group fixed z-40 inline-flex items-center justify-center rounded-full bg-gradient-to-br from-[#1b2d7a] via-[#101c55] to-[#070d2e] p-[3px] text-white shadow-[0_12px_30px_-6px_rgb(9_16_58/0.55),0_0_0_1px_rgba(255,255,255,0.22)] transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.03] hover:shadow-[0_18px_36px_-6px_rgb(9_16_58/0.65),0_0_0_2px_rgba(245,184,65,0.55)] active:scale-95 ${
+                        currentUrl.startsWith("/tasks") ||
+                        currentUrl.startsWith("/update-tim")
+                            ? "right-3.5 bottom-[11.5rem] h-[48px] w-[48px] md:right-4 md:bottom-4 md:h-11 md:w-11"
+                            : "right-3.5 bottom-[5.25rem] h-[54px] w-[54px] md:right-6 md:bottom-6 md:h-[58px] md:w-[58px]"
+                    }`}
                 >
                     <span className="relative flex h-full w-full items-center justify-center rounded-full ring-1 ring-white/25">
                         <AssistantAvatar

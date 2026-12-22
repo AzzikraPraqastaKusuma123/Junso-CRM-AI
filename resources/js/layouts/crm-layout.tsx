@@ -500,9 +500,9 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             items: [
                 { label: "Analisis Marketplace", shortLabel: "Marketplace", href: "/agen/marketplace", icon: TrendingUp },
                 { label: "Operasional dan Affiliate", shortLabel: "Operasional", href: "/agen/operasional", icon: Handshake },
-                { label: "QC Pesanan dan Komplain", shortLabel: "QC", href: "/agen/qc", icon: PackageCheck, sub: true },
+                { label: "QC & Komplain", shortLabel: "QC", href: "/agen/qc", icon: PackageCheck },
                 { label: "Asisten Konten", shortLabel: "Konten", href: "/agen/konten", icon: PenSquare },
-                { label: "Jadwal AI", shortLabel: "Jadwal", href: "/agen/jadwal", icon: CalendarClock, sub: true },
+                { label: "Jadwal AI", shortLabel: "Jadwal", href: "/agen/jadwal", icon: CalendarClock },
             ],
         };
         const webChat: NavItem = {
@@ -823,17 +823,23 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 onClick={() => setMobileOpen(false)}
                 aria-current={active ? "page" : undefined}
                 title={item.label}
-                className={`group relative flex h-8.5 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors duration-150 ${item.sub ? "ml-5 text-[12.5px]" : ""} rail:mx-auto rail:h-9 rail:w-9 rail:justify-center rail:px-0 ${
+                className={`group relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-all duration-150 rail:mx-auto rail:h-9 rail:w-9 rail:justify-center rail:px-0 ${
                     active
-                        ? "bg-white/[0.10] font-medium text-white ring-1 ring-inset ring-white/[0.08]"
-                        : "text-slate-400 hover:bg-white/[0.05] hover:text-slate-100"
+                        ? "bg-white/[0.11] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ring-1 ring-inset ring-white/[0.10]"
+                        : "text-slate-300/85 hover:bg-white/[0.06] hover:text-white"
                 }`}
             >
+                {active && (
+                    <span
+                        aria-hidden="true"
+                        className="absolute top-2 bottom-2 left-0 w-[2.5px] rounded-r-full bg-amber-400 rail:hidden"
+                    />
+                )}
                 <Icon
                     className={`h-4 w-4 shrink-0 transition-colors ${
                         active
                             ? "text-white"
-                            : "text-slate-500 group-hover:text-slate-200"
+                            : "text-slate-400 group-hover:text-slate-100"
                     }`}
                 />
                 <span className="flex-1 truncate rail:sr-only">
@@ -863,11 +869,11 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             data-sidebar={mode}
             className="flex h-full flex-col border-r border-slate-800/80 bg-[#0B1120] text-slate-100"
         >
-            <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-3.5 rail:gap-1 rail:px-2">
+            <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-3 rail:gap-1 rail:px-2">
                 <Link
                     href={homePath}
                     onClick={() => setMobileOpen(false)}
-                    className="flex min-w-0 items-center gap-2.5"
+                    className="flex min-w-0 items-center gap-2.5 px-1"
                     title="JUNSO"
                 >
                     <img
@@ -947,7 +953,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
 
             <nav
                 aria-label="Menu utama"
-                className="no-scrollbar flex-1 overflow-y-auto px-2.5 py-3 rail:px-2"
+                className="no-scrollbar flex-1 overflow-y-auto px-3 py-3 rail:px-2"
             >
                 {groups.map((group, i) => {
                     const title = group.title;
@@ -977,7 +983,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                     type="button"
                                     onClick={() => toggleGroup(title)}
                                     aria-expanded={!isClosed}
-                                    className="mb-1.5 flex w-full items-center gap-1.5 rounded-md px-2.5 py-0.5 text-left text-[11px] font-medium tracking-[0.02em] text-slate-500 transition-colors hover:text-slate-300 rail:sr-only"
+                                    className="mb-1.5 flex w-full items-center gap-1.5 rounded-md px-2.5 py-1 text-left text-[10.5px] font-semibold tracking-[0.06em] text-slate-400/80 uppercase transition-colors hover:text-slate-200 rail:sr-only"
                                 >
                                     <span className="flex-1 truncate">
                                         {title}
@@ -1002,7 +1008,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 })}
             </nav>
 
-            <div className="relative shrink-0 border-t border-white/[0.06] p-2.5">
+            <div className="relative shrink-0 border-t border-white/[0.06] px-3 py-2.5 rail:px-2">
                 {userMenuOpen && (
                     <>
                         <button
@@ -1069,7 +1075,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     aria-haspopup="menu"
                     aria-expanded={userMenuOpen}
                     title={user?.name ?? "Akun"}
-                    className="flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors hover:bg-white/[0.06] rail:justify-center"
+                    className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/[0.06] rail:justify-center rail:px-0"
                 >
                     <RolePersonAvatar
                         variant={role === "owner" ? "owner" : "karyawan"}
@@ -1091,8 +1097,16 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
         </div>
     );
 
+    const isNotWorkspace = url.startsWith("/tasks");
+
     return (
-        <div className="flex min-h-screen overflow-x-clip bg-surface-muted text-text-primary">
+        <div
+            className={`flex overflow-x-clip bg-surface-muted text-text-primary ${
+                isNotWorkspace
+                    ? "min-h-screen md:h-dvh md:overflow-hidden"
+                    : "min-h-screen"
+            }`}
+        >
             {tabletExpanded && (
                 <div
                     aria-hidden
@@ -1137,7 +1151,11 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 </div>
             )}
 
-            <div className="flex min-w-0 flex-1 flex-col">
+            <div
+                className={`flex min-w-0 flex-1 flex-col ${
+                    isNotWorkspace ? "md:h-dvh md:overflow-hidden" : ""
+                }`}
+            >
                 <header className="sticky top-0 z-40 border-b border-border-subtle/80 bg-surface/90 shadow-[0_1px_2px_rgb(9_16_58/0.03)] backdrop-blur-xl">
                     <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5 lg:px-6">
                         <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
@@ -1739,7 +1757,13 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     );
                 })()}
 
-                <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 pt-3 pb-24 sm:px-5 sm:pt-4 md:px-6 md:pt-5 md:pb-10 lg:px-8 lg:pt-6">
+                <main
+                    className={
+                        isNotWorkspace
+                            ? "mx-auto flex w-full max-w-[1600px] flex-1 flex-col px-2.5 pt-2 pb-20 sm:px-4 sm:pt-2.5 md:min-h-0 md:overflow-hidden md:px-4 md:py-3 lg:px-5 lg:py-3"
+                            : "mx-auto w-full max-w-[1440px] flex-1 px-3 pt-3 pb-24 sm:px-5 sm:pt-4 md:px-6 md:pt-5 md:pb-10 lg:px-8 lg:pt-6"
+                    }
+                >
                     {apiStatus &&
                         !apiStatus.all_connected &&
                         !apiBannerDismissed &&

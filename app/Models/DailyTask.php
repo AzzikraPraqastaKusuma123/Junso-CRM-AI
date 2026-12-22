@@ -207,7 +207,7 @@ class DailyTask extends Model
             'is_system_room' => true,
             'room_kind' => self::KIND_SYSTEM,
             'title' => self::GLOBAL_ROOM_TITLE,
-            'description' => 'Ruang update permanen untuk Owner, Admin, dan seluruh Karyawan. Ruang dan isi pesan tidak bisa dihapus — hanya bisa menambah update terbaru.',
+            'description' => 'Ruang koordinasi utama untuk Owner, Admin, dan seluruh Karyawan.',
             'category' => 'operasional',
             'priority' => TaskPriority::Normal,
             'status' => TaskStatus::InProgress,

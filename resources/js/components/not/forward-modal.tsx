@@ -228,7 +228,7 @@ export function ForwardModal({
                                     title={t.title}
                                     subtitle={
                                         t.is_system_room
-                                            ? "Semua tim · Chat Permanen"
+                                            ? "Semua tim · Grup Utama"
                                             : `Grup · ${t.assignee_name}`
                                     }
                                 />

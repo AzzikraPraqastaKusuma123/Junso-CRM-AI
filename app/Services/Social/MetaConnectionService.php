@@ -29,6 +29,9 @@ class MetaConnectionService
         // Komentar pertama Instagram dan Facebook dari Upload Konten.
         'instagram_manage_comments',
         'pages_manage_engagement',
+        // Analitik Upload Konten dan saran jam dari data Instagram dan Facebook sendiri.
+        'instagram_manage_insights',
+        'read_insights',
     ];
 
     private const TOKEN_KEY = 'meta_connection';

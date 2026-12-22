@@ -152,7 +152,9 @@ class SocialPublishTest extends TestCase
             ->assertOk()
             ->assertJsonPath('can_edit', false)
             ->assertJsonPath('item.platforms', ['instagram', 'facebook', 'tiktok'])
-            ->assertJsonPath('publish_enabled_here', false);
+            ->assertJsonPath('publish_enabled_here', false)
+            ->assertJsonPath('connections.threads.ready', false)
+            ->assertJsonPath('limits.daily_limit.threads', 250);
 
         $this->actingAs($karyawan)->postJson("/tasks/content-planner/items/{$item->id}/social/posts", [
             'platform' => 'instagram', 'date' => '2026-12-19', 'time' => '15:00',

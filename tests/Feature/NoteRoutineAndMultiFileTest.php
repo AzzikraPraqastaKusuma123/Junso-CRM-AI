@@ -81,7 +81,7 @@ class NoteRoutineAndMultiFileTest extends TestCase
                 ->where('tasks.0.id', $task->id));
     }
 
-    public function test_permanent_chat_instruction_with_multiple_photos_and_videos_routes_to_harian_and_today_sections(): void
+    public function test_permanent_chat_instruction_with_multiple_photos_and_videos_routes_to_existing_chats_without_new_not_room(): void
     {
         $globalRoom = DailyTask::ensureGlobalRoom();
         $this->assertNotNull($globalRoom);
@@ -90,33 +90,29 @@ class NoteRoutineAndMultiFileTest extends TestCase
         $foto2 = UploadedFile::fake()->image('packing-2.png', 400, 400);
         $video1 = UploadedFile::fake()->create('demo-packing.mp4', 120, 'video/mp4');
 
-        // 1. Kirim instruksi Harian + banyak foto & video dari Chat Permanen menuju bagian Packing & Kirim Order.
+        // 1. Kirim NOT dari Chat Semua Orang ke 1 staf spesifik -> masuk ke Personal Chat yang sudah ada (tanpa buat room NOT baru dengan judul).
         $this->actingAs($this->owner)
             ->post('/update-tim/messages', [
                 'message' => 'Instruksi harian cek resi & foto paket sebelum pickup sore.',
                 'instruction_scope' => 'daily',
                 'instruction_category' => 'packing_order',
+                'instruction_recipient_ids' => [$this->staff->id],
                 'attachments' => [$foto1, $foto2, $video1],
             ])
             ->assertRedirect();
 
-        $routedDaily = DailyTask::query()
-            ->regular()
-            ->where('is_daily_routine', true)
-            ->where('category', 'packing_order')
-            ->firstOrFail();
-
-        $this->assertStringContainsString('Instruksi harian cek resi', $routedDaily->title);
-        $this->assertSame(3, $routedDaily->messages()->whereNotNull('attachment_path')->count());
+        $this->assertSame(0, DailyTask::query()->where('room_kind', DailyTask::KIND_TASK)->count());
+        $directRoom = DailyTask::query()->where('room_kind', DailyTask::KIND_DIRECT)->sole();
+        $this->assertSame(3, $directRoom->messages()->whereNotNull('attachment_path')->count());
+        $this->assertStringContainsString('Instruksi harian cek resi', (string) $directRoom->messages()->orderBy('id')->value('message'));
 
         $permMessages = DailyTaskMessage::query()->where('daily_task_id', $globalRoom->id)->get();
         $this->assertCount(3, $permMessages);
-        $this->assertSame($routedDaily->id, $permMessages->first()->routed_task_id);
+        $this->assertSame($directRoom->id, $permMessages->first()->routed_task_id);
         $this->assertSame('daily', $permMessages->first()->routed_scope);
         $this->assertSame('packing_order', $permMessages->first()->routed_category);
 
-        // 2. Kirim instruksi Hari Ini dengan batchKey berurutan (simulasi banyak video besar dikirim bertahap -> masuk 1 NOT).
-        $batchKey = 'batch-today-99';
+        // 2. Kirim NOT untuk Semua Tim (tanpa ceklis orang) -> tetap di Chat Semua Orang (tidak membuat room baru).
         $vidA = UploadedFile::fake()->create('stok-rak-1.mp4', 90, 'video/mp4');
         $vidB = UploadedFile::fake()->create('stok-rak-2.mov', 90, 'video/quicktime');
 
@@ -124,25 +120,17 @@ class NoteRoutineAndMultiFileTest extends TestCase
             'message' => 'Hari ini rapikan rak Lt.3.',
             'instruction_scope' => 'today',
             'instruction_category' => 'cek_stok',
-            'instruction_batch_key' => $batchKey,
-            'attachment' => $vidA,
+            'attachments' => [$vidA, $vidB],
         ])->assertRedirect();
 
-        $this->actingAs($this->owner)->post("/tasks/{$globalRoom->id}/messages", [
-            'message' => '',
-            'instruction_scope' => 'today',
-            'instruction_category' => 'cek_stok',
-            'instruction_batch_key' => $batchKey,
-            'attachment' => $vidB,
-        ])->assertRedirect();
-
-        $todayTasks = DailyTask::query()
-            ->regular()
-            ->where('is_daily_routine', false)
-            ->where('category', 'cek_stok')
-            ->get();
-        $this->assertCount(1, $todayTasks);
-        $this->assertSame(2, $todayTasks->first()->messages()->whereNotNull('attachment_path')->count());
+        $this->assertSame(0, DailyTask::query()->where('room_kind', DailyTask::KIND_TASK)->count());
+        $globalNotMsg = DailyTaskMessage::query()
+            ->where('daily_task_id', $globalRoom->id)
+            ->where('message', 'Hari ini rapikan rak Lt.3.')
+            ->firstOrFail();
+        $this->assertSame($globalRoom->id, $globalNotMsg->routed_task_id);
+        $this->assertSame('cek_stok', $globalNotMsg->routed_category);
+        $this->assertTrue((bool) $globalNotMsg->is_daily_note);
     }
 
     public function test_regular_not_chat_accepts_multiple_photos_and_videos_in_one_send(): void
@@ -170,9 +158,9 @@ class NoteRoutineAndMultiFileTest extends TestCase
         $this->assertSame(3, $task->messages()->whereNotNull('attachment_path')->count());
     }
 
-    public function test_urgent_message_in_permanent_chat_can_be_marked_note_or_promoted_to_not_and_deleted_by_sender(): void
+    public function test_urgent_message_in_permanent_chat_can_be_marked_note_or_promoted_to_personal_chat_without_creating_new_room(): void
     {
-        // 1. Kirim chat dengan tombol Note aktif di Chat Permanen -> tampil di tab Note.
+        // 1. Kirim chat dengan tombol Note aktif di Chat Semua Orang -> tampil di tab Note.
         $this->actingAs($this->staff)->post('/update-tim/messages', [
             'message' => 'Stok kardus ukuran M sisa 15 lembar.',
             'is_daily_note' => true,
@@ -183,7 +171,7 @@ class NoteRoutineAndMultiFileTest extends TestCase
                 ->where('notesCount', 1)
                 ->has('notes', 1));
 
-        // 2. Chat biasa yang mendadak urgen bisa dimasukkan 1-klik ke Bagian NOT & ditandai Note.
+        // 2. Chat biasa yang mendadak urgen bisa dijadikan NOT ke Personal Chat Owner tanpa bikin room NOT baru.
         $this->actingAs($this->staff)->post('/update-tim/messages', [
             'message' => 'AC gudang lantai 2 bocor dekat rak serum!',
             'attachment' => UploadedFile::fake()->image('bocor.jpg', 320, 320),
@@ -197,27 +185,26 @@ class NoteRoutineAndMultiFileTest extends TestCase
             'scope' => 'today',
             'category' => 'cek_stok',
             'priority' => 'urgent',
+            'recipient_ids' => [$this->owner->id],
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         $urgentMsg->refresh();
         $this->assertTrue((bool) $urgentMsg->is_daily_note);
         $this->assertNotNull($urgentMsg->routed_task_id);
+        $this->assertSame(0, DailyTask::query()->where('room_kind', DailyTask::KIND_TASK)->count());
 
-        $promotedTask = DailyTask::query()->findOrFail($urgentMsg->routed_task_id);
-        $this->assertSame('cek_stok', $promotedTask->category);
-        $this->assertSame(TaskPriority::Urgent, $promotedTask->priority);
-        $this->assertSame(1, $promotedTask->messages()->whereNotNull('attachment_path')->count());
+        $directRoom = DailyTask::query()->findOrFail($urgentMsg->routed_task_id);
+        $this->assertSame(DailyTask::KIND_DIRECT, $directRoom->room_kind);
+        $this->assertSame(1, $directRoom->messages()->whereNotNull('attachment_path')->count());
 
-        // 3. Hanya pengirim yang bisa menghapus chat-nya di grup permanen; orang lain ditolak 403.
+        // 3. Hanya pengirim yang bisa menghapus chat sumber di grup; ruang Personal Chat tetap utuh (tidak ikut terhapus).
         $this->actingAs($this->owner)->delete("/update-tim/messages/{$urgentMsg->id}")->assertForbidden();
         $this->actingAs($this->staff)->delete("/update-tim/messages/{$urgentMsg->id}")->assertRedirect();
         $this->assertDatabaseMissing('daily_task_messages', ['id' => $urgentMsg->id]);
-        // NOT hasil promote ikut terhapus dari daftar Hari Ini / Semua / Note & aktivitasnya ikut bersih.
-        $this->assertDatabaseMissing('daily_tasks', ['id' => $promotedTask->id]);
-        $this->assertDatabaseMissing('activity_events', ['link' => "/tasks?task={$promotedTask->id}"]);
+        $this->assertDatabaseHas('daily_tasks', ['id' => $directRoom->id, 'room_kind' => DailyTask::KIND_DIRECT]);
     }
 
-    public function test_deleting_routed_not_clears_link_on_source_message_and_activity(): void
+    public function test_promote_for_all_team_keeps_message_in_existing_group_without_creating_titled_room(): void
     {
         $globalRoom = DailyTask::ensureGlobalRoom();
         $this->assertNotNull($globalRoom);
@@ -233,20 +220,10 @@ class NoteRoutineAndMultiFileTest extends TestCase
             ->where('message', 'tes masuk konten live')
             ->firstOrFail();
 
-        $routedId = $srcMsg->routed_task_id;
-        $this->assertNotNull($routedId);
-        $this->assertDatabaseHas('daily_tasks', ['id' => $routedId]);
-        $this->assertDatabaseHas('activity_events', ['link' => "/tasks?task={$routedId}"]);
-
-        // Hapus NOT hasil instruksi -> NOT hilang, notifikasi hilang, dan tombol "Buka NOT" di chat asal dilepas.
-        $this->actingAs($this->staff)->delete("/tasks/{$routedId}")->assertRedirect();
-
-        $this->assertDatabaseMissing('daily_tasks', ['id' => $routedId]);
-        $this->assertDatabaseMissing('activity_events', ['link' => "/tasks?task={$routedId}"]);
-        $srcMsg->refresh();
-        $this->assertNull($srcMsg->routed_task_id);
-        $this->assertNull($srcMsg->routed_scope);
-        $this->assertNull($srcMsg->routed_category);
+        $this->assertSame($globalRoom->id, $srcMsg->routed_task_id);
+        $this->assertSame('konten_live', $srcMsg->routed_category);
+        $this->assertTrue((bool) $srcMsg->is_daily_note);
+        $this->assertSame(0, DailyTask::query()->where('room_kind', DailyTask::KIND_TASK)->count());
     }
 
     public function test_live_pulse_and_wib_timestamps_keep_messages_intact_and_real_time(): void

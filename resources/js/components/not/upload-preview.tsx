@@ -8,7 +8,6 @@ import {
     MessageCircle,
     MoreHorizontal,
     Music2,
-    Play,
     Repeat2,
     Send,
     Share2,
@@ -74,10 +73,10 @@ function Avatar({ name, platform, size = "h-8 w-8" }: { name: string; platform: 
     );
 }
 
-function MediaView({ item, fit = "cover" }: { item: PreviewMedia | undefined; fit?: "cover" | "contain" }) {
+function MediaView({ item, fit = "cover", dark = false }: { item: PreviewMedia | undefined; fit?: "cover" | "contain"; dark?: boolean }) {
     if (!item) {
         return (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-slate-100 text-slate-400">
+            <div className={`flex h-full w-full flex-col items-center justify-center gap-1.5 ${dark ? "bg-slate-800 text-slate-400" : "bg-slate-100 text-slate-400"}`}>
                 <ImageIcon className="h-7 w-7" />
                 <span className="text-[11px]">Media tampil di sini</span>
             </div>
@@ -133,7 +132,7 @@ function Slider({
 }) {
     return (
         <div className={`relative overflow-hidden ${className}`}>
-            <MediaView item={media[index]} />
+            <MediaView item={media[index]} dark={light} />
             {media.length > 1 && (
                 <>
                     <span className="absolute top-2 right-2 rounded-full bg-black/60 px-2 py-0.5 text-[10.5px] font-medium text-white">
@@ -206,7 +205,7 @@ export function PostPreview({
     if (surface === "story") {
         return (
             <Phone>
-                <MediaView item={media[0]} />
+                <MediaView item={media[0]} dark />
                 <div className="absolute inset-x-0 top-0 bg-gradient-to-b from-black/55 to-transparent px-3 pt-2.5 pb-6">
                     <div className="h-0.5 overflow-hidden rounded-full bg-white/40">
                         <div className="h-full w-1/3 rounded-full bg-white" />
@@ -245,12 +244,9 @@ export function PostPreview({
         return (
             <Phone>
                 {kind === "video" ? (
-                    <MediaView item={media[0]} />
+                    <MediaView item={media[0]} dark />
                 ) : (
                     <Slider media={media} index={index} setIndex={setIndex} className="h-full w-full" light />
-                )}
-                {media[0]?.type === "video" && kind === "video" && (
-                    <Play className="pointer-events-none absolute top-1/2 left-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 text-white/0" />
                 )}
                 <div className="pointer-events-none absolute top-0 inset-x-0 flex justify-center pt-3 text-[12px] font-semibold text-white drop-shadow">
                     {tiktok ? "Untuk Anda" : "Reels"}

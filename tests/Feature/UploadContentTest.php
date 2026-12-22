@@ -8,8 +8,10 @@ use App\Models\AiSchedulePlan;
 use App\Models\AiScheduleSlot;
 use App\Models\ContentPlannerItem;
 use App\Models\ContentPlannerVideo;
+use App\Models\ContentPost;
 use App\Models\CrmSetting;
 use App\Models\SocialBroadcast;
+use App\Models\SocialPost;
 use App\Models\User;
 use App\Services\Social\Broadcast\BroadcastPublishService;
 use App\Services\Social\FirstCommentService;
@@ -135,12 +137,13 @@ class UploadContentTest extends TestCase
             'chunk' => UploadedFile::fake()->createWithContent('chunk', str_repeat('a', 1000)),
         ], ['Accept' => 'application/json'])->assertStatus(422);
 
-        // Karyawan tanpa izin tidak bisa mengunggah.
+        // Akun nonaktif dikeluarkan sebelum bisa mengunggah.
         $staff = $this->user(UserRole::Karyawan);
+        $staff->forceFill(['is_active' => false])->save();
         $this->actingAs($staff)->post('/agen/upload/chunk', [
             'upload_id' => 'xxxxxxxxxxxxxxxxxxxx', 'index' => 0, 'total' => 1, 'name' => 'a.mp4', 'size' => 10,
             'chunk' => UploadedFile::fake()->createWithContent('chunk', 'aaaaaaaaaa'),
-        ], ['Accept' => 'application/json'])->assertForbidden();
+        ], ['Accept' => 'application/json'])->assertRedirect();
     }
 
     public function test_video_untuk_story_facebook_reels_instagram_dan_draf_tiktok(): void
@@ -421,5 +424,258 @@ class UploadContentTest extends TestCase
         $this->actingAs($owner)->post('/agen/upload/tiktok-draft', ['enabled' => true])->assertSessionHas('success');
         $this->assertStringContainsString('video.upload', app(TikTokContentService::class)->scopes());
         $this->actingAs($this->user(UserRole::Karyawan, [Permission::ContentPlannerManage]))->post('/agen/upload/tiktok-draft', ['enabled' => false])->assertForbidden();
+    }
+
+    public function test_buat_konten_carousel_dijadwalkan_jam_berbeda_per_platform_dengan_caption_tim(): void
+    {
+        Http::fake();
+        $owner = $this->user(UserRole::Owner);
+        $this->connectMeta();
+        $a = $this->chunked($owner, 'a.png', $this->pngBytes(), 400000);
+        $b = $this->chunked($owner, 'b.png', $this->pngBytes(), 400000);
+
+        $this->actingAs($owner)->post('/agen/upload/compose', [
+            'type' => 'carousel',
+            'title' => '',
+            'platforms' => ['facebook', 'instagram'],
+            'captions' => ['facebook' => "Rutinitas pagi Junso\nCoba sekarang.", 'instagram' => 'Pagi segar bareng Junso #junso'],
+            'comments' => ['instagram' => 'Link produk di bio'],
+            'mode' => 'schedule',
+            'times' => ['facebook' => '2026-12-22 19:00', 'instagram' => '2026-12-23 12:30'],
+            'media' => [
+                ['path' => $a, 'type' => 'image', 'name' => 'a.png', 'width' => 1080, 'height' => 1350],
+                ['path' => $b, 'type' => 'image', 'name' => 'b.png', 'width' => 1080, 'height' => 1350],
+            ],
+        ])->assertSessionHas('success');
+
+        $plan = AiSchedulePlan::query()->with('slots')->sole();
+        $this->assertSame(['manual', 'carousel', 'Rutinitas pagi Junso'], [$plan->ai_engine, $plan->media_kind, $plan->title]);
+        $this->assertSame([AiScheduleSlot::SCHEDULED, AiScheduleSlot::SCHEDULED], $plan->slots->pluck('status')->all());
+        $fb = SocialBroadcast::query()->where('platform', 'facebook')->sole();
+        $ig = SocialBroadcast::query()->where('platform', 'instagram')->sole();
+        $this->assertSame('2026-12-22 12:00', $fb->scheduled_at->utc()->format('Y-m-d H:i'), '19.00 WIB');
+        $this->assertSame('2026-12-23 05:30', $ig->scheduled_at->utc()->format('Y-m-d H:i'), '12.30 WIB');
+        $this->assertSame([SocialBroadcast::CAROUSEL, 'Pagi segar bareng Junso #junso'], [$ig->format, $ig->caption]);
+        $this->assertSame('Link produk di bio', $plan->slots->firstWhere('platform', 'instagram')->first_comment);
+        $this->assertNull($plan->slots->firstWhere('platform', 'facebook')->first_comment);
+        Storage::disk('local')->assertMissing($a);
+    }
+
+    public function test_buat_konten_menolak_isi_yang_tidak_cocok_dan_simpan_draf_tanpa_menayangkan(): void
+    {
+        Http::fake();
+        $owner = $this->user(UserRole::Owner);
+
+        // Teks saja tidak bisa ke Instagram.
+        $this->actingAs($owner)->post('/agen/upload/compose', [
+            'type' => 'post', 'platforms' => ['facebook', 'instagram'], 'captions' => ['facebook' => 'Halo', 'instagram' => 'Halo'], 'mode' => 'draft',
+        ])->assertSessionHas('error', fn (string $m) => str_contains($m, 'Instagram tidak menerima Postingan'));
+        // Teks saja wajib ada caption.
+        $this->actingAs($owner)->post('/agen/upload/compose', [
+            'type' => 'post', 'platforms' => ['facebook'], 'captions' => ['facebook' => ''], 'mode' => 'draft',
+        ])->assertSessionHas('error', fn (string $m) => str_contains($m, 'butuh caption'));
+        // Jam yang sudah lewat ditolak.
+        $this->actingAs($owner)->post('/agen/upload/compose', [
+            'type' => 'post', 'platforms' => ['facebook'], 'captions' => ['facebook' => 'Halo'], 'mode' => 'schedule', 'times' => ['facebook' => '2026-12-22 10:02'],
+        ])->assertSessionHas('error', fn (string $m) => str_contains($m, 'minimal 5 menit'));
+        // Story tidak bisa ke Threads.
+        $photo = $this->chunked($owner, 's.png', $this->pngBytes(), 400000);
+        $this->actingAs($owner)->post('/agen/upload/compose', [
+            'type' => 'story', 'platforms' => ['threads'], 'mode' => 'draft', 'media' => [['path' => $photo, 'type' => 'image', 'name' => 's.png']],
+        ])->assertSessionHas('error', fn (string $m) => str_contains($m, 'Threads tidak menerima Story'));
+        $this->assertSame(0, AiSchedulePlan::query()->count());
+        Storage::disk('local')->assertExists($photo);
+
+        // Simpan draf: tersimpan menunggu persetujuan, tidak ada yang masuk mesin posting.
+        $this->actingAs($owner)->post('/agen/upload/compose', [
+            'type' => 'post', 'title' => 'Tanya jawab', 'platforms' => ['facebook', 'threads'], 'captions' => ['facebook' => 'Kulit kering pagi hari?', 'threads' => 'Kulit kering?'], 'mode' => 'draft',
+        ])->assertSessionHas('success', fn (string $m) => str_contains($m, 'Draf untuk 2 platform'));
+        $plan = AiSchedulePlan::query()->with('slots')->sole();
+        $this->assertSame([AiScheduleSlot::DRAFT, AiScheduleSlot::DRAFT], $plan->slots->pluck('status')->all());
+        $this->assertSame('teks', $plan->media_kind);
+        $this->assertSame(0, SocialBroadcast::query()->count());
+
+        // Karyawan tanpa izin menyetujui tidak bisa langsung menjadwalkan.
+        $this->actingAs($this->user(UserRole::Karyawan))->post('/agen/upload/compose', [
+            'type' => 'post', 'platforms' => ['facebook'], 'captions' => ['facebook' => 'Halo'], 'mode' => 'schedule', 'times' => ['facebook' => '2026-12-23 19:00'],
+        ])->assertSessionHas('error', fn (string $m) => str_contains($m, 'perlu disetujui'));
+        $this->assertSame(1, AiSchedulePlan::query()->count());
+    }
+
+    public function test_buat_konten_reel_posting_sekarang_ke_draf_tiktok_dan_tiktok_langsung_wajib_privasi(): void
+    {
+        Http::fake();
+        $owner = $this->user(UserRole::Owner);
+        $video = $this->chunked($owner, 'reel.mp4', $this->mp4Bytes());
+        $media = [['path' => $video, 'type' => 'video', 'name' => 'reel.mp4', 'duration' => 20, 'width' => 1080, 'height' => 1920]];
+
+        // TikTok langsung tanpa pilihan privasi dan persetujuan musik ditolak sebelum apa pun disimpan.
+        $this->actingAs($owner)->post('/agen/upload/compose', [
+            'type' => 'reel', 'platforms' => ['tiktok'], 'tiktok_format' => 'langsung', 'captions' => ['tiktok' => 'Hook'], 'mode' => 'now', 'media' => $media,
+        ])->assertSessionHasErrors(['tiktok.privacy_level', 'tiktok.consent']);
+        $this->assertSame(0, AiSchedulePlan::query()->count());
+
+        // Posting sekarang ke draf TikTok: 6 menit dari sekarang, konten Content Planner ikut APPROVED.
+        $this->actingAs($owner)->post('/agen/upload/compose', [
+            'type' => 'reel', 'platforms' => ['tiktok'], 'tiktok_format' => 'draf', 'captions' => ['tiktok' => 'Hook pagi'], 'mode' => 'now', 'media' => $media,
+        ])->assertSessionHas('success', fn (string $m) => str_starts_with($m, 'Masuk antrean posting.'));
+        $draft = SocialBroadcast::query()->sole();
+        $this->assertSame([SocialBroadcast::DRAF, 'tiktok'], [$draft->format, $draft->platform]);
+        $this->assertSame('2026-12-22 03:06', $draft->scheduled_at->utc()->format('Y-m-d H:i'));
+        $this->assertSame('APPROVED', ContentPlannerItem::query()->sole()->approval_status);
+        $this->assertSame('Hook pagi', ContentPlannerItem::query()->sole()->title);
+    }
+
+    public function test_tulis_dengan_ai_saran_jam_dan_pratinjau_file_sementara(): void
+    {
+        Http::fake();
+        $owner = $this->user(UserRole::Owner);
+
+        $this->actingAs($owner)->postJson('/agen/upload/ai-caption', ['type' => 'post', 'platforms' => ['facebook']])->assertStatus(422);
+        $res = $this->actingAs($owner)->postJson('/agen/upload/ai-caption', ['title' => 'Face Wash pagi', 'type' => 'post', 'platforms' => ['facebook', 'threads']])->assertOk();
+        $this->assertSame(['facebook', 'threads'], array_keys($res->json('captions')));
+        $this->assertIsBool($res->json('ai'));
+        $inactive = $this->user(UserRole::Karyawan);
+        $inactive->forceFill(['is_active' => false])->save();
+        $this->actingAs($inactive)->postJson('/agen/upload/ai-caption', ['title' => 'x', 'type' => 'post', 'platforms' => ['facebook']])->assertRedirect();
+
+        $times = $this->actingAs($owner)->getJson('/agen/upload/suggest-times?date=2026-12-23&platforms[]=instagram&platforms[]=tiktok')->assertOk()->json('times');
+        $this->assertEqualsCanonicalizing(['instagram', 'tiktok'], array_keys($times));
+
+        $path = $this->chunked($owner, 'p.png', $this->pngBytes(), 400000);
+        $this->actingAs($owner)->get('/agen/upload/temp?path='.urlencode($path))->assertOk();
+        $other = $this->user(UserRole::Owner);
+        $this->actingAs($other)->get('/agen/upload/temp?path='.urlencode($path))->assertNotFound();
+    }
+
+    public function test_karyawan_mengunggah_sendiri_dan_menunggu_persetujuan_sebelum_tayang(): void
+    {
+        Http::fake();
+        $this->connectMeta();
+        $owner = $this->user(UserRole::Owner);
+        $editor = $this->user(UserRole::Karyawan, [Permission::ContentPlannerManage]);
+        $staff = $this->user(UserRole::Karyawan);
+        $video = $this->chunked($staff, 'reel.mp4', $this->mp4Bytes());
+        $media = [['path' => $video, 'type' => 'video', 'name' => 'reel.mp4', 'duration' => 20, 'width' => 1080, 'height' => 1920]];
+
+        // Jam usulan yang sudah lewat ditolak.
+        $this->actingAs($staff)->post('/agen/upload/compose', [
+            'type' => 'reel', 'platforms' => ['instagram'], 'captions' => ['instagram' => 'Rutinitas pagi'], 'mode' => 'draft', 'times' => ['instagram' => '2026-12-22 09:00'], 'media' => $media,
+        ])->assertSessionHas('error', fn (string $m) => str_contains($m, 'minimal 5 menit'));
+
+        // Usulan masuk draf dengan jam pilihan karyawan, belum ada yang masuk mesin posting.
+        $this->actingAs($staff)->post('/agen/upload/compose', [
+            'type' => 'reel', 'title' => 'Rutinitas pagi', 'platforms' => ['facebook', 'instagram'], 'captions' => ['facebook' => 'Pagi segar', 'instagram' => 'Pagi segar #junso'],
+            'mode' => 'draft', 'times' => ['facebook' => '2026-12-24 19:00', 'instagram' => '2026-12-24 12:00'], 'media' => $media,
+        ])->assertSessionHas('success', fn (string $m) => str_contains($m, 'dikirim untuk disetujui'));
+        $plan = AiSchedulePlan::query()->with('slots')->sole();
+        $this->assertSame($staff->id, $plan->created_by);
+        $this->assertSame([AiScheduleSlot::DRAFT, AiScheduleSlot::DRAFT], $plan->slots->pluck('status')->all());
+        $this->assertSame('2026-12-24 12:00', $plan->slots->firstWhere('platform', 'facebook')->scheduled_at->utc()->format('Y-m-d H:i'), '19.00 WIB');
+        $this->assertSame(0, SocialPost::query()->count() + SocialBroadcast::query()->count());
+
+        // Lonceng ke Owner dan tim berizin, bukan ke pengunggah.
+        $this->assertDatabaseHas('activity_events', ['action' => 'posting.upload_submitted', 'target_role' => 'owner', 'link' => '/tasks?mode=upload']);
+        $this->assertDatabaseHas('activity_events', ['action' => 'posting.upload_submitted', 'target_user_id' => $editor->id]);
+        $this->assertDatabaseMissing('activity_events', ['action' => 'posting.upload_submitted', 'target_user_id' => $staff->id]);
+
+        // Karyawan tidak bisa menyetujui sendiri. Owner menyetujui, baru masuk jadwal tayang.
+        $slot = $plan->slots->firstWhere('platform', 'facebook');
+        $this->actingAs($staff)->post("/agen/upload/slots/{$slot->id}/approve")->assertForbidden();
+        $this->actingAs($owner)->post("/agen/upload/slots/{$slot->id}/approve")->assertSessionHas('success');
+        $this->assertSame(AiScheduleSlot::SCHEDULED, $slot->fresh()->status);
+    }
+
+    public function test_kalender_menampilkan_jadwal_seluruh_tim_dengan_nama_pengunggah(): void
+    {
+        Http::fake();
+        $owner = $this->user(UserRole::Owner);
+        $staff = $this->user(UserRole::Karyawan);
+        $other = $this->user(UserRole::Karyawan);
+
+        $this->actingAs($owner)->post('/agen/upload/compose', [
+            'type' => 'post', 'title' => 'Promo akhir tahun', 'platforms' => ['facebook'], 'captions' => ['facebook' => 'Diskon akhir tahun'], 'mode' => 'schedule', 'times' => ['facebook' => '2026-12-28 19:00'],
+        ])->assertSessionHas('success');
+        $this->actingAs($staff)->post('/agen/upload/compose', [
+            'type' => 'post', 'title' => 'Tanya jawab', 'platforms' => ['threads'], 'captions' => ['threads' => 'Kulit kering?'], 'mode' => 'draft', 'times' => ['threads' => '2026-12-23 08:30'],
+        ])->assertSessionHas('success');
+        $this->actingAs($staff)->post('/agen/upload/compose', [
+            'type' => 'post', 'title' => 'Ditolak', 'platforms' => ['facebook'], 'captions' => ['facebook' => 'Tidak jadi'], 'mode' => 'draft', 'times' => ['facebook' => '2026-12-23 09:00'],
+        ])->assertSessionHas('success');
+        AiScheduleSlot::query()->whereHas('plan', fn ($q) => $q->where('title', 'Ditolak'))->update(['status' => AiScheduleSlot::REJECTED]);
+
+        $events = $this->actingAs($other)->getJson('/agen/upload/calendar?from=2026-12-21&to=2026-12-31')->assertOk()->json('events');
+        $this->assertSame(['Tanya jawab', 'Promo akhir tahun'], array_column($events, 'title'));
+        $this->assertSame(['2026-12-23', '08:30', 'menunggu', 'threads', $staff->name, false], [$events[0]['date'], $events[0]['time'], $events[0]['status'], $events[0]['platform'], $events[0]['pic'], $events[0]['mine']]);
+        $this->assertSame(['2026-12-28', '19:00', 'terjadwal', $owner->name], [$events[1]['date'], $events[1]['time'], $events[1]['status'], $events[1]['pic']]);
+
+        $mine = $this->actingAs($staff)->getJson('/agen/upload/calendar?from=2026-12-23&to=2026-12-23')->assertOk()->json('events');
+        $this->assertSame([true], array_column($mine, 'mine'));
+
+        $this->actingAs($owner)->getJson('/agen/upload/calendar?from=2026-12-01&to=2027-03-01')->assertStatus(422);
+        $this->actingAs($owner)->getJson('/agen/upload/calendar?from=2026-12-10&to=2026-12-01')->assertStatus(422);
+
+        $props = $this->actingAs($staff)->get('/tasks?mode=upload')->assertOk()->viewData('page')['props']['uploadContent'];
+        $this->assertSame([true, false, $staff->id], [$props['canUpload'], $props['canEdit'], $props['userId']]);
+    }
+
+    public function test_media_library_dipakai_ulang_tanpa_unggah_lagi(): void
+    {
+        Http::fake();
+        $owner = $this->user(UserRole::Owner);
+        $staff = $this->user(UserRole::Karyawan);
+        $a = $this->chunked($owner, 'a.png', $this->pngBytes(), 400000);
+        $b = $this->chunked($owner, 'b.png', $this->pngBytes(), 400000);
+        $this->actingAs($owner)->post('/agen/upload/compose', [
+            'type' => 'carousel', 'title' => 'Koleksi pagi', 'platforms' => ['facebook'], 'captions' => ['facebook' => 'Pagi'], 'mode' => 'draft',
+            'media' => [['path' => $a, 'type' => 'image', 'name' => 'a.png', 'width' => 1080, 'height' => 1350], ['path' => $b, 'type' => 'image', 'name' => 'b.png']],
+        ])->assertSessionHas('success');
+
+        $items = $this->actingAs($staff)->getJson('/agen/upload/library')->assertOk()->json('items');
+        $this->assertCount(2, $items);
+        $this->assertSame(['image', 'a.png', 'Koleksi pagi', $owner->name, 1080], [$items[0]['type'], $items[0]['name'], $items[0]['used_in'], $items[0]['uploader'], $items[0]['width']]);
+        $this->assertSame([], $this->actingAs($staff)->getJson('/agen/upload/library?type=video')->assertOk()->json('items'));
+        $this->actingAs($staff)->get('/agen/upload/library/file?ref='.urlencode($items[0]['ref']))->assertOk();
+        $this->actingAs($staff)->get('/agen/upload/library/file?ref=p:999:0')->assertNotFound();
+
+        // Dipakai karyawan: disalin ke folder unggahan miliknya, file asli tetap ada.
+        $copy = $this->actingAs($staff)->postJson('/agen/upload/library/use', ['ref' => $items[0]['ref']])->assertOk()->json();
+        $this->assertStringStartsWith("social-uploads/{$staff->id}/", $copy['path']);
+        Storage::disk('local')->assertExists($copy['path']);
+        $this->actingAs($staff)->get('/agen/upload/library/file?ref='.urlencode($items[0]['ref']))->assertOk();
+        $this->actingAs($staff)->postJson('/agen/upload/library/use', ['ref' => 'v:999'])->assertNotFound();
+
+        // Salinannya langsung bisa dipakai di Buat konten.
+        $this->actingAs($staff)->post('/agen/upload/compose', [
+            'type' => 'post', 'platforms' => ['facebook'], 'captions' => ['facebook' => 'Ulang'], 'mode' => 'draft', 'times' => ['facebook' => '2026-12-24 19:00'],
+            'media' => [['path' => $copy['path'], 'type' => 'image', 'name' => $copy['name']]],
+        ])->assertSessionHas('success');
+        $this->assertSame(2, AiSchedulePlan::query()->count());
+    }
+
+    public function test_analitik_status_per_platform_dan_performa_tiktok(): void
+    {
+        Http::fake();
+        $owner = $this->user(UserRole::Owner);
+        $this->actingAs($owner)->post('/agen/upload/compose', [
+            'type' => 'post', 'title' => 'Promo', 'platforms' => ['facebook', 'threads'], 'captions' => ['facebook' => 'Promo', 'threads' => 'Promo'], 'mode' => 'schedule',
+            'times' => ['facebook' => '2026-12-22 19:00', 'threads' => '2026-12-22 20:00'],
+        ])->assertSessionHas('success');
+        SocialBroadcast::query()->where('platform', 'facebook')->update(['status' => 'published']);
+        SocialBroadcast::query()->where('platform', 'threads')->update(['status' => 'failed', 'last_error' => 'Token Threads kedaluwarsa.']);
+        ContentPost::query()->create(['platform' => 'tiktok', 'source' => 'api', 'external_id' => '1', 'title' => 'Hook pagi', 'posted_at' => '2026-12-20 12:00:00', 'views' => 1200, 'likes' => 30]);
+        ContentPost::query()->create(['platform' => 'tiktok', 'source' => 'api', 'external_id' => '2', 'title' => 'Hook malam', 'posted_at' => '2026-12-20 12:30:00', 'views' => 800, 'likes' => 10]);
+        ContentPost::query()->create(['platform' => 'tiktok', 'source' => 'api', 'external_id' => '3', 'title' => 'Lama', 'posted_at' => '2026-10-01 12:00:00', 'views' => 99999]);
+
+        $d = $this->actingAs($this->user(UserRole::Karyawan))->getJson('/agen/upload/analytics?days=7')->assertOk()->json();
+        $this->assertSame(['2026-12-16', '2026-12-22'], [$d['from'], $d['to']]);
+        $this->assertSame([1, 1], [$d['totals']['tayang'], $d['totals']['gagal']]);
+        $this->assertSame([1, 1], [$d['platforms']['facebook']['tayang'], $d['platforms']['threads']['gagal']]);
+        $this->assertSame([['text' => 'Token Threads kedaluwarsa.', 'count' => 1]], $d['errors']);
+        $this->assertSame($owner->name, $d['people'][0]['name']);
+        $this->assertSame([2, 2000, 40], [$d['tiktok']['posts'], $d['tiktok']['views'], $d['tiktok']['likes']]);
+        $this->assertSame(['hour' => 19, 'posts' => 2, 'avg' => 1000], $d['tiktok']['hours'][19], '12.00 dan 12.30 UTC = 19.00 WIB');
+        $this->assertSame('Hook pagi', $d['tiktok']['top'][0]['title']);
+        $this->actingAs($owner)->getJson('/agen/upload/analytics?days=12')->assertStatus(422);
     }
 }

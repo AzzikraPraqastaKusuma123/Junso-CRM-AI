@@ -3,6 +3,7 @@
 namespace App\Services\Social;
 
 use App\Models\ContentPost;
+use App\Models\SocialInsight;
 use App\Models\SocialPost;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -10,8 +11,8 @@ use Illuminate\Support\Collection;
 /**
  * Saran jam posting dari data views konten Junso sendiri.
  *
- * Tiap platform memakai datanya sendiri bila cukup. Bila belum ada (Instagram dan Facebook
- * belum punya data di CRM), dipakai data TikTok Junso sebagai perkiraan awal dan dijelaskan di alasan.
+ * Tiap platform memakai datanya sendiri bila cukup: TikTok dari content_posts, Instagram, Facebook, dan Threads
+ * dari social_insights. Bila belum cukup, dipakai data TikTok Junso sebagai perkiraan awal dan dijelaskan di alasan.
  * Jam yang sudah terisi jadwal lain di platform yang sama dihindari, dan satu video tidak
  * disarankan tayang di dua platform pada jam yang berdekatan.
  */
@@ -126,7 +127,8 @@ class PostingTimeAdvisor
             ->where('platform', $platform)
             ->where(fn ($q) => $q->whereNull('account_type')->orWhere('account_type', 'official'))
             ->whereNotNull('posted_at')
-            ->get(['posted_at', 'views']);
+            ->get(['posted_at', 'views'])
+            ->concat(SocialInsight::query()->where('platform', $platform)->whereNotNull('posted_at')->whereNotNull('views')->get(['posted_at', 'views']));
 
         $hours = [];
         $total = 0;

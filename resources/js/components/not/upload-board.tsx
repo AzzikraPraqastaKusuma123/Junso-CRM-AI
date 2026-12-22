@@ -1,81 +1,78 @@
 import { router, useForm } from "@inertiajs/react";
 import {
     AlertTriangle,
-    ArrowLeft,
-    ArrowRight,
     BarChart3,
     CalendarDays,
     Check,
     CheckCircle2,
-    CircleAlert,
     Clock,
     Download,
     ExternalLink,
     FileSpreadsheet,
-    Film,
-    GalleryHorizontal,
-    Image as ImageIcon,
     Inbox,
-    Layers,
     Loader2,
     MessageCircle,
-    Play,
     RefreshCw,
     RotateCcw,
-    Sparkles,
     Trash2,
     Type,
     UploadCloud,
     X,
+    LayoutList,
+    PlugZap,
+    SquarePen,
+    Images,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { field, label, readXsrf, wib } from "@/components/agents/agent-shell";
+import {
+    useEffect,
+    useState,
+} from "react";
+import { field, label, wib } from "@/components/agents/agent-shell";
+import { UploadAnalytics } from "@/components/not/upload-analytics";
+import { UploadCalendar } from "@/components/not/upload-calendar";
+import { UploadLibrary, type LibraryPicked } from "@/components/not/upload-library";
+import { UploadComposer, type ComposerPrefill } from "@/components/not/upload-composer";
 import { SectionCard, Segmented, btn } from "@/components/ui";
 
 import {
     META,
     DOT,
-    KIND_ICON,
-    KIND_HINT,
     PLAN_STATUS,
     POST_STATUS,
     PRIVACY_LABEL,
     ENGINE_LABEL,
-    CHUNK,
     Pill,
-    fmtDuration,
-    fmtSeconds,
-    fmtMb,
-    randomId,
-    readVideoMeta,
-    readImageMeta,
-    VIDEO_EXT,
-    IMAGE_EXT,
-    extOf,
-    problemsFor,
     type PlatformKey,
     type Kind,
-    type Level,
-    type Problem,
-    type VideoLimit,
-    type Rules,
-    type Quota,
-    type SlotPost,
     type Slot,
-    type PlanMedia,
     type Plan,
-    type SheetStatus,
     type Props,
-    type MediaEntry,
 } from "@/components/not/upload-shared";
 
 export type { UploadBoardData } from "@/components/not/upload-shared";
 
 /** Tab Upload Konten di NOT, website dan aplikasi HP. */
+type View = "buat" | "kalender" | "kelola" | "media" | "analitik" | "akun";
+
+const VIEWS: { key: View; label: string; icon: typeof UploadCloud; upload?: boolean }[] = [
+    { key: "buat", label: "Buat konten", icon: SquarePen, upload: true },
+    { key: "kalender", label: "Kalender", icon: CalendarDays },
+    { key: "kelola", label: "Kelola konten", icon: LayoutList },
+    { key: "media", label: "Media Library", icon: Images },
+    { key: "analitik", label: "Analitik", icon: BarChart3 },
+    { key: "akun", label: "Akun dan kuota", icon: PlugZap },
+];
+
+/** Tab Upload Konten di NOT, website dan aplikasi HP. Tata letak ala ruang kerja Meta: menu kecil di kiri, isi di kanan. */
 export function UploadBoard({ data }: { data: Props }) {
     const props = data;
-    const { canEdit, plans } = props;
+    const { canEdit, canUpload, plans } = props;
     const composing = plans.some((p) => p.status === "menyusun");
+    const waiting = plans.reduce((n, p) => n + p.slots.filter((s) => s.status === "draf").length, 0);
+    const views = VIEWS.filter((v) => !v.upload || canUpload);
+    const [view, setView] = useState<View>("kalender");
+    const [prefill, setPrefill] = useState<ComposerPrefill | null>(null);
+    const [incoming, setIncoming] = useState<{ items: LibraryPicked[]; key: number } | null>(null);
 
     useEffect(() => {
         if (!composing) return;
@@ -84,42 +81,96 @@ export function UploadBoard({ data }: { data: Props }) {
     }, [composing]);
 
     return (
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            <div className="space-y-5 p-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-5">
-                <header className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                        <h2 className="text-[17px] font-semibold tracking-tight text-text-primary">Upload Konten</h2>
-                        <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-text-muted">
-                            Unggah sekali untuk Facebook, Instagram, Threads, dan TikTok. Format, tanggal, jam, dan caption diatur per platform. AI menyiapkan draf, tim menyetujui per platform, lalu sistem memposting tepat waktu.
-                        </p>
+        <div className="flex min-h-0 flex-1 flex-col bg-[#F7F8FA]">
+            <nav
+                aria-label="Menu Upload Konten"
+                className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-surface px-3 py-2 sm:px-5"
+            >
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <div className="hidden shrink-0 items-center gap-2 border-r border-slate-200 pr-3 xl:flex">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-navy/8 text-navy">
+                            <UploadCloud className="h-4 w-4" />
+                        </span>
+                        <div className="leading-tight">
+                            <p className="text-[13px] font-semibold text-text-primary">
+                                Upload Konten
+                            </p>
+                            <p className="text-[11px] text-text-muted">
+                                Meta &amp; TikTok
+                            </p>
+                        </div>
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                        <a href="/agen/upload/spreadsheet" className={btn.secondary}>
-                            <Download />
-                            Unduh Excel
-                        </a>
-                        {props.sheet.sheet_url && (
-                            <a href={props.sheet.sheet_url} target="_blank" rel="noreferrer" className={btn.secondary}>
-                                <FileSpreadsheet />
-                                Buka Google Sheets
-                            </a>
-                        )}
-                    </div>
-                </header>
+                    <ul className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+                        {views.map((v) => {
+                            const on = view === v.key;
+                            return (
+                                <li key={v.key} className="shrink-0">
+                                    <button
+                                        type="button"
+                                        aria-current={on ? "page" : undefined}
+                                        onClick={() => {
+                                            if (v.key === "buat") setPrefill(null);
+                                            setView(v.key);
+                                        }}
+                                        className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium whitespace-nowrap transition-colors sm:px-3 ${
+                                            on
+                                                ? "bg-navy/10 font-semibold text-navy"
+                                                : "text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                                        }`}
+                                    >
+                                        <v.icon className="h-3.5 w-3.5 shrink-0" />
+                                        <span>{v.label}</span>
+                                        {v.key === "kelola" && waiting > 0 && (
+                                            <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10.5px] leading-none font-semibold text-amber-800 tabular-nums">
+                                                {waiting}
+                                            </span>
+                                        )}
+                                    </button>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </div>
+            </nav>
 
-                <QuotaStrip {...props} />
-
-                {canEdit ? (
-                    <Composer {...props} />
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                {view === "buat" && canUpload ? (
+                    <UploadComposer data={props} prefill={prefill} incoming={incoming} onDone={() => setView(canEdit ? "kelola" : "kalender")} />
+                ) : view === "media" ? (
+                    <UploadLibrary
+                        canUpload={canUpload}
+                        onUse={(items) => {
+                            setIncoming({ items, key: Date.now() });
+                            setPrefill(null);
+                            setView("buat");
+                        }}
+                    />
+                ) : view === "analitik" ? (
+                    <UploadAnalytics />
+                ) : view === "kalender" ? (
+                    <UploadCalendar
+                        data={props}
+                        onManage={() => setView("kelola")}
+                        onCreate={(p) => {
+                            setPrefill(p);
+                            setView("buat");
+                        }}
+                    />
                 ) : (
-                    <p className="rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-[12.5px] text-text-muted">
-                        Anda bisa melihat jadwal. Mengunggah dan menyetujui konten hanya untuk Owner atau Karyawan berizin Buat jadwal konten.
-                    </p>
+                    <div className="space-y-5 p-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-5">
+                        {view === "kelola" && (
+                            <>
+                                {!canEdit && (
+                                    <p className="rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-[12.5px] text-text-muted">
+                                        Anda bisa melihat dan mengusulkan konten. Menyetujui konten hanya untuk Owner atau Karyawan berizin Buat jadwal konten.
+                                    </p>
+                                )}
+                                <UploadList {...props} />
+                            </>
+                        )}
+                        {view === "akun" && <QuotaStrip {...props} />}
+                    </div>
                 )}
-
-                <UploadList {...props} />
-
-                <SpreadsheetCard {...props} />
             </div>
         </div>
     );
@@ -218,596 +269,6 @@ function QuotaStrip({ platforms, quotas, connections, tiktokDraft, canToggleTikT
                 </div>
             </div>
         </section>
-    );
-}
-
-/* ------------------------------------------------------------------ */
-/* Form upload                                                         */
-/* ------------------------------------------------------------------ */
-
-function StepTitle({ n, title, hint }: { n: number; title: string; hint?: string }) {
-    return (
-        <div className="mb-3 flex items-start gap-3">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-navy text-[12px] font-semibold text-white">{n}</span>
-            <div>
-                <h3 className="text-[14px] font-semibold text-text-primary">{title}</h3>
-                {hint && <p className="mt-0.5 text-[12px] leading-relaxed text-text-muted">{hint}</p>}
-            </div>
-        </div>
-    );
-}
-
-function Composer({ rules, platforms, connections, tiktokDraft, quotas, today }: Props) {
-    const [kind, setKind] = useState<Kind>("video");
-    const [media, setMedia] = useState<MediaEntry[]>([]);
-    const [title, setTitle] = useState("");
-    const [notes, setNotes] = useState("");
-    const [startDate, setStartDate] = useState(today);
-    const [selected, setSelected] = useState<PlatformKey[]>([]);
-    const [formats, setFormats] = useState<Partial<Record<PlatformKey, string>>>({});
-    const [dragging, setDragging] = useState(false);
-    const [submitting, setSubmitting] = useState(false);
-    const [tiktokMax, setTiktokMax] = useState<number | null>(null);
-    const inputRef = useRef<HTMLInputElement>(null);
-    const mediaRef = useRef<MediaEntry[]>([]);
-    mediaRef.current = media;
-
-    const labelOf = useCallback((k: PlatformKey) => platforms.find((p) => p.key === k)?.label ?? k, [platforms]);
-    const allowedFor = useCallback((k: PlatformKey, kd: Kind = kind) => rules.formats[kd]?.[k] ?? [], [rules, kind]);
-
-    // Ganti jenis: platform yang tidak menerima jenis baru dilepas, format kembali ke bawaan.
-    const changeKind = (next: Kind) => {
-        setKind(next);
-        setSelected((prev) => prev.filter((p) => allowedFor(p, next).length > 0));
-        setFormats({});
-        if (next === "teks") setMedia([]);
-        if (next === "video" || next === "foto") setMedia((prev) => prev.slice(0, 1));
-    };
-
-    useEffect(() => () => mediaRef.current.forEach((m) => URL.revokeObjectURL(m.preview)), []);
-
-    // Batas durasi akun TikTok dibaca langsung dari TikTok saat video ke TikTok dipilih.
-    useEffect(() => {
-        if (tiktokMax !== null || !selected.includes("tiktok") || !connections.tiktok.ready) return;
-        if (!media.some((m) => m.type === "video")) return;
-        fetch("/agen/jadwal/tiktok-creator", { credentials: "same-origin", headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" } })
-            .then((r) => (r.ok ? r.json() : null))
-            .then((d: { creator?: { max_video_post_duration_sec?: number } } | null) => {
-                const max = d?.creator?.max_video_post_duration_sec ?? 0;
-                setTiktokMax(max > 0 ? max : 600);
-            })
-            .catch(() => setTiktokMax(600));
-    }, [selected, media, connections.tiktok.ready, tiktokMax]);
-
-    const patch = (id: string, change: Partial<MediaEntry>) => setMedia((prev) => prev.map((m) => (m.id === id ? { ...m, ...change } : m)));
-
-    const upload = async (entry: MediaEntry) => {
-        const uploadId = randomId();
-        const total = Math.max(1, Math.ceil(entry.size / CHUNK));
-        try {
-            for (let i = 0; i < total; i++) {
-                const body = new FormData();
-                body.append("upload_id", uploadId);
-                body.append("index", String(i));
-                body.append("total", String(total));
-                body.append("name", entry.name);
-                body.append("size", String(entry.size));
-                body.append("chunk", entry.file.slice(i * CHUNK, Math.min(entry.size, (i + 1) * CHUNK)), "chunk");
-                const res = await fetch("/agen/upload/chunk", {
-                    method: "POST",
-                    body,
-                    credentials: "same-origin",
-                    headers: { Accept: "application/json", "X-XSRF-TOKEN": readXsrf(), "X-Requested-With": "XMLHttpRequest" },
-                });
-                const data = (await res.json().catch(() => ({}))) as { done?: boolean; path?: string; message?: string };
-                if (!res.ok) throw new Error(data.message ?? `Unggah gagal (HTTP ${res.status}).`);
-                patch(entry.id, { progress: Math.round(((i + 1) / total) * 100) });
-                if (data.done && data.path) patch(entry.id, { state: "done", path: data.path, progress: 100 });
-            }
-        } catch (e) {
-            patch(entry.id, { state: "error", error: e instanceof Error ? e.message : "Unggah gagal." });
-        }
-    };
-
-    const addFiles = async (list: FileList | File[]) => {
-        const files = Array.from(list);
-        const room = kind === "video" || kind === "foto" ? 1 : rules.carousel_max - media.length;
-        const accepted: MediaEntry[] = [];
-        const rejected: string[] = [];
-        for (const file of files) {
-            if (accepted.length >= Math.max(0, room)) {
-                rejected.push(`${file.name}: melebihi jumlah media.`);
-                continue;
-            }
-            const ext = extOf(file.name);
-            const isVideo = VIDEO_EXT.includes(ext);
-            const isImage = IMAGE_EXT.includes(ext);
-            const okType =
-                (kind === "video" && isVideo) || ((kind === "foto" || kind === "carousel") && isImage) || (kind === "campuran" && (isVideo || isImage));
-            if (!okType) {
-                rejected.push(`${file.name}: jenis file tidak cocok untuk ${rules.kinds.find((k) => k.key === kind)?.label.toLowerCase()}.`);
-                continue;
-            }
-            if (isVideo && file.size > rules.video_max_mb * 1048576) {
-                rejected.push(`${file.name}: lebih dari ${rules.video_max_mb} MB.`);
-                continue;
-            }
-            if (isImage && file.size > rules.image_max_mb * 1048576) {
-                rejected.push(`${file.name}: foto lebih dari ${rules.image_max_mb} MB.`);
-                continue;
-            }
-            const meta = isVideo ? await readVideoMeta(file) : { ...(await readImageMeta(file)), duration: null };
-            accepted.push({
-                id: randomId(),
-                file,
-                name: file.name,
-                type: isVideo ? "video" : "image",
-                size: file.size,
-                preview: URL.createObjectURL(file),
-                duration: meta.duration,
-                width: meta.width,
-                height: meta.height,
-                progress: 0,
-                state: "uploading",
-                path: null,
-                error: null,
-            });
-        }
-        if (rejected.length) window.alert(rejected.join("\n"));
-        if (!accepted.length) return;
-        setMedia((prev) => {
-            if (kind === "video" || kind === "foto") prev.forEach((m) => URL.revokeObjectURL(m.preview));
-            return kind === "video" || kind === "foto" ? accepted : [...prev, ...accepted];
-        });
-        for (const entry of accepted) await upload(entry);
-    };
-
-    const remove = (id: string) =>
-        setMedia((prev) => {
-            const gone = prev.find((m) => m.id === id);
-            if (gone) URL.revokeObjectURL(gone.preview);
-            return prev.filter((m) => m.id !== id);
-        });
-
-    const move = (id: string, dir: -1 | 1) =>
-        setMedia((prev) => {
-            const i = prev.findIndex((m) => m.id === id);
-            const j = i + dir;
-            if (i < 0 || j < 0 || j >= prev.length) return prev;
-            const next = [...prev];
-            [next[i], next[j]] = [next[j], next[i]];
-            return next;
-        });
-
-    const retry = (entry: MediaEntry) => {
-        patch(entry.id, { state: "uploading", progress: 0, error: null });
-        void upload(entry);
-    };
-
-    const toggle = (k: PlatformKey) => setSelected((prev) => (prev.includes(k) ? prev.filter((p) => p !== k) : [...prev, k]));
-    const formatOf = (k: PlatformKey) => formats[k] ?? allowedFor(k)[0] ?? "feed";
-
-    const checks = useMemo(() => {
-        const out: Partial<Record<PlatformKey, Problem[]>> = {};
-        for (const k of selected) {
-            const fmt = formats[k] ?? rules.formats[kind]?.[k]?.[0] ?? "feed";
-            const list = problemsFor(rules, kind, k, fmt, media, tiktokMax, labelOf(k));
-            if (k === "tiktok" && fmt === "draf" && !tiktokDraft.ready) list.push({ level: "warning", text: "Izin draf TikTok belum aktif. Draf akan gagal dikirim sampai diaktifkan." });
-            if (!connections[k].ready) list.push({ level: "warning", text: `${labelOf(k)} belum tersambung. Draf tetap bisa dibuat.` });
-            out[k] = list;
-        }
-        return out;
-    }, [selected, formats, kind, media, rules, tiktokMax, connections, tiktokDraft.ready, labelOf]);
-
-    const uploading = media.some((m) => m.state === "uploading");
-    const failed = media.some((m) => m.state === "error");
-    const blocking = Object.values(checks).some((l) => l?.some((p) => p.level === "error"));
-    const needsMedia = kind !== "teks" && media.length === 0;
-    const ready = !uploading && !failed && !blocking && !needsMedia && title.trim() !== "" && selected.length > 0;
-
-    const reason = uploading
-        ? "Tunggu unggahan selesai."
-        : failed
-          ? "Ada file yang gagal diunggah."
-          : needsMedia
-            ? "Unggah media dulu."
-            : title.trim() === ""
-              ? "Isi judul konten."
-              : selected.length === 0
-                ? "Pilih minimal satu platform."
-                : blocking
-                  ? "Perbaiki format yang ditandai merah."
-                  : "";
-
-    const reset = () => {
-        media.forEach((m) => URL.revokeObjectURL(m.preview));
-        setMedia([]);
-        setTitle("");
-        setNotes("");
-        setSelected([]);
-        setFormats({});
-    };
-
-    const submit = () => {
-        if (!ready) return;
-        setSubmitting(true);
-        router.post(
-            "/agen/upload/draft",
-            {
-                kind,
-                title: title.trim(),
-                notes: notes.trim(),
-                start_date: startDate,
-                platforms: selected,
-                formats: Object.fromEntries(selected.map((k) => [k, formatOf(k)])),
-                media: media.map((m) => ({ path: m.path, type: m.type, name: m.name, duration: m.duration, width: m.width, height: m.height })),
-            },
-            {
-                preserveScroll: true,
-                onSuccess: (page) => {
-                    const flash = (page.props as { flash?: { error?: string | null } }).flash;
-                    if (!flash?.error) reset();
-                },
-                onFinish: () => setSubmitting(false),
-            },
-        );
-    };
-
-    const accept = kind === "video" ? "video/mp4,video/quicktime,video/webm" : kind === "campuran" ? "video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp" : "image/jpeg,image/png,image/webp";
-    const multiple = kind === "carousel" || kind === "campuran";
-
-    return (
-        <section className="rounded-2xl border border-border-subtle/90 bg-surface shadow-xs" data-tour="upload-composer">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-4 py-3.5 sm:px-5">
-                <div>
-                    <h2 className="text-[15px] font-semibold tracking-tight text-text-primary">Upload baru</h2>
-                    <p className="mt-0.5 text-[12.5px] text-text-muted">Tiga langkah. Tidak ada yang tayang sebelum disetujui per platform.</p>
-                </div>
-            </div>
-
-            <div className="grid gap-0 lg:grid-cols-[minmax(0,1fr)_320px]">
-                <div className="space-y-6 px-4 py-5 sm:px-5">
-                    {/* Langkah 1 */}
-                    <div>
-                        <StepTitle n={1} title="Jenis konten dan media" hint="Pilih jenisnya, lalu tarik file ke kotak di bawah. File langsung diunggah sambil Anda mengisi langkah berikutnya." />
-                        <div role="radiogroup" aria-label="Jenis konten" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                            {rules.kinds.map((k) => {
-                                const Icon = KIND_ICON[k.key];
-                                const on = kind === k.key;
-                                const supported = (Object.keys(rules.formats[k.key] ?? {}) as PlatformKey[]).map(labelOf);
-                                return (
-                                    <button
-                                        key={k.key}
-                                        type="button"
-                                        role="radio"
-                                        aria-checked={on}
-                                        onClick={() => changeKind(k.key)}
-                                        className={`flex flex-col items-start gap-1.5 rounded-xl border p-3 text-left transition-all ${
-                                            on ? "border-navy bg-navy/[0.04] ring-1 ring-navy" : "border-border-subtle hover:border-navy/40 hover:bg-surface-muted/50"
-                                        }`}
-                                    >
-                                        <Icon className={`h-4.5 w-4.5 ${on ? "text-navy" : "text-text-muted"}`} />
-                                        <span className="text-[12.5px] font-semibold text-text-primary">{k.label}</span>
-                                        <span className="text-[11px] leading-snug text-text-muted">{supported.join(", ")}</span>
-                                    </button>
-                                );
-                            })}
-                        </div>
-
-                        {kind !== "teks" && (
-                            <div className="mt-3">
-                                <button
-                                    type="button"
-                                    onClick={() => inputRef.current?.click()}
-                                    onDragOver={(e) => {
-                                        e.preventDefault();
-                                        setDragging(true);
-                                    }}
-                                    onDragLeave={() => setDragging(false)}
-                                    onDrop={(e) => {
-                                        e.preventDefault();
-                                        setDragging(false);
-                                        if (e.dataTransfer.files.length) void addFiles(e.dataTransfer.files);
-                                    }}
-                                    className={`flex w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-7 text-center transition-colors ${
-                                        dragging ? "border-navy bg-navy/[0.05]" : "border-border-subtle bg-surface-muted/30 hover:border-navy/50 hover:bg-surface-muted/60"
-                                    }`}
-                                >
-                                    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-surface shadow-xs ring-1 ring-border-subtle">
-                                        <UploadCloud className="h-5 w-5 text-navy" />
-                                    </span>
-                                    <span className="text-[13.5px] font-medium text-text-primary">Tarik file ke sini atau klik untuk memilih</span>
-                                    <span className="text-[12px] text-text-muted">
-                                        {KIND_HINT[kind]}. Video maksimal {rules.video_max_mb} MB, foto maksimal {rules.image_max_mb} MB.
-                                    </span>
-                                </button>
-                                <input
-                                    ref={inputRef}
-                                    type="file"
-                                    className="hidden"
-                                    accept={accept}
-                                    multiple={multiple}
-                                    onChange={(e) => {
-                                        if (e.target.files?.length) void addFiles(e.target.files);
-                                        e.target.value = "";
-                                    }}
-                                />
-
-                                {media.length > 0 && (
-                                    <ul className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
-                                        {media.map((m, i) => (
-                                            <MediaCard
-                                                key={m.id}
-                                                entry={m}
-                                                index={i}
-                                                total={media.length}
-                                                sortable={multiple}
-                                                onRemove={() => remove(m.id)}
-                                                onMove={(d) => move(m.id, d)}
-                                                onRetry={() => retry(m)}
-                                            />
-                                        ))}
-                                    </ul>
-                                )}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Langkah 2 */}
-                    <div>
-                        <StepTitle n={2} title="Detail konten" hint="Judul dan catatan dipakai AI untuk menulis caption yang berbeda di tiap platform." />
-                        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
-                            <div>
-                                <label className={label} htmlFor="upload-title">
-                                    Judul konten
-                                </label>
-                                <input id="upload-title" className={field} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Contoh: Rutinitas pagi 30 detik pakai Face Wash" />
-                            </div>
-                            <div>
-                                <label className={label} htmlFor="upload-date">
-                                    Mulai tayang
-                                </label>
-                                <input id="upload-date" type="date" min={today} className={field} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-                            </div>
-                        </div>
-                        <div className="mt-3">
-                            <label className={label} htmlFor="upload-notes">
-                                Catatan untuk AI, boleh kosong
-                            </label>
-                            <textarea
-                                id="upload-notes"
-                                rows={2}
-                                maxLength={500}
-                                className={field}
-                                value={notes}
-                                onChange={(e) => setNotes(e.target.value)}
-                                placeholder="Produk yang dibahas, promo, atau ajakan yang diinginkan"
-                            />
-                        </div>
-                    </div>
-
-                    {/* Langkah 3 */}
-                    <div>
-                        <StepTitle n={3} title="Platform dan format" hint="Meta dan TikTok diatur terpisah. Tiap platform punya format dan pemeriksaannya sendiri." />
-                        <div className="grid gap-3 md:grid-cols-2">
-                            <PlatformGroup title="Meta" keys={META} />
-                            <PlatformGroup title="TikTok" keys={["tiktok"]} />
-                        </div>
-                    </div>
-                </div>
-
-                {/* Ringkasan */}
-                <aside className="border-t border-border-subtle bg-surface-muted/30 px-4 py-5 sm:px-5 lg:rounded-br-2xl lg:border-t-0 lg:border-l">
-                    <div className="lg:sticky lg:top-4">
-                        <p className="text-[11px] font-semibold tracking-[0.08em] text-text-muted uppercase">Ringkasan</p>
-                        <dl className="mt-3 space-y-2.5 text-[12.5px]">
-                            <div className="flex justify-between gap-3">
-                                <dt className="text-text-muted">Jenis</dt>
-                                <dd className="text-right font-medium">{rules.kinds.find((k) => k.key === kind)?.label}</dd>
-                            </div>
-                            <div className="flex justify-between gap-3">
-                                <dt className="text-text-muted">Media</dt>
-                                <dd className="text-right font-medium">
-                                    {kind === "teks" ? "Tanpa media" : media.length === 0 ? "Belum ada" : `${media.filter((m) => m.state === "done").length} dari ${media.length} terunggah`}
-                                </dd>
-                            </div>
-                            <div className="flex justify-between gap-3">
-                                <dt className="text-text-muted">Mulai</dt>
-                                <dd className="text-right font-medium">{startDate ? new Date(`${startDate}T00:00:00`).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" }) : "-"}</dd>
-                            </div>
-                        </dl>
-
-                        <div className="mt-4 space-y-2">
-                            {selected.length === 0 ? (
-                                <p className="rounded-lg border border-dashed border-border-subtle px-3 py-2.5 text-[12px] text-text-muted">Belum ada platform dipilih.</p>
-                            ) : (
-                                selected
-                                    .slice()
-                                    .sort((a, b) => platforms.findIndex((p) => p.key === a) - platforms.findIndex((p) => p.key === b))
-                                    .map((k) => {
-                                        const list = checks[k] ?? [];
-                                        const err = list.some((p) => p.level === "error");
-                                        const warn = !err && list.length > 0;
-                                        const fmt = formatOf(k);
-                                        return (
-                                            <div key={k} className="flex items-center justify-between gap-2 rounded-lg bg-surface px-3 py-2 ring-1 ring-border-subtle">
-                                                <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-medium">
-                                                    <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[k]}`} />
-                                                    <span className="truncate">
-                                                        {labelOf(k)} · {fmt === "feed" && k === "threads" ? "Postingan" : rules.format_labels[fmt]}
-                                                    </span>
-                                                </span>
-                                                {err ? (
-                                                    <CircleAlert className="h-4 w-4 shrink-0 text-red-600" aria-label="Ada masalah format" />
-                                                ) : warn ? (
-                                                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" aria-label="Ada peringatan" />
-                                                ) : (
-                                                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-label="Format cocok" />
-                                                )}
-                                            </div>
-                                        );
-                                    })
-                            )}
-                        </div>
-
-                        <button type="button" className={`${btn.primary} mt-4 h-10 w-full`} disabled={!ready || submitting} onClick={submit}>
-                            {submitting ? <Loader2 className="animate-spin" /> : <Sparkles />}
-                            {submitting ? "Menyiapkan draf" : "Buat draf dengan AI"}
-                        </button>
-                        {reason && <p className="mt-2 text-center text-[11.5px] text-text-muted">{reason}</p>}
-                        <p className="mt-4 text-[11.5px] leading-relaxed text-text-muted">
-                            AI menulis caption dan memilih jam dari data views Junso. Owner atau Karyawan berizin menyetujui per platform. Untuk video, persetujuan pertama juga menandai konten APPROVED di Content Planner.
-                        </p>
-                    </div>
-                </aside>
-            </div>
-        </section>
-    );
-
-    function PlatformGroup({ title: groupTitle, keys }: { title: string; keys: PlatformKey[] }) {
-        return (
-            <div className="rounded-xl border border-border-subtle">
-                <p className="border-b border-border-subtle px-3.5 py-2 text-[11px] font-semibold tracking-[0.08em] text-text-muted uppercase">{groupTitle}</p>
-                <ul className="divide-y divide-border-subtle">
-                    {keys.map((k) => {
-                        const options = allowedFor(k);
-                        const available = options.length > 0;
-                        const on = selected.includes(k);
-                        const list = checks[k] ?? [];
-                        const q = quotas[k];
-                        return (
-                            <li key={k} className={`px-3.5 py-3 ${available ? "" : "opacity-55"}`}>
-                                <label className={`flex items-center justify-between gap-3 ${available ? "cursor-pointer" : "cursor-not-allowed"}`}>
-                                    <span className="flex min-w-0 items-center gap-2.5">
-                                        <input type="checkbox" className="h-4 w-4 rounded accent-[var(--color-navy,#1e2a5a)]" checked={on} disabled={!available} onChange={() => toggle(k)} />
-                                        <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[k]}`} />
-                                        <span className="text-[13px] font-medium text-text-primary">{labelOf(k)}</span>
-                                    </span>
-                                    <span className="shrink-0 text-[11.5px] text-text-muted">
-                                        {!available ? "Tidak menerima jenis ini" : connections[k].ready ? `Sisa ${Math.max(0, q.limit - q.used)}` : "Belum tersambung"}
-                                    </span>
-                                </label>
-                                {on && (
-                                    <div className="mt-2.5 space-y-2 pl-6.5">
-                                        {options.length > 1 && (
-                                            <Segmented
-                                                label={`Format ${labelOf(k)}`}
-                                                value={formatOf(k)}
-                                                onChange={(v) => setFormats((prev) => ({ ...prev, [k]: v }))}
-                                                options={options.map((o) => ({ key: o, label: rules.format_labels[o] ?? o }))}
-                                            />
-                                        )}
-                                        {k === "tiktok" && formatOf(k) === "draf" && (
-                                            <p className="text-[11.5px] leading-relaxed text-text-muted">Masuk kotak draf aplikasi TikTok. Host menambah musik yang sedang ramai lalu memposting sendiri.</p>
-                                        )}
-                                        {list.length === 0 ? (
-                                            <p className="flex items-center gap-1.5 text-[12px] text-emerald-700">
-                                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                                {kind === "teks" || media.length > 0 ? "Format cocok" : "Menunggu media"}
-                                            </p>
-                                        ) : (
-                                            <ul className="space-y-1">
-                                                {list.map((p) => (
-                                                    <li key={p.text} className={`flex items-start gap-1.5 text-[12px] leading-snug ${p.level === "error" ? "text-red-700" : "text-amber-700"}`}>
-                                                        {p.level === "error" ? <CircleAlert className="mt-px h-3.5 w-3.5 shrink-0" /> : <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />}
-                                                        {p.text}
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        )}
-                                    </div>
-                                )}
-                            </li>
-                        );
-                    })}
-                </ul>
-            </div>
-        );
-    }
-}
-
-function MediaCard({
-    entry,
-    index,
-    total,
-    sortable,
-    onRemove,
-    onMove,
-    onRetry,
-}: {
-    entry: MediaEntry;
-    index: number;
-    total: number;
-    sortable: boolean;
-    onRemove: () => void;
-    onMove: (dir: -1 | 1) => void;
-    onRetry: () => void;
-}) {
-    return (
-        <li className="group overflow-hidden rounded-xl border border-border-subtle bg-surface">
-            <div className="relative aspect-[4/5] bg-slate-900/90">
-                {entry.type === "video" ? (
-                    <video src={entry.preview} muted playsInline preload="metadata" className="h-full w-full object-contain" />
-                ) : (
-                    <img src={entry.preview} alt={entry.name} className="h-full w-full object-cover" />
-                )}
-                <span className="absolute top-2 left-2 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-medium text-white">{index + 1}</span>
-                {entry.type === "video" && (
-                    <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[11px] font-medium text-white">
-                        <Play className="h-3 w-3" />
-                        {fmtDuration(entry.duration) || "Video"}
-                    </span>
-                )}
-                <button
-                    type="button"
-                    onClick={onRemove}
-                    aria-label={`Hapus ${entry.name}`}
-                    className="absolute top-2 right-2 rounded-full bg-black/60 p-1 text-white opacity-90 transition hover:bg-black/80"
-                >
-                    <X className="h-3.5 w-3.5" />
-                </button>
-                {entry.state === "uploading" && (
-                    <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
-                        <div className="h-full bg-white transition-all" style={{ width: `${entry.progress}%` }} />
-                    </div>
-                )}
-            </div>
-            <div className="space-y-1 px-2.5 py-2">
-                <p className="truncate text-[12px] font-medium text-text-primary" title={entry.name}>
-                    {entry.name}
-                </p>
-                <p className="text-[11px] text-text-muted">
-                    {entry.width && entry.height ? `${entry.width}x${entry.height} · ` : ""}
-                    {fmtMb(entry.size)}
-                </p>
-                {entry.state === "uploading" && <p className="text-[11px] text-navy">Mengunggah {entry.progress}%</p>}
-                {entry.state === "done" && (
-                    <p className="flex items-center gap-1 text-[11px] text-emerald-700">
-                        <Check className="h-3 w-3" />
-                        Terunggah
-                    </p>
-                )}
-                {entry.state === "error" && (
-                    <div className="space-y-1">
-                        <p className="text-[11px] leading-snug text-red-700">{entry.error}</p>
-                        <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 text-[11px] font-medium text-navy hover:underline">
-                            <RotateCcw className="h-3 w-3" />
-                            Coba lagi
-                        </button>
-                    </div>
-                )}
-                {sortable && total > 1 && (
-                    <div className="flex gap-1 pt-0.5">
-                        <button type="button" disabled={index === 0} onClick={() => onMove(-1)} aria-label="Geser ke kiri" className="rounded-md border border-border-subtle p-1 text-text-muted hover:text-text-primary disabled:opacity-40">
-                            <ArrowLeft className="h-3 w-3" />
-                        </button>
-                        <button type="button" disabled={index === total - 1} onClick={() => onMove(1)} aria-label="Geser ke kanan" className="rounded-md border border-border-subtle p-1 text-text-muted hover:text-text-primary disabled:opacity-40">
-                            <ArrowRight className="h-3 w-3" />
-                        </button>
-                    </div>
-                )}
-            </div>
-        </li>
     );
 }
 
@@ -1157,7 +618,8 @@ function SlotPanel({ slot, canEdit, kind }: { slot: Slot; canEdit: boolean; kind
 /* Spreadsheet                                                         */
 /* ------------------------------------------------------------------ */
 
-function SpreadsheetCard({ sheet, canEdit }: Props) {
+/** Disimpan dulu, tidak tampil. Rencananya dipindah ke bagian Jadwal Konten dan disesuaikan dengan fiturnya. */
+export function SpreadsheetCard({ sheet, canEdit }: Props) {
     const form = useForm({ sheet: sheet.sheet_url ?? "" });
 
     return (

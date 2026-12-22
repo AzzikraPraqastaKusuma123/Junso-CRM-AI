@@ -13,10 +13,12 @@ use App\Models\SocialBroadcast;
 use App\Models\SocialPost;
 use App\Models\User;
 use App\Services\Agents\AiScheduleService;
+use App\Services\Agents\PostingBellService;
 use App\Services\ContentPlannerService;
 use App\Services\Social\Broadcast\BroadcastMedia;
 use App\Services\Social\GoogleSheetsSyncService;
 use App\Services\Social\ScheduleSheetService;
+use App\Services\Social\UploadLibraryService;
 use App\Services\Social\UploadPageService;
 use App\Services\Social\UploadRules;
 use Carbon\CarbonImmutable;
@@ -61,7 +63,7 @@ class UploadContentController extends Controller
      */
     public function chunk(Request $request): JsonResponse
     {
-        $this->authorizeEdit($request->user());
+        $this->authorizeUpload($request->user());
         $data = $request->validate([
             'upload_id' => ['required', 'string', 'regex:/^[A-Za-z0-9]{16,40}$/'],
             'index' => ['required', 'integer', 'min:0', 'max:999'],
@@ -250,7 +252,7 @@ class UploadContentController extends Controller
      */
     public function compose(Request $request, BroadcastMedia $media, ContentPlannerService $planner): RedirectResponse
     {
-        $this->authorizeEdit($request->user());
+        $this->authorizeUpload($request->user());
         $user = $request->user();
         $data = $request->validate([
             'type' => ['required', Rule::in(array_keys(self::TYPES))],
@@ -275,6 +277,12 @@ class UploadContentController extends Controller
         ], [
             'platforms.required' => 'Pilih minimal satu akun tujuan.',
         ]);
+
+        // Karyawan tanpa izin menyetujui hanya bisa mengusulkan. Kontennya masuk draf dan tayang setelah disetujui.
+        $approver = UploadPageService::canEdit($user);
+        if (! $approver && $data['mode'] !== 'draft') {
+            return back()->with('error', 'Konten kamu perlu disetujui dulu. Pilih Kirim untuk disetujui.');
+        }
 
         $items = $this->collectMedia((array) ($data['media'] ?? []), $user);
         if (is_string($items)) {
@@ -317,7 +325,7 @@ class UploadContentController extends Controller
             if ($data['mode'] === 'schedule' && $times[$p] === null) {
                 return back()->with('error', 'Isi tanggal dan jam tayang '.SocialPost::PLATFORM_LABELS[$p].'.');
             }
-            if ($data['mode'] === 'schedule' && $times[$p]->lt($soonest)) {
+            if ($times[$p] !== null && $data['mode'] !== 'now' && $times[$p]->lt($soonest)) {
                 return back()->with('error', 'Jam tayang '.SocialPost::PLATFORM_LABELS[$p].' minimal 5 menit dari sekarang.');
             }
         }
@@ -345,6 +353,12 @@ class UploadContentController extends Controller
         }
 
         if ($data['mode'] === 'draft') {
+            if (! $approver) {
+                app(PostingBellService::class)->uploadSubmitted($plan->id, $user, $plan->title, $plan->slots->count());
+
+                return back()->with('success', 'Konten dikirim untuk disetujui. Owner atau tim yang berizin akan memeriksanya, dan statusnya terlihat di Kalender.');
+            }
+
             return back()->with('success', 'Draf untuk '.$plan->slots->count().' platform disimpan. Setujui per platform di Kelola konten.');
         }
 
@@ -376,7 +390,7 @@ class UploadContentController extends Controller
     /** Tombol Tulis dengan AI di form Buat konten. Hasilnya draf yang masih bisa diubah, tidak langsung diposting. */
     public function aiCaption(Request $request): JsonResponse
     {
-        $this->authorizeEdit($request->user());
+        $this->authorizeUpload($request->user());
         $data = $request->validate([
             'title' => ['nullable', 'string', 'max:200'],
             'notes' => ['nullable', 'string', 'max:2000'],
@@ -409,7 +423,7 @@ class UploadContentController extends Controller
     /** Saran jam tayang per platform dari data views Junso untuk tanggal yang dipilih. */
     public function suggestTimes(Request $request): JsonResponse
     {
-        $this->authorizeEdit($request->user());
+        $this->authorizeUpload($request->user());
         $data = $request->validate([
             'date' => ['required', 'date_format:Y-m-d'],
             'platforms' => ['required', 'array', 'min:1'],
@@ -426,7 +440,7 @@ class UploadContentController extends Controller
     /** Pratinjau file unggahan milik sendiri yang belum disimpan, agar draf form tetap tampil setelah halaman dimuat ulang. */
     public function tempMedia(Request $request): BinaryFileResponse
     {
-        $this->authorizeEdit($request->user());
+        $this->authorizeUpload($request->user());
         $path = (string) $request->query('path', '');
         abort_unless(str_starts_with($path, "social-uploads/{$request->user()->id}/") && ! str_contains($path, '..') && Storage::disk('local')->exists($path), 404);
 
@@ -481,6 +495,67 @@ class UploadContentController extends Controller
         return back()->with('success', $on
             ? 'Draf TikTok diaktifkan. Administrator perlu menyambungkan ulang akun TikTok di Setelan API agar izin kirim ke draf diberikan.'
             : 'Draf TikTok dimatikan untuk sambungan berikutnya.');
+    }
+
+    /** Kalender Harian, Mingguan, dan Bulanan: jadwal seluruh tim dalam rentang tanggal WIB, paling lama 62 hari. */
+    public function calendar(Request $request, UploadPageService $page): JsonResponse
+    {
+        $this->authorizeView($request->user());
+        $data = $request->validate([
+            'from' => ['required', 'date_format:Y-m-d'],
+            'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+        ]);
+        $from = CarbonImmutable::createFromFormat('Y-m-d', $data['from'], self::TZ)->startOfDay();
+        $to = CarbonImmutable::createFromFormat('Y-m-d', $data['to'], self::TZ)->endOfDay();
+        if ($from->diffInDays($to) > 62) {
+            return response()->json(['message' => 'Rentang kalender paling lama 62 hari.'], 422);
+        }
+
+        return response()->json(['events' => $page->calendar($from, $to, $request->user())]);
+    }
+
+    /** Media Library: foto dan video yang pernah diunggah tim dan filenya masih ada. */
+    public function library(Request $request, UploadLibraryService $library): JsonResponse
+    {
+        $this->authorizeView($request->user());
+        $type = $request->validate(['type' => ['nullable', Rule::in(['image', 'video'])]])['type'] ?? null;
+
+        return response()->json(['items' => $library->items($type)]);
+    }
+
+    /** File asli media library untuk pratinjau. */
+    public function libraryFile(Request $request, UploadLibraryService $library): BinaryFileResponse
+    {
+        $this->authorizeView($request->user());
+        $src = $library->resolve((string) $request->query('ref', ''));
+        abort_if($src === null, 404);
+
+        return response()->file(Storage::disk('local')->path($src['path']), [
+            'Content-Type' => $src['type'] === 'video' ? $this->videoMime($src['path']) : (mime_content_type(Storage::disk('local')->path($src['path'])) ?: 'image/jpeg'),
+            'Cache-Control' => 'private, max-age=300',
+        ]);
+    }
+
+    /** Pakai media library di Buat konten: file disalin ke folder unggahan sementara, tanpa unggah ulang. */
+    public function libraryUse(Request $request, UploadLibraryService $library): JsonResponse
+    {
+        $this->authorizeUpload($request->user());
+        $data = $request->validate(['ref' => ['required', 'string', 'max:40']]);
+        $copy = $library->copyForUser($data['ref'], $request->user());
+        if ($copy === null) {
+            return response()->json(['message' => 'File ini sudah tidak tersedia. Unggah ulang medianya.'], 404);
+        }
+
+        return response()->json($copy);
+    }
+
+    /** Analitik Upload Konten 7, 30, atau 90 hari terakhir. */
+    public function analytics(Request $request, UploadLibraryService $library): JsonResponse
+    {
+        $this->authorizeView($request->user());
+        $days = (int) ($request->validate(['days' => ['nullable', Rule::in(['7', '30', '90'])]])['days'] ?? 30);
+
+        return response()->json($library->analytics($days, $request->user()));
     }
 
     /** Media rencana untuk pratinjau di halaman, hanya untuk staf yang login. */
@@ -694,6 +769,16 @@ class UploadContentController extends Controller
             'webm' => 'video/webm',
             default => 'video/mp4',
         };
+    }
+
+    private function authorizeUpload(?User $user): void
+    {
+        abort_unless(UploadPageService::canUpload($user), 403, 'Akun ini belum bisa mengunggah konten.');
+    }
+
+    private function authorizeView(?User $user): void
+    {
+        abort_unless($user !== null && $user->is_active, 403);
     }
 
     private function authorizeEdit(?User $user): void
