@@ -26,6 +26,9 @@ class MetaConnectionService
         'pages_manage_posts',
         'instagram_basic',
         'instagram_content_publish',
+        // Komentar pertama Instagram dan Facebook dari Upload Konten.
+        'instagram_manage_comments',
+        'pages_manage_engagement',
     ];
 
     private const TOKEN_KEY = 'meta_connection';

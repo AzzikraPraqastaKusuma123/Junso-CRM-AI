@@ -74,7 +74,7 @@ class DailyTaskController extends Controller
             default => 'active',
         };
         $listView = in_array($view, ['archive', 'hidden'], true) ? $view : 'active';
-        $mode = in_array($request->query('mode'), ['week', 'timeline', 'live', 'content'], true) ? (string) $request->query('mode') : 'chat';
+        $mode = in_array($request->query('mode'), ['week', 'timeline', 'live', 'content', 'upload'], true) ? (string) $request->query('mode') : 'chat';
         $category = (string) $request->query('category', 'all');
         if ($category !== 'all' && !in_array($category, array_column(self::CATEGORIES, 'value'), true)) {
             $category = 'all';
@@ -225,6 +225,8 @@ class DailyTaskController extends Controller
                 ],
                 $user->userRole() === UserRole::Owner || $user->hasPermission(Permission::ContentPlannerManage),
             ) : null,
+            // Upload Konten: satu upload untuk Meta dan TikTok, beserta spreadsheet jadwalnya.
+            'uploadContent' => $mode === 'upload' ? app(\App\Services\Social\UploadPageService::class)->data($request) : null,
             'notes' => $view === 'notes' ? $this->notesFeed($user) : [],
             'notesCount' => DailyTaskMessage::query()->where('is_daily_note', true)
                 ->whereHas('task', fn($q) => $q->visibleTo($user))->count(),
@@ -970,6 +972,7 @@ class DailyTaskController extends Controller
         $fingerprint .= match ($request->query('mode')) {
             'live' => ':live-' . LiveScheduleLog::query()->max('id'),
             'content' => ':content-' . ContentPlannerLog::query()->max('id') . '-' . ContentPlannerItem::query()->max('updated_at'),
+            'upload' => ':upload-' . \App\Services\Social\UploadPageService::fingerprint(),
             default => '',
         };
 

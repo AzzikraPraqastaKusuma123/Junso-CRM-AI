@@ -25,6 +25,7 @@ class BroadcastPublishService
         private readonly FacebookBroadcast $facebook,
         private readonly ThreadsBroadcast $threads,
         private readonly TikTokPhotoBroadcast $tiktok,
+        private readonly TikTokInboxBroadcast $tiktokInbox,
     ) {}
 
     public function publisher(string $platform): BroadcastPublisher
@@ -38,10 +39,20 @@ class BroadcastPublishService
         };
     }
 
+    /** Publisher untuk satu postingan. Draf TikTok memakai jalur unggah ke kotak draf aplikasi. */
+    public function publisherFor(SocialBroadcast $broadcast): BroadcastPublisher
+    {
+        return $broadcast->platform === SocialPost::TIKTOK && $broadcast->format === SocialBroadcast::DRAF
+            ? $this->tiktokInbox
+            : $this->publisher($broadcast->platform);
+    }
+
     /** @return list<string> */
     public function formatsFor(string $platform): array
     {
-        return $this->publisher($platform)->formats();
+        $formats = $this->publisher($platform)->formats();
+
+        return $platform === SocialPost::TIKTOK ? [...$formats, ...$this->tiktokInbox->formats()] : $formats;
     }
 
     /** @return array{started: int, published: int, failed: int, waiting: int} */
@@ -88,7 +99,7 @@ class BroadcastPublishService
             /** @var SocialBroadcast $b */
             $b = SocialBroadcast::query()->findOrFail($id);
             $stats['started']++;
-            $publisher = $this->publisher($b->platform);
+            $publisher = $this->publisherFor($b);
             if (! $publisher->ready()) {
                 $this->fail($b, $b->label().' belum tersambung untuk posting. Administrator perlu menyambungkannya.');
                 $stats['failed']++;
@@ -119,7 +130,7 @@ class BroadcastPublishService
     private function checkOne(SocialBroadcast $b): string
     {
         try {
-            $done = $this->publisher($b->platform)->check($b);
+            $done = $this->publisherFor($b)->check($b);
         } catch (Throwable $e) {
             $this->fail($b, $e->getMessage());
 

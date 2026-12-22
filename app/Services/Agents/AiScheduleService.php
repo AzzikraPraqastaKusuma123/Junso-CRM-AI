@@ -22,6 +22,7 @@ use App\Services\Social\SocialPublishService;
 use App\Services\Social\ThreadsConnectionService;
 use App\Services\Social\ThreadsPublisher;
 use App\Services\Social\TikTokPublisher;
+use App\Services\Social\UploadRules;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -29,6 +30,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
@@ -47,12 +49,13 @@ class AiScheduleService
     /** Urutan tampil: TikTok dulu karena kanal utama Junso. */
     public const ORDER = [SocialPost::TIKTOK, SocialPost::INSTAGRAM, SocialPost::FACEBOOK, SocialPost::THREADS];
 
-    public const KINDS = ['video', SocialBroadcast::FOTO, SocialBroadcast::CAROUSEL, SocialBroadcast::TEKS];
+    public const KINDS = ['video', SocialBroadcast::FOTO, SocialBroadcast::CAROUSEL, UploadRules::CAMPURAN, SocialBroadcast::TEKS];
 
     public const KIND_LABELS = [
         'video' => 'Video',
         SocialBroadcast::FOTO => 'Foto',
         SocialBroadcast::CAROUSEL => 'Carousel',
+        UploadRules::CAMPURAN => 'Carousel foto dan video',
         SocialBroadcast::TEKS => 'Teks saja',
     ];
 
@@ -61,6 +64,7 @@ class AiScheduleService
         'video' => self::ORDER,
         SocialBroadcast::FOTO => self::ORDER,
         SocialBroadcast::CAROUSEL => self::ORDER,
+        UploadRules::CAMPURAN => [SocialPost::INSTAGRAM, SocialPost::THREADS],
         SocialBroadcast::TEKS => [SocialPost::FACEBOOK, SocialPost::THREADS],
     ];
 
@@ -104,9 +108,11 @@ class AiScheduleService
      * Buat draf baru. Draf lama konten yang sama yang belum dijadwalkan dibatalkan agar tidak dobel.
      *
      * @param  list<string>  $platforms
-     * @param  list<string>  $images  path gambar yang sudah disimpan sebagai JPEG
+     * @param  list<string>  $images  path gambar JPEG, atau video untuk carousel campuran
+     * @param  array<string, string>  $formats  format per platform: reels, feed, story, langsung, atau draf
+     * @param  list<array<string, mixed>>  $mediaMeta  durasi dan ukuran tiap media untuk ditampilkan
      */
-    public function draft(?ContentPlannerItem $item, array $platforms, string $startDate, ?User $user, ?int $briefId = null, string $notes = '', string $kind = 'video', array $images = [], string $title = ''): AiSchedulePlan
+    public function draft(?ContentPlannerItem $item, array $platforms, string $startDate, ?User $user, ?int $briefId = null, string $notes = '', string $kind = 'video', array $images = [], string $title = '', array $formats = [], array $mediaMeta = []): AiSchedulePlan
     {
         if (! in_array($kind, self::KINDS, true)) {
             throw new RuntimeException('Jenis postingan tidak dikenal.');
@@ -117,8 +123,12 @@ class AiScheduleService
         if ($kind === SocialBroadcast::FOTO && count($images) < 1) {
             throw new RuntimeException('Unggah satu foto.');
         }
-        if ($kind === SocialBroadcast::CAROUSEL && (count($images) < 2 || count($images) > 10)) {
+        $videoCount = count(array_filter($images, fn (string $p): bool => SocialBroadcast::isVideoPath($p)));
+        if ($kind === SocialBroadcast::CAROUSEL && (count($images) < 2 || count($images) > 10 || $videoCount > 0)) {
             throw new RuntimeException('Carousel butuh 2 sampai 10 foto.');
+        }
+        if ($kind === UploadRules::CAMPURAN && (count($images) < 2 || count($images) > 10 || $videoCount === 0)) {
+            throw new RuntimeException('Carousel campuran butuh 2 sampai 10 media dengan minimal satu video.');
         }
         $title = trim($title) !== '' ? trim($title) : (string) ($item?->title ?? '');
         if ($title === '') {
@@ -132,6 +142,14 @@ class AiScheduleService
                 ? 'Postingan teks saja hanya bisa ke Facebook dan Threads. TikTok dan Instagram wajib gambar atau video.'
                 : 'Pilih minimal satu platform.');
         }
+        $slotFormats = [];
+        foreach ($platforms as $platform) {
+            $format = (string) ($formats[$platform] ?? '') ?: UploadRules::defaultFormat($kind, $platform);
+            if (! in_array($format, UploadRules::formatsFor($kind, $platform), true)) {
+                throw new RuntimeException(SocialPost::PLATFORM_LABELS[$platform].' tidak menerima format '.UploadRules::formatLabel($format, $platform).' untuk '.strtolower(self::KIND_LABELS[$kind]).'.');
+            }
+            $slotFormats[$platform] = $format;
+        }
 
         $times = $this->proposeTimes($item?->id, $platforms, $startDate);
         $context = $this->context($item, $title, $notes);
@@ -142,11 +160,11 @@ class AiScheduleService
             $captions = array_combine($platforms, array_map(fn (string $p): string => $this->templateCaption($context, $p), $platforms));
             [$picked, $engine, $summary] = [[], 'template', ''];
         } else {
-            $media = $kind === SocialBroadcast::FOTO || $kind === SocialBroadcast::CAROUSEL ? $this->imageParts($images) : null;
+            $media = in_array($kind, [SocialBroadcast::FOTO, SocialBroadcast::CAROUSEL, UploadRules::CAMPURAN], true) ? $this->imageParts($images) : null;
             [$captions, $picked, $engine, $summary] = $this->writeCaptions($context, $platforms, $times, $media, $kind);
         }
 
-        return DB::transaction(function () use ($item, $platforms, $times, $captions, $picked, $engine, $summary, $startDate, $user, $briefId, $notes, $kind, $images, $title, $watchVideo): AiSchedulePlan {
+        return DB::transaction(function () use ($item, $platforms, $times, $captions, $picked, $engine, $summary, $startDate, $user, $briefId, $notes, $kind, $images, $title, $watchVideo, $slotFormats, $mediaMeta): AiSchedulePlan {
             if ($item !== null) {
                 AiSchedulePlan::query()
                     ->where('content_planner_item_id', $item->id)
@@ -161,6 +179,7 @@ class AiScheduleService
                 'title' => mb_substr($title, 0, 200),
                 'media_kind' => $kind,
                 'images' => $images !== [] ? array_values($images) : null,
+                'media_meta' => $mediaMeta !== [] ? array_values($mediaMeta) : null,
                 'status' => $watchVideo ? AiSchedulePlan::COMPOSING : AiSchedulePlan::DRAFT,
                 'status_message' => $watchVideo ? 'Gemini sedang menonton video sebelum menulis caption. Biasanya 1 sampai 3 menit.' : null,
                 'start_date' => $startDate,
@@ -173,6 +192,7 @@ class AiScheduleService
                 $slot = $picked[$platform] ?? $times[$platform];
                 $plan->slots()->create([
                     'platform' => $platform,
+                    'format' => $slotFormats[$platform],
                     'caption' => mb_substr($captions[$platform] ?? '', 0, self::CAPTION_MAX[$platform]),
                     'scheduled_at' => $slot['at']?->utc(),
                     'reason' => $slot['reason'],
@@ -378,7 +398,8 @@ class AiScheduleService
             return null;
         }
         $parts = [];
-        foreach (array_slice($images, 0, 4) as $path) {
+        $photos = array_values(array_filter($images, fn (string $p): bool => ! SocialBroadcast::isVideoPath($p)));
+        foreach (array_slice($photos, 0, 4) as $path) {
             if (Storage::disk('local')->exists($path)) {
                 $parts[] = ['inlineData' => ['mimeType' => 'image/jpeg', 'data' => base64_encode((string) Storage::disk('local')->get($path))]];
             }
@@ -528,7 +549,7 @@ class AiScheduleService
     }
 
     /** Sunting draf sebelum disetujui. */
-    public function updateSlot(AiScheduleSlot $slot, string $caption, string $date, string $time): void
+    public function updateSlot(AiScheduleSlot $slot, string $caption, string $date, string $time, ?string $firstComment = null, ?string $format = null): void
     {
         if ($slot->status !== AiScheduleSlot::DRAFT) {
             throw new RuntimeException('Draf yang sudah dijadwalkan tidak bisa diubah dari sini.');
@@ -541,7 +562,27 @@ class AiScheduleService
             throw new RuntimeException('Caption '.SocialPost::PLATFORM_LABELS[$slot->platform].' maksimal '.self::CAPTION_MAX[$slot->platform].' karakter.');
         }
 
-        $slot->forceFill(['caption' => $caption, 'scheduled_at' => $at->utc()])->save();
+        $changes = ['caption' => $caption, 'scheduled_at' => $at->utc()];
+        if ($format !== null && $format !== '') {
+            $kind = (string) $slot->plan()->value('media_kind');
+            if (! in_array($format, UploadRules::formatsFor($kind, $slot->platform), true)) {
+                throw new RuntimeException('Format '.UploadRules::formatLabel($format, $slot->platform).' tidak tersedia untuk '.SocialPost::PLATFORM_LABELS[$slot->platform].'.');
+            }
+            $changes['format'] = $format;
+        }
+        if ($firstComment !== null) {
+            $comment = trim($firstComment);
+            $finalFormat = $changes['format'] ?? $slot->format;
+            if ($comment !== '' && ! UploadRules::canComment($slot->platform, $finalFormat)) {
+                throw new RuntimeException('Komentar pertama hanya untuk Reels dan Feed Instagram atau Facebook.');
+            }
+            if (mb_strlen($comment) > UploadRules::COMMENT_MAX) {
+                throw new RuntimeException('Komentar pertama maksimal '.UploadRules::COMMENT_MAX.' karakter.');
+            }
+            $changes['first_comment'] = $comment !== '' ? $comment : null;
+        }
+
+        $slot->forceFill($changes)->save();
     }
 
     /**
@@ -564,7 +605,7 @@ class AiScheduleService
         if ($plan->status === AiSchedulePlan::COMPOSING) {
             throw new RuntimeException('AI masih menonton video. Tunggu sampai draf caption selesai.');
         }
-        if ($plan->media_kind !== 'video') {
+        if ($plan->media_kind !== 'video' || in_array($slot->format, ['story', SocialBroadcast::DRAF], true)) {
             return $this->approveBroadcast($slot, $plan, $user, $tiktok);
         }
 
@@ -605,15 +646,22 @@ class AiScheduleService
         if ($slot->scheduled_at->lt(now()->addMinutes(5))) {
             throw new RuntimeException('Jam posting minimal 5 menit dari sekarang.');
         }
-        if (! in_array($plan->media_kind, $this->broadcasts->formatsFor($slot->platform), true)) {
-            throw new RuntimeException($label.' tidak menerima postingan '.strtolower(self::KIND_LABELS[$plan->media_kind]).'.');
+        $format = match (true) {
+            $slot->format === 'story' => SocialBroadcast::STORY,
+            $slot->format === SocialBroadcast::DRAF => SocialBroadcast::DRAF,
+            $plan->media_kind === UploadRules::CAMPURAN => SocialBroadcast::CAROUSEL,
+            default => $plan->media_kind,
+        };
+        if (! in_array($format, $this->broadcasts->formatsFor($slot->platform), true)) {
+            throw new RuntimeException($label.' tidak menerima postingan '.strtolower(self::KIND_LABELS[$plan->media_kind] ?? $plan->media_kind).' sebagai '.UploadRules::formatLabel($slot->format, $slot->platform).'.');
         }
+        $images = $plan->media_kind === 'video' ? [$this->copyVideoForBroadcast($plan)] : $plan->images;
         if ($plan->media_kind === SocialBroadcast::TEKS && trim((string) $slot->caption) === '') {
             throw new RuntimeException('Postingan teks tidak boleh kosong.');
         }
 
         $settings = null;
-        if ($slot->platform === SocialPost::TIKTOK) {
+        if ($slot->platform === SocialPost::TIKTOK && $format !== SocialBroadcast::DRAF) {
             if (($tiktok['privacy_level'] ?? '') === '') {
                 throw new RuntimeException('Pilih siapa yang boleh melihat postingan di TikTok.');
             }
@@ -627,14 +675,14 @@ class AiScheduleService
             ];
         }
 
-        return DB::transaction(function () use ($slot, $plan, $user, $settings): SocialBroadcast {
+        return DB::transaction(function () use ($slot, $plan, $user, $settings, $format, $images): SocialBroadcast {
             $broadcast = SocialBroadcast::query()->create([
                 'kind' => SocialBroadcast::KIND_CONTENT,
-                'format' => $plan->media_kind,
+                'format' => $format,
                 'platform' => $slot->platform,
                 'title' => $plan->title,
                 'caption' => $slot->caption,
-                'images' => $plan->images,
+                'images' => $images,
                 'scheduled_at' => $slot->scheduled_at,
                 'status' => SocialBroadcast::SCHEDULED,
                 'tiktok_settings' => $settings,
@@ -651,6 +699,25 @@ class AiScheduleService
 
             return $broadcast;
         });
+    }
+
+    /**
+     * Story video dan draf TikTok dikirim lewat mesin postingan umum. Video disalin agar tidak ikut
+     * terhapus saat video Content Planner dibersihkan setelah Reels tayang.
+     */
+    private function copyVideoForBroadcast(AiSchedulePlan $plan): string
+    {
+        $video = $plan->content_planner_item_id !== null
+            ? ContentPlannerVideo::query()->where('content_planner_item_id', $plan->content_planner_item_id)->first()
+            : null;
+        if ($video === null || ! Storage::disk('local')->exists($video->path)) {
+            throw new RuntimeException('File video tidak ditemukan. Unggah ulang videonya.');
+        }
+        $ext = strtolower(pathinfo($video->path, PATHINFO_EXTENSION)) ?: 'mp4';
+        $path = 'social-broadcasts/videos/'.now()->format('Ym').'/'.Str::random(32).'.'.$ext;
+        Storage::disk('local')->copy($video->path, $path);
+
+        return $path;
     }
 
     public function reject(AiScheduleSlot $slot): void

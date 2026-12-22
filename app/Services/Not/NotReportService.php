@@ -94,6 +94,34 @@ class NotReportService
             }
         }
 
+        // Draf dari Upload Konten yang sudah masuk kotak draf aplikasi TikTok: host yang memposting.
+        $drafts = SocialBroadcast::query()->where('status', SocialBroadcast::PUBLISHED)->where('platform', SocialPost::TIKTOK)
+            ->where('format', SocialBroadcast::DRAF)->where('updated_at', '>=', $since)->limit(self::FEED_BATCH)->get();
+        foreach ($drafts as $b) {
+            if ($this->mark('k_siaran', $b->id, 'draf')) {
+                $this->groups->post($room, 'Draf baru masuk kotak draf TikTok'.$this->at($b->published_at).': "'.Str::limit((string) ($b->title ?: 'Konten'), 120).'". Host tinggal menambah musik lalu memposting dari aplikasi TikTok.');
+                $sent++;
+            }
+        }
+
+        // Upload yang gagal tayang. Tiap percobaan yang gagal dikabarkan sekali.
+        $failedPosts = SocialPost::query()->with('item:id,title')->where('status', SocialPost::FAILED)
+            ->where('updated_at', '>=', $since)->limit(self::FEED_BATCH)->get();
+        foreach ($failedPosts as $p) {
+            if ($this->mark('k_video', $p->id, 'gagal-'.(int) $p->attempts)) {
+                $this->groups->post($room, $this->failedText($p->label(), (string) ($p->item?->title ?? 'Konten'), $p->last_error));
+                $sent++;
+            }
+        }
+        $failedBroadcasts = SocialBroadcast::query()->where('status', SocialBroadcast::FAILED)->where('kind', SocialBroadcast::KIND_CONTENT)
+            ->where('updated_at', '>=', $since)->limit(self::FEED_BATCH)->get();
+        foreach ($failedBroadcasts as $b) {
+            if ($this->mark('k_siaran', $b->id, 'gagal-'.(int) $b->attempts)) {
+                $this->groups->post($room, $this->failedText($b->label(), (string) ($b->title ?: 'Konten'), $b->last_error));
+                $sent++;
+            }
+        }
+
         // LIVE yang sedang berjalan.
         $started = LiveSession::query()->where('is_live', true)->where('started_at', '>=', $since)->orderBy('started_at')->limit(self::FEED_BATCH)->get();
         foreach ($started as $l) {
@@ -365,6 +393,13 @@ class NotReportService
         return DB::table('posting_bells')->insertOrIgnore([
             'source' => $source, 'ref_id' => $refId, 'event' => $event, 'created_at' => now(),
         ]) === 1;
+    }
+
+    private function failedText(string $platform, string $title, ?string $error): string
+    {
+        return "Gagal tayang di {$platform}: \"".Str::limit($title, 120).'".'
+            .($error ? ' Alasan: '.Str::limit($error, 200).'.' : '')
+            .' Cek dan coba lagi di menu Upload Konten.';
     }
 
     private function at(mixed $time): string

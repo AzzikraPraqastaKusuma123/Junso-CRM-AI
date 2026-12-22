@@ -482,4 +482,7 @@ Schedule::command('crm:not-groups')->everyMinute()->withoutOverlapping(10);
 Schedule::command('crm:not-groups --report')->timezone('Asia/Jakarta')->dailyAt('07:00')->withoutOverlapping(10);
 Schedule::command('crm:not-groups --daily')->timezone('Asia/Jakarta')->dailyAt('08:00')->withoutOverlapping(10);
 Schedule::command('crm:not-groups --weekly')->timezone('Asia/Jakarta')->weeklyOn(1, '08:00')->withoutOverlapping(10);
+
+// Google Sheets jadwal konten: tab Meta dan TikTok diisi ulang dari CRM. Diam bila kunci akun layanan belum dipasang.
+Schedule::command('crm:jadwal-sheet')->everyTenMinutes()->withoutOverlapping(10);
 Schedule::command('crm:affiliate-screen')->everyTenMinutes()->withoutOverlapping(8);

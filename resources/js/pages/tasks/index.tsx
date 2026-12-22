@@ -42,6 +42,7 @@ import {
     EyeOff,
     Lock,
     MoreVertical,
+    UploadCloud,
 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { LiveCameraModal } from "@/components/live-camera-modal";
@@ -82,6 +83,7 @@ import type { SchedulePayload } from "@/components/not/schedule-board";
 import { HostLiveBoard } from "@/components/not/host-live-board";
 import type { HostLivePayload } from "@/components/not/host-live-board";
 import { ContentPlannerBoard } from "@/components/not/content-planner-board";
+import { UploadBoard, type UploadBoardData } from "@/components/not/upload-board";
 import type { ContentPlannerPayload } from "@/components/not/content-planner-board";
 import {
     findUrls,
@@ -124,11 +126,12 @@ type TasksPageProps = SharedProps & {
         assignee: string;
         view?: "active" | "archive" | "notes" | "hidden";
         category?: string;
-        mode?: "chat" | "week" | "timeline" | "live" | "content";
+        mode?: "chat" | "week" | "timeline" | "live" | "content" | "upload";
     };
     schedule?: SchedulePayload | null;
     hostLive?: HostLivePayload | null;
     contentPlanner?: ContentPlannerPayload | null;
+    uploadContent?: UploadBoardData | null;
     notes?: NoteRow[];
     notesCount?: number;
     archiveDays?: number;
@@ -224,6 +227,7 @@ export default function TasksIndex() {
         schedule = null,
         hostLive = null,
         contentPlanner = null,
+        uploadContent = null,
         notes = [],
         notesCount = 0,
         auth,
@@ -549,7 +553,7 @@ export default function TasksIndex() {
             checking = true;
             try {
                 const res = await fetch(
-                    `/update-tim/live-pulse${mode === "live" || mode === "content" ? `?mode=${mode}` : ""}`,
+                    `/update-tim/live-pulse${mode === "live" || mode === "content" || mode === "upload" ? `?mode=${mode}` : ""}`,
                     {
                         headers: { Accept: "application/json" },
                         credentials: "same-origin",
@@ -590,6 +594,7 @@ export default function TasksIndex() {
                             "schedule",
                             ...(mode === "live" ? ["hostLive"] : []),
                             ...(mode === "content" ? ["contentPlanner"] : []),
+                            ...(mode === "upload" ? ["uploadContent"] : []),
                         ],
                         showProgress: false,
                         async: true,
@@ -655,7 +660,7 @@ export default function TasksIndex() {
     };
 
     const switchMode = (
-        next: "chat" | "week" | "timeline" | "live" | "content",
+        next: "chat" | "week" | "timeline" | "live" | "content" | "upload",
     ) => {
         const token = ++openingTokenRef.current;
         if (notApp) {
@@ -672,7 +677,7 @@ export default function TasksIndex() {
                       mode: "chat",
                       view: isNotesView ? "notes" : filters.view,
                   }
-                : next === "live" || next === "content"
+                : next === "live" || next === "content" || next === "upload"
                   ? { mode: next }
                   : { mode: next, assignee: filters.assignee },
             {
@@ -1381,7 +1386,7 @@ export default function TasksIndex() {
                         aria-label="Tampilan NOT"
                         className={`max-w-full min-w-0 rounded-xl border border-border-subtle bg-surface p-1 shadow-xs ${
                             notApp
-                                ? "grid w-full grid-cols-5 sm:inline-flex sm:w-auto"
+                                ? "grid w-full grid-cols-6 sm:inline-flex sm:w-auto"
                                 : "inline-flex overflow-x-auto"
                         }`}
                     >
@@ -1407,6 +1412,11 @@ export default function TasksIndex() {
                                     v: "content",
                                     l: "Jadwal Konten",
                                     icon: Clapperboard,
+                                },
+                                {
+                                    v: "upload",
+                                    l: "Upload Konten",
+                                    icon: UploadCloud,
                                 },
                             ] as const
                         ).map((o) => {
@@ -1494,6 +1504,10 @@ export default function TasksIndex() {
                 ) : mode === "content" && contentPlanner ? (
                     <div className={`flex ${boardHeightClass} flex-col overflow-hidden ${boardFrameClass}`}>
                         <ContentPlannerBoard data={contentPlanner} />
+                    </div>
+                ) : mode === "upload" && uploadContent ? (
+                    <div className={`flex ${boardHeightClass} flex-col overflow-hidden ${boardFrameClass}`}>
+                        <UploadBoard data={uploadContent} />
                     </div>
                 ) : mode !== "chat" && schedule ? (
                     <div className={`flex ${boardHeightClass} flex-col overflow-hidden ${boardFrameClass}`}>
@@ -4670,7 +4684,7 @@ export default function TasksIndex() {
                 {notApp && !(shownMode === "chat" && mobileChatOpen) && (
                     <nav
                         aria-label="Navigasi utama NOT Junso"
-                        className="z-30 grid shrink-0 grid-cols-5 border-t border-border-subtle/80 bg-surface/95 px-1 pt-1.5 pb-[max(env(safe-area-inset-bottom),0.5rem)] shadow-[0_-4px_20px_-8px_rgba(15,23,42,0.12)] backdrop-blur-md sm:hidden"
+                        className="z-30 grid shrink-0 grid-cols-6 border-t border-border-subtle/80 bg-surface/95 px-1 pt-1.5 pb-[max(env(safe-area-inset-bottom),0.5rem)] shadow-[0_-4px_20px_-8px_rgba(15,23,42,0.12)] backdrop-blur-md sm:hidden"
                     >
                         {(
                             [
@@ -4686,6 +4700,11 @@ export default function TasksIndex() {
                                     v: "content",
                                     l: "Konten",
                                     icon: Clapperboard,
+                                },
+                                {
+                                    v: "upload",
+                                    l: "Upload",
+                                    icon: UploadCloud,
                                 },
                             ] as const
                         ).map((item) => {

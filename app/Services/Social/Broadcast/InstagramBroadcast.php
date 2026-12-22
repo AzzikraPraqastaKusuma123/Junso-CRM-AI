@@ -10,6 +10,9 @@ use RuntimeException;
 /** Foto, carousel, dan Story Instagram lewat Instagram API. Instagram tidak menerima postingan teks saja. */
 class InstagramBroadcast implements BroadcastPublisher
 {
+    /** Penanda di external_id selama video carousel masih diproses Instagram. */
+    private const CHILDREN = 'children:';
+
     public function __construct(
         private readonly MetaConnectionService $meta,
         private readonly BroadcastMedia $media,
@@ -31,13 +34,30 @@ class InstagramBroadcast implements BroadcastPublisher
         $urls = $this->media->publicUrls($broadcast);
         $caption = $broadcast->caption !== null && $broadcast->caption !== '' ? $broadcast->caption : null;
 
+        if ($broadcast->format === SocialBroadcast::CAROUSEL) {
+            $paths = $broadcast->imagePaths();
+            $children = [];
+            foreach (array_slice($urls, 0, 10) as $i => $url) {
+                $children[] = SocialBroadcast::isVideoPath($paths[$i] ?? '')
+                    ? $this->container($page, ['media_type' => 'VIDEO', 'video_url' => $url, 'is_carousel_item' => 'true'])
+                    : $this->container($page, ['image_url' => $url, 'is_carousel_item' => 'true']);
+            }
+            if ($broadcast->hasVideo()) {
+                // Video di carousel diproses dulu oleh Instagram; carousel dibuat setelah semuanya siap.
+                $broadcast->forceFill(['external_id' => self::CHILDREN.implode(',', $children)])->save();
+
+                return;
+            }
+            $broadcast->forceFill(['external_id' => $this->container($page, ['media_type' => 'CAROUSEL', 'caption' => $caption, 'children' => implode(',', $children)])])->save();
+
+            return;
+        }
+
         $params = match ($broadcast->format) {
             SocialBroadcast::FOTO => ['image_url' => $urls[0], 'caption' => $caption],
-            SocialBroadcast::STORY => ['image_url' => $urls[0], 'media_type' => 'STORIES'],
-            SocialBroadcast::CAROUSEL => ['media_type' => 'CAROUSEL', 'caption' => $caption, 'children' => implode(',', array_map(
-                fn (string $url): string => $this->container($page, ['image_url' => $url, 'is_carousel_item' => 'true']),
-                array_slice($urls, 0, 10),
-            ))],
+            SocialBroadcast::STORY => $broadcast->hasVideo()
+                ? ['video_url' => $urls[0], 'media_type' => 'STORIES']
+                : ['image_url' => $urls[0], 'media_type' => 'STORIES'],
             default => throw new RuntimeException('Instagram tidak menerima postingan teks saja.'),
         };
 
@@ -47,6 +67,23 @@ class InstagramBroadcast implements BroadcastPublisher
     public function check(SocialBroadcast $broadcast): bool
     {
         $page = $this->page();
+        if (str_starts_with((string) $broadcast->external_id, self::CHILDREN)) {
+            $ids = explode(',', substr((string) $broadcast->external_id, strlen(self::CHILDREN)));
+            foreach ($ids as $id) {
+                $child = $this->meta->json(Http::timeout(20)->get($this->meta->graphUrl($id), ['fields' => 'status_code', 'access_token' => $page['token']]));
+                $code = strtoupper((string) ($child['status_code'] ?? ''));
+                if ($code === 'ERROR' || $code === 'EXPIRED') {
+                    throw new RuntimeException('Instagram menolak salah satu media carousel ('.$code.'). Cek format videonya.');
+                }
+                if ($code !== 'FINISHED') {
+                    return false;
+                }
+            }
+            $caption = $broadcast->caption !== null && $broadcast->caption !== '' ? $broadcast->caption : null;
+            $broadcast->forceFill(['external_id' => $this->container($page, ['media_type' => 'CAROUSEL', 'caption' => $caption, 'children' => implode(',', $ids)])])->save();
+
+            return false;
+        }
         $info = $this->meta->json(Http::timeout(20)->get($this->meta->graphUrl((string) $broadcast->external_id), [
             'fields' => 'status_code',
             'access_token' => $page['token'],
@@ -56,7 +93,7 @@ class InstagramBroadcast implements BroadcastPublisher
             return false;
         }
         if ($code === 'ERROR' || $code === 'EXPIRED') {
-            throw new RuntimeException('Instagram menolak gambar ('.$code.').');
+            throw new RuntimeException('Instagram menolak media ('.$code.').');
         }
 
         $mediaId = (string) ($broadcast->remote_post_id ?? '');

@@ -34,6 +34,9 @@ class TikTokContentService
 
     public const PUBLISH_SCOPE = 'video.publish';
 
+    /** Izin kirim ke draf aplikasi TikTok, hanya bila draf TikTok diaktifkan di Upload Konten. */
+    public const UPLOAD_SCOPE = 'video.upload';
+
     private const TOKEN_KEY = 'tiktok_content_tokens';
 
     private const VIDEO_FIELDS = 'id,title,video_description,create_time,cover_image_url,share_url,duration,view_count,like_count,comment_count,share_count';
@@ -357,9 +360,18 @@ class TikTokContentService
     /** Scope yang diminta saat menyambungkan akun. video.publish hanya bila posting otomatis diaktifkan Administrator. */
     public function scopes(): string
     {
-        return (bool) $this->settings->get('tiktok_publish_enabled')
+        $scopes = (bool) $this->settings->get('tiktok_publish_enabled')
             ? self::SCOPES.','.self::PUBLISH_SCOPE
             : self::SCOPES;
+
+        return (bool) $this->settings->get('tiktok_inbox_enabled') ? $scopes.','.self::UPLOAD_SCOPE : $scopes;
+    }
+
+    /** Akun sudah tersambung dengan izin kirim ke draf TikTok. */
+    public function canUploadDraft(): bool
+    {
+        return $this->isConnected()
+            && in_array(self::UPLOAD_SCOPE, array_map('trim', explode(',', (string) ($this->tokens()['scope'] ?? ''))), true);
     }
 
     /** Akun sudah tersambung dengan izin posting video. */

@@ -11,6 +11,9 @@ use RuntimeException;
 /** Postingan Threads: teks, satu foto, atau carousel foto. */
 class ThreadsBroadcast implements BroadcastPublisher
 {
+    /** Penanda di external_id selama video carousel masih diproses Threads. */
+    private const CHILDREN = 'children:';
+
     public function __construct(
         private readonly ThreadsConnectionService $threads,
         private readonly BroadcastMedia $media,
@@ -31,13 +34,27 @@ class ThreadsBroadcast implements BroadcastPublisher
         $account = $this->threads->account();
         $text = $broadcast->caption !== null && $broadcast->caption !== '' ? mb_substr($broadcast->caption, 0, ThreadsPublisher::CAPTION_MAX) : null;
 
+        if ($broadcast->format === SocialBroadcast::CAROUSEL) {
+            $paths = $broadcast->imagePaths();
+            $children = [];
+            foreach (array_slice($this->media->publicUrls($broadcast), 0, 10) as $i => $url) {
+                $children[] = SocialBroadcast::isVideoPath($paths[$i] ?? '')
+                    ? $this->container($account, ['media_type' => 'VIDEO', 'video_url' => $url, 'is_carousel_item' => 'true'])
+                    : $this->container($account, ['media_type' => 'IMAGE', 'image_url' => $url, 'is_carousel_item' => 'true']);
+            }
+            if ($broadcast->hasVideo()) {
+                $broadcast->forceFill(['external_id' => self::CHILDREN.implode(',', $children)])->save();
+
+                return;
+            }
+            $broadcast->forceFill(['external_id' => $this->container($account, ['media_type' => 'CAROUSEL', 'text' => $text, 'children' => implode(',', $children)])])->save();
+
+            return;
+        }
+
         $params = match ($broadcast->format) {
             SocialBroadcast::TEKS => ['media_type' => 'TEXT', 'text' => $text ?? throw new RuntimeException('Postingan teks Threads tidak boleh kosong.')],
             SocialBroadcast::FOTO => ['media_type' => 'IMAGE', 'image_url' => $this->media->publicUrls($broadcast)[0], 'text' => $text],
-            SocialBroadcast::CAROUSEL => ['media_type' => 'CAROUSEL', 'text' => $text, 'children' => implode(',', array_map(
-                fn (string $url): string => $this->container($account, ['media_type' => 'IMAGE', 'image_url' => $url, 'is_carousel_item' => 'true']),
-                array_slice($this->media->publicUrls($broadcast), 0, 10),
-            ))],
             default => throw new RuntimeException('Threads tidak mendukung Story.'),
         };
 
@@ -47,6 +64,23 @@ class ThreadsBroadcast implements BroadcastPublisher
     public function check(SocialBroadcast $broadcast): bool
     {
         $account = $this->threads->account();
+        if (str_starts_with((string) $broadcast->external_id, self::CHILDREN)) {
+            $ids = explode(',', substr((string) $broadcast->external_id, strlen(self::CHILDREN)));
+            foreach ($ids as $id) {
+                $child = $this->threads->json(Http::timeout(20)->get(ThreadsConnectionService::API.$id, ['fields' => 'status,error_message', 'access_token' => $account['token']]));
+                $status = strtoupper((string) ($child['status'] ?? ''));
+                if ($status === 'ERROR' || $status === 'EXPIRED') {
+                    throw new RuntimeException('Threads menolak salah satu media carousel ('.$status.')'.(isset($child['error_message']) ? ': '.mb_substr((string) $child['error_message'], 0, 200) : '.'));
+                }
+                if ($status !== 'FINISHED') {
+                    return false;
+                }
+            }
+            $text = $broadcast->caption !== null && $broadcast->caption !== '' ? mb_substr($broadcast->caption, 0, ThreadsPublisher::CAPTION_MAX) : null;
+            $broadcast->forceFill(['external_id' => $this->container($account, ['media_type' => 'CAROUSEL', 'text' => $text, 'children' => implode(',', $ids)])])->save();
+
+            return false;
+        }
         $info = $this->threads->json(Http::timeout(20)->get(ThreadsConnectionService::API.$broadcast->external_id, [
             'fields' => 'status,error_message',
             'access_token' => $account['token'],

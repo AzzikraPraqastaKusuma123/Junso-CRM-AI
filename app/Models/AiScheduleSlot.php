@@ -14,8 +14,15 @@ class AiScheduleSlot extends Model
 
     public const REJECTED = 'ditolak';
 
+    /** Status komentar pertama Instagram dan Facebook setelah tayang. */
+    public const COMMENT_SENT = 'terkirim';
+
+    public const COMMENT_FAILED = 'gagal';
+
+    public const COMMENT_SKIPPED = 'dilewati';
+
     protected $fillable = [
-        'ai_schedule_plan_id', 'platform', 'caption', 'scheduled_at', 'reason', 'status', 'social_post_id', 'social_broadcast_id',
+        'ai_schedule_plan_id', 'platform', 'format', 'caption', 'first_comment', 'first_comment_status', 'first_comment_error', 'first_comment_id', 'scheduled_at', 'reason', 'status', 'social_post_id', 'social_broadcast_id',
         'views', 'likes', 'comments', 'stats_checked_at', 'stats_error', 'approved_by', 'approved_at',
     ];
 

@@ -20,6 +20,7 @@ use App\Services\Social\PostingTimeAdvisor;
 use App\Services\Social\SocialPublishService;
 use App\Services\Social\ThreadsConnectionService;
 use App\Services\Social\TikTokPublisher;
+use App\Services\Social\UploadRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -180,7 +181,8 @@ class ScheduleAgentController extends Controller
     {
         $this->authorizeEdit($request->user());
         $tiktok = [];
-        if ($slot->platform === SocialPost::TIKTOK) {
+        // Draf TikTok tidak butuh pilihan privasi: host memilihnya sendiri di aplikasi TikTok.
+        if ($slot->platform === SocialPost::TIKTOK && $slot->format !== SocialBroadcast::DRAF) {
             $tiktok = (array) $request->validate([
                 'tiktok.privacy_level' => ['required', 'string', 'max:40'],
                 'tiktok.allow_comment' => ['boolean'],
@@ -311,14 +313,23 @@ class ScheduleAgentController extends Controller
     }
 
     /** Gambar postingan untuk server platform lewat tautan bertanda tangan, tanpa login, hanya selama belum tayang. */
-    public function broadcastImage(SocialBroadcast $socialBroadcast, int $index): StreamedResponse
+    public function broadcastImage(SocialBroadcast $socialBroadcast, int $index): BinaryFileResponse
     {
         $pending = [SocialBroadcast::SCHEDULED, SocialBroadcast::WAITING_LIVE, SocialBroadcast::PUBLISHING, SocialBroadcast::PROCESSING];
         abort_unless(in_array($socialBroadcast->status, $pending, true), 404);
         $path = $socialBroadcast->imagePaths()[$index] ?? null;
         abort_unless(is_string($path) && Storage::disk('local')->exists($path), 404);
 
-        return Storage::disk('local')->response($path, 'junso-'.$socialBroadcast->id.'-'.$index.'.jpg', ['Content-Type' => 'image/jpeg']);
+        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        $mime = match ($ext) {
+            'mp4' => 'video/mp4',
+            'mov' => 'video/quicktime',
+            'webm' => 'video/webm',
+            default => 'image/jpeg',
+        };
+
+        // File dikirim apa adanya agar server platform bisa mengambil video bertahap.
+        return response()->file(Storage::disk('local')->path($path), ['Content-Type' => $mime]);
     }
 
     /** @return array<string, mixed> */
@@ -344,7 +355,7 @@ class ScheduleAgentController extends Controller
             'created_at' => $plan->created_at?->toIso8601String(),
             'slots' => $plan->slots
                 ->sortBy(fn (AiScheduleSlot $s): int => $order[$s->platform] ?? 9)
-                ->map(function (AiScheduleSlot $s): array {
+                ->map(function (AiScheduleSlot $s) use ($plan): array {
                     $local = $s->scheduled_at?->copy()->timezone(AiScheduleService::TZ);
                     $target = AiScheduleService::target($s);
 
@@ -352,6 +363,8 @@ class ScheduleAgentController extends Controller
                         'id' => $s->id,
                         'platform' => $s->platform,
                         'label' => SocialPost::PLATFORM_LABELS[$s->platform] ?? $s->platform,
+                        'format' => $s->format,
+                        'format_label' => UploadRules::formatLabel($s->format ?? UploadRules::defaultFormat((string) $plan->media_kind, $s->platform), $s->platform),
                         'caption' => $s->caption,
                         'date' => $local?->format('Y-m-d'),
                         'time' => $local?->format('H:i'),

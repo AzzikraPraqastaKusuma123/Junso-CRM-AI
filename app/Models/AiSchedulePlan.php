@@ -21,7 +21,7 @@ class AiSchedulePlan extends Model
     public const CANCELLED = 'dibatalkan';
 
     protected $fillable = [
-        'content_planner_item_id', 'content_brief_id', 'title', 'media_kind', 'images', 'status', 'status_message',
+        'content_planner_item_id', 'content_brief_id', 'title', 'media_kind', 'images', 'media_meta', 'status', 'status_message',
         'start_date', 'ai_engine', 'notes', 'video_summary', 'gemini_file_name', 'gemini_file_uri', 'gemini_file_expires_at',
         'created_by',
     ];
@@ -31,6 +31,7 @@ class AiSchedulePlan extends Model
         return [
             'start_date' => 'date:Y-m-d',
             'images' => 'array',
+            'media_meta' => 'array',
             'gemini_file_expires_at' => 'datetime',
         ];
     }

@@ -19,6 +19,11 @@ class SocialBroadcast extends Model
 
     public const STORY = 'story';
 
+    /** Dikirim ke kotak draf aplikasi TikTok; host menambah musik lalu memposting sendiri. */
+    public const DRAF = 'draf';
+
+    public const VIDEO_EXTENSIONS = ['mp4', 'mov', 'webm'];
+
     public const KIND_CONTENT = 'konten';
 
     public const KIND_TEASER = 'live_teaser';
@@ -98,6 +103,22 @@ class SocialBroadcast extends Model
     public function label(): string
     {
         return SocialPost::PLATFORM_LABELS[$this->platform] ?? $this->platform;
+    }
+
+    public static function isVideoPath(string $path): bool
+    {
+        return in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::VIDEO_EXTENSIONS, true);
+    }
+
+    public function hasVideo(): bool
+    {
+        foreach ($this->imagePaths() as $path) {
+            if (self::isVideoPath($path)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @return list<string> */

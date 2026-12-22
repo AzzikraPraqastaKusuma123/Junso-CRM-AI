@@ -12,6 +12,7 @@ use App\Models\DailyTaskMessage;
 use App\Models\LiveSchedule;
 use App\Models\LiveSession;
 use App\Models\NotVideoImport;
+use App\Models\SocialBroadcast;
 use App\Models\SocialPost;
 use App\Models\User;
 use App\Services\Agents\PostingBellService;
@@ -181,6 +182,37 @@ class NotGroupsTest extends TestCase
         $this->assertStringContainsString('LIVE selesai', $msgs[2]);
         $this->assertStringContainsString('Durasi 1 jam 30 menit, penonton 1.520, puncak 210', $msgs[2]);
         $this->assertFalse($msgs->contains(fn ($m) => str_contains($m, 'video/lama')), 'Konten sebelum grup dibuat tidak dikirim.');
+    }
+
+    public function test_draf_tiktok_dan_upload_gagal_dari_upload_konten_masuk_laporan_konten(): void
+    {
+        $groups = app(NotGroupService::class);
+        $groups->ensure();
+        $room = $groups->room(NotGroupService::CONTENT);
+        Carbon::setTestNow(now()->addHour());
+
+        SocialBroadcast::query()->create([
+            'kind' => SocialBroadcast::KIND_CONTENT, 'format' => SocialBroadcast::DRAF, 'platform' => 'tiktok', 'title' => 'Promo Face Wash',
+            'images' => ['social-broadcasts/videos/202612/a.mp4'], 'scheduled_at' => now()->subMinutes(5), 'status' => SocialBroadcast::PUBLISHED, 'published_at' => now(),
+        ]);
+        $failed = SocialBroadcast::query()->create([
+            'kind' => SocialBroadcast::KIND_CONTENT, 'format' => SocialBroadcast::STORY, 'platform' => 'instagram', 'title' => 'Story Serum',
+            'images' => ['social-broadcasts/videos/202612/b.mp4'], 'scheduled_at' => now()->subMinutes(5), 'status' => SocialBroadcast::FAILED,
+            'attempts' => 1, 'last_error' => 'Durasi video lebih dari 60 detik',
+        ]);
+
+        $reports = app(NotReportService::class);
+        $this->assertSame(2, $reports->contentFeed());
+        $this->assertSame(0, $reports->contentFeed(), 'Kabar yang sama tidak dikirim dua kali.');
+
+        $failed->forceFill(['attempts' => 2])->save();
+        $this->assertSame(1, $reports->contentFeed(), 'Percobaan ulang yang gagal lagi dikabarkan lagi.');
+
+        $msgs = DailyTaskMessage::query()->where('daily_task_id', $room->id)->orderBy('id')->pluck('message');
+        $this->assertStringContainsString('Draf baru masuk kotak draf TikTok', $msgs[0]);
+        $this->assertStringContainsString('Promo Face Wash', $msgs[0]);
+        $this->assertStringContainsString('Gagal tayang di Instagram: "Story Serum". Alasan: Durasi video lebih dari 60 detik.', $msgs[1]);
+        $this->assertStringContainsString('Upload Konten', $msgs[1]);
     }
 
     public function test_laporan_harian_junso_tanpa_omzet_bila_ada_karyawan(): void

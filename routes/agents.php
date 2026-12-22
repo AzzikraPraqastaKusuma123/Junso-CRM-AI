@@ -6,6 +6,7 @@ use App\Http\Controllers\Agents\LiveNoticeController;
 use App\Http\Controllers\Agents\MarketplaceAgentController;
 use App\Http\Controllers\Agents\QcAgentController;
 use App\Http\Controllers\Agents\ScheduleAgentController;
+use App\Http\Controllers\Agents\UploadContentController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -58,6 +59,19 @@ Route::prefix('/agen')->middleware('throttle:120,1')->group(function (): void {
     Route::delete('/qc/demo', [QcAgentController::class, 'clearDemo'])->name('agents.qc.demo.clear');
     Route::post('/qc/settings', [QcAgentController::class, 'settings'])->name('agents.qc.settings');
     Route::get('/qc/report', [QcAgentController::class, 'report'])->name('agents.qc.report');
+
+    // Upload Konten: satu upload untuk Meta dan TikTok dengan format, tanggal, dan jam per platform.
+    Route::get('/upload', [UploadContentController::class, 'index'])->name('agents.upload');
+    // Potongan unggahan punya hitungan sendiri: video 200 MB bisa lebih dari 100 potongan per menit.
+    Route::post('/upload/chunk', [UploadContentController::class, 'chunk'])->withoutMiddleware('throttle:120,1')->middleware('throttle:900,1,upload-chunk')->name('agents.upload.chunk');
+    Route::post('/upload/draft', [UploadContentController::class, 'draft'])->middleware('throttle:10,1')->name('agents.upload.draft');
+    Route::put('/upload/slots/{slot}', [UploadContentController::class, 'updateSlot'])->name('agents.upload.slot.update');
+    Route::post('/upload/slots/{slot}/approve', [UploadContentController::class, 'approve'])->middleware('throttle:30,1')->name('agents.upload.slot.approve');
+    Route::get('/upload/plans/{plan}/media/{index}', [UploadContentController::class, 'planMedia'])->whereNumber('index')->name('agents.upload.media');
+    Route::get('/upload/spreadsheet', [UploadContentController::class, 'spreadsheet'])->middleware('throttle:20,1')->name('agents.upload.spreadsheet');
+    Route::post('/upload/sheets', [UploadContentController::class, 'saveSheet'])->middleware('throttle:10,1')->name('agents.upload.sheets');
+    Route::post('/upload/sheets/sync', [UploadContentController::class, 'syncSheet'])->middleware('throttle:10,1')->name('agents.upload.sheets.sync');
+    Route::post('/upload/tiktok-draft', [UploadContentController::class, 'tiktokDraft'])->name('agents.upload.tiktok-draft');
 
     // Jadwal AI: draf caption dan jam per platform, disetujui tim, diposting mesin Content Planner.
     Route::get('/jadwal', [ScheduleAgentController::class, 'index'])->name('agents.schedule');
