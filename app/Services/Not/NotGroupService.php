@@ -1,0 +1,385 @@
+<?php
+
+namespace App\Services\Not;
+
+use App\Enums\Permission;
+use App\Enums\TaskPriority;
+use App\Enums\TaskStatus;
+use App\Enums\UserRole;
+use App\Models\ContentPlannerItem;
+use App\Models\ContentPlannerVideo;
+use App\Models\CrmSetting;
+use App\Models\DailyTask;
+use App\Models\DailyTaskMessage;
+use App\Models\NotVideoImport;
+use App\Models\SocialBroadcast;
+use App\Models\SocialPost;
+use App\Models\SyncLog;
+use App\Models\SystemAlert;
+use App\Models\User;
+use App\Services\ApiConnectionMonitorService;
+use App\Services\ContentPlannerService;
+use App\Services\DatabaseBackupService;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * Grup NOT khusus yang bekerja otomatis:
+ * - "Laporan Harian Junso": ringkasan bisnis kemarin tiap pagi pukul 08.00 WIB.
+ * - "Laporan Konten dan Live": link konten yang tayang dan LIVE yang mulai atau selesai, langsung saat terjadi.
+ * - "Konten Video Baru": video yang dikirim di grup menjadi draf Content Planner.
+ * - "Maintenance IT": laporan kesehatan sistem tiap pagi dan laporan mingguan tiap Senin.
+ * Grup memakai ruang grup NOT biasa, jadi anggota diatur Administrator lewat menu grup yang sudah ada.
+ * Grup ini tidak bisa dihapus.
+ */
+class NotGroupService
+{
+    public const TZ = 'Asia/Jakarta';
+
+    public const DAILY = 'laporan_harian';
+
+    public const CONTENT = 'konten_live';
+
+    public const VIDEO = 'konten_video';
+
+    public const IT = 'maintenance_it';
+
+    /** Urutan pembuatan: Laporan Harian Junso dibuat paling awal. */
+    public const GROUPS = [
+        self::DAILY => [
+            'title' => 'Laporan Harian Junso',
+            'description' => 'Ringkasan kemarin dikirim otomatis tiap pagi pukul 08.00 WIB: penjualan, produk terlaris, stok, LIVE, konten, QC, affiliate, tugas terlambat, dan jadwal hari ini. Omzet hanya tampil bila semua anggota grup adalah Owner.',
+        ],
+        self::CONTENT => [
+            'title' => 'Laporan Konten dan Live',
+            'description' => 'Link konten yang baru tayang di TikTok, Instagram, Facebook, dan Threads, serta LIVE yang mulai dan ringkasan LIVE yang selesai, masuk otomatis ke sini.',
+        ],
+        self::VIDEO => [
+            'title' => 'Konten Video Baru',
+            'description' => 'Kirim video konten yang sudah jadi di sini. Tiap video otomatis menjadi draf di Content Planner, menunggu APPROVED, lalu bisa dijadwalkan lewat Jadwal AI. Link saat tayang masuk ke grup Laporan Konten dan Live.',
+        ],
+        self::IT => [
+            'title' => 'Maintenance IT',
+            'description' => 'Laporan kesehatan sistem dikirim otomatis tiap pagi pukul 07.00 WIB, dan laporan mingguan tiap Senin pukul 08.00 WIB. Diskusi perbaikan IT di sini.',
+        ],
+    ];
+
+    /** Video yang diterima mesin posting, sama dengan unggahan Content Planner. */
+    private const VIDEO_EXTENSIONS = ['mp4', 'mov', 'webm'];
+
+    private const VIDEO_MAX_BYTES = 200 * 1024 * 1024;
+
+    public function __construct(
+        private readonly ContentPlannerService $planner,
+        private readonly ApiConnectionMonitorService $api,
+        private readonly DatabaseBackupService $backups,
+    ) {}
+
+    /** Buat grup khusus yang belum ada. Aman dipanggil berulang. */
+    public function ensure(): void
+    {
+        foreach (array_keys(self::GROUPS) as $key) {
+            if ($this->room($key) === null) {
+                $this->create($key);
+            }
+        }
+    }
+
+    public function room(string $key): ?DailyTask
+    {
+        $id = (int) CrmSetting::get($this->settingKey($key));
+
+        return $id > 0 ? DailyTask::query()->where('room_kind', DailyTask::KIND_GROUP)->find($id) : null;
+    }
+
+    /** True bila ruang ini salah satu grup khusus, yang tidak boleh dihapus. */
+    public function isSpecial(DailyTask $task): bool
+    {
+        foreach (array_keys(self::GROUPS) as $key) {
+            if ((int) CrmSetting::get($this->settingKey($key)) === (int) $task->id) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function create(string $key): ?DailyTask
+    {
+        $users = User::query()->where('is_active', true)->orderBy('id')->get();
+        $owners = $users->filter(fn (User $u): bool => $u->userRole() === UserRole::Owner);
+        $admins = $users->filter(fn (User $u): bool => $u->userRole() === UserRole::Administrator);
+
+        $contentTeam = $users->filter(fn (User $u): bool => $u->userRole() === UserRole::Karyawan && $u->hasPermission(Permission::ContentPlannerManage));
+        [$creator, $members] = match ($key) {
+            self::DAILY => [$owners->first() ?? $admins->first(), $users],
+            self::CONTENT, self::VIDEO => [$owners->first() ?? $admins->first(), $owners->merge($contentTeam)],
+            default => [$admins->first() ?? $owners->first(), $admins->merge($owners)],
+        };
+        if ($creator === null) {
+            return null;
+        }
+
+        $today = now(self::TZ)->toDateString();
+        $room = DailyTask::query()->create([
+            'created_by' => $creator->id,
+            'assigned_to' => null,
+            'is_private' => true,
+            'is_system_room' => false,
+            'room_kind' => DailyTask::KIND_GROUP,
+            'is_daily_routine' => false,
+            'title' => self::GROUPS[$key]['title'],
+            'description' => self::GROUPS[$key]['description'],
+            'category' => 'operasional',
+            'priority' => TaskPriority::Normal->value,
+            'status' => TaskStatus::InProgress->value,
+            'task_date' => $today,
+            'start_date' => $today,
+            'end_date' => $today,
+        ]);
+        $room->recipients()->syncWithoutDetaching($members->pluck('id')->reject(fn (int $id): bool => $id === $creator->id)->unique()->values()->all());
+        CrmSetting::set($this->settingKey($key), (string) $room->id);
+
+        return $room;
+    }
+
+    /**
+     * Jadikan video baru di grup "Konten Video Baru" sebagai draf Content Planner.
+     * Draf menunggu APPROVED seperti konten lain; tidak ada yang otomatis dijadwalkan.
+     */
+    public function importVideos(): int
+    {
+        $room = $this->room(self::VIDEO);
+        if ($room === null) {
+            return 0;
+        }
+
+        $messages = DailyTaskMessage::query()
+            ->with('sender')
+            ->where('daily_task_id', $room->id)
+            ->whereNotNull('attachment_path')
+            ->where('attachment_mime', 'like', 'video/%')
+            ->where('created_at', '>=', now()->subDays(7))
+            ->whereNotIn('id', NotVideoImport::query()->select('daily_task_message_id'))
+            ->orderBy('id')
+            ->limit(5)
+            ->get();
+
+        $done = 0;
+        foreach ($messages as $message) {
+            $this->importOne($room, $message);
+            $done++;
+        }
+
+        return $done;
+    }
+
+    private function importOne(DailyTask $room, DailyTaskMessage $message): void
+    {
+        $import = NotVideoImport::query()->firstOrCreate(
+            ['daily_task_message_id' => $message->id],
+            ['daily_task_id' => $room->id, 'status' => NotVideoImport::FAILED],
+        );
+        if (! $import->wasRecentlyCreated) {
+            return;
+        }
+
+        $name = (string) ($message->attachment_name ?: basename((string) $message->attachment_path));
+        $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION) ?: pathinfo((string) $message->attachment_path, PATHINFO_EXTENSION));
+        $problem = match (true) {
+            ! in_array($ext, self::VIDEO_EXTENSIONS, true) => 'Video '.$name.' belum masuk Content Planner: format harus MP4, MOV, atau WebM.',
+            (int) $message->attachment_size > self::VIDEO_MAX_BYTES => 'Video '.$name.' belum masuk Content Planner: ukurannya lebih dari 200 MB.',
+            ! Storage::disk('local')->exists((string) $message->attachment_path) => 'Video '.$name.' belum masuk Content Planner: file tidak ditemukan.',
+            $message->sender === null => 'Video '.$name.' belum masuk Content Planner: pengirimnya tidak ditemukan.',
+            default => null,
+        };
+        if ($problem !== null) {
+            $import->forceFill(['error' => $problem])->save();
+            $this->post($room, $problem);
+
+            return;
+        }
+
+        $title = trim((string) preg_split('/\r?\n/', trim((string) $message->message))[0]);
+        if ($title === '') {
+            $title = Str::of(pathinfo($name, PATHINFO_FILENAME))->replace(['_', '-'], ' ')->squish()->limit(150, '')->toString() ?: 'Video baru dari NOT';
+        }
+
+        try {
+            $item = DB::transaction(function () use ($message, $title, $ext, $name): ContentPlannerItem {
+                $item = $this->planner->createItem([
+                    'title' => mb_substr($title, 0, 180),
+                    'caption' => trim((string) $message->message) !== '' ? mb_substr(trim((string) $message->message), 0, 2000) : null,
+                    'platforms' => array_values(SocialPost::PLANNER_NAMES),
+                    'content_type' => 'REEL',
+                    'status' => 'SCHEDULED',
+                    'post_date' => now(self::TZ)->toDateString(),
+                    'creator_name' => $message->sender->name,
+                ], $message->sender);
+
+                $path = "social-videos/{$item->id}/".Str::random(32).'.'.$ext;
+                Storage::disk('local')->copy((string) $message->attachment_path, $path);
+                ContentPlannerVideo::query()->create([
+                    'content_planner_item_id' => $item->id,
+                    'path' => $path,
+                    'original_name' => mb_substr($name, 0, 200),
+                    'mime' => (string) $message->attachment_mime,
+                    'size' => (int) ($message->attachment_size ?: Storage::disk('local')->size($path)),
+                    'uploaded_by' => $message->user_id,
+                ]);
+
+                return $item;
+            });
+        } catch (Throwable $e) {
+            report($e);
+            $import->forceFill(['error' => mb_substr('Gagal membuat draf: '.$e->getMessage(), 0, 500)])->save();
+            $this->post($room, 'Video '.$name.' belum masuk Content Planner karena ada gangguan. Tim IT sudah bisa melihat penyebabnya di log.');
+
+            return;
+        }
+
+        $import->forceFill(['status' => NotVideoImport::IMPORTED, 'content_planner_item_id' => $item->id, 'error' => null])->save();
+        $this->post($room, "Video \"{$item->title}\" dari {$message->sender->name} masuk Content Planner sebagai draf. Setelah APPROVED, buat jadwalnya di Jadwal AI. Link saat tayang masuk ke grup Laporan Konten dan Live.");
+    }
+
+    /** Laporan kesehatan sistem harian ke grup "Maintenance IT Harian". Sekali per hari kecuali dipaksa. */
+    public function sendItReport(bool $force = false): bool
+    {
+        $room = $this->room(self::IT);
+        $today = now(self::TZ)->toDateString();
+        if ($room === null || (! $force && CrmSetting::get('not_group_it_report_date') === $today)) {
+            return false;
+        }
+
+        $this->post($room, $this->itReport());
+        CrmSetting::set('not_group_it_report_date', $today);
+
+        return true;
+    }
+
+    /** Isi laporan IT. Hanya angka dan nama koneksi; tidak ada isi log, token, atau data pelanggan. */
+    public function itReport(): string
+    {
+        $since = now()->subDay();
+        $issues = 0;
+        $lines = ['Laporan Maintenance IT, '.now(self::TZ)->translatedFormat('l, j F Y').' pukul '.now(self::TZ)->format('H.i').' WIB', ''];
+
+        // Backup database.
+        try {
+            $latest = $this->backups->listBackups()[0] ?? null;
+        } catch (Throwable) {
+            $latest = null;
+        }
+        if ($latest === null) {
+            $issues++;
+            $lines[] = '1. Backup: belum ada file backup. Perlu dicek.';
+        } else {
+            $at = Carbon::parse($latest['created_at']);
+            $old = $at->lt(now()->subHours(26));
+            $issues += $old ? 1 : 0;
+            $lines[] = '1. Backup: terakhir '.$at->timezone(self::TZ)->translatedFormat('j M H.i').' WIB, '.number_format($latest['size_bytes'] / 1048576, 1, ',', '.').' MB.'.($old ? ' Lebih dari 1 hari, perlu dicek.' : ' Aman.');
+        }
+
+        // Koneksi API.
+        try {
+            $snap = $this->api->snapshot();
+            $off = (array) $snap['disconnected_names'];
+            $issues += $off === [] ? 0 : 1;
+            $lines[] = "2. Koneksi API: {$snap['connected_count']} dari {$snap['total']} tersambung.".($off === [] ? ' Aman.' : ' Belum tersambung: '.implode(', ', $off).'.');
+        } catch (Throwable) {
+            $issues++;
+            $lines[] = '2. Koneksi API: gagal dicek.';
+        }
+
+        // Gangguan sistem yang masih terbuka. Peringatan stok bukan urusan IT, jadi tidak dihitung.
+        $alerts = Schema::hasTable('system_alerts')
+            ? SystemAlert::query()->where('status', SystemAlert::STATUS_OPEN)->where('code', 'not like', 'stock.%')->orderByRaw("CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END")->get(['title', 'severity'])
+            : collect();
+        $critical = $alerts->where('severity', SystemAlert::SEVERITY_CRITICAL)->count();
+        $issues += $alerts->isEmpty() ? 0 : 1;
+        $lines[] = '3. Gangguan sistem terbuka: '.$alerts->count().($critical > 0 ? ", {$critical} kritis" : '').'.'
+            .($alerts->isEmpty() ? ' Aman.' : ' Teratas: '.$alerts->take(3)->pluck('title')->map(fn ($t) => Str::limit((string) $t, 80))->implode('; ').'.');
+
+        // Sinkron gagal 24 jam.
+        $failedSync = SyncLog::query()->where('status', 'failed')->where('created_at', '>=', $since);
+        $syncCount = (clone $failedSync)->count();
+        $topics = (clone $failedSync)->select('topic', DB::raw('COUNT(*) as total'))->groupBy('topic')->orderByDesc('total')->limit(3)->get();
+        $issues += $syncCount > 0 ? 1 : 0;
+        $lines[] = "4. Sinkron gagal 24 jam: {$syncCount}.".($syncCount > 0 ? ' Paling banyak: '.$topics->map(fn ($t) => "{$t->topic} {$t->total}x")->implode(', ').'.' : ' Aman.');
+
+        // Posting gagal 24 jam.
+        $postFailed = SocialPost::query()->where('status', SocialPost::FAILED)->where('updated_at', '>=', $since)->count()
+            + SocialBroadcast::query()->where('status', SocialBroadcast::FAILED)->where('updated_at', '>=', $since)->count();
+        $issues += $postFailed > 0 ? 1 : 0;
+        $lines[] = "5. Posting gagal 24 jam: {$postFailed}.".($postFailed > 0 ? ' Cek di Jadwal AI atau Content Planner.' : ' Aman.');
+
+        // Antrean gagal 24 jam.
+        $jobs = Schema::hasTable('failed_jobs') ? DB::table('failed_jobs')->where('failed_at', '>=', $since)->count() : 0;
+        $issues += $jobs > 0 ? 1 : 0;
+        $lines[] = "6. Antrean gagal 24 jam: {$jobs}.".($jobs > 0 ? ' Perlu dicek.' : ' Aman.');
+
+        // Ruang disk.
+        $free = @disk_free_space(storage_path());
+        $total = @disk_total_space(storage_path());
+        if ($free !== false && $total !== false && $total > 0) {
+            $pct = (int) round($free / $total * 100);
+            $low = $pct < 10 || $free < 2 * 1073741824;
+            $issues += $low ? 1 : 0;
+            $lines[] = '7. Ruang disk: sisa '.number_format($free / 1073741824, 1, ',', '.')." GB, {$pct} persen.".($low ? ' Hampir penuh, perlu dicek.' : ' Aman.');
+        } else {
+            $lines[] = '7. Ruang disk: tidak bisa dibaca di server ini.';
+        }
+
+        // Error di log aplikasi hari ini, hanya jumlahnya.
+        $errors = $this->logErrorsToday();
+        $issues += $errors > 0 ? 1 : 0;
+        $lines[] = '8. Error di log hari ini: '.($errors === null ? 'log tidak bisa dibaca.' : $errors.'.'.($errors > 0 ? ' Perlu dicek.' : ' Aman.'));
+
+        $lines[] = '';
+        $lines[] = $issues === 0 ? 'Kesimpulan: semua aman.' : "Kesimpulan: {$issues} hal perlu dicek tim IT hari ini.";
+
+        return implode("\n", $lines);
+    }
+
+    /** Hitung baris ERROR di log hari ini dari 4 MB terakhir, tanpa membaca isi pesan. */
+    private function logErrorsToday(): ?int
+    {
+        $dir = storage_path('logs');
+        $today = now()->toDateString();
+        $file = collect([$dir.'/laravel-'.$today.'.log', $dir.'/laravel.log'])->first(fn (string $f): bool => is_file($f));
+        if ($file === null) {
+            return 0;
+        }
+        $handle = @fopen($file, 'rb');
+        if ($handle === false) {
+            return null;
+        }
+        $size = (int) filesize($file);
+        $read = min($size, 4 * 1048576);
+        fseek($handle, $size - $read);
+        $chunk = (string) fread($handle, $read);
+        fclose($handle);
+
+        return preg_match_all('/^\['.preg_quote($today, '/').'[^\]]*\] \w+\.(ERROR|CRITICAL|ALERT|EMERGENCY):/m', $chunk);
+    }
+
+    /** Pesan sistem di grup, tampil sebagai catatan status atas nama pembuat grup. */
+    public function post(DailyTask $room, string $text): void
+    {
+        DailyTaskMessage::query()->create([
+            'daily_task_id' => $room->id,
+            'user_id' => $room->created_by,
+            'message' => mb_substr($text, 0, 4000),
+            'message_type' => 'status_update',
+        ]);
+    }
+
+    private function settingKey(string $key): string
+    {
+        return 'not_group_'.$key;
+    }
+}

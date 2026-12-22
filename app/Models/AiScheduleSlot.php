@@ -15,7 +15,7 @@ class AiScheduleSlot extends Model
     public const REJECTED = 'ditolak';
 
     protected $fillable = [
-        'ai_schedule_plan_id', 'platform', 'caption', 'scheduled_at', 'reason', 'status', 'social_post_id',
+        'ai_schedule_plan_id', 'platform', 'caption', 'scheduled_at', 'reason', 'status', 'social_post_id', 'social_broadcast_id',
         'views', 'likes', 'comments', 'stats_checked_at', 'stats_error', 'approved_by', 'approved_at',
     ];
 
@@ -35,6 +35,12 @@ class AiScheduleSlot extends Model
     public function plan(): BelongsTo
     {
         return $this->belongsTo(AiSchedulePlan::class, 'ai_schedule_plan_id');
+    }
+
+    /** @return BelongsTo<SocialBroadcast, $this> */
+    public function broadcast(): BelongsTo
+    {
+        return $this->belongsTo(SocialBroadcast::class, 'social_broadcast_id');
     }
 
     /** @return BelongsTo<SocialPost, $this> */

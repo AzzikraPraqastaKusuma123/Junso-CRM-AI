@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Agents;
 
 use App\Http\Controllers\Controller;
 use App\Models\AffiliateContact;
+use App\Models\AffiliateForm;
 use App\Models\AffiliateScreening;
 use App\Models\AffiliateSubmission;
 use App\Models\User;
+use App\Services\AffiliateFormService;
 use App\Services\Agents\AffiliateOpsService;
 use App\Services\Agents\AffiliateScreeningService;
 use App\Support\CsvSafe;
@@ -38,6 +40,9 @@ class AffiliateAgentController extends Controller
             'report' => fn () => $this->service->report($from, $to, $pic),
             'outcomes' => AffiliateOpsService::OUTCOMES,
             'canDecide' => $this->screening->canDecide($request->user()),
+            'formsMissingCreatorShot' => fn () => AffiliateForm::query()->where('is_active', true)->get(['id', 'fields'])
+                ->filter(fn (AffiliateForm $f): bool => ! collect((array) $f->fields)->contains(fn ($q): bool => ($q['key'] ?? '') === 'tiktok_creator_screenshot'))
+                ->count(),
             'screenRules' => [
                 'weights' => AffiliateScreeningService::WEIGHTS,
                 'min_followers' => AffiliateScreeningService::MIN_FOLLOWERS,
@@ -179,6 +184,17 @@ class AffiliateAgentController extends Controller
         $done = $this->screening->screenPending(20);
 
         return back()->with('success', $done > 0 ? "{$done} pendaftar dinilai." : 'Tidak ada pendaftar baru yang perlu dinilai.');
+    }
+
+    /** Tambahkan pertanyaan wajib SS Pusat Kreator ke formulir pendaftaran yang aktif. Ditekan tim, tidak otomatis. */
+    public function addCreatorShot(Request $request, AffiliateFormService $forms): RedirectResponse
+    {
+        abort_unless($this->screening->canDecide($request->user()), 403, 'Mengubah formulir affiliate untuk Owner, Administrator, Fikri, Elisya, dan Neneng.');
+        $count = $forms->addCreatorScreenshotToActiveForms();
+
+        return back()->with('success', $count > 0
+            ? "Pertanyaan wajib SS Pusat Kreator ditambahkan ke {$count} formulir aktif. Pendaftar berikutnya wajib mengunggahnya."
+            : 'Semua formulir aktif sudah punya pertanyaan SS Pusat Kreator.');
     }
 
     public function decide(Request $request, AffiliateScreening $screening): RedirectResponse

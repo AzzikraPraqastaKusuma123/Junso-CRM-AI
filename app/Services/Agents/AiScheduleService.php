@@ -9,9 +9,13 @@ use App\Models\ContentBrief;
 use App\Models\ContentPlannerItem;
 use App\Models\ContentPlannerVideo;
 use App\Models\ContentPost;
+use App\Models\SocialBroadcast;
 use App\Models\SocialPost;
 use App\Models\User;
 use App\Services\AiInsightService;
+use App\Services\AiMarketing\VideoStillProcessing;
+use App\Services\Assistant\GeminiAssistant;
+use App\Services\Social\Broadcast\BroadcastPublishService;
 use App\Services\Social\MetaConnectionService;
 use App\Services\Social\PostingTimeAdvisor;
 use App\Services\Social\SocialPublishService;
@@ -19,18 +23,22 @@ use App\Services\Social\ThreadsConnectionService;
 use App\Services\Social\ThreadsPublisher;
 use App\Services\Social\TikTokPublisher;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
 
 /**
- * Jadwal AI: satu video, AI membuat draf caption dan tanggal serta jam tayang WIB per platform.
- * Tim menyunting dan menyetujui. Setelah disetujui, jadwal masuk ke mesin posting yang sudah ada
- * dengan aturan yang sama persis seperti jadwal manual di Content Planner.
- * AI hanya membuat draf: tidak memposting sendiri dan tidak menerima data pembeli atau HPP.
+ * Jadwal AI: video, foto, carousel, atau teks. AI membuat draf caption dan tanggal serta jam tayang WIB
+ * per platform. Untuk video, Gemini menonton videonya dulu. Tim menyunting dan menyetujui.
+ * Video masuk mesin posting Content Planner dengan aturan yang sama persis seperti jadwal manual;
+ * foto, carousel, dan teks masuk mesin postingan umum. AI tidak memposting sendiri dan tidak
+ * menerima data pembeli atau HPP.
  */
 class AiScheduleService
 {
@@ -38,6 +46,23 @@ class AiScheduleService
 
     /** Urutan tampil: TikTok dulu karena kanal utama Junso. */
     public const ORDER = [SocialPost::TIKTOK, SocialPost::INSTAGRAM, SocialPost::FACEBOOK, SocialPost::THREADS];
+
+    public const KINDS = ['video', SocialBroadcast::FOTO, SocialBroadcast::CAROUSEL, SocialBroadcast::TEKS];
+
+    public const KIND_LABELS = [
+        'video' => 'Video',
+        SocialBroadcast::FOTO => 'Foto',
+        SocialBroadcast::CAROUSEL => 'Carousel',
+        SocialBroadcast::TEKS => 'Teks saja',
+    ];
+
+    /** Platform yang menerima tiap jenis postingan. TikTok dan Instagram tidak menerima teks saja. */
+    public const KIND_PLATFORMS = [
+        'video' => self::ORDER,
+        SocialBroadcast::FOTO => self::ORDER,
+        SocialBroadcast::CAROUSEL => self::ORDER,
+        SocialBroadcast::TEKS => [SocialPost::FACEBOOK, SocialPost::THREADS],
+    ];
 
     public const CAPTION_MAX = [
         SocialPost::TIKTOK => 2200,
@@ -49,8 +74,8 @@ class AiScheduleService
     /** Gaya caption per platform yang diminta ke AI. */
     private const STYLE = [
         SocialPost::TIKTOK => 'TikTok: hook kuat di kalimat pertama, santai, maksimal 300 karakter, 3 sampai 5 hashtag relevan.',
-        SocialPost::INSTAGRAM => 'Instagram Reels: pembuka menarik, 2 sampai 4 kalimat, ajakan jelas, 5 sampai 8 hashtag di akhir.',
-        SocialPost::FACEBOOK => 'Facebook Reels: gaya ngobrol, jelas untuk usia 25 tahun ke atas, maksimal 2 hashtag.',
+        SocialPost::INSTAGRAM => 'Instagram: pembuka menarik, 2 sampai 4 kalimat, ajakan jelas, 5 sampai 8 hashtag di akhir.',
+        SocialPost::FACEBOOK => 'Facebook: gaya ngobrol, jelas untuk usia 25 tahun ke atas, maksimal 2 hashtag.',
         SocialPost::THREADS => 'Threads: seperti obrolan singkat yang mengundang balasan, maksimal 400 karakter, paling banyak 1 tag topik.',
     ];
 
@@ -61,40 +86,83 @@ class AiScheduleService
         SocialPost::THREADS => '',
     ];
 
+    /** Batas waktu Gemini menonton video sebelum caption memakai templat. */
+    private const COMPOSE_TIMEOUT_MINUTES = 30;
+
     public function __construct(
         private readonly AiInsightService $ai,
+        private readonly GeminiAssistant $gemini,
         private readonly PostingTimeAdvisor $advisor,
         private readonly MetaConnectionService $meta,
         private readonly ThreadsConnectionService $threads,
         private readonly TikTokPublisher $tiktok,
+        private readonly BroadcastPublishService $broadcasts,
+        private readonly PostingBellService $bells,
     ) {}
 
     /**
      * Buat draf baru. Draf lama konten yang sama yang belum dijadwalkan dibatalkan agar tidak dobel.
      *
      * @param  list<string>  $platforms
+     * @param  list<string>  $images  path gambar yang sudah disimpan sebagai JPEG
      */
-    public function draft(ContentPlannerItem $item, array $platforms, string $startDate, ?User $user, ?int $briefId = null, string $notes = ''): AiSchedulePlan
+    public function draft(?ContentPlannerItem $item, array $platforms, string $startDate, ?User $user, ?int $briefId = null, string $notes = '', string $kind = 'video', array $images = [], string $title = ''): AiSchedulePlan
     {
-        $platforms = array_values(array_intersect(SocialPost::PLATFORMS, $platforms));
-        if ($platforms === []) {
-            throw new RuntimeException('Pilih minimal satu platform.');
+        if (! in_array($kind, self::KINDS, true)) {
+            throw new RuntimeException('Jenis postingan tidak dikenal.');
+        }
+        if ($kind === 'video' && $item === null) {
+            throw new RuntimeException('Pilih konten Content Planner untuk postingan video.');
+        }
+        if ($kind === SocialBroadcast::FOTO && count($images) < 1) {
+            throw new RuntimeException('Unggah satu foto.');
+        }
+        if ($kind === SocialBroadcast::CAROUSEL && (count($images) < 2 || count($images) > 10)) {
+            throw new RuntimeException('Carousel butuh 2 sampai 10 foto.');
+        }
+        $title = trim($title) !== '' ? trim($title) : (string) ($item?->title ?? '');
+        if ($title === '') {
+            throw new RuntimeException('Isi judul postingan.');
         }
 
-        $times = $this->proposeTimes($item, $platforms, $startDate);
-        [$captions, $picked, $engine, $summary] = $this->writeCaptions($item, $platforms, $times, $notes);
+        $wanted = array_values(array_intersect(SocialPost::PLATFORMS, $platforms));
+        $platforms = array_values(array_intersect(self::KIND_PLATFORMS[$kind], $wanted));
+        if ($platforms === []) {
+            throw new RuntimeException($kind === SocialBroadcast::TEKS
+                ? 'Postingan teks saja hanya bisa ke Facebook dan Threads. TikTok dan Instagram wajib gambar atau video.'
+                : 'Pilih minimal satu platform.');
+        }
 
-        return DB::transaction(function () use ($item, $platforms, $times, $captions, $picked, $engine, $summary, $startDate, $user, $briefId, $notes): AiSchedulePlan {
-            AiSchedulePlan::query()
-                ->where('content_planner_item_id', $item->id)
-                ->where('status', AiSchedulePlan::DRAFT)
-                ->whereDoesntHave('slots', fn ($q) => $q->where('status', AiScheduleSlot::SCHEDULED))
-                ->update(['status' => AiSchedulePlan::CANCELLED]);
+        $times = $this->proposeTimes($item?->id, $platforms, $startDate);
+        $context = $this->context($item, $title, $notes);
+        $video = $item !== null ? ContentPlannerVideo::query()->where('content_planner_item_id', $item->id)->first() : null;
+        $watchVideo = $kind === 'video' && $video !== null && $this->canUseGeminiMedia();
+
+        if ($watchVideo) {
+            $captions = array_combine($platforms, array_map(fn (string $p): string => $this->templateCaption($context, $p), $platforms));
+            [$picked, $engine, $summary] = [[], 'template', ''];
+        } else {
+            $media = $kind === SocialBroadcast::FOTO || $kind === SocialBroadcast::CAROUSEL ? $this->imageParts($images) : null;
+            [$captions, $picked, $engine, $summary] = $this->writeCaptions($context, $platforms, $times, $media, $kind);
+        }
+
+        return DB::transaction(function () use ($item, $platforms, $times, $captions, $picked, $engine, $summary, $startDate, $user, $briefId, $notes, $kind, $images, $title, $watchVideo): AiSchedulePlan {
+            if ($item !== null) {
+                AiSchedulePlan::query()
+                    ->where('content_planner_item_id', $item->id)
+                    ->whereIn('status', [AiSchedulePlan::DRAFT, AiSchedulePlan::COMPOSING])
+                    ->whereDoesntHave('slots', fn ($q) => $q->where('status', AiScheduleSlot::SCHEDULED))
+                    ->update(['status' => AiSchedulePlan::CANCELLED]);
+            }
 
             $plan = AiSchedulePlan::query()->create([
-                'content_planner_item_id' => $item->id,
+                'content_planner_item_id' => $item?->id,
                 'content_brief_id' => $briefId,
-                'status' => AiSchedulePlan::DRAFT,
+                'title' => mb_substr($title, 0, 200),
+                'media_kind' => $kind,
+                'images' => $images !== [] ? array_values($images) : null,
+                'status' => $watchVideo ? AiSchedulePlan::COMPOSING : AiSchedulePlan::DRAFT,
+                'status_message' => $watchVideo ? 'Gemini sedang menonton video sebelum menulis caption. Biasanya 1 sampai 3 menit.' : null,
                 'start_date' => $startDate,
                 'ai_engine' => $engine,
                 'notes' => trim($notes.($summary !== '' ? "\n\nCatatan AI: ".$summary : '')) ?: null,
@@ -122,7 +190,7 @@ class AiScheduleService
      * @param  list<string>  $platforms
      * @return array<string, array{at: CarbonImmutable|null, alternatives: list<string>, reason: string}>
      */
-    public function proposeTimes(ContentPlannerItem $item, array $platforms, string $startDate): array
+    public function proposeTimes(?int $itemId, array $platforms, string $startDate): array
     {
         $out = [];
         $left = $platforms;
@@ -134,7 +202,7 @@ class AiScheduleService
 
         for ($i = 0; $i < 7 && $left !== []; $i++) {
             $date = $day->addDays($i)->toDateString();
-            foreach ($this->advisor->suggest($date, $left, $item->id) as $platform => $s) {
+            foreach ($this->advisor->suggest($date, $left, $itemId) as $platform => $s) {
                 if ($s['time'] === null) {
                     continue;
                 }
@@ -154,48 +222,73 @@ class AiScheduleService
         return $out;
     }
 
+    /** @return array<string, string> */
+    private function context(?ContentPlannerItem $item, string $title, string $notes): array
+    {
+        return array_filter([
+            'judul' => $title,
+            'produk' => $item ? implode(', ', array_map('strval', (array) $item->products)) : null,
+            'hook' => $item?->hook,
+            'pesan_utama' => $item?->key_message,
+            'cta' => $item?->cta,
+            'caption_awal' => $item?->caption,
+            'naskah' => $item?->script_text ? mb_substr((string) $item->script_text, 0, 1500) : null,
+            'catatan_tim' => $notes !== '' ? mb_substr($notes, 0, 500) : null,
+        ], fn ($v) => $v !== null && $v !== '');
+    }
+
     /**
      * Caption per platform dari AI, plus pilihan jam bila AI memilih jam alternatif. Tanpa AI dipakai templat.
      *
+     * @param  array<string, string>  $context
      * @param  list<string>  $platforms
      * @param  array<string, array{at: CarbonImmutable|null, alternatives: list<string>, reason: string}>  $times
-     * @return array{0: array<string, string>, 1: array<string, array{at: CarbonImmutable|null, reason: string}>, 2: string, 3: string}
+     * @param  list<array<string, mixed>>|null  $media  bagian gambar atau video untuk Gemini
+     * @return array{0: array<string, string>, 1: array<string, array{at: CarbonImmutable|null, reason: string}>, 2: string, 3: string, 4: string}
      */
-    private function writeCaptions(ContentPlannerItem $item, array $platforms, array $times, string $notes): array
+    private function writeCaptions(array $context, array $platforms, array $times, ?array $media, string $kind): array
     {
-        $context = array_filter([
-            'judul' => $item->title,
-            'produk' => implode(', ', array_map('strval', (array) $item->products)),
-            'hook' => $item->hook,
-            'pesan_utama' => $item->key_message,
-            'cta' => $item->cta,
-            'caption_awal' => $item->caption,
-            'naskah' => $item->script_text ? mb_substr((string) $item->script_text, 0, 1500) : null,
-            'catatan_tim' => $notes !== '' ? mb_substr($notes, 0, 500) : null,
-        ], fn ($v) => $v !== null && $v !== '');
-
         $options = [];
         foreach ($platforms as $p) {
-            $at = $times[$p]['at'];
+            $at = $times[$p]['at'] ?? null;
             $options[$p] = [
                 'tanggal' => $at?->toDateString(),
                 'jam_utama' => $at?->format('H:i'),
-                'jam_alternatif' => $times[$p]['alternatives'],
+                'jam_alternatif' => $times[$p]['alternatives'] ?? [],
                 'gaya' => self::STYLE[$p],
                 'batas_karakter' => self::CAPTION_MAX[$p],
             ];
         }
 
-        $prompt = "Kamu asisten konten Junso, brand perawatan pria Indonesia. Tulis caption terpisah untuk tiap platform dari konten berikut.\n"
+        $mediaNote = match (true) {
+            $kind === 'video' && $media !== null => "Tonton video terlampir dulu. Caption harus sesuai isi video yang benar-benar terlihat dan terdengar, bukan hanya naskah. Isi ringkasan_video dengan 2 kalimat isi video.\n",
+            $media !== null => "Lihat foto terlampir. Caption harus sesuai isi foto.\n",
+            default => '',
+        };
+        $prompt = "Kamu asisten konten Junso, brand perawatan pria Indonesia. Tulis caption terpisah untuk tiap platform dari konten berikut. Jenis postingan: {$kind}.\n"
+            .$mediaNote
             ."Aturan wajib: bahasa Indonesia santai dan sopan; jangan menjanjikan hasil medis, menyembuhkan, permanen, atau hasil instan; jangan menyebut harga modal; jangan mengarang testimoni atau angka.\n"
             ."Jam tayang: pilih jam_utama atau salah satu jam_alternatif untuk tiap platform, jangan membuat jam baru. Jelaskan singkat alasannya.\n"
             .'Konten: '.json_encode($context, JSON_UNESCAPED_UNICODE)."\n"
             .'Platform: '.json_encode($options, JSON_UNESCAPED_UNICODE)."\n"
-            .'Balas JSON: {"platform": {"<nama platform>": {"caption": "...", "jam": "HH:MM", "alasan": "..."}}, "catatan": "satu kalimat saran untuk tim"}';
+            .'Balas JSON: {"platform": {"<nama platform>": {"caption": "...", "jam": "HH:MM", "alasan": "..."}}, "catatan": "satu kalimat saran untuk tim", "ringkasan_video": "..."}';
 
         $raw = null;
         try {
-            $raw = $this->ai->promptJson($prompt, 'agent.schedule');
+            if ($media !== null) {
+                $raw = $this->gemini->structured(
+                    'Kamu asisten konten Junso. Balas hanya JSON sesuai skema.',
+                    $prompt,
+                    $this->captionSchema($platforms),
+                    'agent.schedule',
+                    2048,
+                    null,
+                    null,
+                    $media,
+                )['data'];
+            } else {
+                $raw = $this->ai->promptJson($prompt, 'agent.schedule');
+            }
         } catch (Throwable) {
             $raw = null;
         }
@@ -210,12 +303,12 @@ class AiScheduleService
                 $fromAi = true;
                 $captions[$p] = $caption;
             } else {
-                $captions[$p] = $this->templateCaption($item, $p);
+                $captions[$p] = $this->templateCaption($context, $p);
             }
 
-            $at = $times[$p]['at'];
+            $at = $times[$p]['at'] ?? null;
             $jam = (string) ($row['jam'] ?? '');
-            if ($at !== null && $jam !== '' && $jam !== $at->format('H:i') && in_array($jam, $times[$p]['alternatives'], true)) {
+            if ($at !== null && $jam !== '' && $jam !== $at->format('H:i') && in_array($jam, $times[$p]['alternatives'] ?? [], true)) {
                 $picked[$p] = [
                     'at' => CarbonImmutable::createFromFormat('Y-m-d H:i', $at->toDateString().' '.$jam, self::TZ),
                     'reason' => trim('AI memilih jam alternatif: '.mb_substr((string) ($row['alasan'] ?? ''), 0, 300)).' '.$times[$p]['reason'],
@@ -226,15 +319,40 @@ class AiScheduleService
         }
 
         $summary = $fromAi ? mb_substr(trim((string) ($raw['catatan'] ?? '')), 0, 400) : '';
+        $videoSummary = $fromAi ? mb_substr(trim((string) ($raw['ringkasan_video'] ?? '')), 0, 600) : '';
 
-        return [$captions, $picked, $fromAi ? 'gemini' : 'template', $summary];
+        return [$captions, $picked, $fromAi ? ($media !== null ? 'gemini-'.($kind === 'video' ? 'video' : 'foto') : 'gemini') : 'template', $summary, $videoSummary];
     }
 
-    private function templateCaption(ContentPlannerItem $item, string $platform): string
+    /**
+     * @param  list<string>  $platforms
+     * @return array<string, mixed>
+     */
+    private function captionSchema(array $platforms): array
     {
-        $base = trim((string) ($item->caption ?: $item->hook ?: $item->title));
-        $message = trim((string) $item->key_message);
-        $cta = trim((string) ($item->cta ?: 'Cek keranjang kuning atau link di bio.'));
+        $row = ['type' => 'OBJECT', 'properties' => [
+            'caption' => ['type' => 'STRING'],
+            'jam' => ['type' => 'STRING'],
+            'alasan' => ['type' => 'STRING'],
+        ], 'required' => ['caption']];
+
+        return [
+            'type' => 'OBJECT',
+            'properties' => [
+                'platform' => ['type' => 'OBJECT', 'properties' => array_fill_keys($platforms, $row), 'required' => $platforms],
+                'catatan' => ['type' => 'STRING'],
+                'ringkasan_video' => ['type' => 'STRING'],
+            ],
+            'required' => ['platform'],
+        ];
+    }
+
+    /** @param  array<string, string>  $context */
+    private function templateCaption(array $context, string $platform): string
+    {
+        $base = trim((string) ($context['caption_awal'] ?? $context['hook'] ?? $context['judul'] ?? ''));
+        $message = trim((string) ($context['pesan_utama'] ?? ''));
+        $cta = trim((string) ($context['cta'] ?? 'Cek keranjang kuning atau link di bio.'));
 
         $text = $platform === SocialPost::THREADS
             ? trim($base.' '.$cta)
@@ -243,11 +361,177 @@ class AiScheduleService
         return mb_substr($text, 0, self::CAPTION_MAX[$platform]);
     }
 
+    private function canUseGeminiMedia(): bool
+    {
+        return $this->gemini->isConfigured() && $this->gemini->provider() === 'gemini';
+    }
+
+    /**
+     * Foto dikirim langsung ke Gemini agar caption sesuai isi gambar. Paling banyak 4 foto.
+     *
+     * @param  list<string>  $images
+     * @return list<array<string, mixed>>|null
+     */
+    private function imageParts(array $images): ?array
+    {
+        if (! $this->canUseGeminiMedia()) {
+            return null;
+        }
+        $parts = [];
+        foreach (array_slice($images, 0, 4) as $path) {
+            if (Storage::disk('local')->exists($path)) {
+                $parts[] = ['inlineData' => ['mimeType' => 'image/jpeg', 'data' => base64_encode((string) Storage::disk('local')->get($path))]];
+            }
+        }
+
+        return $parts !== [] ? $parts : null;
+    }
+
+    /**
+     * Lanjutkan draf video yang menunggu Gemini menonton videonya. Dipanggil tiap menit.
+     * Video besar bisa masih diproses Gemini: dicek lagi menit berikutnya tanpa unggah ulang.
+     */
+    public function processPending(): int
+    {
+        $done = 0;
+        $plans = AiSchedulePlan::query()->where('status', AiSchedulePlan::COMPOSING)->orderBy('id')->limit(3)->get();
+        foreach ($plans as $plan) {
+            if ($this->compose($plan)) {
+                $done++;
+            }
+        }
+
+        return $done;
+    }
+
+    /** True bila draf selesai disusun, false bila masih menunggu Gemini. */
+    public function compose(AiSchedulePlan $plan): bool
+    {
+        $video = $plan->content_planner_item_id
+            ? ContentPlannerVideo::query()->where('content_planner_item_id', $plan->content_planner_item_id)->first()
+            : null;
+        if ($video === null || ! Storage::disk('local')->exists($video->path)) {
+            $this->finishComposing($plan, null, 'Video tidak ditemukan, caption memakai templat.');
+
+            return true;
+        }
+        if ($plan->created_at !== null && $plan->created_at->lt(now()->subMinutes(self::COMPOSE_TIMEOUT_MINUTES))) {
+            $this->finishComposing($plan, null, 'Gemini terlalu lama memproses video, caption memakai templat.');
+
+            return true;
+        }
+
+        try {
+            $part = $this->videoPart($plan, $video);
+        } catch (VideoStillProcessing $e) {
+            $plan->forceFill(['status_message' => $e->getMessage()])->save();
+
+            return false;
+        } catch (Throwable $e) {
+            $this->finishComposing($plan, null, 'AI belum bisa menonton video: '.mb_substr($e->getMessage(), 0, 200).' Caption memakai templat.');
+
+            return true;
+        }
+
+        $slots = $plan->slots()->where('status', AiScheduleSlot::DRAFT)->get();
+        $platforms = $slots->pluck('platform')->all();
+        $times = [];
+        foreach ($slots as $slot) {
+            $times[$slot->platform] = [
+                'at' => $slot->scheduled_at ? CarbonImmutable::instance($slot->scheduled_at->toDateTimeImmutable())->timezone(self::TZ) : null,
+                'alternatives' => [],
+                'reason' => (string) $slot->reason,
+            ];
+        }
+        $item = $plan->item;
+        $result = $this->writeCaptions($this->context($item, (string) $plan->title, ''), $platforms, $times, $part, 'video');
+        $this->finishComposing($plan, $result, null);
+
+        return true;
+    }
+
+    /**
+     * @param  array{0: array<string, string>, 1: array<string, mixed>, 2: string, 3: string, 4: string}|null  $result
+     */
+    private function finishComposing(AiSchedulePlan $plan, ?array $result, ?string $problem): void
+    {
+        $engine = 'template';
+        $notes = (string) ($plan->notes ?? '');
+        $videoSummary = null;
+        if ($result !== null) {
+            [$captions, , $engine, $summary, $videoSummary] = $result;
+            if ($engine !== 'template') {
+                foreach ($plan->slots()->where('status', AiScheduleSlot::DRAFT)->get() as $slot) {
+                    if (isset($captions[$slot->platform])) {
+                        $slot->forceFill(['caption' => mb_substr($captions[$slot->platform], 0, self::CAPTION_MAX[$slot->platform])])->save();
+                    }
+                }
+                if ($summary !== '') {
+                    $notes = trim($notes."\n\nCatatan AI: ".$summary);
+                }
+            } else {
+                $problem = 'AI tidak mengirim caption, jadi caption memakai templat.';
+            }
+        }
+
+        $plan->forceFill([
+            'status' => AiSchedulePlan::DRAFT,
+            'status_message' => $problem,
+            'ai_engine' => $engine,
+            'notes' => $notes !== '' ? $notes : null,
+            'video_summary' => $videoSummary !== '' ? $videoSummary : null,
+        ])->save();
+
+        $this->bells->draftReady($plan->id, $plan->created_by, (string) ($plan->title ?? 'Konten'), $engine !== 'template');
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function videoPart(AiSchedulePlan $plan, ContentPlannerVideo $video): array
+    {
+        $expires = $plan->gemini_file_expires_at;
+        $fresh = $expires !== null && $expires->gt(now()->addMinutes(5));
+        $part = fn (string $mime, string $uri): array => [['fileData' => ['mimeType' => $mime, 'fileUri' => $uri]]];
+        $mime = $video->mime ?: 'video/mp4';
+
+        if ($fresh && $plan->gemini_file_uri) {
+            return $part($mime, $plan->gemini_file_uri);
+        }
+        if ($fresh && $plan->gemini_file_name) {
+            $state = $this->gemini->geminiFileState($plan->gemini_file_name);
+            if ($state['state'] === 'ACTIVE' && $state['uri'] !== '') {
+                $plan->forceFill(['gemini_file_uri' => $state['uri']])->save();
+
+                return $part($state['mimeType'] ?: $mime, $state['uri']);
+            }
+            if ($state['state'] === 'PROCESSING') {
+                throw new VideoStillProcessing('Gemini masih memproses video. Dilanjutkan otomatis dalam 1 menit.');
+            }
+            $plan->forceFill(['gemini_file_uri' => null, 'gemini_file_name' => null, 'gemini_file_expires_at' => null])->save();
+            if ($state['state'] === 'FAILED') {
+                throw new RuntimeException('Gemini gagal memproses video. Coba unggah ulang dengan format MP4 H.264.');
+            }
+        }
+
+        $uploaded = $this->gemini->uploadGeminiFile($video->path, $mime, $video->original_name);
+        $active = $uploaded['state'] === 'ACTIVE';
+        $plan->forceFill([
+            'gemini_file_uri' => $active ? $uploaded['uri'] : null,
+            'gemini_file_name' => $uploaded['name'],
+            'gemini_file_expires_at' => $uploaded['expiresAt'] ? Carbon::parse($uploaded['expiresAt']) : now()->addHours(47),
+        ])->save();
+
+        if (! $active) {
+            throw new VideoStillProcessing('Video sudah terkirim, Gemini masih memprosesnya. Dilanjutkan otomatis dalam 1 menit.');
+        }
+
+        return $part($uploaded['mimeType'] ?: $mime, $uploaded['uri']);
+    }
+
     /** Sunting draf sebelum disetujui. */
     public function updateSlot(AiScheduleSlot $slot, string $caption, string $date, string $time): void
     {
         if ($slot->status !== AiScheduleSlot::DRAFT) {
-            throw new RuntimeException('Draf yang sudah dijadwalkan diubah lewat Content Planner.');
+            throw new RuntimeException('Draf yang sudah dijadwalkan tidak bisa diubah dari sini.');
         }
         $at = CarbonImmutable::createFromFormat('Y-m-d H:i', $date.' '.$time, self::TZ);
         if ($at === false) {
@@ -261,12 +545,13 @@ class AiScheduleService
     }
 
     /**
-     * Setujui satu draf: dijadwalkan lewat aturan jadwal Content Planner yang sama persis
+     * Setujui satu draf. Video dijadwalkan lewat aturan jadwal Content Planner yang sama persis
      * (konten APPROVED, video ada, format, batas harian, jarak antar jadwal, aturan TikTok).
+     * Foto, carousel, dan teks masuk mesin postingan umum.
      *
      * @param  array<string, mixed>  $tiktok
      */
-    public function approve(AiScheduleSlot $slot, User $user, array $tiktok = []): SocialPost
+    public function approve(AiScheduleSlot $slot, User $user, array $tiktok = []): SocialPost|SocialBroadcast
     {
         if ($slot->status !== AiScheduleSlot::DRAFT) {
             throw new RuntimeException('Draf ini sudah diproses.');
@@ -276,6 +561,13 @@ class AiScheduleService
         }
 
         $plan = $slot->plan()->with('item')->firstOrFail();
+        if ($plan->status === AiSchedulePlan::COMPOSING) {
+            throw new RuntimeException('AI masih menonton video. Tunggu sampai draf caption selesai.');
+        }
+        if ($plan->media_kind !== 'video') {
+            return $this->approveBroadcast($slot, $plan, $user, $tiktok);
+        }
+
         $local = $slot->scheduled_at->copy()->timezone(self::TZ);
         $payload = [
             'platform' => $slot->platform,
@@ -306,13 +598,74 @@ class AiScheduleService
         return $post;
     }
 
+    /** @param  array<string, mixed>  $tiktok */
+    private function approveBroadcast(AiScheduleSlot $slot, AiSchedulePlan $plan, User $user, array $tiktok): SocialBroadcast
+    {
+        $label = SocialPost::PLATFORM_LABELS[$slot->platform];
+        if ($slot->scheduled_at->lt(now()->addMinutes(5))) {
+            throw new RuntimeException('Jam posting minimal 5 menit dari sekarang.');
+        }
+        if (! in_array($plan->media_kind, $this->broadcasts->formatsFor($slot->platform), true)) {
+            throw new RuntimeException($label.' tidak menerima postingan '.strtolower(self::KIND_LABELS[$plan->media_kind]).'.');
+        }
+        if ($plan->media_kind === SocialBroadcast::TEKS && trim((string) $slot->caption) === '') {
+            throw new RuntimeException('Postingan teks tidak boleh kosong.');
+        }
+
+        $settings = null;
+        if ($slot->platform === SocialPost::TIKTOK) {
+            if (($tiktok['privacy_level'] ?? '') === '') {
+                throw new RuntimeException('Pilih siapa yang boleh melihat postingan di TikTok.');
+            }
+            $settings = [
+                'privacy_level' => (string) $tiktok['privacy_level'],
+                'allow_comment' => (bool) ($tiktok['allow_comment'] ?? false),
+                'brand_organic' => (bool) ($tiktok['brand_organic'] ?? false),
+                'brand_content' => (bool) ($tiktok['brand_content'] ?? false),
+                'consent_at' => now()->toIso8601String(),
+                'consent_by' => $user->id,
+            ];
+        }
+
+        return DB::transaction(function () use ($slot, $plan, $user, $settings): SocialBroadcast {
+            $broadcast = SocialBroadcast::query()->create([
+                'kind' => SocialBroadcast::KIND_CONTENT,
+                'format' => $plan->media_kind,
+                'platform' => $slot->platform,
+                'title' => $plan->title,
+                'caption' => $slot->caption,
+                'images' => $plan->images,
+                'scheduled_at' => $slot->scheduled_at,
+                'status' => SocialBroadcast::SCHEDULED,
+                'tiktok_settings' => $settings,
+                'ai_schedule_slot_id' => $slot->id,
+                'created_by' => $user->id,
+            ]);
+            $slot->forceFill([
+                'status' => AiScheduleSlot::SCHEDULED,
+                'social_broadcast_id' => $broadcast->id,
+                'approved_by' => $user->id,
+                'approved_at' => now(),
+            ])->save();
+            $this->sync($plan->refresh());
+
+            return $broadcast;
+        });
+    }
+
     public function reject(AiScheduleSlot $slot): void
     {
         if ($slot->status !== AiScheduleSlot::DRAFT) {
-            throw new RuntimeException('Draf yang sudah dijadwalkan dibatalkan lewat Content Planner.');
+            throw new RuntimeException('Draf yang sudah dijadwalkan tidak bisa ditolak dari sini.');
         }
         $slot->forceFill(['status' => AiScheduleSlot::REJECTED])->save();
         $this->sync($slot->plan()->firstOrFail());
+    }
+
+    /** Jadwal posting di mesin posting untuk satu draf: video atau postingan umum. */
+    public static function target(AiScheduleSlot $slot): SocialPost|SocialBroadcast|null
+    {
+        return $slot->post ?? $slot->broadcast;
     }
 
     /**
@@ -321,15 +674,16 @@ class AiScheduleService
      */
     public function sync(AiSchedulePlan $plan): void
     {
-        $slots = $plan->slots()->with('post')->get();
-        $active = $slots->where('status', '!=', AiScheduleSlot::REJECTED);
-        if ($plan->status === AiSchedulePlan::CANCELLED) {
+        if (in_array($plan->status, [AiSchedulePlan::CANCELLED, AiSchedulePlan::COMPOSING], true)) {
             return;
         }
+        $slots = $plan->slots()->with(['post', 'broadcast'])->get();
+        $active = $slots->where('status', '!=', AiScheduleSlot::REJECTED);
 
         $scheduled = $active->where('status', AiScheduleSlot::SCHEDULED);
-        $published = $scheduled->filter(fn (AiScheduleSlot $s): bool => $s->post?->status === SocialPost::PUBLISHED);
-        $finished = $scheduled->filter(fn (AiScheduleSlot $s): bool => in_array($s->post?->status, [SocialPost::PUBLISHED, SocialPost::CANCELLED, SocialPost::FAILED], true) || $s->post === null);
+        $statusOf = fn (AiScheduleSlot $s): ?string => self::target($s)?->status;
+        $published = $scheduled->filter(fn (AiScheduleSlot $s): bool => $statusOf($s) === 'published');
+        $finished = $scheduled->filter(fn (AiScheduleSlot $s): bool => in_array($statusOf($s), ['published', 'cancelled', 'failed', null], true));
 
         $status = AiSchedulePlan::DRAFT;
         if ($active->isNotEmpty() && $scheduled->count() === $active->count()) {
@@ -344,15 +698,14 @@ class AiScheduleService
             return;
         }
         if ($brief->status === 'disetujui' && $scheduled->isNotEmpty()) {
-            $first = $scheduled->min('scheduled_at');
-            $brief->forceFill(['status' => 'terjadwal', 'scheduled_at' => $first])->save();
+            $brief->forceFill(['status' => 'terjadwal', 'scheduled_at' => $scheduled->min('scheduled_at')])->save();
         }
         if ($brief->status === 'terjadwal' && $published->isNotEmpty()) {
-            $firstPost = $published->sortBy(fn (AiScheduleSlot $s) => $s->post?->published_at)->first();
+            $first = self::target($published->sortBy(fn (AiScheduleSlot $s) => self::target($s)?->published_at)->first());
             $brief->forceFill([
                 'status' => 'tayang',
-                'posted_url' => $firstPost?->post?->post_url ?? $brief->posted_url,
-                'posted_at' => $firstPost?->post?->published_at ?? now(),
+                'posted_url' => $first?->post_url ?? $brief->posted_url,
+                'posted_at' => $first?->published_at ?? now(),
             ])->save();
         }
     }
@@ -373,13 +726,13 @@ class AiScheduleService
     public function refreshStats(AiSchedulePlan $plan): int
     {
         $count = 0;
-        foreach ($plan->slots()->with('post')->get() as $slot) {
-            $post = $slot->post;
-            if ($post === null || $post->status !== SocialPost::PUBLISHED || ($post->remote_post_id ?? '') === '') {
+        foreach ($plan->slots()->with(['post', 'broadcast'])->get() as $slot) {
+            $target = self::target($slot);
+            if ($target === null || $target->status !== 'published' || ($target->remote_post_id ?? '') === '') {
                 continue;
             }
             try {
-                $stats = $this->fetchStats($post);
+                $stats = $this->fetchStats($target);
                 $slot->forceFill($stats + ['stats_checked_at' => now(), 'stats_error' => null])->save();
                 $count++;
             } catch (Throwable $e) {
@@ -391,11 +744,13 @@ class AiScheduleService
     }
 
     /** @return array{views: int|null, likes: int|null, comments: int|null} */
-    private function fetchStats(SocialPost $post): array
+    private function fetchStats(Model $target): array
     {
-        $id = (string) $post->remote_post_id;
+        $id = (string) $target->getAttribute('remote_post_id');
+        $platform = (string) $target->getAttribute('platform');
+        $isVideo = $target instanceof SocialPost;
 
-        if ($post->platform === SocialPost::TIKTOK) {
+        if ($platform === SocialPost::TIKTOK) {
             $row = ContentPost::query()->where('platform', 'tiktok')->where('external_id', $id)->first();
             if ($row === null) {
                 throw new RuntimeException('Views TikTok muncul setelah sinkron Konten TikTok berikutnya.');
@@ -404,7 +759,7 @@ class AiScheduleService
             return ['views' => (int) $row->views, 'likes' => (int) $row->likes, 'comments' => (int) $row->comments];
         }
 
-        if ($post->platform === SocialPost::THREADS) {
+        if ($platform === SocialPost::THREADS) {
             $account = $this->threads->account();
             $json = $this->threads->json(Http::timeout(20)->get(ThreadsConnectionService::API.$id.'/insights', [
                 'metric' => 'views,likes,replies',
@@ -419,7 +774,7 @@ class AiScheduleService
             throw new RuntimeException('Meta belum tersambung.');
         }
 
-        if ($post->platform === SocialPost::INSTAGRAM) {
+        if ($platform === SocialPost::INSTAGRAM) {
             $json = $this->meta->json(Http::timeout(20)->get($this->meta->graphUrl($id.'/insights'), [
                 'metric' => 'views,likes,comments',
                 'access_token' => $page['token'],
@@ -428,13 +783,25 @@ class AiScheduleService
             return $this->metrics($json, ['views' => 'views', 'likes' => 'likes', 'comments' => 'comments']);
         }
 
+        if (! $isVideo) {
+            $json = $this->meta->json(Http::timeout(20)->get($this->meta->graphUrl($id), [
+                'fields' => 'reactions.summary(true).limit(0),comments.summary(true).limit(0)',
+                'access_token' => $page['token'],
+            ]));
+
+            return [
+                'views' => null,
+                'likes' => isset($json['reactions']['summary']['total_count']) ? (int) $json['reactions']['summary']['total_count'] : null,
+                'comments' => isset($json['comments']['summary']['total_count']) ? (int) $json['comments']['summary']['total_count'] : null,
+            ];
+        }
+
         $json = $this->meta->json(Http::timeout(20)->get($this->meta->graphUrl($id.'/video_insights'), [
             'metric' => 'blue_reels_play_count,post_video_likes_by_reaction_type',
             'access_token' => $page['token'],
         ]));
-        $m = $this->metrics($json, ['views' => 'blue_reels_play_count', 'likes' => 'post_video_likes_by_reaction_type', 'comments' => '-']);
 
-        return $m;
+        return $this->metrics($json, ['views' => 'blue_reels_play_count', 'likes' => 'post_video_likes_by_reaction_type', 'comments' => '-']);
     }
 
     /**
@@ -473,13 +840,13 @@ class AiScheduleService
         $hosting = SocialPublishService::enabledHere();
 
         return [
-            SocialPost::TIKTOK => ['ready' => $this->tiktok->ready(), 'account' => null, 'note' => 'Sebelum audit TikTok selesai, video hanya bisa tayang sebagai Hanya saya.'],
+            SocialPost::TIKTOK => ['ready' => $this->tiktok->ready(), 'account' => null, 'note' => 'TikTok: sebelum audit selesai, postingan hanya tampil Hanya saya. Foto TikTok butuh domain hosting yang sudah diverifikasi di TikTok.'],
             SocialPost::INSTAGRAM => ['ready' => $this->meta->canPublishInstagram(), 'account' => $page['ig_username'] ?? null, 'note' => null],
             SocialPost::FACEBOOK => ['ready' => $this->meta->canPublishFacebook(), 'account' => $page['name'] ?? null, 'note' => null],
             SocialPost::THREADS => [
                 'ready' => $threads['connected'],
                 'account' => $threads['username'],
-                'note' => $hosting ? null : 'Threads mengambil video dari alamat publik, jadi hanya bisa tayang dari hosting.',
+                'note' => $hosting ? null : 'Threads dan semua foto diambil platform dari alamat publik, jadi hanya bisa tayang dari hosting.',
             ],
         ];
     }

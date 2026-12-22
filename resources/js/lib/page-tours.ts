@@ -249,10 +249,12 @@ export const PAGE_TOURS: PageTour[] = [
         },
         steps: [
             { selector: '[data-tour="schedule-connections"]', title: "Sambungan platform", body: "Hijau berarti siap posting. Threads disambungkan Administrator. Posting hanya berjalan dari hosting." },
-            { selector: '[data-tour="schedule-form"]', title: "Pilih konten", body: "Pilih konten dari Content Planner. Konten harus APPROVED sebelum dijadwalkan." },
+            { selector: '[data-tour="schedule-kind"]', title: "Jenis postingan", body: "Video dari Content Planner, foto, carousel 2 sampai 10 foto, atau teks saja. Teks saja hanya ke Facebook dan Threads." },
+            { selector: '[data-tour="schedule-form"]', title: "Pilih konten", body: "Untuk video, pilih konten dari Content Planner yang sudah APPROVED. AI menonton videonya dulu, lonceng berbunyi saat draf siap." },
             { selector: '[data-tour="schedule-video"]', title: "Unggah video sekali", body: "Satu video dipakai untuk semua platform. Maksimal 200 MB, MP4 atau MOV untuk Meta dan Threads." },
             { selector: '[data-tour="schedule-platforms"]', title: "Pilih platform", body: "TikTok, Instagram, Facebook, dan Threads. Tiap platform dapat caption dan jam sendiri." },
             { selector: '[data-tour="schedule-plans"]', title: "Periksa dan setujui", body: "Ubah caption, tanggal, atau jam bila perlu, lalu tekan Setujui dan jadwalkan per platform. Untuk TikTok pilih privasi dan centang persetujuan musik." },
+            { selector: '[data-tour="schedule-live"]', title: "Pengumuman LIVE", body: "AI menulis pengumuman untuk 3 jam sebelum, 30 menit sebelum, dan saat LIVE mulai. Unggah poster untuk Instagram, pilih kanal, lalu setujui sekali." },
         ],
     },
     {

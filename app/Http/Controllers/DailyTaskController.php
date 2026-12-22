@@ -18,6 +18,7 @@ use App\Models\WeeklyRecap;
 use App\Services\ActivityService;
 use App\Services\ContentPlannerService;
 use App\Services\HostLiveScheduleService;
+use App\Services\Not\NotGroupService;
 use App\Services\VideoLinkService;
 use App\Services\WeeklyRecapService;
 use Illuminate\Http\JsonResponse;
@@ -814,6 +815,7 @@ class DailyTaskController extends Controller
         $user = $request->user();
         abort_unless($user->userRole() === UserRole::Administrator, 403);
         abort_unless($dailyTask->room_kind === DailyTask::KIND_GROUP && !$dailyTask->is_system_room, 404);
+        abort_if(app(NotGroupService::class)->isSpecial($dailyTask), 422, 'Grup otomatis ini tidak bisa dihapus. Nama dan anggotanya tetap bisa diubah.');
 
         $title = $dailyTask->title;
         $this->deleteTaskAndFiles($request, $dailyTask);

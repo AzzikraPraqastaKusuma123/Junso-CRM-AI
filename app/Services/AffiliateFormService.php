@@ -43,6 +43,51 @@ class AffiliateFormService
     }
 
     /**
+     * Pertanyaan SS Pusat Kreator TikTok Shop. Wajib, karena angka penjualan 30 hari hanya terlihat di sana
+     * dan Penyaring Affiliate AI memakainya untuk bobot penjualan terbesar.
+     *
+     * @return array<string, mixed>
+     */
+    public static function creatorScreenshotField(): array
+    {
+        return [
+            'key' => 'tiktok_creator_screenshot',
+            'label' => 'SS Pusat Kreator TikTok Shop',
+            'type' => 'image',
+            'placeholder' => '',
+            'helper' => 'Buka TikTok, Profil, Pusat Kreator atau TikTok Shop Kreator, lalu screenshot halaman data 30 hari terakhir yang terlihat produk terjual dan GMV. Boleh sampai 3 gambar.',
+            'required' => true,
+            'options' => [],
+            'system_map' => null,
+        ];
+    }
+
+    /**
+     * Tambahkan pertanyaan SS Pusat Kreator ke formulir yang belum punya, tepat setelah SS profil TikTok.
+     * Hanya dijalankan saat tim menekan tombolnya. Mengembalikan jumlah formulir yang diubah.
+     */
+    public function addCreatorScreenshotToActiveForms(): int
+    {
+        $changed = 0;
+        foreach (AffiliateForm::query()->where('is_active', true)->get() as $form) {
+            $fields = is_array($form->fields) ? array_values($form->fields) : [];
+            if (collect($fields)->contains(fn ($f): bool => ($f['key'] ?? '') === 'tiktok_creator_screenshot')) {
+                continue;
+            }
+            $at = collect($fields)->search(fn ($f): bool => ($f['key'] ?? '') === 'tiktok_screenshot');
+            if ($at === false) {
+                $at = collect($fields)->search(fn ($f): bool => ($f['key'] ?? '') === 'tiktok_username');
+            }
+            $position = $at === false ? count($fields) : $at + 1;
+            array_splice($fields, $position, 0, [self::creatorScreenshotField()]);
+            $form->forceFill(['fields' => $fields])->save();
+            $changed++;
+        }
+
+        return $changed;
+    }
+
+    /**
      * Simpan satu gambar SS profil TikTok untuk affiliate. Hasilnya data SS yang disimpan di kolom tiktok_screenshots.
      *
      * @return array<string, mixed>|null

@@ -3,12 +3,17 @@ import {
     BarChart3,
     Check,
     ExternalLink,
+    ImagePlus,
     Link2,
+    Loader2,
+    Megaphone,
+    Radio,
+    RotateCcw,
     Sparkles,
     Upload,
     X,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     AccessNotice,
     AgentMenu,
@@ -32,7 +37,7 @@ type Slot = {
     when: string | null;
     reason: string | null;
     status: "draf" | "dijadwalkan" | "ditolak";
-    post: { status: string; url: string | null; error: string | null } | null;
+    post: { status: string; url: string | null; error: string | null; broadcast_id: number | null } | null;
     views: number | null;
     likes: number | null;
     comments: number | null;
@@ -40,10 +45,18 @@ type Slot = {
     stats_error: string | null;
 };
 
+type MediaKind = "video" | "foto" | "carousel" | "teks";
+
 type Plan = {
     id: number;
-    status: "draf" | "dijadwalkan" | "selesai";
-    item: { id: number; title: string; approved: boolean };
+    status: "menyusun" | "draf" | "dijadwalkan" | "selesai";
+    status_message: string | null;
+    title: string | null;
+    media_kind: MediaKind;
+    kind_label: string;
+    images: string[];
+    video_summary: string | null;
+    item: { id: number; title: string; approved: boolean } | null;
     brief: { id: number; title: string; status: string } | null;
     has_video: boolean;
     ai_engine: string | null;
@@ -62,6 +75,41 @@ type Item = {
     video: string | null;
 };
 
+type LiveBroadcast = {
+    id: number;
+    kind: string;
+    platform: string;
+    format: string;
+    status: string;
+    status_label: string;
+    when: string | null;
+    url: string | null;
+    error: string | null;
+};
+
+type LiveNotice = {
+    id: number;
+    status: "draf" | "disetujui" | "dibatalkan";
+    drafts: Record<string, Record<string, string>>;
+    channels: string[];
+    poster_url: string | null;
+    ai_engine: string | null;
+    approved_by: string | null;
+    started_at: string | null;
+    broadcasts: LiveBroadcast[];
+    wa: { status: string; when: string | null }[];
+};
+
+type LiveRow = {
+    schedule_id: number;
+    host: string;
+    title: string | null;
+    platform: string | null;
+    status: string;
+    when: string;
+    notice: LiveNotice | null;
+};
+
 type Props = SharedProps & {
     canEdit: boolean;
     isAdmin: boolean;
@@ -73,9 +121,14 @@ type Props = SharedProps & {
     items: Item[];
     briefs: { id: number; title: string; status: string }[];
     plans: Plan[];
+    kinds: { key: MediaKind; label: string; platforms: PlatformKey[] }[];
+    liveStages: { key: string; label: string }[];
+    liveChannels: { key: string; label: string }[];
+    lives: LiveRow[];
 };
 
 const PLAN_STATUS: Record<Plan["status"], string> = {
+    menyusun: "AI sedang menonton video",
     draf: "Menunggu persetujuan",
     dijadwalkan: "Dijadwalkan",
     selesai: "Selesai tayang",
@@ -83,6 +136,7 @@ const PLAN_STATUS: Record<Plan["status"], string> = {
 
 const POST_STATUS: Record<string, string> = {
     scheduled: "Terjadwal",
+    waiting_live: "Menunggu LIVE dimulai",
     publishing: "Sedang diunggah",
     prepared: "Disiapkan, tayang tepat jam",
     processing: "Diproses platform",
@@ -107,6 +161,14 @@ const DOT: Record<PlatformKey, string> = {
 
 export default function ScheduleAgent(props: Props) {
     const { canEdit, plans } = props;
+    const composing = plans.some((p) => p.status === "menyusun");
+
+    // Selama AI menonton video, halaman memeriksa ulang tiap 20 detik.
+    useEffect(() => {
+        if (!composing) return;
+        const t = window.setInterval(() => router.reload({ only: ["plans"] }), 20000);
+        return () => window.clearInterval(t);
+    }, [composing]);
 
     return (
         <>
@@ -115,7 +177,7 @@ export default function ScheduleAgent(props: Props) {
                 <PageHeader
                     context="Agen AI SOP"
                     title="Jadwal AI"
-                    description="Unggah video sekali. AI membuat caption khusus tiap platform dan memilih tanggal serta jam tayang WIB dari data views Junso. Tim memeriksa dan menyetujui per platform, lalu mesin posting Content Planner yang memposting."
+                    description="Video, foto, carousel, atau teks. AI menonton video atau melihat foto, menulis caption khusus tiap platform, dan memilih tanggal serta jam tayang WIB dari data views Junso. Tim memeriksa dan menyetujui per platform, lalu mesin posting yang memposting. Pengumuman LIVE ke pengikut juga diatur di sini."
                 />
                 <AgentMenu active="/agen/jadwal" />
                 <AccessNotice />
@@ -132,7 +194,7 @@ export default function ScheduleAgent(props: Props) {
 
                 <SectionCard
                     title={`Rencana Jadwal AI (${plans.length})`}
-                    subtitle="Setiap platform disetujui sendiri. Aturan jadwal sama dengan Content Planner: konten APPROVED, video ada, batas harian dan jarak antar jadwal."
+                    subtitle="Setiap platform disetujui sendiri. Video mengikuti aturan Content Planner: konten APPROVED, video ada, batas harian dan jarak antar jadwal. Foto, carousel, dan teks minimal 5 menit dari sekarang."
                 >
                     {plans.length === 0 ? (
                         <p className="py-6 text-center text-[13px] text-text-muted">
@@ -146,6 +208,8 @@ export default function ScheduleAgent(props: Props) {
                         </ul>
                     )}
                 </SectionCard>
+
+                <LiveSection {...props} />
             </div>
         </>
     );
@@ -206,15 +270,33 @@ function Connections({ connections, platforms, isAdmin, threads, publishHere }: 
     );
 }
 
-function DraftForm({ items, briefs, platforms, today, connections }: Props) {
-    const form = useForm({
+function DraftForm({ items, briefs, platforms, today, connections, kinds }: Props) {
+    const form = useForm<{
+        media_kind: MediaKind;
+        item_id: string;
+        title: string;
+        images: File[];
+        platforms: PlatformKey[];
+        start_date: string;
+        brief_id: string;
+        notes: string;
+    }>({
+        media_kind: "video",
         item_id: items[0]?.id ? String(items[0].id) : "",
-        platforms: platforms.map((p) => p.key) as PlatformKey[],
+        title: "",
+        images: [],
+        platforms: platforms.map((p) => p.key),
         start_date: today,
         brief_id: "",
         notes: "",
     });
     const item = items.find((i) => String(i.id) === form.data.item_id);
+    const kind = kinds.find((k) => k.key === form.data.media_kind) ?? kinds[0];
+    const isVideo = form.data.media_kind === "video";
+    const needsImages = form.data.media_kind === "foto" || form.data.media_kind === "carousel";
+    const maxImages = form.data.media_kind === "foto" ? 1 : 10;
+    const imagesOk = !needsImages || (form.data.media_kind === "foto" ? form.data.images.length === 1 : form.data.images.length >= 2);
+    const chosen = form.data.platforms.filter((p) => kind.platforms.includes(p));
 
     const toggle = (key: PlatformKey) =>
         form.setData(
@@ -222,48 +304,115 @@ function DraftForm({ items, briefs, platforms, today, connections }: Props) {
             form.data.platforms.includes(key) ? form.data.platforms.filter((k) => k !== key) : [...form.data.platforms, key],
         );
 
+    const pickKind = (key: MediaKind) => {
+        const allowed = kinds.find((k) => k.key === key)?.platforms ?? [];
+        form.setData((d) => ({
+            ...d,
+            media_kind: key,
+            images: key === "foto" ? d.images.slice(0, 1) : d.images,
+            platforms: d.platforms.filter((p) => allowed.includes(p)).length > 0 ? d.platforms : allowed,
+        }));
+    };
+
+    const errors = form.errors as Record<string, string | undefined>;
+    const imageError = Object.entries(errors).find(([k]) => k.startsWith("images"))?.[1];
+
     return (
-        <SectionCard title="Buat draf AI" subtitle="Satu video untuk semua platform. Caption dan jam tiap platform dibuat terpisah.">
+        <SectionCard title="Buat draf AI" subtitle="Pilih jenis postingan. Caption dan jam tiap platform dibuat terpisah.">
             <form
                 className="grid gap-3 md:grid-cols-2"
                 data-tour="schedule-form"
                 onSubmit={(e) => {
                     e.preventDefault();
-                    form.post("/agen/jadwal/draft", { preserveScroll: true });
+                    form.transform((d) => ({
+                        ...d,
+                        platforms: d.platforms.filter((p) => kind.platforms.includes(p)),
+                        item_id: d.media_kind === "video" ? d.item_id : "",
+                        images: needsImages ? d.images : [],
+                    }));
+                    form.post("/agen/jadwal/draft", {
+                        preserveScroll: true,
+                        forceFormData: needsImages,
+                        onSuccess: () => form.setData("images", []),
+                    });
                 }}
             >
                 <div className="md:col-span-2">
-                    <label className={label} htmlFor="item">Konten dari Content Planner</label>
-                    <select id="item" className={field} value={form.data.item_id} onChange={(e) => form.setData("item_id", e.target.value)}>
-                        {items.length === 0 && <option value="">Belum ada konten di Content Planner</option>}
-                        {items.map((i) => (
-                            <option key={i.id} value={i.id}>
-                                {i.title} {i.approved ? "" : "(belum APPROVED)"} {i.video ? "" : "(belum ada video)"}
-                            </option>
+                    <span className={label}>Jenis postingan</span>
+                    <div className="flex flex-wrap gap-2" data-tour="schedule-kind">
+                        {kinds.map((k) => (
+                            <button
+                                key={k.key}
+                                type="button"
+                                onClick={() => pickKind(k.key)}
+                                className={`rounded-xl border px-3 py-1.5 text-[12.5px] ${
+                                    form.data.media_kind === k.key ? "border-navy bg-navy text-white" : "border-border-subtle bg-surface text-text-muted"
+                                }`}
+                            >
+                                {k.label}
+                            </button>
                         ))}
-                    </select>
-                    {item && <VideoBox item={item} />}
+                    </div>
+                    {form.data.media_kind === "teks" && (
+                        <p className="mt-1 text-[11.5px] text-text-muted">Teks saja hanya bisa ke Facebook dan Threads. TikTok dan Instagram wajib gambar atau video.</p>
+                    )}
                 </div>
+
+                {isVideo ? (
+                    <div className="md:col-span-2">
+                        <label className={label} htmlFor="item">Konten dari Content Planner</label>
+                        <select id="item" className={field} value={form.data.item_id} onChange={(e) => form.setData("item_id", e.target.value)}>
+                            {items.length === 0 && <option value="">Belum ada konten di Content Planner</option>}
+                            {items.map((i) => (
+                                <option key={i.id} value={i.id}>
+                                    {i.title} {i.approved ? "" : "(belum APPROVED)"} {i.video ? "" : "(belum ada video)"}
+                                </option>
+                            ))}
+                        </select>
+                        {item && <VideoBox item={item} />}
+                        <p className="mt-1 text-[11.5px] text-text-muted">Bila AI Gemini aktif, AI menonton videonya dulu sebelum menulis caption. Lonceng berbunyi saat draf siap.</p>
+                        {errors.item_id && <p className="mt-1 text-[12px] text-red-700">{errors.item_id}</p>}
+                    </div>
+                ) : (
+                    <div className="md:col-span-2">
+                        <label className={label} htmlFor="title">Judul postingan</label>
+                        <input id="title" className={field} maxLength={200} value={form.data.title} onChange={(e) => form.setData("title", e.target.value)} placeholder="Misalnya: Promo 12.12 Face Wash" />
+                        {errors.title && <p className="mt-1 text-[12px] text-red-700">{errors.title}</p>}
+                    </div>
+                )}
+
+                {needsImages && (
+                    <div className="md:col-span-2" data-tour="schedule-images">
+                        <span className={label}>
+                            {form.data.media_kind === "foto" ? "Foto (1)" : `Foto carousel (${form.data.images.length}/10, minimal 2)`}
+                        </span>
+                        <ImagePicker files={form.data.images} max={maxImages} onChange={(files) => form.setData("images", files)} />
+                        <p className="mt-1 text-[11.5px] text-text-muted">JPG, PNG, atau WebP, maksimal 8 MB per foto. Disimpan sebagai JPEG agar diterima semua platform. AI melihat fotonya untuk menulis caption.</p>
+                        {imageError && <p className="mt-1 text-[12px] text-red-700">{imageError}</p>}
+                    </div>
+                )}
 
                 <div className="md:col-span-2">
                     <span className={label}>Platform</span>
                     <div className="flex flex-wrap gap-2" data-tour="schedule-platforms">
-                        {platforms.map((p) => {
-                            const on = form.data.platforms.includes(p.key);
-                            return (
-                                <button
-                                    key={p.key}
-                                    type="button"
-                                    onClick={() => toggle(p.key)}
-                                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12.5px] ${
-                                        on ? "border-navy bg-navy text-white" : "border-border-subtle bg-surface text-text-muted"
-                                    }`}
-                                >
-                                    <span className={`h-2 w-2 rounded-full ring-1 ring-white/70 ${DOT[p.key]}`} />
-                                    {connections[p.key].ready ? p.label : `${p.label}, belum tersambung`}
-                                </button>
-                            );
-                        })}
+                        {platforms
+                            .filter((p) => kind.platforms.includes(p.key))
+                            .map((p) => {
+                                const on = form.data.platforms.includes(p.key);
+                                return (
+                                    <button
+                                        key={p.key}
+                                        type="button"
+                                        onClick={() => toggle(p.key)}
+                                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12.5px] ${
+                                            on ? "border-navy bg-navy text-white" : "border-border-subtle bg-surface text-text-muted"
+                                        }`}
+                                    >
+                                        <span className={`h-2 w-2 rounded-full ring-1 ring-white/70 ${DOT[p.key]}`} />
+                                        {connections[p.key].ready ? p.label : `${p.label}, belum tersambung`}
+                                    </button>
+                                );
+                            })}
                     </div>
                     {form.errors.platforms && <p className="mt-1 text-[12px] text-red-700">{form.errors.platforms}</p>}
                 </div>
@@ -289,13 +438,66 @@ function DraftForm({ items, briefs, platforms, today, connections }: Props) {
                     <textarea id="notes" rows={2} maxLength={500} className={field} value={form.data.notes} onChange={(e) => form.setData("notes", e.target.value)} placeholder="Misalnya: fokus promo 12.12, sebut gratis ongkir" />
                 </div>
                 <div className="md:col-span-2">
-                    <button type="submit" className={btn.primary} disabled={form.processing || !form.data.item_id || form.data.platforms.length === 0}>
+                    <button
+                        type="submit"
+                        className={btn.primary}
+                        disabled={form.processing || chosen.length === 0 || !imagesOk || (isVideo ? !form.data.item_id : form.data.title.trim() === "")}
+                    >
                         <Sparkles className="h-4 w-4" />
                         {form.processing ? "AI sedang menyusun..." : "Buat draf AI"}
                     </button>
                 </div>
             </form>
         </SectionCard>
+    );
+}
+
+/** Pilih foto untuk postingan foto atau carousel, dengan pratinjau dan urutan sesuai pilihan. */
+function ImagePicker({ files, max, onChange }: { files: File[]; max: number; onChange: (files: File[]) => void }) {
+    const ref = useRef<HTMLInputElement>(null);
+    const [urls, setUrls] = useState<string[]>([]);
+
+    useEffect(() => {
+        const next = files.map((f) => URL.createObjectURL(f));
+        setUrls(next);
+        return () => next.forEach((u) => URL.revokeObjectURL(u));
+    }, [files]);
+
+    return (
+        <div className="flex flex-wrap items-center gap-2">
+            {urls.map((u, i) => (
+                <div key={u} className="relative h-20 w-20 overflow-hidden rounded-lg border border-border-subtle">
+                    <img src={u} alt={`Foto ${i + 1}`} className="h-full w-full object-cover" />
+                    <span className="absolute left-1 top-1 rounded bg-black/60 px-1 text-[10px] text-white">{i + 1}</span>
+                    <button
+                        type="button"
+                        aria-label={`Hapus foto ${i + 1}`}
+                        className="absolute right-1 top-1 rounded-full bg-white/90 p-0.5"
+                        onClick={() => onChange(files.filter((_, j) => j !== i))}
+                    >
+                        <X className="h-3 w-3" />
+                    </button>
+                </div>
+            ))}
+            {files.length < max && (
+                <button type="button" className={btn.secondary} onClick={() => ref.current?.click()}>
+                    <ImagePlus className="h-3.5 w-3.5" />
+                    Tambah foto
+                </button>
+            )}
+            <input
+                ref={ref}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple={max > 1}
+                className="hidden"
+                onChange={(e) => {
+                    const picked = Array.from(e.target.files ?? []);
+                    onChange([...files, ...picked].slice(0, max));
+                    e.target.value = "";
+                }}
+            />
+        </div>
     );
 }
 
@@ -394,22 +596,41 @@ function readVideoMeta(file: File): Promise<{ duration: number | null; width: nu
     });
 }
 
+const ENGINE_LABEL: Record<string, string> = {
+    gemini: "caption dari AI",
+    "gemini-video": "AI sudah menonton video",
+    "gemini-foto": "AI sudah melihat foto",
+    template: "caption templat",
+};
+
 function PlanCard({ plan, canEdit, platforms }: { plan: Plan; canEdit: boolean; platforms: Props["platforms"] }) {
     const max = Object.fromEntries(platforms.map((p) => [p.key, p.caption_max])) as Record<PlatformKey, number>;
     const hasPublished = plan.slots.some((s) => s.post?.status === "published");
+    const composing = plan.status === "menyusun";
 
     return (
         <li className="rounded-xl border border-border-subtle bg-surface p-3.5">
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                    <p className="text-[14px] font-semibold">{plan.item.title}</p>
+                    <p className="text-[14px] font-semibold">
+                        {plan.title ?? plan.item?.title}
+                        <span className="ml-2 rounded-md bg-surface-muted px-1.5 py-0.5 text-[11px] font-medium text-text-muted">{plan.kind_label}</span>
+                    </p>
                     <p className="text-[12px] text-text-muted">
                         {PLAN_STATUS[plan.status]} · dibuat {wib(plan.created_at)}
-                        {plan.creator ? ` oleh ${plan.creator}` : ""} · {plan.ai_engine === "gemini" ? "caption dari AI" : "caption templat"}
+                        {plan.creator ? ` oleh ${plan.creator}` : ""}
+                        {composing ? "" : ` · ${ENGINE_LABEL[plan.ai_engine ?? "template"] ?? "caption dari AI"}`}
                         {plan.brief ? ` · brief: ${plan.brief.title} (${plan.brief.status})` : ""}
                     </p>
-                    {!plan.has_video && <p className="text-[12px] text-amber-700">Video belum diunggah untuk konten ini.</p>}
-                    {!plan.item.approved && <p className="text-[12px] text-amber-700">Konten belum APPROVED di Content Planner.</p>}
+                    {composing && (
+                        <p className="mt-1 inline-flex items-center gap-1.5 text-[12px] text-navy">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            {plan.status_message ?? "AI sedang menonton video."}
+                        </p>
+                    )}
+                    {!composing && plan.status_message && <p className="text-[12px] text-amber-700">{plan.status_message}</p>}
+                    {plan.media_kind === "video" && !plan.has_video && <p className="text-[12px] text-amber-700">Video belum diunggah untuk konten ini.</p>}
+                    {plan.item && !plan.item.approved && plan.media_kind === "video" && <p className="text-[12px] text-amber-700">Konten belum APPROVED di Content Planner.</p>}
                 </div>
                 {hasPublished && (
                     <button type="button" className={btn.secondary} onClick={() => router.post(`/agen/jadwal/plans/${plan.id}/stats`, {}, { preserveScroll: true })}>
@@ -418,17 +639,25 @@ function PlanCard({ plan, canEdit, platforms }: { plan: Plan; canEdit: boolean; 
                     </button>
                 )}
             </div>
+            {plan.images.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                    {plan.images.map((u, i) => (
+                        <img key={u} src={u} alt={`Foto ${i + 1}`} className="h-16 w-16 rounded-md border border-border-subtle object-cover" loading="lazy" />
+                    ))}
+                </div>
+            )}
+            {plan.video_summary && <p className="mt-2 text-[12.5px] text-text-muted">Isi video menurut AI: {plan.video_summary}</p>}
             {plan.notes && <p className="mt-2 whitespace-pre-line text-[12.5px] text-text-muted">{plan.notes}</p>}
             <div className="mt-3 grid gap-3 lg:grid-cols-2">
                 {plan.slots.map((s) => (
-                    <SlotCard key={s.id} slot={s} itemId={plan.item.id} canEdit={canEdit} max={max[s.platform] ?? 2200} />
+                    <SlotCard key={s.id} slot={s} itemId={plan.item?.id ?? null} canEdit={canEdit && !composing} max={max[s.platform] ?? 2200} kind={plan.media_kind} />
                 ))}
             </div>
         </li>
     );
 }
 
-function SlotCard({ slot, itemId, canEdit, max }: { slot: Slot; itemId: number; canEdit: boolean; max: number }) {
+function SlotCard({ slot, itemId, canEdit, max, kind }: { slot: Slot; itemId: number | null; canEdit: boolean; max: number; kind: MediaKind }) {
     const editable = canEdit && slot.status === "draf";
     const form = useForm({ caption: slot.caption ?? "", date: slot.date ?? "", time: slot.time ?? "" });
     const [tiktok, setTiktok] = useState({
@@ -446,7 +675,7 @@ function SlotCard({ slot, itemId, canEdit, max }: { slot: Slot; itemId: number; 
 
     const loadCreator = async () => {
         setTiktokError("");
-        const res = await fetch(`/tasks/content-planner/items/${itemId}/social/tiktok-creator`, {
+        const res = await fetch(kind === "video" && itemId ? `/tasks/content-planner/items/${itemId}/social/tiktok-creator` : "/agen/jadwal/tiktok-creator", {
             credentials: "same-origin",
             headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
         });
@@ -514,7 +743,7 @@ function SlotCard({ slot, itemId, canEdit, max }: { slot: Slot; itemId: number; 
                                     ))}
                                 </select>
                             )}
-                            {(["allow_comment", "allow_duet", "allow_stitch"] as const).map((k) => (
+                            {(kind === "video" ? (["allow_comment", "allow_duet", "allow_stitch"] as const) : (["allow_comment"] as const)).map((k) => (
                                 <label key={k} className="mr-3 inline-flex items-center gap-1">
                                     <input type="checkbox" checked={tiktok[k]} onChange={(e) => setTiktok({ ...tiktok, [k]: e.target.checked })} />
                                     {k === "allow_comment" ? "Komentar" : k === "allow_duet" ? "Duet" : "Stitch"}
@@ -553,6 +782,7 @@ function SlotCard({ slot, itemId, canEdit, max }: { slot: Slot; itemId: number; 
                         </a>
                     )}
                     {slot.post?.error && <p className="text-red-700">{slot.post.error}</p>}
+                    {canEdit && slot.post?.broadcast_id && <BroadcastActions id={slot.post.broadcast_id} status={slot.post.status} />}
                     {slot.post?.status === "published" && (
                         <p className="text-text-muted">
                             Views {slot.views ?? "belum tersedia"} · Suka {slot.likes ?? "belum tersedia"} · Komentar {slot.comments ?? "belum tersedia"}
@@ -564,5 +794,273 @@ function SlotCard({ slot, itemId, canEdit, max }: { slot: Slot; itemId: number; 
             )}
             {slot.reason && <p className="mt-2 text-[11.5px] leading-relaxed text-text-muted">Alasan jam: {slot.reason}</p>}
         </div>
+    );
+}
+
+/** Coba lagi postingan yang gagal, atau batalkan yang belum dikirim. */
+function BroadcastActions({ id, status }: { id: number; status: string }) {
+    if (!["failed", "scheduled", "waiting_live"].includes(status)) return null;
+    return (
+        <span className="inline-flex flex-wrap gap-2">
+            {status === "failed" && (
+                <button type="button" className={btn.secondary} onClick={() => router.post(`/agen/jadwal/broadcasts/${id}/retry`, {}, { preserveScroll: true })}>
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Coba lagi
+                </button>
+            )}
+            <button
+                type="button"
+                className={btn.danger}
+                onClick={() => {
+                    if (confirm("Batalkan postingan ini?")) router.post(`/agen/jadwal/broadcasts/${id}/cancel`, {}, { preserveScroll: true });
+                }}
+            >
+                <X className="h-3.5 w-3.5" />
+                Batalkan
+            </button>
+        </span>
+    );
+}
+
+const LIVE_STATUS: Record<LiveNotice["status"], string> = {
+    draf: "Menunggu persetujuan",
+    disetujui: "Disetujui, dikirim otomatis",
+    dibatalkan: "Dibatalkan",
+};
+
+const WA_STATUS: Record<string, string> = {
+    scheduled: "terjadwal",
+    sent: "terkirim",
+    failed: "gagal",
+    cancelled: "dibatalkan",
+};
+
+/** Pengumuman LIVE ke pengikut: 3 jam sebelum, 30 menit sebelum, dan saat LIVE dimulai. */
+function LiveSection({ lives, canEdit, liveStages, liveChannels }: Props) {
+    return (
+        <section id="live" className="scroll-mt-20" data-tour="schedule-live">
+            <SectionCard
+                title={`Pengumuman LIVE (${lives.length})`}
+                subtitle="AI menulis draf untuk tiap tahap dan kanal begitu jadwal LIVE dibuat. Tim menyetujui sekali, lalu dikirim otomatis 3 jam sebelum, 30 menit sebelum, dan saat LIVE dimulai. Notifikasi push ke HP pengikut dikirim TikTok sendiri, tidak bisa lewat API."
+            >
+                {lives.length === 0 ? (
+                    <p className="py-6 text-center text-[13px] text-text-muted">Belum ada jadwal LIVE dalam 14 hari ke depan. Buat jadwal di menu LIVE.</p>
+                ) : (
+                    <ul className="space-y-4">
+                        {lives.map((l) => (
+                            <LiveCard key={l.schedule_id} live={l} canEdit={canEdit} stages={liveStages} channels={liveChannels} />
+                        ))}
+                    </ul>
+                )}
+            </SectionCard>
+        </section>
+    );
+}
+
+function LiveCard({ live, canEdit, stages, channels }: { live: LiveRow; canEdit: boolean; stages: Props["liveStages"]; channels: Props["liveChannels"] }) {
+    const notice = live.notice;
+    const posterRef = useRef<HTMLInputElement>(null);
+    const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>(notice?.drafts ?? {});
+    const [picked, setPicked] = useState<string[]>(notice?.channels ?? []);
+    const [busy, setBusy] = useState(false);
+    const editable = canEdit && notice?.status === "draf";
+
+    useEffect(() => {
+        setDrafts(notice?.drafts ?? {});
+        setPicked(notice?.channels ?? []);
+        // Hanya disegarkan saat pengumuman lain atau statusnya berubah, agar ketikan tidak hilang.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [notice?.id, notice?.status]);
+
+    const send = (url: string, extra: Record<string, unknown> = {}) => {
+        setBusy(true);
+        router.post(url, extra as never, { preserveScroll: true, onFinish: () => setBusy(false) });
+    };
+    const payload = { channels: picked, drafts };
+
+    return (
+        <li className="rounded-xl border border-border-subtle bg-surface p-3.5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                    <p className="inline-flex items-center gap-1.5 text-[14px] font-semibold">
+                        <Radio className="h-4 w-4 text-red-600" />
+                        LIVE {live.host}
+                        {live.title ? ` · ${live.title}` : ""}
+                    </p>
+                    <p className="text-[12px] text-text-muted">
+                        {live.when} · {live.status === "started" ? "sedang LIVE" : "terjadwal"}
+                        {notice ? ` · ${LIVE_STATUS[notice.status]}` : " · belum ada draf pengumuman"}
+                        {notice?.approved_by ? ` oleh ${notice.approved_by}` : ""}
+                        {notice ? (notice.ai_engine === "gemini" ? " · teks dari AI" : " · teks templat") : ""}
+                    </p>
+                </div>
+                {canEdit && !notice && (
+                    <button type="button" className={btn.secondary} disabled={busy} onClick={() => send(`/agen/jadwal/live/${live.schedule_id}/draft`)}>
+                        <Sparkles className="h-3.5 w-3.5" />
+                        Buat draf pengumuman
+                    </button>
+                )}
+                {canEdit && notice?.status === "disetujui" && !notice.started_at && (
+                    <button
+                        type="button"
+                        className={btn.primary}
+                        disabled={busy}
+                        onClick={() => {
+                            if (confirm("Kirim pengumuman LIVE dimulai sekarang ke semua kanal yang dipilih?")) send(`/agen/jadwal/live-notices/${notice.id}/announce`);
+                        }}
+                    >
+                        <Megaphone className="h-3.5 w-3.5" />
+                        Umumkan LIVE mulai sekarang
+                    </button>
+                )}
+            </div>
+
+            {notice && notice.status !== "dibatalkan" && (
+                <div className="mt-3 space-y-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                        {notice.poster_url ? (
+                            <img src={notice.poster_url} alt="Poster LIVE" className="h-20 w-20 rounded-lg border border-border-subtle object-cover" />
+                        ) : (
+                            <span className="text-[12px] text-amber-700">Belum ada poster. Instagram hanya menerima gambar, jadi Instagram butuh poster.</span>
+                        )}
+                        {editable && (
+                            <>
+                                <input
+                                    ref={posterRef}
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/webp"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                        const file = e.target.files?.[0];
+                                        if (!file) return;
+                                        setBusy(true);
+                                        router.post(`/agen/jadwal/live-notices/${notice.id}/poster`, { poster: file }, {
+                                            preserveScroll: true,
+                                            forceFormData: true,
+                                            onFinish: () => setBusy(false),
+                                        });
+                                        e.target.value = "";
+                                    }}
+                                />
+                                <button type="button" className={btn.secondary} disabled={busy} onClick={() => posterRef.current?.click()}>
+                                    <ImagePlus className="h-3.5 w-3.5" />
+                                    {notice.poster_url ? "Ganti poster" : "Unggah poster"}
+                                </button>
+                            </>
+                        )}
+                    </div>
+
+                    <div>
+                        <span className={label}>Kanal</span>
+                        <div className="flex flex-wrap gap-2">
+                            {channels.map((c) => {
+                                const on = picked.includes(c.key);
+                                return (
+                                    <button
+                                        key={c.key}
+                                        type="button"
+                                        disabled={!editable}
+                                        onClick={() => setPicked(on ? picked.filter((k) => k !== c.key) : [...picked, c.key])}
+                                        className={`rounded-xl border px-3 py-1.5 text-[12.5px] ${
+                                            on ? "border-navy bg-navy text-white" : "border-border-subtle bg-surface text-text-muted"
+                                        } disabled:cursor-default`}
+                                    >
+                                        {c.label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <p className="mt-1 text-[11.5px] text-text-muted">Grup WA menerima pengumuman 30 menit sebelum dan saat LIVE dimulai. Instagram 3 jam sebelum sebagai foto, lalu sebagai Story.</p>
+                    </div>
+
+                    {editable && (
+                        <div className="grid gap-3 lg:grid-cols-3">
+                            {stages.map((st) => (
+                                <div key={st.key} className="space-y-2 rounded-lg border border-border-subtle p-2.5">
+                                    <p className="text-[12.5px] font-semibold">{st.label}</p>
+                                    {channels
+                                        .filter((c) => picked.includes(c.key) && (drafts[st.key]?.[c.key] ?? "") !== "")
+                                        .map((c) => (
+                                            <div key={c.key}>
+                                                <label className={label}>
+                                                    {c.key === "instagram" && st.key !== "live_teaser" ? "Instagram Story, hanya catatan tim karena Story menampilkan poster tanpa teks" : c.label}
+                                                </label>
+                                                <textarea
+                                                    rows={3}
+                                                    maxLength={c.key === "wa" || c.key === "facebook" ? 1000 : 480}
+                                                    className={field}
+                                                    value={drafts[st.key]?.[c.key] ?? ""}
+                                                    onChange={(e) => setDrafts({ ...drafts, [st.key]: { ...drafts[st.key], [c.key]: e.target.value } })}
+                                                />
+                                            </div>
+                                        ))}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    {editable && (
+                        <div className="flex flex-wrap gap-2">
+                            <button type="button" className={btn.primary} disabled={busy || picked.length === 0} onClick={() => send(`/agen/jadwal/live-notices/${notice.id}/approve`, payload)}>
+                                <Check className="h-3.5 w-3.5" />
+                                Setujui pengumuman
+                            </button>
+                            <button
+                                type="button"
+                                className={btn.secondary}
+                                disabled={busy}
+                                onClick={() => {
+                                    setBusy(true);
+                                    router.put(`/agen/jadwal/live-notices/${notice.id}`, payload as never, { preserveScroll: true, onFinish: () => setBusy(false) });
+                                }}
+                            >
+                                Simpan draf
+                            </button>
+                        </div>
+                    )}
+
+                    {notice.status === "disetujui" && (
+                        <ul className="space-y-1.5 text-[12.5px]">
+                            {notice.broadcasts.map((b) => (
+                                <li key={b.id} className="flex flex-wrap items-center gap-2">
+                                    <span className="font-medium">{b.kind}</span>
+                                    <span className="text-text-muted">
+                                        {b.platform} · {b.status_label}
+                                        {b.when ? ` · ${b.when} WIB` : ""}
+                                    </span>
+                                    {b.url && (
+                                        <a href={b.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-navy underline">
+                                            Buka <ExternalLink className="h-3 w-3" />
+                                        </a>
+                                    )}
+                                    {b.error && <span className="text-red-700">{b.error}</span>}
+                                    {canEdit && <BroadcastActions id={b.id} status={b.status} />}
+                                </li>
+                            ))}
+                            {notice.wa.map((w, i) => (
+                                <li key={`wa${i}`} className="text-text-muted">
+                                    <span className="font-medium text-text-primary">Grup WA</span> · {WA_STATUS[w.status] ?? w.status}
+                                    {w.when ? ` · ${w.when} WIB` : ""}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+
+                    {canEdit && (
+                        <button
+                            type="button"
+                            className={btn.danger}
+                            disabled={busy}
+                            onClick={() => {
+                                if (confirm("Batalkan semua pengumuman LIVE ini yang belum terkirim?")) send(`/agen/jadwal/live-notices/${notice.id}/cancel`);
+                            }}
+                        >
+                            <X className="h-3.5 w-3.5" />
+                            Batalkan pengumuman
+                        </button>
+                    )}
+                </div>
+            )}
+        </li>
     );
 }

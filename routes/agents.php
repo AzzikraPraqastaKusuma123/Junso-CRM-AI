@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Agents\AffiliateAgentController;
 use App\Http\Controllers\Agents\ContentAgentController;
+use App\Http\Controllers\Agents\LiveNoticeController;
 use App\Http\Controllers\Agents\MarketplaceAgentController;
 use App\Http\Controllers\Agents\QcAgentController;
 use App\Http\Controllers\Agents\ScheduleAgentController;
@@ -29,6 +30,7 @@ Route::prefix('/agen')->middleware('throttle:120,1')->group(function (): void {
     Route::post('/operasional/contacts/{contact}/draft', [AffiliateAgentController::class, 'draft'])->middleware('throttle:20,1')->name('agents.operations.draft');
     Route::get('/operasional/report', [AffiliateAgentController::class, 'report'])->name('agents.operations.report');
     Route::post('/operasional/screen', [AffiliateAgentController::class, 'screen'])->middleware('throttle:10,1')->name('agents.operations.screen');
+    Route::post('/operasional/forms/creator-screenshot', [AffiliateAgentController::class, 'addCreatorShot'])->middleware('throttle:5,1')->name('agents.operations.creator-shot');
     Route::post('/operasional/screenings/{screening}/decide', [AffiliateAgentController::class, 'decide'])->name('agents.operations.decide');
     Route::post('/operasional/screenings/{screening}/message', [AffiliateAgentController::class, 'screeningMessage'])->middleware('throttle:20,1')->name('agents.operations.message');
 
@@ -61,10 +63,23 @@ Route::prefix('/agen')->middleware('throttle:120,1')->group(function (): void {
     Route::get('/jadwal', [ScheduleAgentController::class, 'index'])->name('agents.schedule');
     Route::post('/jadwal/draft', [ScheduleAgentController::class, 'draft'])->middleware('throttle:10,1')->name('agents.schedule.draft');
     Route::get('/jadwal/suggest', [ScheduleAgentController::class, 'suggest'])->middleware('throttle:60,1')->name('agents.schedule.suggest');
+    Route::get('/jadwal/tiktok-creator', [ScheduleAgentController::class, 'tiktokCreator'])->middleware('throttle:15,1')->name('agents.schedule.tiktok');
     Route::put('/jadwal/slots/{slot}', [ScheduleAgentController::class, 'updateSlot'])->name('agents.schedule.slot.update');
     Route::post('/jadwal/slots/{slot}/approve', [ScheduleAgentController::class, 'approve'])->middleware('throttle:30,1')->name('agents.schedule.slot.approve');
     Route::post('/jadwal/slots/{slot}/reject', [ScheduleAgentController::class, 'reject'])->name('agents.schedule.slot.reject');
     Route::post('/jadwal/plans/{plan}/stats', [ScheduleAgentController::class, 'stats'])->middleware('throttle:10,1')->name('agents.schedule.stats');
+    Route::get('/jadwal/plans/{plan}/images/{index}', [ScheduleAgentController::class, 'planImage'])->whereNumber('index')->name('agents.schedule.plan.image');
+    Route::post('/jadwal/broadcasts/{broadcast}/retry', [LiveNoticeController::class, 'retryBroadcast'])->middleware('throttle:20,1')->name('agents.broadcast.retry');
+    Route::post('/jadwal/broadcasts/{broadcast}/cancel', [LiveNoticeController::class, 'cancelBroadcast'])->name('agents.broadcast.cancel');
+
+    // Pengumuman LIVE ke pengikut: 3 jam sebelum, 30 menit sebelum, dan saat LIVE dimulai.
+    Route::post('/jadwal/live/{schedule}/draft', [LiveNoticeController::class, 'draft'])->middleware('throttle:10,1')->name('agents.live.draft');
+    Route::put('/jadwal/live-notices/{notice}', [LiveNoticeController::class, 'update'])->name('agents.live.update');
+    Route::post('/jadwal/live-notices/{notice}/poster', [LiveNoticeController::class, 'poster'])->middleware('throttle:20,1')->name('agents.live.poster.upload');
+    Route::get('/jadwal/live-notices/{notice}/poster', [LiveNoticeController::class, 'posterImage'])->name('agents.live.poster');
+    Route::post('/jadwal/live-notices/{notice}/approve', [LiveNoticeController::class, 'approve'])->middleware('throttle:20,1')->name('agents.live.approve');
+    Route::post('/jadwal/live-notices/{notice}/announce', [LiveNoticeController::class, 'announce'])->middleware('throttle:10,1')->name('agents.live.announce');
+    Route::post('/jadwal/live-notices/{notice}/cancel', [LiveNoticeController::class, 'cancel'])->name('agents.live.cancel');
 
     // Sambungan Threads: khusus Administrator, sama seperti sambungan Meta.
     Route::middleware('role:administrator')->group(function (): void {
@@ -79,3 +94,10 @@ Route::get('/media/threads/{socialPost}', [ScheduleAgentController::class, 'thre
     ->withoutMiddleware(['auth', 'role'])
     ->middleware(['signed', 'throttle:30,1'])
     ->name('threads.video');
+
+// Server Instagram, Facebook, Threads, dan TikTok mengambil gambar postingan lewat tautan bertanda tangan, tanpa login.
+Route::get('/media/siaran/{socialBroadcast}/{index}', [ScheduleAgentController::class, 'broadcastImage'])
+    ->whereNumber('index')
+    ->withoutMiddleware(['auth', 'role'])
+    ->middleware(['signed', 'throttle:60,1'])
+    ->name('broadcast.image');

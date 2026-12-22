@@ -474,5 +474,12 @@ Schedule::command('crm:wa-group-community weekly')->timezone('Asia/Jakarta')->we
 Schedule::command('crm:assistant-watch')->timezone('Asia/Jakarta')->everyThirtyMinutes()->between('07:00', '22:00')->withoutOverlapping(20);
 // Peringatan QC Pesanan tiap 10 menit: menjelang cutoff, serah-terima, dan komplain berulang.
 Schedule::command('crm:qc-watch')->everyTenMinutes()->withoutOverlapping(8);
-Schedule::command('crm:jadwal-ai-sync')->everyFiveMinutes()->withoutOverlapping(4);
+// Jadwal AI tiap menit: draf video, pengumuman LIVE, status, dan lonceng posting. Posting foto, carousel, teks, dan LIVE hanya di hosting.
+Schedule::command('crm:jadwal-ai-sync')->everyMinute()->withoutOverlapping(10);
+Schedule::command('crm:broadcast-publish')->everyMinute()->withoutOverlapping(30);
+// Grup NOT otomatis: tiap menit video baru dan link konten serta LIVE; laporan IT 07.00, Laporan Harian Junso 08.00, IT mingguan Senin 08.00 WIB.
+Schedule::command('crm:not-groups')->everyMinute()->withoutOverlapping(10);
+Schedule::command('crm:not-groups --report')->timezone('Asia/Jakarta')->dailyAt('07:00')->withoutOverlapping(10);
+Schedule::command('crm:not-groups --daily')->timezone('Asia/Jakarta')->dailyAt('08:00')->withoutOverlapping(10);
+Schedule::command('crm:not-groups --weekly')->timezone('Asia/Jakarta')->weeklyOn(1, '08:00')->withoutOverlapping(10);
 Schedule::command('crm:affiliate-screen')->everyTenMinutes()->withoutOverlapping(8);

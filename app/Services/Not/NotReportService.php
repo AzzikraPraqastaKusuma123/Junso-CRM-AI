@@ -1,0 +1,399 @@
+<?php
+
+namespace App\Services\Not;
+
+use App\Enums\TaskStatus;
+use App\Enums\UserRole;
+use App\Models\AffiliateScreening;
+use App\Models\AffiliateSubmission;
+use App\Models\Channel;
+use App\Models\ContentPost;
+use App\Models\CrmSetting;
+use App\Models\DailyTask;
+use App\Models\LiveSchedule;
+use App\Models\LiveSession;
+use App\Models\NotVideoImport;
+use App\Models\OmnichannelOrder;
+use App\Models\QcComplaint;
+use App\Models\QcPackage;
+use App\Models\SocialBroadcast;
+use App\Models\SocialPost;
+use App\Models\SyncLog;
+use App\Models\SystemAlert;
+use App\Models\User;
+use App\Services\DatabaseBackupService;
+use App\Services\ErpReportService;
+use App\Services\Social\ThreadsConnectionService;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * Isi otomatis grup NOT: Laporan Harian Junso, Laporan Konten dan Live, dan laporan Maintenance IT mingguan.
+ * Semua angka diambil langsung dari data sistem tanpa AI. Tidak ada data pembeli, HPP, atau isi log.
+ */
+class NotReportService
+{
+    public const TZ = 'Asia/Jakarta';
+
+    /** Paling banyak pesan per jenis tiap menit, agar grup tidak banjir saat sinkron mengejar data lama. */
+    private const FEED_BATCH = 10;
+
+    public function __construct(
+        private readonly NotGroupService $groups,
+        private readonly DatabaseBackupService $backups,
+        private readonly ThreadsConnectionService $threads,
+    ) {}
+
+    /* ---------------------------------------------------------------------
+     | Laporan Konten dan Live
+     * ------------------------------------------------------------------- */
+
+    /**
+     * Kirim link konten yang baru tayang dan kabar LIVE ke grup Laporan Konten dan Live.
+     * Hanya kejadian setelah grup dibuat, dan tiap kejadian hanya sekali.
+     */
+    public function contentFeed(): int
+    {
+        $room = $this->groups->room(NotGroupService::CONTENT);
+        if ($room === null) {
+            return 0;
+        }
+        $since = Carbon::parse($room->created_at)->max(now()->subDays(2));
+        $sent = 0;
+
+        // TikTok dari sinkron Konten TikTok: mencakup video yang diposting dari HP maupun dari Jadwal AI.
+        $tiktok = ContentPost::query()->where('platform', 'tiktok')->whereNotNull('url')
+            ->where('posted_at', '>=', $since)->orderBy('posted_at')->limit(self::FEED_BATCH)->get();
+        foreach ($tiktok as $c) {
+            if ($this->mark('k_tiktok', $c->id, 'tayang')) {
+                $this->groups->post($room, 'Konten baru tayang di TikTok'.$this->at($c->posted_at).': "'.Str::limit((string) $c->title, 120).'". '.$c->url);
+                $sent++;
+            }
+        }
+
+        // Instagram, Facebook, dan Threads dari mesin posting. TikTok dilewati karena sudah masuk dari sinkron di atas.
+        $posts = SocialPost::query()->with('item:id,title')->where('status', SocialPost::PUBLISHED)
+            ->where('platform', '!=', SocialPost::TIKTOK)->where('updated_at', '>=', $since)->limit(self::FEED_BATCH)->get();
+        foreach ($posts as $p) {
+            if ($this->mark('k_video', $p->id, 'tayang')) {
+                $fromGroup = NotVideoImport::query()->where('content_planner_item_id', $p->content_planner_item_id)->exists() ? ' Video dari grup Konten Video Baru.' : '';
+                $this->groups->post($room, "Konten baru tayang di {$p->label()}".$this->at($p->published_at).': "'.Str::limit((string) ($p->item?->title ?? 'Konten'), 120).'".'.($p->post_url ? ' '.$p->post_url : '').$fromGroup);
+                $sent++;
+            }
+        }
+        $broadcasts = SocialBroadcast::query()->where('status', SocialBroadcast::PUBLISHED)->where('kind', SocialBroadcast::KIND_CONTENT)
+            ->where('platform', '!=', SocialPost::TIKTOK)->where('updated_at', '>=', $since)->limit(self::FEED_BATCH)->get();
+        foreach ($broadcasts as $b) {
+            if ($this->mark('k_siaran', $b->id, 'tayang')) {
+                $this->groups->post($room, ucfirst($b->format)." baru tayang di {$b->label()}".$this->at($b->published_at).': "'.Str::limit((string) $b->title, 120).'".'.($b->post_url ? ' '.$b->post_url : ''));
+                $sent++;
+            }
+        }
+
+        // LIVE yang sedang berjalan.
+        $started = LiveSession::query()->where('is_live', true)->where('started_at', '>=', $since)->orderBy('started_at')->limit(self::FEED_BATCH)->get();
+        foreach ($started as $l) {
+            if ($this->mark('k_live', $l->id, 'mulai')) {
+                $this->groups->post($room, "LIVE dimulai di {$this->platform($l->platform)}".$this->at($l->started_at).": {$l->host_name}".($l->title ? ', "'.Str::limit((string) $l->title, 100).'"' : '').'.'.($l->live_url ? ' '.$l->live_url : ''));
+                $sent++;
+            }
+        }
+
+        // LIVE yang sudah selesai: ringkasan angka.
+        $ended = LiveSession::query()->where('is_live', false)->whereNotNull('ended_at')->where('ended_at', '>=', $since)
+            ->orderBy('ended_at')->limit(self::FEED_BATCH)->get();
+        foreach ($ended as $l) {
+            if ($this->mark('k_live', $l->id, 'selesai')) {
+                $minutes = max(0, (int) round($l->started_at->diffInMinutes($l->ended_at)));
+                $this->groups->post($room, "LIVE selesai di {$this->platform($l->platform)}: {$l->host_name}".($l->title ? ', "'.Str::limit((string) $l->title, 100).'"' : '').'. '
+                    .'Durasi '.$this->duration($minutes).', penonton '.$this->num((int) $l->viewers_total).((int) $l->peak_viewers > 0 ? ', puncak '.$this->num((int) $l->peak_viewers) : '')
+                    .', like '.$this->num((int) $l->likes_count).', follower baru '.$this->num((int) $l->new_followers).'.'.($l->live_url ? ' '.$l->live_url : ''));
+                $sent++;
+            }
+        }
+
+        return $sent;
+    }
+
+    /* ---------------------------------------------------------------------
+     | Laporan Harian Junso
+     * ------------------------------------------------------------------- */
+
+    /** Kirim laporan harian sekali per hari kecuali dipaksa. */
+    public function sendDaily(bool $force = false): bool
+    {
+        $room = $this->groups->room(NotGroupService::DAILY);
+        $today = now(self::TZ)->toDateString();
+        if ($room === null || (! $force && CrmSetting::get('not_group_daily_report_date') === $today)) {
+            return false;
+        }
+        $this->groups->post($room, $this->daily($room));
+        CrmSetting::set('not_group_daily_report_date', $today);
+
+        return true;
+    }
+
+    /** Isi laporan harian untuk kemarin WIB. Omzet hanya bila semua anggota grup adalah Owner. */
+    public function daily(DailyTask $room): string
+    {
+        $today = CarbonImmutable::now(self::TZ)->startOfDay();
+        $start = $today->subDay();
+        [$from, $to] = [$start->utc(), $today->utc()];
+        $withRevenue = $this->ownersOnly($room);
+        $lines = ['Laporan Harian Junso, '.$start->translatedFormat('l, j F Y'), ''];
+
+        // 1. Penjualan per toko.
+        $orders = OmnichannelOrder::query()->whereIn('status_unified', ErpReportService::PAID_STATUSES)->where('is_sample', false)
+            ->where('ordered_at', '>=', $from)->where('ordered_at', '<', $to);
+        $ids = (clone $orders)->pluck('id');
+        $units = $ids->isEmpty() ? 0 : (int) DB::table('omnichannel_order_items')->whereIn('omnichannel_order_id', $ids)->sum('qty');
+        $perChannel = DB::table('omnichannel_orders')->join('channels', 'channels.id', '=', 'omnichannel_orders.channel_id')
+            ->whereIn('omnichannel_orders.id', $ids)->groupBy('channels.name')
+            ->selectRaw('channels.name as kanal, COUNT(*) as n')->orderByDesc('n')->get()
+            ->map(fn ($r) => "{$r->kanal} {$r->n}")->implode(', ');
+        $lines[] = '1. Penjualan: '.$ids->count().' pesanan lunas, '.$this->num($units).' pcs.'.($perChannel !== '' ? ' Per toko: '.$perChannel.'.' : '')
+            .($withRevenue ? ' Omzet '.$this->rp((int) (clone $orders)->sum('gross_amount')).'.' : '');
+
+        // 2. Produk terlaris.
+        $top = $ids->isEmpty() ? collect() : DB::table('omnichannel_order_items')->whereIn('omnichannel_order_id', $ids)
+            ->groupBy('product_name')->selectRaw('product_name, SUM(qty) as units')->orderByDesc('units')->limit(3)->get();
+        $lines[] = '2. Terlaris: '.($top->isEmpty() ? 'belum ada penjualan.' : $top->map(fn ($r) => Str::limit((string) $r->product_name, 40).' '.$this->num((int) $r->units).' pcs')->implode('; ').'.');
+
+        // 3. Stok dari peringatan stok yang masih terbuka.
+        $stock = Schema::hasTable('system_alerts') ? SystemAlert::query()->where('status', SystemAlert::STATUS_OPEN)->where('code', 'like', 'stock.%')->get(['code', 'title']) : collect();
+        $out = $stock->filter(fn ($a) => str_starts_with((string) $a->code, 'stock.out'))->count();
+        $lines[] = '3. Stok: '.($stock->isEmpty() ? 'aman, tidak ada peringatan.' : "{$out} produk habis, ".($stock->count() - $out).' hampir habis. '.$stock->take(3)->pluck('title')->map(fn ($t) => Str::limit((string) $t, 60))->implode('; ').'.');
+
+        // 4. LIVE kemarin.
+        $lives = LiveSession::query()->where('started_at', '>=', $from)->where('started_at', '<', $to)->get();
+        $minutes = (int) $lives->sum(fn (LiveSession $l) => $l->ended_at ? max(0, $l->started_at->diffInMinutes($l->ended_at)) : 0);
+        $lines[] = '4. LIVE: '.($lives->isEmpty() ? 'tidak ada sesi.' : $lives->count().' sesi, total '.$this->duration((int) round($minutes)).', penonton '.$this->num((int) $lives->sum('viewers_total')).((int) $lives->max('peak_viewers') > 0 ? ', puncak tertinggi '.$this->num((int) $lives->max('peak_viewers')) : '').'.');
+
+        // 5. Konten kemarin.
+        $content = ContentPost::query()->where('posted_at', '>=', $from)->where('posted_at', '<', $to)->get(['title', 'views', 'platform']);
+        $other = SocialPost::query()->where('status', SocialPost::PUBLISHED)->where('platform', '!=', SocialPost::TIKTOK)->whereBetween('published_at', [$from, $to])->count()
+            + SocialBroadcast::query()->where('status', SocialBroadcast::PUBLISHED)->where('kind', SocialBroadcast::KIND_CONTENT)->whereBetween('published_at', [$from, $to])->count();
+        $best = $content->sortByDesc('views')->first();
+        $lines[] = '5. Konten: '.$content->count().' tayang di TikTok'.($other > 0 ? ", {$other} di platform lain" : '').'.'
+            .($best ? ' Views tertinggi '.$this->num((int) $best->views).': "'.Str::limit((string) $best->title, 60).'".' : '');
+
+        // 6. QC.
+        $late = Schema::hasTable('qc_packages') ? QcPackage::query()->where('is_dummy', false)->whereNotNull('courier_cutoff_at')
+            ->where('courier_cutoff_at', '<', now())->whereIn('status', [...QcPackage::OPEN_STATUSES, 'lolos_qc'])->count() : 0;
+        $complaints = Schema::hasTable('qc_complaints') ? QcComplaint::query()->where('is_dummy', false)->whereDate('reported_on', $start->toDateString())->count() : 0;
+        $lines[] = "6. QC: {$late} paket lewat cutoff dan belum diserahkan, {$complaints} komplain baru.";
+
+        // 7. Affiliate.
+        $newAff = AffiliateSubmission::query()->where('created_at', '>=', $from)->where('created_at', '<', $to)->count();
+        $priority = Schema::hasTable('affiliate_screenings') ? AffiliateScreening::query()->where('verdict', 'prioritas')->whereNull('decision')->count() : 0;
+        $lines[] = "7. Affiliate: {$newAff} pendaftar baru, {$priority} Prioritas menunggu keputusan.";
+
+        // 8. Tugas NOT terlambat.
+        $overdue = DailyTask::query()->where('is_system_room', false)->where('room_kind', DailyTask::KIND_TASK)
+            ->whereNotNull('end_date')->where('end_date', '<', $today->toDateString())
+            ->whereNotIn('status', [TaskStatus::Completed->value])->count();
+        $lines[] = "8. Tugas NOT terlambat: {$overdue}.";
+
+        // 9. Jadwal hari ini.
+        [$tFrom, $tTo] = [$today->utc(), $today->addDay()->utc()];
+        $liveToday = LiveSchedule::query()->where('status', 'scheduled')->whereBetween('scheduled_at', [$tFrom, $tTo])->orderBy('scheduled_at')->get();
+        $postToday = SocialPost::query()->whereIn('status', SocialPost::PENDING)->whereBetween('scheduled_at', [$tFrom, $tTo])->count()
+            + SocialBroadcast::query()->whereIn('status', [SocialBroadcast::SCHEDULED, SocialBroadcast::WAITING_LIVE])->whereBetween('scheduled_at', [$tFrom, $tTo])->count();
+        $lines[] = '9. Hari ini: '.($liveToday->isEmpty() ? 'belum ada jadwal LIVE' : $liveToday->count().' LIVE, '.$liveToday->map(fn ($s) => $s->scheduled_at->copy()->timezone(self::TZ)->format('H.i').' '.$s->host_name)->implode(', '))
+            .", {$postToday} posting terjadwal.";
+
+        if (! $withRevenue) {
+            $lines[] = '';
+            $lines[] = 'Omzet tidak ditampilkan karena grup ini juga berisi Karyawan. Owner melihatnya di Beranda.';
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /* ---------------------------------------------------------------------
+     | Maintenance IT mingguan
+     * ------------------------------------------------------------------- */
+
+    /** Kirim laporan IT mingguan sekali per minggu kecuali dipaksa. */
+    public function sendWeeklyIt(bool $force = false): bool
+    {
+        $room = $this->groups->room(NotGroupService::IT);
+        $week = now(self::TZ)->startOfWeek()->toDateString();
+        if ($room === null || (! $force && CrmSetting::get('not_group_it_weekly_date') === $week)) {
+            return false;
+        }
+        $this->groups->post($room, $this->weeklyIt());
+        CrmSetting::set('not_group_it_weekly_date', $week);
+
+        return true;
+    }
+
+    public function weeklyIt(): string
+    {
+        $now = now();
+        $from = $now->copy()->subDays(7);
+        $prev = $now->copy()->subDays(14);
+        $issues = 0;
+        $lines = ['Laporan Maintenance IT Mingguan, '.$from->copy()->timezone(self::TZ)->translatedFormat('j M').' sampai '.$now->copy()->timezone(self::TZ)->translatedFormat('j M Y'), ''];
+
+        // 1. Backup tiap hari.
+        try {
+            $days = collect($this->backups->listBackups())
+                ->map(fn ($b) => Carbon::parse($b['created_at']))->filter(fn ($d) => $d->gte($from))
+                ->map(fn ($d) => $d->copy()->timezone(self::TZ)->toDateString())->unique()->count();
+        } catch (Throwable) {
+            $days = 0;
+        }
+        $issues += $days < 7 ? 1 : 0;
+        $lines[] = "1. Backup: ada di {$days} dari 7 hari.".($days < 7 ? ' Ada hari tanpa backup, perlu dicek.' : ' Aman.');
+
+        // 2. Sinkron gagal dibanding minggu lalu.
+        $now7 = SyncLog::query()->where('status', 'failed')->where('created_at', '>=', $from)->count();
+        $last7 = SyncLog::query()->where('status', 'failed')->whereBetween('created_at', [$prev, $from])->count();
+        $topics = SyncLog::query()->where('status', 'failed')->where('created_at', '>=', $from)
+            ->select('topic', DB::raw('COUNT(*) as total'))->groupBy('topic')->orderByDesc('total')->limit(3)->get();
+        $trend = $now7 === $last7 ? 'sama dengan' : ($now7 > $last7 ? 'naik dari' : 'turun dari');
+        $issues += $now7 > $last7 ? 1 : 0;
+        $lines[] = "2. Sinkron gagal: {$now7}, {$trend} {$last7} minggu lalu.".($topics->isNotEmpty() ? ' Paling banyak: '.$topics->map(fn ($t) => "{$t->topic} {$t->total}x")->implode(', ').'.' : '');
+
+        // 3. Posting gagal.
+        $postFailed = SocialPost::query()->where('status', SocialPost::FAILED)->where('updated_at', '>=', $from)->count()
+            + SocialBroadcast::query()->where('status', SocialBroadcast::FAILED)->where('updated_at', '>=', $from)->count();
+        $issues += $postFailed > 0 ? 1 : 0;
+        $lines[] = "3. Posting gagal: {$postFailed}.".($postFailed > 0 ? ' Cek di Jadwal AI atau Content Planner.' : ' Aman.');
+
+        // 4. Antrean gagal.
+        $jobs = Schema::hasTable('failed_jobs') ? DB::table('failed_jobs')->where('failed_at', '>=', $from)->count() : 0;
+        $issues += $jobs > 0 ? 1 : 0;
+        $lines[] = "4. Antrean gagal: {$jobs}.".($jobs > 0 ? ' Perlu dicek.' : ' Aman.');
+
+        // 5. Error di log 7 hari.
+        $errors = $this->logErrorsSince($from);
+        $issues += ($errors ?? 0) > 0 ? 1 : 0;
+        $lines[] = '5. Error di log: '.($errors === null ? 'log tidak bisa dibaca.' : $errors.'.'.($errors > 0 ? ' Perlu dicek.' : ' Aman.'));
+
+        // 6. Ruang disk dibanding minggu lalu.
+        $free = @disk_free_space(storage_path());
+        $total = @disk_total_space(storage_path());
+        if ($free !== false && $total !== false && $total > 0) {
+            $gb = $free / 1073741824;
+            $pct = (int) round($free / $total * 100);
+            $lastGb = (float) CrmSetting::get('not_group_it_disk_gb', '0');
+            CrmSetting::set('not_group_it_disk_gb', (string) round($gb, 2));
+            $low = $pct < 10 || $gb < 2;
+            $issues += $low ? 1 : 0;
+            $change = $lastGb > 0 ? ', minggu lalu '.number_format($lastGb, 1, ',', '.').' GB' : '';
+            $lines[] = '6. Ruang disk: sisa '.number_format($gb, 1, ',', '.')." GB, {$pct} persen".$change.'.'.($low ? ' Hampir penuh, perlu dicek.' : ' Aman.');
+        } else {
+            $lines[] = '6. Ruang disk: tidak bisa dibaca di server ini.';
+        }
+
+        // 7. Token koneksi.
+        $tokenNotes = [];
+        $expired = Channel::query()->whereNotNull('token_expires_at')->where('token_expires_at', '<', $now)->pluck('name')->all();
+        if ($expired !== []) {
+            $tokenNotes[] = 'token kedaluwarsa dan belum diperbarui: '.implode(', ', $expired);
+        }
+        try {
+            $threads = $this->threads->status();
+            if ($threads['connected'] && $threads['expires_at'] && Carbon::parse($threads['expires_at'])->lt($now->copy()->addDays(7))) {
+                $tokenNotes[] = 'token Threads habis '.Carbon::parse($threads['expires_at'])->timezone(self::TZ)->translatedFormat('j M');
+            }
+        } catch (Throwable) {
+            // Threads belum disambungkan.
+        }
+        $issues += $tokenNotes === [] ? 0 : 1;
+        $lines[] = '7. Token koneksi: '.($tokenNotes === [] ? 'aman.' : implode('; ', $tokenNotes).'. Perlu disambungkan ulang.');
+
+        // 8. Gangguan sistem yang masih terbuka, di luar peringatan stok.
+        $alerts = Schema::hasTable('system_alerts') ? SystemAlert::query()->where('status', SystemAlert::STATUS_OPEN)->where('code', 'not like', 'stock.%')->count() : 0;
+        $issues += $alerts > 0 ? 1 : 0;
+        $lines[] = "8. Gangguan sistem terbuka: {$alerts}.".($alerts > 0 ? ' Lihat rinciannya di laporan harian.' : ' Aman.');
+
+        $lines[] = '';
+        $lines[] = $issues === 0 ? 'Kesimpulan: minggu ini aman.' : "Kesimpulan: {$issues} hal perlu ditangani minggu ini.";
+
+        return implode("\n", $lines);
+    }
+
+    /** Hitung baris ERROR di log sejak tanggal tertentu dari 8 MB terakhir tiap file, tanpa membaca isi pesan. */
+    private function logErrorsSince(Carbon $from): ?int
+    {
+        $files = glob(storage_path('logs').'/laravel*.log') ?: [];
+        if ($files === []) {
+            return 0;
+        }
+        $dates = collect(range(0, 7))->map(fn (int $i) => now()->subDays($i)->toDateString())->filter(fn ($d) => $d >= $from->toDateString())->implode('|');
+        $total = 0;
+        foreach ($files as $file) {
+            if (filemtime($file) < $from->getTimestamp()) {
+                continue;
+            }
+            $handle = @fopen($file, 'rb');
+            if ($handle === false) {
+                return null;
+            }
+            $size = (int) filesize($file);
+            $read = min($size, 8 * 1048576);
+            fseek($handle, $size - $read);
+            $chunk = (string) fread($handle, $read);
+            fclose($handle);
+            $total += preg_match_all('/^\[('.$dates.')[^\]]*\] \w+\.(ERROR|CRITICAL|ALERT|EMERGENCY):/m', $chunk);
+        }
+
+        return $total;
+    }
+
+    /* ---------------------------------------------------------------------
+     | Bantuan
+     * ------------------------------------------------------------------- */
+
+    /** True bila semua anggota grup, termasuk pembuatnya, adalah Owner. */
+    private function ownersOnly(DailyTask $room): bool
+    {
+        $ids = $room->recipients()->pluck('users.id')->push($room->created_by)->unique();
+
+        return User::query()->whereIn('id', $ids)->get()->every(fn (User $u): bool => $u->userRole() === UserRole::Owner);
+    }
+
+    private function mark(string $source, int $refId, string $event): bool
+    {
+        return DB::table('posting_bells')->insertOrIgnore([
+            'source' => $source, 'ref_id' => $refId, 'event' => $event, 'created_at' => now(),
+        ]) === 1;
+    }
+
+    private function at(mixed $time): string
+    {
+        return $time ? ' pukul '.Carbon::parse($time)->timezone(self::TZ)->format('H.i').' WIB' : '';
+    }
+
+    private function platform(?string $p): string
+    {
+        return match (strtolower((string) $p)) {
+            'shopee' => 'Shopee',
+            'instagram' => 'Instagram',
+            'facebook' => 'Facebook',
+            default => 'TikTok',
+        };
+    }
+
+    private function duration(int $minutes): string
+    {
+        return $minutes >= 60 ? intdiv($minutes, 60).' jam '.($minutes % 60).' menit' : $minutes.' menit';
+    }
+
+    private function num(int $n): string
+    {
+        return number_format($n, 0, ',', '.');
+    }
+
+    private function rp(int $n): string
+    {
+        return 'Rp'.number_format($n, 0, ',', '.');
+    }
+}

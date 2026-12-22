@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** Satu rencana Jadwal AI untuk satu konten Content Planner. Alur: draf, dijadwalkan, selesai. */
 class AiSchedulePlan extends Model
 {
+    /** Gemini sedang menonton video sebelum menulis caption. */
+    public const COMPOSING = 'menyusun';
+
     public const DRAFT = 'draf';
 
     public const SCHEDULED = 'dijadwalkan';
@@ -18,12 +21,18 @@ class AiSchedulePlan extends Model
     public const CANCELLED = 'dibatalkan';
 
     protected $fillable = [
-        'content_planner_item_id', 'content_brief_id', 'status', 'start_date', 'ai_engine', 'notes', 'created_by',
+        'content_planner_item_id', 'content_brief_id', 'title', 'media_kind', 'images', 'status', 'status_message',
+        'start_date', 'ai_engine', 'notes', 'video_summary', 'gemini_file_name', 'gemini_file_uri', 'gemini_file_expires_at',
+        'created_by',
     ];
 
     protected function casts(): array
     {
-        return ['start_date' => 'date:Y-m-d'];
+        return [
+            'start_date' => 'date:Y-m-d',
+            'images' => 'array',
+            'gemini_file_expires_at' => 'datetime',
+        ];
     }
 
     /** @return BelongsTo<ContentPlannerItem, $this> */

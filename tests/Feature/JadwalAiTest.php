@@ -12,6 +12,7 @@ use App\Models\ContentPlannerVideo;
 use App\Models\CrmSetting;
 use App\Models\SocialPost;
 use App\Models\User;
+use App\Services\Agents\AiScheduleService;
 use App\Services\CrmSettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -95,9 +96,16 @@ class JadwalAiTest extends TestCase
     {
         app(CrmSettingsService::class)->update(['ai_provider' => 'gemini', 'ai_api_key' => 'kunci-uji', 'ai_model' => 'gemini-3.5-flash']);
         Http::fake(function (Request $request) use ($inspect) {
+            if (str_contains($request->url(), 'upload/v1beta/files')) {
+                return Http::response([], 200, ['X-Goog-Upload-URL' => 'https://generativelanguage.googleapis.com/upload-session/1']);
+            }
+            if (str_contains($request->url(), 'upload-session/1')) {
+                return Http::response(['file' => ['uri' => 'https://generativelanguage.googleapis.com/v1beta/files/vid1', 'name' => 'files/vid1', 'mimeType' => 'video/mp4', 'state' => 'ACTIVE']]);
+            }
             if (str_contains($request->url(), 'generativelanguage.googleapis.com')) {
                 if ($inspect) {
-                    $inspect((string) ($request->data()['contents'][0]['parts'][0]['text'] ?? ''));
+                    $parts = $request->data()['contents'][0]['parts'] ?? [];
+                    $inspect((string) (end($parts)['text'] ?? ''), $parts);
                 }
 
                 return Http::response(['candidates' => [['content' => ['parts' => [['text' => json_encode([
@@ -121,8 +129,10 @@ class JadwalAiTest extends TestCase
         $item = $this->item();
         $this->video($item);
         $prompt = '';
-        $this->fakeGemini(function (string $p) use (&$prompt) {
+        $sawVideo = false;
+        $this->fakeGemini(function (string $p, array $parts) use (&$prompt, &$sawVideo) {
             $prompt = $p;
+            $sawVideo = ($parts[0]['fileData']['fileUri'] ?? '') === 'https://generativelanguage.googleapis.com/v1beta/files/vid1';
         });
 
         $this->actingAs($owner)->post('/agen/jadwal/draft', [
@@ -131,8 +141,15 @@ class JadwalAiTest extends TestCase
             'start_date' => '2026-12-18',
         ])->assertSessionHas('success');
 
+        // Gemini menonton video dulu di latar belakang; draf tidak bisa disetujui sebelum selesai.
+        $this->assertSame(AiSchedulePlan::COMPOSING, AiSchedulePlan::query()->value('status'));
+        $this->assertSame(1, app(AiScheduleService::class)->processPending());
+
         $plan = AiSchedulePlan::query()->with('slots')->firstOrFail();
-        $this->assertSame('gemini', $plan->ai_engine);
+        $this->assertSame(AiSchedulePlan::DRAFT, $plan->status);
+        $this->assertSame('gemini-video', $plan->ai_engine);
+        $this->assertTrue($sawVideo, 'Video harus dikirim ke Gemini');
+        $this->assertDatabaseHas('activity_events', ['module' => 'Posting Konten', 'target_user_id' => $owner->id]);
         $this->assertSame(4, $plan->slots->count());
         $this->assertStringContainsString('Hook pagi cocok', (string) $plan->notes);
 

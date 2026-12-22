@@ -1,5 +1,20 @@
 import { Link, router, usePage } from "@inertiajs/react";
-import { KeyRound, Loader2, ShieldCheck, Sparkles, X } from "lucide-react";
+import {
+    Boxes,
+    ClipboardCheck,
+    Handshake,
+    KeyRound,
+    Loader2,
+    MessagesSquare,
+    Radio,
+    Send,
+    ShieldCheck,
+    ShoppingBag,
+    Sparkles,
+    Wifi,
+    X,
+    type LucideIcon,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openAssistantPanel } from "@/components/assistant-blocks";
 import type { ActivityFeedData, PermissionCode, SharedProps } from "@/types";
@@ -303,9 +318,7 @@ export function ActivityFeedList({
                                         <Sparkles className="h-3.5 w-3.5" />
                                     </span>
                                 ) : (
-                                    <span
-                                        className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${item.unread ? "bg-accent" : "bg-transparent"}`}
-                                    />
+                                    <ModuleIcon module={item.module} unread={item.unread} size="sm" />
                                 )}
                                 <span className="min-w-0 flex-1">
                                     <span className="block text-[12px] leading-snug text-text-primary">
@@ -364,6 +377,39 @@ export function ActivityFeedList({
     );
 }
 
+/** Ikon lonceng per jenis kabar, agar posting, LIVE, dan affiliate mudah dibedakan. */
+const MODULE_ICONS: Record<string, { icon: LucideIcon; tone: string }> = {
+    LIVE: { icon: Radio, tone: "bg-red-50 text-red-600" },
+    "Posting Konten": { icon: Send, tone: "bg-sky-50 text-sky-700" },
+    Affiliate: { icon: Handshake, tone: "bg-emerald-50 text-emerald-700" },
+    "QC Pesanan": { icon: ClipboardCheck, tone: "bg-amber-50 text-amber-700" },
+    "Grup WA": { icon: MessagesSquare, tone: "bg-green-50 text-green-700" },
+    Stok: { icon: Boxes, tone: "bg-violet-50 text-violet-700" },
+    Pesanan: { icon: ShoppingBag, tone: "bg-orange-50 text-orange-700" },
+    "Koneksi API": { icon: Wifi, tone: "bg-slate-100 text-slate-700" },
+};
+
+function ModuleIcon({ module, unread, size }: { module: string; unread: boolean; size: "sm" | "md" }) {
+    const found = MODULE_ICONS[module];
+    if (!found) {
+        return size === "sm" ? (
+            <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${unread ? "bg-accent" : "bg-transparent"}`} />
+        ) : (
+            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" />
+        );
+    }
+    const Icon = found.icon;
+    return (
+        <span
+            aria-hidden
+            className={`relative mt-0.5 inline-flex shrink-0 items-center justify-center ${size === "sm" ? "h-6 w-6 rounded-lg" : "h-7 w-7 rounded-xl"} ${found.tone}`}
+        >
+            <Icon className="h-3.5 w-3.5" />
+            {unread && <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-accent ring-2 ring-surface" />}
+        </span>
+    );
+}
+
 /** Notifikasi kecil saat ada perubahan baru masuk. */
 export function ActivityToast({
     item,
@@ -391,7 +437,7 @@ export function ActivityToast({
                         <Sparkles className="h-3.5 w-3.5" />
                     </span>
                 ) : (
-                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent" />
+                    <ModuleIcon module={item.module} unread size="md" />
                 )}
                 <button
                     type="button"

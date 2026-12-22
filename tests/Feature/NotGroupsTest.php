@@ -1,0 +1,242 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\Permission;
+use App\Enums\UserRole;
+use App\Models\ContentPlannerItem;
+use App\Models\ContentPlannerVideo;
+use App\Models\ContentPost;
+use App\Models\DailyTask;
+use App\Models\DailyTaskMessage;
+use App\Models\LiveSchedule;
+use App\Models\LiveSession;
+use App\Models\NotVideoImport;
+use App\Models\SocialPost;
+use App\Models\User;
+use App\Services\Agents\PostingBellService;
+use App\Services\Not\NotGroupService;
+use App\Services\Not\NotReportService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/** Grup NOT otomatis: Konten Video Baru dan Maintenance IT Harian. */
+class NotGroupsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private User $admin;
+
+    private User $editor;
+
+    private User $staff;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('local');
+        Carbon::setTestNow(Carbon::parse('2026-12-18 00:00:00', 'UTC')); // 07.00 WIB
+        $this->owner = User::factory()->create(['role' => UserRole::Owner->value, 'is_active' => true]);
+        $this->admin = User::factory()->create(['role' => UserRole::Administrator->value, 'is_active' => true]);
+        $this->editor = User::factory()->create(['role' => UserRole::Karyawan->value, 'is_active' => true]);
+        $this->editor->syncPermissions([Permission::ContentPlannerManage]);
+        $this->staff = User::factory()->create(['role' => UserRole::Karyawan->value, 'is_active' => true]);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    private function sendVideo(DailyTask $room, User $from, string $text, string $name = 'hook-pagi.mp4', string $mime = 'video/mp4'): DailyTaskMessage
+    {
+        $path = "task-attachments/{$room->id}/".$name;
+        Storage::disk('local')->put($path, str_repeat('v', 4096));
+
+        return DailyTaskMessage::query()->create([
+            'daily_task_id' => $room->id,
+            'user_id' => $from->id,
+            'message' => $text,
+            'message_type' => 'feedback',
+            'attachment_path' => $path,
+            'attachment_name' => $name,
+            'attachment_mime' => $mime,
+            'attachment_size' => 4096,
+        ]);
+    }
+
+    public function test_dua_grup_dibuat_sekali_dengan_anggota_sesuai_peran_dan_tidak_bisa_dihapus(): void
+    {
+        $groups = app(NotGroupService::class);
+        $groups->ensure();
+        $groups->ensure();
+
+        $this->assertSame(4, DailyTask::query()->where('room_kind', DailyTask::KIND_GROUP)->count());
+        $daily = $groups->room(NotGroupService::DAILY);
+        $this->assertSame('Laporan Harian Junso', $daily->title);
+        $this->assertSame($daily->id, DailyTask::query()->where('room_kind', DailyTask::KIND_GROUP)->min('id'), 'Laporan Harian Junso dibuat paling awal.');
+        $this->assertTrue($daily->isVisibleTo($this->staff));
+        $content = $groups->room(NotGroupService::CONTENT);
+        $this->assertTrue($content->isVisibleTo($this->editor));
+        $this->assertFalse($content->isVisibleTo($this->staff));
+        $video = $groups->room(NotGroupService::VIDEO);
+        $it = $groups->room(NotGroupService::IT);
+        $this->assertSame('Konten Video Baru', $video->title);
+        $this->assertTrue($video->is_private);
+
+        $this->assertTrue($video->isVisibleTo($this->owner));
+        $this->assertTrue($video->isVisibleTo($this->editor));
+        $this->assertFalse($video->isVisibleTo($this->staff));
+        $this->assertTrue($it->isVisibleTo($this->admin));
+        $this->assertTrue($it->isVisibleTo($this->owner));
+        $this->assertFalse($it->isVisibleTo($this->editor));
+
+        $this->actingAs($this->admin)->delete("/update-tim/groups/{$video->id}")->assertStatus(422);
+        $this->assertNotNull(DailyTask::query()->find($video->id));
+    }
+
+    public function test_video_di_grup_menjadi_draf_content_planner_dan_link_tayang_masuk_laporan_konten(): void
+    {
+        $groups = app(NotGroupService::class);
+        $groups->ensure();
+        $room = $groups->room(NotGroupService::VIDEO);
+
+        $msg = $this->sendVideo($room, $this->editor, "Hook pagi 30 detik\nPakai Face Wash");
+        $this->sendVideo($room, $this->editor, '', 'rekaman.avi', 'video/x-msvideo');
+
+        $this->assertSame(2, $groups->importVideos());
+        $this->assertSame(0, $groups->importVideos(), 'Tiap video hanya diproses sekali.');
+
+        $item = ContentPlannerItem::query()->sole();
+        $this->assertSame('Hook pagi 30 detik', $item->title);
+        $this->assertNull($item->approval_status, 'Draf tetap menunggu APPROVED.');
+        $this->assertSame($this->editor->id, $item->created_by);
+        $video = ContentPlannerVideo::query()->where('content_planner_item_id', $item->id)->sole();
+        $this->assertTrue(Storage::disk('local')->exists($video->path));
+        $this->assertTrue(Storage::disk('local')->exists($msg->attachment_path), 'Video di chat tidak ikut terhapus.');
+
+        $notes = DailyTaskMessage::query()->where('daily_task_id', $room->id)->where('message_type', 'status_update')->pluck('message');
+        $this->assertTrue($notes->contains(fn ($m) => str_contains($m, 'masuk Content Planner sebagai draf')));
+        $this->assertTrue($notes->contains(fn ($m) => str_contains($m, 'format harus MP4, MOV, atau WebM')));
+        $this->assertSame(1, NotVideoImport::query()->where('status', NotVideoImport::FAILED)->count());
+
+        SocialPost::query()->create([
+            'content_planner_item_id' => $item->id,
+            'platform' => SocialPost::TIKTOK,
+            'scheduled_at' => now()->subMinutes(5),
+            'caption' => 'Caption',
+            'status' => SocialPost::PUBLISHED,
+            'published_at' => now(),
+            'post_url' => 'https://www.tiktok.com/@junso/video/1',
+        ]);
+        SocialPost::query()->create([
+            'content_planner_item_id' => $item->id,
+            'platform' => SocialPost::INSTAGRAM,
+            'scheduled_at' => now()->subMinutes(5),
+            'caption' => 'Caption',
+            'status' => SocialPost::PUBLISHED,
+            'published_at' => now(),
+            'post_url' => 'https://www.instagram.com/reel/abc',
+        ]);
+        app(PostingBellService::class)->scan();
+        app(NotReportService::class)->contentFeed();
+
+        $feed = DailyTaskMessage::query()->where('daily_task_id', $groups->room(NotGroupService::CONTENT)->id)->pluck('message');
+        $this->assertCount(1, $feed, 'TikTok dari mesin posting tidak dikirim dua kali; TikTok masuk lewat sinkron Konten TikTok.');
+        $this->assertStringContainsString('Konten baru tayang di Instagram', $feed[0]);
+        $this->assertStringContainsString('https://www.instagram.com/reel/abc', $feed[0]);
+        $this->assertStringContainsString('Video dari grup Konten Video Baru', $feed[0]);
+        $this->assertSame(0, DailyTaskMessage::query()->where('daily_task_id', $room->id)->where('message', 'like', '%tayang di%')->count());
+    }
+
+    public function test_link_konten_tiktok_dan_live_masuk_sekali_dan_data_lama_tidak_dikirim(): void
+    {
+        $groups = app(NotGroupService::class);
+        ContentPost::query()->create(['platform' => 'tiktok', 'title' => 'Video lama', 'url' => 'https://www.tiktok.com/@junso/video/lama', 'posted_at' => now()->subDays(5)]);
+        $groups->ensure();
+        $room = $groups->room(NotGroupService::CONTENT);
+
+        Carbon::setTestNow(now()->addHour());
+        ContentPost::query()->create(['platform' => 'tiktok', 'title' => 'Cara pakai Face Wash', 'url' => 'https://www.tiktok.com/@junso/video/2', 'posted_at' => now()->subMinutes(3)]);
+        $live = LiveSession::query()->create(['platform' => 'tiktok', 'host_name' => 'Host A', 'title' => 'Promo Akhir Tahun', 'live_url' => 'https://www.tiktok.com/@junso/live', 'started_at' => now()->subMinutes(10), 'is_live' => true]);
+
+        $reports = app(NotReportService::class);
+        $this->assertSame(2, $reports->contentFeed());
+        $this->assertSame(0, $reports->contentFeed());
+
+        $live->forceFill(['is_live' => false, 'ended_at' => now()->addMinutes(80), 'viewers_total' => 1520, 'peak_viewers' => 210, 'likes_count' => 3400, 'new_followers' => 37])->save();
+        Carbon::setTestNow(now()->addMinutes(81));
+        $this->assertSame(1, $reports->contentFeed());
+
+        $msgs = DailyTaskMessage::query()->where('daily_task_id', $room->id)->orderBy('id')->pluck('message');
+        $this->assertCount(3, $msgs);
+        $this->assertStringContainsString('https://www.tiktok.com/@junso/video/2', $msgs[0]);
+        $this->assertStringContainsString('LIVE dimulai di TikTok', $msgs[1]);
+        $this->assertStringContainsString('https://www.tiktok.com/@junso/live', $msgs[1]);
+        $this->assertStringContainsString('LIVE selesai', $msgs[2]);
+        $this->assertStringContainsString('Durasi 1 jam 30 menit, penonton 1.520, puncak 210', $msgs[2]);
+        $this->assertFalse($msgs->contains(fn ($m) => str_contains($m, 'video/lama')), 'Konten sebelum grup dibuat tidak dikirim.');
+    }
+
+    public function test_laporan_harian_junso_tanpa_omzet_bila_ada_karyawan(): void
+    {
+        $groups = app(NotGroupService::class);
+        $groups->ensure();
+        $room = $groups->room(NotGroupService::DAILY);
+        LiveSession::query()->create(['platform' => 'tiktok', 'host_name' => 'Host A', 'started_at' => now()->subHours(20), 'ended_at' => now()->subHours(18), 'viewers_total' => 800, 'peak_viewers' => 90]);
+        LiveSchedule::query()->create(['platform' => 'tiktok', 'host_name' => 'Host B', 'scheduled_at' => now()->addHours(12), 'planned_minutes' => 60, 'status' => 'scheduled']);
+
+        $reports = app(NotReportService::class);
+        $this->artisan('crm:not-groups --daily')->assertSuccessful();
+        $this->assertFalse($reports->sendDaily());
+
+        $text = (string) DailyTaskMessage::query()->where('daily_task_id', $room->id)->value('message');
+        foreach (['Laporan Harian Junso', 'Penjualan', 'Terlaris', 'Stok', 'LIVE: 1 sesi, total 2 jam 0 menit, penonton 800', 'Konten', 'QC', 'Affiliate', 'Tugas NOT terlambat', 'Hari ini: 1 LIVE, 19.00 Host B'] as $part) {
+            $this->assertStringContainsString($part, $text);
+        }
+        $this->assertStringNotContainsString('Omzet Rp', $text);
+        $this->assertStringContainsString('Omzet tidak ditampilkan', $text);
+
+        // Bila anggotanya hanya Owner, omzet ditampilkan.
+        $room->recipients()->sync([]);
+        $this->assertStringContainsString('Omzet Rp0', $reports->daily($room->refresh()));
+    }
+
+    public function test_laporan_it_mingguan_dikirim_sekali_seminggu(): void
+    {
+        $groups = app(NotGroupService::class);
+        $groups->ensure();
+        $reports = app(NotReportService::class);
+
+        $this->artisan('crm:not-groups --weekly')->assertSuccessful();
+        $this->assertFalse($reports->sendWeeklyIt());
+
+        $text = (string) DailyTaskMessage::query()->where('daily_task_id', $groups->room(NotGroupService::IT)->id)->value('message');
+        foreach (['Laporan Maintenance IT Mingguan', 'Backup: ada di', 'Sinkron gagal', 'minggu lalu', 'Posting gagal', 'Antrean gagal', 'Error di log', 'Ruang disk', 'Token koneksi', 'Gangguan sistem terbuka', 'Kesimpulan'] as $part) {
+            $this->assertStringContainsString($part, $text);
+        }
+    }
+
+    public function test_laporan_maintenance_it_dikirim_sekali_sehari(): void
+    {
+        $groups = app(NotGroupService::class);
+        $groups->ensure();
+        $room = $groups->room(NotGroupService::IT);
+
+        $this->artisan('crm:not-groups --report')->assertSuccessful();
+        $this->assertFalse($groups->sendItReport());
+        $this->assertTrue($groups->sendItReport(true));
+
+        $reports = DailyTaskMessage::query()->where('daily_task_id', $room->id)->pluck('message');
+        $this->assertCount(2, $reports);
+        $this->assertStringContainsString('Laporan Maintenance IT', $reports[0]);
+        foreach (['Backup', 'Koneksi API', 'Gangguan sistem terbuka', 'Sinkron gagal', 'Posting gagal', 'Antrean gagal', 'Ruang disk', 'Error di log', 'Kesimpulan'] as $part) {
+            $this->assertStringContainsString($part, $reports[0]);
+        }
+    }
+}

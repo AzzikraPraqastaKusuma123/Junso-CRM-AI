@@ -84,13 +84,14 @@ type Props = SharedProps & {
     screenRules: ScreenRules;
     screenings: Screening[];
     unscreened: number;
+    formsMissingCreatorShot: number;
     report: Report;
     outcomes: Record<string, string>;
     team: { id: number; name: string }[];
     contacts: Contact[];
 };
 
-export default function OperationsAgent({ filters, report, outcomes, team, contacts, canDecide, screenRules, screenings, unscreened }: Props) {
+export default function OperationsAgent({ filters, report, outcomes, team, contacts, canDecide, screenRules, screenings, unscreened, formsMissingCreatorShot }: Props) {
     const [f, setF] = useState(filters);
     const [showForm, setShowForm] = useState(false);
     const [draft, setDraft] = useState<{ id: number; text: string; engine: string } | null>(null);
@@ -135,7 +136,7 @@ export default function OperationsAgent({ filters, report, outcomes, team, conta
 
                 {showForm && <ContactForm team={team} onDone={() => setShowForm(false)} />}
 
-                <Screenings screenings={screenings} rules={screenRules} canDecide={canDecide} unscreened={unscreened} />
+                <Screenings screenings={screenings} rules={screenRules} canDecide={canDecide} unscreened={unscreened} missingShot={formsMissingCreatorShot} />
 
                 <SectionCard title="Periode" subtitle="Hitungan memakai tanggal kejadian masing-masing.">
                     <div className="flex flex-wrap items-end gap-3">
@@ -437,7 +438,19 @@ const FACTOR_TEXT: Record<string, string> = {
 const num = (v: number | null) => (v === null ? "belum tersedia" : v.toLocaleString("id-ID"));
 
 /** Seleksi pendaftar affiliate: AI membaca screenshot, persen dari rumus tetap, tim yang memutuskan. */
-function Screenings({ screenings, rules, canDecide, unscreened }: { screenings: Screening[]; rules: ScreenRules; canDecide: boolean; unscreened: number }) {
+function Screenings({
+    screenings,
+    rules,
+    canDecide,
+    unscreened,
+    missingShot,
+}: {
+    screenings: Screening[];
+    rules: ScreenRules;
+    canDecide: boolean;
+    unscreened: number;
+    missingShot: number;
+}) {
     const [message, setMessage] = useState<{ id: number; text: string; url: string | null; engine: string } | null>(null);
     const [err, setErr] = useState("");
 
@@ -468,6 +481,23 @@ function Screenings({ screenings, rules, canDecide, unscreened }: { screenings: 
                     AI hanya membaca angka dari screenshot. Persen dihitung rumus tetap. Angka yang tidak terbaca ditulis belum tersedia, bukan nol. Pendaftar otomatis dinilai tiap 10 menit di hosting.
                 </span>
             </div>
+            {canDecide && missingShot > 0 && (
+                <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
+                    <span>
+                        {missingShot} formulir pendaftaran aktif belum meminta SS Pusat Kreator TikTok Shop. Tanpa itu, angka penjualan 30 hari tidak terbaca dan persen pendaftar tidak bisa dihitung.
+                    </span>
+                    <button
+                        type="button"
+                        className={btn.secondary}
+                        onClick={() =>
+                            confirm("Tambahkan pertanyaan wajib SS Pusat Kreator TikTok Shop ke formulir pendaftaran affiliate yang aktif?") &&
+                            router.post("/agen/operasional/forms/creator-screenshot", {}, { preserveScroll: true })
+                        }
+                    >
+                        Tambahkan ke formulir
+                    </button>
+                </div>
+            )}
             {err && <p className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">{err}</p>}
             {screenings.length === 0 ? (
                 <p className="py-6 text-center text-[13px] text-text-muted">Belum ada pendaftar yang dinilai.</p>
