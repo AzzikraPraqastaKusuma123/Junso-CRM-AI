@@ -22,6 +22,9 @@ class UploadPageService
 {
     public const TZ = 'Asia/Jakarta';
 
+    /** Hashtag Junso yang sering dipakai, untuk tombol hashtag di kotak caption. */
+    public const HASHTAGS = ['#junso', '#skincarepria', '#perawatanwajah', '#skincareindonesia', '#facewashpria', '#fyp', '#reels'];
+
     public function __construct(
         private readonly AiScheduleService $schedule,
         private readonly UploadQuotaService $quota,
@@ -64,6 +67,14 @@ class UploadPageService
                 'enabled' => (bool) CrmSetting::get('tiktok_inbox_enabled'),
                 'ready' => $this->tiktok->canUploadDraft(),
             ],
+            // Halaman sambungan akun. Meta dan TikTok di Pengaturan, Threads di Jadwal AI. Hanya Owner atau Administrator.
+            'connectLinks' => in_array($user?->userRole(), [UserRole::Owner, UserRole::Administrator], true) ? [
+                SocialPost::FACEBOOK => '/settings',
+                SocialPost::INSTAGRAM => '/settings',
+                SocialPost::THREADS => '/agen/jadwal/threads/connect',
+                SocialPost::TIKTOK => '/settings',
+            ] : null,
+            'hashtags' => self::HASHTAGS,
             'quotas' => $this->quota->all($request->boolean('fresh')),
             'sheet' => $this->sheets->status(),
             'publishHere' => SocialPublishService::enabledHere(),

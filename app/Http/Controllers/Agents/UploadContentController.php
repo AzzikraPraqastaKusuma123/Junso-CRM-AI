@@ -19,6 +19,7 @@ use App\Services\Social\GoogleSheetsSyncService;
 use App\Services\Social\ScheduleSheetService;
 use App\Services\Social\UploadPageService;
 use App\Services\Social\UploadRules;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -152,26 +153,9 @@ class UploadContentController extends Controller
         ]);
 
         $kind = $data['kind'];
-        $prefix = "social-uploads/{$user->id}/";
-        $items = [];
-        foreach ((array) ($data['media'] ?? []) as $m) {
-            $path = (string) $m['path'];
-            if (! str_starts_with($path, $prefix) || str_contains($path, '..') || ! Storage::disk('local')->exists($path)) {
-                return back()->with('error', 'File unggahan tidak ditemukan. Unggah ulang medianya.');
-            }
-            $isVideo = SocialBroadcast::isVideoPath($path);
-            if ($isVideo !== ($m['type'] === 'video')) {
-                return back()->with('error', 'Jenis file tidak cocok. Unggah ulang medianya.');
-            }
-            $items[] = [
-                'path' => $path,
-                'type' => $isVideo ? 'video' : 'image',
-                'name' => mb_substr((string) ($m['name'] ?? basename($path)), 0, 191),
-                'duration' => isset($m['duration']) ? round((float) $m['duration'], 2) : null,
-                'width' => isset($m['width']) ? (int) $m['width'] : null,
-                'height' => isset($m['height']) ? (int) $m['height'] : null,
-                'size' => (int) Storage::disk('local')->size($path),
-            ];
+        $items = $this->collectMedia((array) ($data['media'] ?? []), $user);
+        if (is_string($items)) {
+            return back()->with('error', $items);
         }
 
         $platforms = array_values(array_intersect(AiScheduleService::ORDER, $data['platforms']));
@@ -190,62 +174,14 @@ class UploadContentController extends Controller
         }
 
         $meta = array_map(fn (array $m): array => array_diff_key($m, ['path' => true]), $items);
-        $created = [];
-        $item = null;
+        $stored = ['item' => null, 'paths' => [], 'created' => []];
         try {
-            if ($kind === UploadRules::VIDEO) {
-                $video = $items[0];
-                $item = DB::transaction(function () use ($planner, $data, $user, $platforms, $video, &$created): ContentPlannerItem {
-                    $item = $planner->createItem([
-                        'title' => mb_substr($data['title'], 0, 180),
-                        'caption' => trim((string) ($data['notes'] ?? '')) ?: null,
-                        'platforms' => array_values(array_map(fn (string $p): string => SocialPost::PLANNER_NAMES[$p], $platforms)),
-                        'content_type' => 'REEL',
-                        'status' => 'SCHEDULED',
-                        'post_date' => $data['start_date'],
-                        'creator_name' => $user->name,
-                    ], $user);
-                    $ext = strtolower(pathinfo($video['path'], PATHINFO_EXTENSION));
-                    $path = "social-videos/{$item->id}/".Str::random(32).'.'.$ext;
-                    Storage::disk('local')->move($video['path'], $path);
-                    $created[] = $path;
-                    ContentPlannerVideo::query()->create([
-                        'content_planner_item_id' => $item->id,
-                        'path' => $path,
-                        'original_name' => mb_substr($video['name'], 0, 180),
-                        'mime' => match ($ext) {
-                            'mov' => 'video/quicktime',
-                            'webm' => 'video/webm',
-                            default => 'video/mp4',
-                        },
-                        'size' => $video['size'],
-                        'duration_seconds' => $video['duration'],
-                        'width' => $video['width'],
-                        'height' => $video['height'],
-                        'uploaded_by' => $user->id,
-                    ]);
-
-                    return $item;
-                });
-                $plan = $this->service->draft($item, $platforms, $data['start_date'], $user, null, (string) ($data['notes'] ?? ''), 'video', [], $data['title'], $formats, $meta);
-            } else {
-                $folder = 'social-broadcasts/plans/'.now()->format('Ym').'/'.Str::random(12);
-                $paths = [];
-                foreach ($items as $m) {
-                    if ($m['type'] === 'image') {
-                        $paths[] = $created[] = $media->store(new UploadedFile(Storage::disk('local')->path($m['path']), $m['name'], null, null, true), $folder);
-                        Storage::disk('local')->delete($m['path']);
-                    } else {
-                        $target = $folder.'/'.Str::random(32).'.'.strtolower(pathinfo($m['path'], PATHINFO_EXTENSION));
-                        Storage::disk('local')->move($m['path'], $target);
-                        $paths[] = $created[] = $target;
-                    }
-                }
-                $plan = $this->service->draft(null, $platforms, $data['start_date'], $user, null, (string) ($data['notes'] ?? ''), $kind, $paths, $data['title'], $formats, $meta);
-            }
+            $stored = $this->storeMedia($items, $user, $kind, $platforms, $data['title'], (string) ($data['notes'] ?? ''), $data['start_date'], $planner, $media);
+            $plan = $kind === UploadRules::VIDEO
+                ? $this->service->draft($stored['item'], $platforms, $data['start_date'], $user, null, (string) ($data['notes'] ?? ''), 'video', [], $data['title'], $formats, $meta)
+                : $this->service->draft(null, $platforms, $data['start_date'], $user, null, (string) ($data['notes'] ?? ''), $kind, $stored['paths'], $data['title'], $formats, $meta);
         } catch (RuntimeException $e) {
-            Storage::disk('local')->delete($created);
-            $item?->delete();
+            $this->discard($stored);
 
             return back()->with('error', $e->getMessage());
         }
@@ -289,29 +225,11 @@ class UploadContentController extends Controller
     {
         $this->authorizeEdit($request->user());
         $user = $request->user();
-        $tiktok = [];
         $direct = $slot->platform === SocialPost::TIKTOK && $slot->format !== SocialBroadcast::DRAF;
-        if ($direct) {
-            $tiktok = (array) $request->validate([
-                'tiktok.privacy_level' => ['required', 'string', 'max:40'],
-                'tiktok.allow_comment' => ['boolean'],
-                'tiktok.allow_duet' => ['boolean'],
-                'tiktok.allow_stitch' => ['boolean'],
-                'tiktok.brand_organic' => ['boolean'],
-                'tiktok.brand_content' => ['boolean'],
-                'tiktok.consent' => ['accepted'],
-            ], [
-                'tiktok.privacy_level.required' => 'Pilih siapa yang boleh melihat postingan di TikTok.',
-                'tiktok.consent.accepted' => 'Centang persetujuan Music Usage Confirmation TikTok.',
-            ])['tiktok'];
-        }
+        $tiktok = $direct ? $this->tiktokSettings($request) : [];
 
         try {
-            $plan = $slot->plan()->with('item')->firstOrFail();
-            if ($plan->media_kind === 'video' && $plan->item !== null && $plan->item->approval_status !== 'APPROVED') {
-                $planner->updateStatus($plan->item, ['approval_status' => 'APPROVED'], $user);
-            }
-            $target = $this->service->approve($slot, $user, $tiktok);
+            $target = $this->approveOne($slot, $user, $tiktok, $planner);
         } catch (ValidationException $e) {
             return back()->with('error', SocialPost::PLATFORM_LABELS[$slot->platform].': '.AiScheduleService::firstError($e));
         } catch (RuntimeException $e) {
@@ -324,6 +242,198 @@ class UploadContentController extends Controller
         }
 
         return back()->with('success', $target->label().' '.UploadRules::formatLabel($slot->format, $slot->platform)." dijadwalkan {$when} WIB.");
+    }
+
+    /**
+     * Form Buat konten: caption dan jam diisi tim. Posting sekarang dan Jadwalkan langsung menyetujui tiap platform
+     * atas nama orang yang menekan tombol. Simpan draf hanya menyimpan, persetujuan menyusul di Kelola konten.
+     */
+    public function compose(Request $request, BroadcastMedia $media, ContentPlannerService $planner): RedirectResponse
+    {
+        $this->authorizeEdit($request->user());
+        $user = $request->user();
+        $data = $request->validate([
+            'type' => ['required', Rule::in(array_keys(self::TYPES))],
+            'title' => ['nullable', 'string', 'max:200'],
+            'platforms' => ['required', 'array', 'min:1'],
+            'platforms.*' => [Rule::in(SocialPost::PLATFORMS)],
+            'tiktok_format' => ['nullable', Rule::in(['langsung', 'draf'])],
+            'captions' => ['nullable', 'array'],
+            'captions.*' => ['nullable', 'string', 'max:5000'],
+            'comments' => ['nullable', 'array'],
+            'comments.*' => ['nullable', 'string', 'max:'.UploadRules::COMMENT_MAX],
+            'mode' => ['required', Rule::in(['now', 'schedule', 'draft'])],
+            'times' => ['nullable', 'array'],
+            'times.*' => ['nullable', 'date_format:Y-m-d H:i'],
+            'media' => ['nullable', 'array', 'max:'.UploadRules::CAROUSEL_MAX],
+            'media.*.path' => ['required', 'string', 'max:200'],
+            'media.*.type' => ['required', Rule::in(['image', 'video'])],
+            'media.*.name' => ['nullable', 'string', 'max:191'],
+            'media.*.duration' => ['nullable', 'numeric', 'min:0', 'max:86400'],
+            'media.*.width' => ['nullable', 'integer', 'min:0', 'max:20000'],
+            'media.*.height' => ['nullable', 'integer', 'min:0', 'max:20000'],
+        ], [
+            'platforms.required' => 'Pilih minimal satu akun tujuan.',
+        ]);
+
+        $items = $this->collectMedia((array) ($data['media'] ?? []), $user);
+        if (is_string($items)) {
+            return back()->with('error', $items);
+        }
+        $kind = $this->kindFor($data['type'], $items);
+        if (str_starts_with($kind, '!')) {
+            return back()->with('error', substr($kind, 1));
+        }
+
+        $platforms = array_values(array_intersect(AiScheduleService::ORDER, $data['platforms']));
+        $formats = [];
+        $problems = [];
+        foreach ($platforms as $p) {
+            $formats[$p] = $this->formatFor($data['type'], $kind, $p, (string) ($data['tiktok_format'] ?? 'langsung'));
+            if ($formats[$p] === null) {
+                $problems[] = SocialPost::PLATFORM_LABELS[$p].' tidak menerima '.self::TYPES[$data['type']].'.';
+
+                continue;
+            }
+            foreach (UploadRules::problems($kind, $p, $formats[$p], $items) as $problem) {
+                if ($problem['level'] === 'error') {
+                    $problems[] = SocialPost::PLATFORM_LABELS[$p].': '.$problem['text'];
+                }
+            }
+        }
+        if ($problems !== []) {
+            return back()->with('error', implode(' ', array_slice(array_unique($problems), 0, 3)));
+        }
+
+        // Jam dalam WIB. Posting sekarang memakai batas paling cepat aturan jadwal: 6 menit dari sekarang.
+        $times = [];
+        $soonest = now(self::TZ)->addMinutes(5);
+        foreach ($platforms as $p) {
+            $raw = (string) (($data['times'] ?? [])[$p] ?? '');
+            $times[$p] = match ($data['mode']) {
+                'now' => CarbonImmutable::now(self::TZ)->addMinutes(6)->startOfMinute(),
+                default => $raw !== '' ? CarbonImmutable::createFromFormat('Y-m-d H:i', $raw, self::TZ) : null,
+            };
+            if ($data['mode'] === 'schedule' && $times[$p] === null) {
+                return back()->with('error', 'Isi tanggal dan jam tayang '.SocialPost::PLATFORM_LABELS[$p].'.');
+            }
+            if ($data['mode'] === 'schedule' && $times[$p]->lt($soonest)) {
+                return back()->with('error', 'Jam tayang '.SocialPost::PLATFORM_LABELS[$p].' minimal 5 menit dari sekarang.');
+            }
+        }
+
+        $tiktokDirect = in_array(SocialPost::TIKTOK, $platforms, true) && $formats[SocialPost::TIKTOK] !== SocialBroadcast::DRAF;
+        $tiktok = $tiktokDirect && $data['mode'] !== 'draft' ? $this->tiktokSettings($request) : [];
+
+        $captions = array_map(fn ($c): string => trim((string) $c), (array) ($data['captions'] ?? []));
+        $title = trim((string) ($data['title'] ?? ''));
+        if ($title === '') {
+            $first = trim((string) strtok((string) collect($captions)->first(fn (string $c): bool => $c !== '', ''), "\n"));
+            $title = $first !== '' ? Str::limit($first, 80, '') : self::TYPES[$data['type']].' '.now(self::TZ)->translatedFormat('d F Y H.i');
+        }
+        $startDate = collect($times)->filter()->min()?->toDateString() ?? now(self::TZ)->toDateString();
+        $meta = array_map(fn (array $m): array => array_diff_key($m, ['path' => true]), $items);
+
+        $stored = ['item' => null, 'paths' => [], 'created' => []];
+        try {
+            $stored = $this->storeMedia($items, $user, $kind, $platforms, $title, (string) collect($captions)->first(fn (string $c): bool => $c !== '', ''), $startDate, $planner, $media);
+            $plan = $this->service->draftManual($stored['item'], $kind, $platforms, $kind === UploadRules::VIDEO ? [] : $stored['paths'], $title, $formats, $meta, $captions, $times, (array) ($data['comments'] ?? []), $user, $startDate);
+        } catch (RuntimeException $e) {
+            $this->discard($stored);
+
+            return back()->with('error', $e->getMessage());
+        }
+
+        if ($data['mode'] === 'draft') {
+            return back()->with('success', 'Draf untuk '.$plan->slots->count().' platform disimpan. Setujui per platform di Kelola konten.');
+        }
+
+        $done = [];
+        $failed = [];
+        foreach ($plan->slots as $slot) {
+            $label = SocialPost::PLATFORM_LABELS[$slot->platform];
+            try {
+                $target = $this->approveOne($slot, $user, $slot->platform === SocialPost::TIKTOK ? $tiktok : [], $planner);
+                $done[] = $label.' '.$target->scheduled_at->timezone(self::TZ)->format('H.i');
+            } catch (ValidationException $e) {
+                $failed[] = $label.': '.AiScheduleService::firstError($e);
+            } catch (RuntimeException $e) {
+                $failed[] = $label.': '.$e->getMessage();
+            }
+        }
+
+        if ($done === []) {
+            return back()->with('error', 'Belum ada yang dijadwalkan. '.implode(' ', $failed).' Draf tersimpan di Kelola konten.');
+        }
+        $date = $plan->slots->first()?->scheduled_at?->timezone(self::TZ)->translatedFormat('l, d F Y');
+        $message = ($data['mode'] === 'now' ? 'Masuk antrean posting. ' : 'Terjadwal. ').implode(', ', $done).' WIB'.($date ? ", {$date}" : '').'.';
+
+        return $failed === []
+            ? back()->with('success', $message.' Status tayang terlihat di Kelola konten.')
+            : back()->with('error', $message.' Belum terjadwal: '.implode(' ', $failed).' Perbaiki di Kelola konten.');
+    }
+
+    /** Tombol Tulis dengan AI di form Buat konten. Hasilnya draf yang masih bisa diubah, tidak langsung diposting. */
+    public function aiCaption(Request $request): JsonResponse
+    {
+        $this->authorizeEdit($request->user());
+        $data = $request->validate([
+            'title' => ['nullable', 'string', 'max:200'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'type' => ['required', Rule::in(array_keys(self::TYPES))],
+            'platforms' => ['required', 'array', 'min:1'],
+            'platforms.*' => [Rule::in(SocialPost::PLATFORMS)],
+            'images' => ['nullable', 'array', 'max:4'],
+            'images.*' => ['string', 'max:200'],
+        ]);
+        if (trim((string) ($data['title'] ?? '').($data['notes'] ?? '')) === '') {
+            return response()->json(['message' => 'Tulis dulu ide singkat atau beberapa kata di kotak caption, lalu tekan Tulis dengan AI.'], 422);
+        }
+        $prefix = "social-uploads/{$request->user()->id}/";
+        $images = array_values(array_filter((array) ($data['images'] ?? []), fn (string $p): bool => str_starts_with($p, $prefix) && ! str_contains($p, '..')));
+        $kind = match ($data['type']) {
+            'reel' => UploadRules::VIDEO,
+            'carousel' => SocialBroadcast::CAROUSEL,
+            default => $images !== [] ? SocialBroadcast::FOTO : SocialBroadcast::TEKS,
+        };
+
+        try {
+            $result = $this->service->suggestCaptions((string) ($data['title'] ?? ''), (string) ($data['notes'] ?? ''), $kind, $data['platforms'], $images);
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json($result + ['ai' => $result['engine'] !== 'template']);
+    }
+
+    /** Saran jam tayang per platform dari data views Junso untuk tanggal yang dipilih. */
+    public function suggestTimes(Request $request): JsonResponse
+    {
+        $this->authorizeEdit($request->user());
+        $data = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d'],
+            'platforms' => ['required', 'array', 'min:1'],
+            'platforms.*' => [Rule::in(SocialPost::PLATFORMS)],
+        ]);
+        $out = [];
+        foreach ($this->service->proposeTimes(null, $data['platforms'], $data['date']) as $p => $s) {
+            $out[$p] = ['date' => $s['at']?->toDateString(), 'time' => $s['at']?->format('H:i'), 'reason' => $s['reason']];
+        }
+
+        return response()->json(['times' => $out]);
+    }
+
+    /** Pratinjau file unggahan milik sendiri yang belum disimpan, agar draf form tetap tampil setelah halaman dimuat ulang. */
+    public function tempMedia(Request $request): BinaryFileResponse
+    {
+        $this->authorizeEdit($request->user());
+        $path = (string) $request->query('path', '');
+        abort_unless(str_starts_with($path, "social-uploads/{$request->user()->id}/") && ! str_contains($path, '..') && Storage::disk('local')->exists($path), 404);
+
+        return response()->file(Storage::disk('local')->path($path), [
+            'Content-Type' => SocialBroadcast::isVideoPath($path) ? $this->videoMime($path) : (mime_content_type(Storage::disk('local')->path($path)) ?: 'image/jpeg'),
+            'Cache-Control' => 'private, max-age=300',
+        ]);
     }
 
     public function spreadsheet(ScheduleSheetService $sheets): BinaryFileResponse
@@ -383,6 +493,184 @@ class UploadContentController extends Controller
             'Content-Type' => SocialBroadcast::isVideoPath($path) ? $this->videoMime($path) : 'image/jpeg',
             'Cache-Control' => 'private, max-age=300',
         ]);
+    }
+
+    /** Jenis konten pada form Buat konten. Jenis sistem ditentukan dari jenis ini dan media yang diunggah. */
+    public const TYPES = ['post' => 'Postingan', 'carousel' => 'Carousel', 'reel' => 'Reel', 'story' => 'Story'];
+
+    /** @param  list<array<string, mixed>>  $items  Diawali tanda seru bila tidak cocok, berisi pesan untuk tim. */
+    private function kindFor(string $type, array $items): string
+    {
+        $videos = count(array_filter($items, fn (array $m): bool => $m['type'] === 'video'));
+        $count = count($items);
+
+        return match ($type) {
+            'post' => match (true) {
+                $count === 0 => SocialBroadcast::TEKS,
+                $videos > 0 => '!Video diunggah sebagai Reel atau Story.',
+                $count > 1 => '!Lebih dari satu media diunggah sebagai Carousel.',
+                default => SocialBroadcast::FOTO,
+            },
+            'carousel' => match (true) {
+                $count < UploadRules::CAROUSEL_MIN => '!Carousel butuh '.UploadRules::CAROUSEL_MIN.' sampai '.UploadRules::CAROUSEL_MAX.' foto atau video.',
+                $videos > 0 => UploadRules::CAMPURAN,
+                default => SocialBroadcast::CAROUSEL,
+            },
+            'reel' => $count === 1 && $videos === 1 ? UploadRules::VIDEO : '!Reel butuh satu video.',
+            'story' => $count === 1 ? ($videos === 1 ? UploadRules::VIDEO : SocialBroadcast::FOTO) : '!Story butuh satu foto atau satu video.',
+            default => '!Jenis konten tidak dikenal.',
+        };
+    }
+
+    /** Format tiap platform dari jenis konten. Null bila platform itu tidak menerima jenis ini. */
+    private function formatFor(string $type, string $kind, string $platform, string $tiktokFormat): ?string
+    {
+        $format = match (true) {
+            $platform === SocialPost::TIKTOK => $type === 'story' ? null : $tiktokFormat,
+            $type === 'story' => $platform === SocialPost::THREADS ? null : 'story',
+            $type === 'reel' => $platform === SocialPost::THREADS ? 'feed' : 'reels',
+            default => 'feed',
+        };
+
+        return $format !== null && in_array($format, UploadRules::formatsFor($kind, $platform), true) ? $format : null;
+    }
+
+    /** @return array<string, mixed> */
+    private function tiktokSettings(Request $request): array
+    {
+        return (array) $request->validate([
+            'tiktok.privacy_level' => ['required', 'string', 'max:40'],
+            'tiktok.allow_comment' => ['boolean'],
+            'tiktok.allow_duet' => ['boolean'],
+            'tiktok.allow_stitch' => ['boolean'],
+            'tiktok.brand_organic' => ['boolean'],
+            'tiktok.brand_content' => ['boolean'],
+            'tiktok.consent' => ['accepted'],
+        ], [
+            'tiktok.privacy_level.required' => 'Pilih siapa yang boleh melihat postingan di TikTok.',
+            'tiktok.consent.accepted' => 'Centang persetujuan Music Usage Confirmation TikTok.',
+        ])['tiktok'];
+    }
+
+    /**
+     * Setujui satu platform atas nama orang yang menekan tombol. Untuk video, konten Content Planner ikut ditandai APPROVED.
+     *
+     * @param  array<string, mixed>  $tiktok
+     */
+    private function approveOne(AiScheduleSlot $slot, User $user, array $tiktok, ContentPlannerService $planner): SocialPost|SocialBroadcast
+    {
+        $plan = $slot->plan()->with('item')->firstOrFail();
+        if ($plan->media_kind === 'video' && $plan->item !== null && $plan->item->approval_status !== 'APPROVED') {
+            $planner->updateStatus($plan->item, ['approval_status' => 'APPROVED'], $user);
+        }
+
+        return $this->service->approve($slot, $user, $tiktok);
+    }
+
+    /**
+     * Media unggahan milik sendiri yang sudah selesai diunggah. Berisi pesan bila ada yang tidak cocok.
+     *
+     * @param  list<array<string, mixed>>  $media
+     * @return list<array<string, mixed>>|string
+     */
+    private function collectMedia(array $media, User $user): array|string
+    {
+        $prefix = "social-uploads/{$user->id}/";
+        $items = [];
+        foreach ($media as $m) {
+            $path = (string) $m['path'];
+            if (! str_starts_with($path, $prefix) || str_contains($path, '..') || ! Storage::disk('local')->exists($path)) {
+                return 'File unggahan tidak ditemukan. Unggah ulang medianya.';
+            }
+            $isVideo = SocialBroadcast::isVideoPath($path);
+            if ($isVideo !== ($m['type'] === 'video')) {
+                return 'Jenis file tidak cocok. Unggah ulang medianya.';
+            }
+            $items[] = [
+                'path' => $path,
+                'type' => $isVideo ? 'video' : 'image',
+                'name' => mb_substr((string) ($m['name'] ?? basename($path)), 0, 191),
+                'duration' => isset($m['duration']) ? round((float) $m['duration'], 2) : null,
+                'width' => isset($m['width']) ? (int) $m['width'] : null,
+                'height' => isset($m['height']) ? (int) $m['height'] : null,
+                'size' => (int) Storage::disk('local')->size($path),
+            ];
+        }
+
+        return $items;
+    }
+
+    /**
+     * Pindahkan media dari folder unggahan sementara. Video tunggal menjadi konten Content Planner beserta videonya;
+     * foto diubah ke JPEG dan video carousel dipindah ke folder siaran.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @param  list<string>  $platforms
+     * @return array{item: ContentPlannerItem|null, paths: list<string>, created: list<string>}
+     */
+    private function storeMedia(array $items, User $user, string $kind, array $platforms, string $title, string $caption, string $postDate, ContentPlannerService $planner, BroadcastMedia $media): array
+    {
+        $stored = ['item' => null, 'paths' => [], 'created' => []];
+        try {
+            if ($kind === UploadRules::VIDEO) {
+                $video = $items[0];
+                $stored['item'] = DB::transaction(function () use ($planner, $user, $platforms, $video, $title, $caption, $postDate, &$stored): ContentPlannerItem {
+                    $item = $planner->createItem([
+                        'title' => mb_substr($title, 0, 180),
+                        'caption' => $caption !== '' ? mb_substr($caption, 0, 2000) : null,
+                        'platforms' => array_values(array_map(fn (string $p): string => SocialPost::PLANNER_NAMES[$p], $platforms)),
+                        'content_type' => 'REEL',
+                        'status' => 'SCHEDULED',
+                        'post_date' => $postDate,
+                        'creator_name' => $user->name,
+                    ], $user);
+                    $ext = strtolower(pathinfo($video['path'], PATHINFO_EXTENSION));
+                    $path = "social-videos/{$item->id}/".Str::random(32).'.'.$ext;
+                    Storage::disk('local')->move($video['path'], $path);
+                    $stored['created'][] = $path;
+                    ContentPlannerVideo::query()->create([
+                        'content_planner_item_id' => $item->id,
+                        'path' => $path,
+                        'original_name' => mb_substr($video['name'], 0, 180),
+                        'mime' => $this->videoMime($path),
+                        'size' => $video['size'],
+                        'duration_seconds' => $video['duration'],
+                        'width' => $video['width'],
+                        'height' => $video['height'],
+                        'uploaded_by' => $user->id,
+                    ]);
+
+                    return $item;
+                });
+
+                return $stored;
+            }
+
+            $folder = 'social-broadcasts/plans/'.now()->format('Ym').'/'.Str::random(12);
+            foreach ($items as $m) {
+                if ($m['type'] === 'image') {
+                    $stored['paths'][] = $stored['created'][] = $media->store(new UploadedFile(Storage::disk('local')->path($m['path']), $m['name'], null, null, true), $folder);
+                    Storage::disk('local')->delete($m['path']);
+                } else {
+                    $target = $folder.'/'.Str::random(32).'.'.strtolower(pathinfo($m['path'], PATHINFO_EXTENSION));
+                    Storage::disk('local')->move($m['path'], $target);
+                    $stored['paths'][] = $stored['created'][] = $target;
+                }
+            }
+
+            return $stored;
+        } catch (RuntimeException $e) {
+            $this->discard($stored);
+
+            throw $e;
+        }
+    }
+
+    /** @param  array{item: ContentPlannerItem|null, paths: list<string>, created: list<string>}  $stored */
+    private function discard(array $stored): void
+    {
+        Storage::disk('local')->delete($stored['created']);
+        $stored['item']?->delete();
     }
 
     /** Cek tanda tangan isi file agar yang tersimpan memang video atau foto. */

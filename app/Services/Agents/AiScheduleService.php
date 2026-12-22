@@ -114,42 +114,7 @@ class AiScheduleService
      */
     public function draft(?ContentPlannerItem $item, array $platforms, string $startDate, ?User $user, ?int $briefId = null, string $notes = '', string $kind = 'video', array $images = [], string $title = '', array $formats = [], array $mediaMeta = []): AiSchedulePlan
     {
-        if (! in_array($kind, self::KINDS, true)) {
-            throw new RuntimeException('Jenis postingan tidak dikenal.');
-        }
-        if ($kind === 'video' && $item === null) {
-            throw new RuntimeException('Pilih konten Content Planner untuk postingan video.');
-        }
-        if ($kind === SocialBroadcast::FOTO && count($images) < 1) {
-            throw new RuntimeException('Unggah satu foto.');
-        }
-        $videoCount = count(array_filter($images, fn (string $p): bool => SocialBroadcast::isVideoPath($p)));
-        if ($kind === SocialBroadcast::CAROUSEL && (count($images) < 2 || count($images) > 10 || $videoCount > 0)) {
-            throw new RuntimeException('Carousel butuh 2 sampai 10 foto.');
-        }
-        if ($kind === UploadRules::CAMPURAN && (count($images) < 2 || count($images) > 10 || $videoCount === 0)) {
-            throw new RuntimeException('Carousel campuran butuh 2 sampai 10 media dengan minimal satu video.');
-        }
-        $title = trim($title) !== '' ? trim($title) : (string) ($item?->title ?? '');
-        if ($title === '') {
-            throw new RuntimeException('Isi judul postingan.');
-        }
-
-        $wanted = array_values(array_intersect(SocialPost::PLATFORMS, $platforms));
-        $platforms = array_values(array_intersect(self::KIND_PLATFORMS[$kind], $wanted));
-        if ($platforms === []) {
-            throw new RuntimeException($kind === SocialBroadcast::TEKS
-                ? 'Postingan teks saja hanya bisa ke Facebook dan Threads. TikTok dan Instagram wajib gambar atau video.'
-                : 'Pilih minimal satu platform.');
-        }
-        $slotFormats = [];
-        foreach ($platforms as $platform) {
-            $format = (string) ($formats[$platform] ?? '') ?: UploadRules::defaultFormat($kind, $platform);
-            if (! in_array($format, UploadRules::formatsFor($kind, $platform), true)) {
-                throw new RuntimeException(SocialPost::PLATFORM_LABELS[$platform].' tidak menerima format '.UploadRules::formatLabel($format, $platform).' untuk '.strtolower(self::KIND_LABELS[$kind]).'.');
-            }
-            $slotFormats[$platform] = $format;
-        }
+        [$platforms, $slotFormats, $title] = $this->validated($item, $kind, $platforms, $images, $title, $formats);
 
         $times = $this->proposeTimes($item?->id, $platforms, $startDate);
         $context = $this->context($item, $title, $notes);
@@ -202,6 +167,144 @@ class AiScheduleService
 
             return $plan->load('slots');
         });
+    }
+
+    /**
+     * Cek jenis, media, judul, platform, dan format. Dipakai draf AI dan form Buat konten.
+     *
+     * @param  list<string>  $platforms
+     * @param  list<string>  $images
+     * @param  array<string, string>  $formats
+     * @return array{0: list<string>, 1: array<string, string>, 2: string}
+     */
+    private function validated(?ContentPlannerItem $item, string $kind, array $platforms, array $images, string $title, array $formats): array
+    {
+        if (! in_array($kind, self::KINDS, true)) {
+            throw new RuntimeException('Jenis postingan tidak dikenal.');
+        }
+        if ($kind === 'video' && $item === null) {
+            throw new RuntimeException('Pilih konten Content Planner untuk postingan video.');
+        }
+        if ($kind === SocialBroadcast::FOTO && count($images) < 1) {
+            throw new RuntimeException('Unggah satu foto.');
+        }
+        $videoCount = count(array_filter($images, fn (string $p): bool => SocialBroadcast::isVideoPath($p)));
+        if ($kind === SocialBroadcast::CAROUSEL && (count($images) < 2 || count($images) > 10 || $videoCount > 0)) {
+            throw new RuntimeException('Carousel butuh 2 sampai 10 foto.');
+        }
+        if ($kind === UploadRules::CAMPURAN && (count($images) < 2 || count($images) > 10 || $videoCount === 0)) {
+            throw new RuntimeException('Carousel campuran butuh 2 sampai 10 media dengan minimal satu video.');
+        }
+        $title = trim($title) !== '' ? trim($title) : (string) ($item?->title ?? '');
+        if ($title === '') {
+            throw new RuntimeException('Isi judul postingan.');
+        }
+
+        $wanted = array_values(array_intersect(SocialPost::PLATFORMS, $platforms));
+        $platforms = array_values(array_intersect(self::KIND_PLATFORMS[$kind], $wanted));
+        if ($platforms === []) {
+            throw new RuntimeException($kind === SocialBroadcast::TEKS
+                ? 'Postingan teks saja hanya bisa ke Facebook dan Threads. TikTok dan Instagram wajib gambar atau video.'
+                : 'Pilih minimal satu platform.');
+        }
+        $slotFormats = [];
+        foreach ($platforms as $platform) {
+            $format = (string) ($formats[$platform] ?? '') ?: UploadRules::defaultFormat($kind, $platform);
+            if (! in_array($format, UploadRules::formatsFor($kind, $platform), true)) {
+                throw new RuntimeException(SocialPost::PLATFORM_LABELS[$platform].' tidak menerima format '.UploadRules::formatLabel($format, $platform).' untuk '.strtolower(self::KIND_LABELS[$kind]).'.');
+            }
+            $slotFormats[$platform] = $format;
+        }
+
+        return [$platforms, $slotFormats, $title];
+    }
+
+    /**
+     * Draf dari form Buat konten: caption dan jam diisi tim. Jam yang kosong memakai saran jam dari data views Junso.
+     *
+     * @param  list<string>  $platforms
+     * @param  list<string>  $images
+     * @param  array<string, string>  $formats
+     * @param  list<array<string, mixed>>  $mediaMeta
+     * @param  array<string, string>  $captions
+     * @param  array<string, CarbonImmutable|null>  $times  jam WIB per platform
+     * @param  array<string, string>  $comments  komentar pertama Instagram atau Facebook
+     */
+    public function draftManual(?ContentPlannerItem $item, string $kind, array $platforms, array $images, string $title, array $formats, array $mediaMeta, array $captions, array $times, array $comments, ?User $user, string $startDate): AiSchedulePlan
+    {
+        [$platforms, $slotFormats, $title] = $this->validated($item, $kind, $platforms, $images, $title, $formats);
+        if ($kind === SocialBroadcast::TEKS) {
+            foreach ($platforms as $p) {
+                if (trim((string) ($captions[$p] ?? '')) === '') {
+                    throw new RuntimeException('Postingan teks saja butuh caption untuk '.SocialPost::PLATFORM_LABELS[$p].'.');
+                }
+            }
+        }
+        foreach ($platforms as $p) {
+            if (mb_strlen((string) ($captions[$p] ?? '')) > self::CAPTION_MAX[$p]) {
+                throw new RuntimeException('Caption '.SocialPost::PLATFORM_LABELS[$p].' maksimal '.self::CAPTION_MAX[$p].' karakter.');
+            }
+            $comment = trim((string) ($comments[$p] ?? ''));
+            if ($comment !== '' && ! UploadRules::canComment($p, $slotFormats[$p])) {
+                throw new RuntimeException('Komentar pertama hanya untuk Reels dan Feed Instagram atau Facebook.');
+            }
+            if (mb_strlen($comment) > UploadRules::COMMENT_MAX) {
+                throw new RuntimeException('Komentar pertama maksimal '.UploadRules::COMMENT_MAX.' karakter.');
+            }
+        }
+
+        $missing = array_values(array_filter($platforms, fn (string $p): bool => ($times[$p] ?? null) === null));
+        $proposed = $missing !== [] ? $this->proposeTimes($item?->id, $missing, $startDate) : [];
+
+        return DB::transaction(function () use ($item, $kind, $platforms, $images, $title, $slotFormats, $mediaMeta, $captions, $times, $comments, $user, $startDate, $proposed): AiSchedulePlan {
+            $plan = AiSchedulePlan::query()->create([
+                'content_planner_item_id' => $item?->id,
+                'title' => mb_substr($title, 0, 200),
+                'media_kind' => $kind,
+                'images' => $images !== [] ? array_values($images) : null,
+                'media_meta' => $mediaMeta !== [] ? array_values($mediaMeta) : null,
+                'status' => AiSchedulePlan::DRAFT,
+                'start_date' => $startDate,
+                'ai_engine' => 'manual',
+                'created_by' => $user?->id,
+            ]);
+            foreach ($platforms as $p) {
+                $at = $times[$p] ?? ($proposed[$p]['at'] ?? null);
+                $comment = trim((string) ($comments[$p] ?? ''));
+                $plan->slots()->create([
+                    'platform' => $p,
+                    'format' => $slotFormats[$p],
+                    'caption' => trim((string) ($captions[$p] ?? '')),
+                    'first_comment' => $comment !== '' ? $comment : null,
+                    'scheduled_at' => $at?->utc(),
+                    'reason' => ($times[$p] ?? null) !== null ? 'Jam dipilih tim.' : ($proposed[$p]['reason'] ?? null),
+                    'status' => AiScheduleSlot::DRAFT,
+                ]);
+            }
+
+            return $plan->load('slots');
+        });
+    }
+
+    /**
+     * Tombol Tulis dengan AI: caption per platform dari judul, catatan, dan foto. AI hanya memberi draf yang masih bisa diubah.
+     *
+     * @param  list<string>  $platforms
+     * @param  list<string>  $images  path foto unggahan untuk dilihat AI
+     * @return array{captions: array<string, string>, engine: string}
+     */
+    public function suggestCaptions(string $title, string $notes, string $kind, array $platforms, array $images): array
+    {
+        $platforms = array_values(array_intersect(self::ORDER, $platforms));
+        if ($platforms === []) {
+            throw new RuntimeException('Pilih minimal satu platform.');
+        }
+        $context = $this->context(null, $title, $notes);
+        $times = array_fill_keys($platforms, ['at' => null, 'alternatives' => [], 'reason' => '']);
+        $media = in_array($kind, [SocialBroadcast::FOTO, SocialBroadcast::CAROUSEL, UploadRules::CAMPURAN], true) ? $this->imageParts($images) : null;
+        [$captions, , $engine] = $this->writeCaptions($context, $platforms, $times, $media, $kind);
+
+        return ['captions' => $captions, 'engine' => $engine];
     }
 
     /**
@@ -401,7 +504,11 @@ class AiScheduleService
         $photos = array_values(array_filter($images, fn (string $p): bool => ! SocialBroadcast::isVideoPath($p)));
         foreach (array_slice($photos, 0, 4) as $path) {
             if (Storage::disk('local')->exists($path)) {
-                $parts[] = ['inlineData' => ['mimeType' => 'image/jpeg', 'data' => base64_encode((string) Storage::disk('local')->get($path))]];
+                $parts[] = ['inlineData' => ['mimeType' => match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
+                    'png' => 'image/png',
+                    'webp' => 'image/webp',
+                    default => 'image/jpeg',
+                }, 'data' => base64_encode((string) Storage::disk('local')->get($path))]];
             }
         }
 
