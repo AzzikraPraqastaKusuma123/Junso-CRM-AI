@@ -51,12 +51,12 @@ const STEPS: Step[] = [
     },
     {
         icon: CalendarRange,
-        title: "Lihat jadwal per minggu",
-        body: "Tampilan Minggu Ini berisi to-do per hari. Timeline menampilkan Gantt chart per staf dari tanggal mulai sampai selesai.",
+        title: "Not Timeline terpadu",
+        body: "Tab Not Timeline menyatukan kotak 7 hari dengan garis waktu Gantt, lengkap dengan Tugas NOT, Jadwal LIVE, Jadwal Konten, Upload Meta dan TikTok, Asisten Junso, serta Masalah Teknis.",
         tips: [
-            "Centang to-do saat tugas selesai",
-            "Batang merah bergaris berarti terlambat",
-            "Owner dan pembuat NOT bisa mengatur tanggal",
+            "Pilih mode Gabung, Kotak 7 Hari, atau Timeline di pojok kanan atas",
+            "Gunakan filter cepat untuk fokus ke LIVE, Konten, Upload, atau Tugas",
+            "Owner dan staf berizin dapat menambah jadwal serta jam kerja langsung",
         ],
     },
 ];

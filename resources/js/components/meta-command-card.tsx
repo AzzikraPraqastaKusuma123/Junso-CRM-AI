@@ -7,7 +7,6 @@ import {
     ChevronUp,
     ExternalLink,
     EyeOff,
-    Globe,
     Loader2,
     Megaphone,
     MessageCircle,
@@ -232,13 +231,15 @@ export function MetaCommandCard({
     canManageSettings = false,
     canManageCapi = false,
     canToggleCampaign = false,
+    defaultExpanded = false,
 }: {
     data: MetaSuiteDashboardData;
     canManageSettings?: boolean;
     canManageCapi?: boolean;
     canToggleCampaign?: boolean;
+    defaultExpanded?: boolean;
 }) {
-    const [panelOpen, setPanelOpen] = useState(false);
+    const [panelOpen, setPanelOpen] = useState(defaultExpanded);
     const [activeTab, setActiveTab] = useState<MetaTabKey>("analytics");
     const [banner, setBanner] = useState<{
         tone: "success" | "error";
@@ -310,10 +311,6 @@ export function MetaCommandCard({
     }, []);
 
     const openTab = (tab: MetaTabKey) => {
-        if (panelOpen && activeTab === tab) {
-            setPanelOpen(false);
-            return;
-        }
         setActiveTab(tab);
         setPanelOpen(true);
     };
@@ -769,73 +766,59 @@ export function MetaCommandCard({
     };
 
     return (
-        <section className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs">
-            {/* Header Executive */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">
-                <div className="flex min-w-0 items-center gap-3">
-                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-navy text-white shadow-xs">
-                        <Globe className="h-5 w-5" />
-                    </span>
-                    <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <h2 className="text-[15px] font-semibold tracking-tight text-text-primary">
-                                Pusat Meta (Instagram, Facebook, Threads, dan
-                                Meta Ads)
-                            </h2>
+        <section className="overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            {/* Header tenang dan presisi */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-3.5">
+                <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <h2 className="text-[14.5px] font-semibold tracking-tight text-text-primary">
+                            Meta Business (Instagram, Facebook, Threads, dan
+                            Ads)
+                        </h2>
+                        <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
                             <span
-                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                                className={`h-1.5 w-1.5 rounded-full ${
                                     data.meta_connected
-                                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                        : "border-amber-200 bg-amber-50 text-amber-800"
+                                        ? "bg-emerald-500"
+                                        : "bg-amber-500"
                                 }`}
-                            >
-                                <span
-                                    className={`h-1.5 w-1.5 rounded-full ${
-                                        data.meta_connected
-                                            ? "bg-emerald-500"
-                                            : "bg-amber-500"
-                                    }`}
-                                />
-                                {data.meta_connected
-                                    ? `${data.ig_username ? `@${data.ig_username}` : (data.page_name ?? "Terhubung")}`
-                                    : "Belum Tersambung"}
+                            />
+                            {data.meta_connected
+                                ? `${data.ig_username ? `@${data.ig_username}` : (data.page_name ?? "Terhubung")}`
+                                : "Belum terhubung"}
+                        </span>
+                        {data.threads_connected && (
+                            <span className="text-xs text-text-muted">
+                                · Threads @{data.threads_username ?? "aktif"}
                             </span>
-                            {data.threads_connected && (
-                                <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-navy">
-                                    Threads @{data.threads_username ?? "aktif"}
-                                </span>
-                            )}
-                            {data.capi_enabled && (
-                                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
-                                    Pixel CAPI Aktif
-                                </span>
-                            )}
-                        </div>
-                        <p className="mt-0.5 text-xs text-text-muted">
-                            Sinkron feed organik, analitik akun dan diagnosis
-                            AI, balas komentar, Inbox DM IG/Messenger, Meta Ads,
-                            dan Pixel CAPI website junso.id.
-                        </p>
+                        )}
+                        {data.capi_enabled && (
+                            <span className="text-xs text-emerald-700">
+                                · Pixel CAPI aktif
+                            </span>
+                        )}
                     </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                    <button
-                        type="button"
-                        onClick={() => setPanelOpen((v) => !v)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-3.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-navy-hover"
-                    >
-                        {panelOpen ? "Tutup Panel Meta" : "Buka Kontrol Meta"}
-                        {panelOpen ? (
-                            <ChevronUp className="h-3.5 w-3.5" />
-                        ) : (
-                            <ChevronDown className="h-3.5 w-3.5" />
-                        )}
-                    </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                    {!defaultExpanded && (
+                        <button
+                            type="button"
+                            onClick={() => setPanelOpen((v) => !v)}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-navy px-3 text-xs font-medium text-white transition-colors hover:bg-navy-hover"
+                        >
+                            {panelOpen ? "Tutup Panel" : "Buka Panel"}
+                            {panelOpen ? (
+                                <ChevronUp className="h-3.5 w-3.5" />
+                            ) : (
+                                <ChevronDown className="h-3.5 w-3.5" />
+                            )}
+                        </button>
+                    )}
                     {canManageSettings && (
                         <Link
                             href="/settings"
-                            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 text-xs font-semibold text-navy hover:bg-indigo-50"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-text-primary transition-colors hover:bg-surface-muted"
                         >
                             <Settings className="h-3.5 w-3.5" />
                             Setelan Meta
@@ -844,147 +827,107 @@ export function MetaCommandCard({
                 </div>
             </div>
 
-            <div className="space-y-4 p-5">
-                {/* 4 KPI Ringkas */}
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    <div className="rounded-xl border border-border-subtle/80 bg-surface-muted/40 p-3.5">
-                        <p className="text-[11px] font-medium text-text-muted">
-                            Konten Meta Tersinkron
-                        </p>
-                        <p className="mt-1.5 text-2xl font-bold text-text-primary tabular-nums">
-                            {data.kpis.posts_count.toLocaleString("id-ID")}
-                        </p>
-                        <p className="mt-1 text-[11px] text-text-muted">
-                            IG, Facebook Page, dan Threads
-                        </p>
-                    </div>
-
-                    <div className="rounded-xl border border-border-subtle/80 bg-surface-muted/40 p-3.5">
-                        <p className="text-[11px] font-medium text-text-muted">
-                            Total Tayangan dan Interaksi
-                        </p>
-                        <p className="mt-1.5 text-2xl font-bold text-text-primary tabular-nums">
-                            {data.kpis.views_total.toLocaleString("id-ID")}
-                        </p>
-                        <p className="mt-1 text-[11px] text-text-muted tabular-nums">
-                            {data.kpis.likes_total.toLocaleString("id-ID")} suka
-                            · {data.kpis.comments_total.toLocaleString("id-ID")}{" "}
-                            komentar
-                        </p>
-                    </div>
-
-                    <div className="rounded-xl border border-border-subtle/80 bg-surface-muted/40 p-3.5">
-                        <p className="text-[11px] font-medium text-text-muted">
-                            Meta Pixel CAPI (junso.id)
-                        </p>
-                        <p className="mt-1.5 text-2xl font-bold text-text-primary tabular-nums">
-                            {data.kpis.capi_events_30d.toLocaleString("id-ID")}
-                        </p>
-                        <p className="mt-1 text-[11px] text-text-muted">
-                            {data.capi_enabled
-                                ? "Event Purchase terkirim (30h)"
-                                : "Siap diaktifkan di Setelan API"}
-                        </p>
-                    </div>
-
-                    {data.can_view_financials ? (
-                        <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3.5">
-                            <p className="text-[11px] font-medium text-navy">
-                                Meta Ads (30 Hari)
-                            </p>
-                            <p className="mt-1.5 text-2xl font-bold text-navy tabular-nums">
-                                {data.kpis.ads_spend_30d !== null
-                                    ? formatRupiahCompact(
-                                          data.kpis.ads_spend_30d,
-                                      )
-                                    : data.ads_ready
-                                      ? "Siap Tarik"
-                                      : "-"}
-                            </p>
-                            <p className="mt-1 text-[11px] text-text-muted tabular-nums">
-                                {data.kpis.ads_roas_30d !== null
-                                    ? `ROAS ${data.kpis.ads_roas_30d}x · ${data.kpis.ads_clicks} klik`
-                                    : "Klik tab Meta Ads untuk pantau ROAS"}
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="rounded-xl border border-border-subtle/80 bg-surface-muted/40 p-3.5">
-                            <p className="text-[11px] font-medium text-text-muted">
-                                Klik Iklan Meta (30 Hari)
-                            </p>
-                            <p className="mt-1.5 text-2xl font-bold text-text-primary tabular-nums">
-                                {data.kpis.ads_clicks.toLocaleString("id-ID")}
-                            </p>
-                            <p className="mt-1 text-[11px] text-text-muted">
-                                Performa kreatif dan CTR iklan
-                            </p>
-                        </div>
-                    )}
+            {/* 4 KPI Strip Datar */}
+            <div className="grid grid-cols-2 divide-y divide-border-subtle border-b border-border-subtle sm:divide-x lg:grid-cols-4 lg:divide-y-0">
+                <div className="px-4 py-3.5 sm:px-5">
+                    <p className="text-[12px] font-medium text-text-muted">
+                        Konten Meta Tersinkron
+                    </p>
+                    <p className="mt-1 text-[20px] font-semibold tracking-tight text-text-primary tabular-nums">
+                        {data.kpis.posts_count.toLocaleString("id-ID")}
+                    </p>
+                    <p className="mt-0.5 text-[11.5px] text-text-muted">
+                        IG, Facebook Page, dan Threads
+                    </p>
                 </div>
 
-                {/* 5 Tombol Kontrol Langsung di Beranda */}
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                    {META_TABS.map((tile) => {
-                        const Icon = tile.icon;
-                        const active = panelOpen && activeTab === tile.key;
-                        return (
-                            <button
-                                key={tile.key}
-                                type="button"
-                                onClick={() => openTab(tile.key)}
-                                className={`group flex flex-col justify-between rounded-xl border p-3 text-left transition-all ${
-                                    active
-                                        ? "border-navy bg-indigo-50/70 ring-1 ring-navy/25"
-                                        : "border-border-subtle bg-surface hover:border-navy/40 hover:bg-indigo-50/30"
-                                }`}
-                            >
-                                <span
-                                    className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-                                        active
-                                            ? "bg-navy text-white"
-                                            : "bg-surface-muted text-navy group-hover:bg-navy group-hover:text-white"
-                                    }`}
-                                >
-                                    <Icon className="h-4 w-4" />
-                                </span>
-                                <div className="mt-2.5">
-                                    <p className="text-xs font-semibold text-text-primary">
-                                        {tile.label}
-                                    </p>
-                                    <p className="mt-0.5 text-[10px] text-text-muted">
-                                        {tile.sub}
-                                    </p>
-                                </div>
-                            </button>
-                        );
-                    })}
+                <div className="px-4 py-3.5 sm:px-5">
+                    <p className="text-[12px] font-medium text-text-muted">
+                        Tayangan dan Interaksi
+                    </p>
+                    <p className="mt-1 text-[20px] font-semibold tracking-tight text-text-primary tabular-nums">
+                        {data.kpis.views_total.toLocaleString("id-ID")}
+                    </p>
+                    <p className="mt-0.5 text-[11.5px] text-text-muted tabular-nums">
+                        {data.kpis.likes_total.toLocaleString("id-ID")} suka ·{" "}
+                        {data.kpis.comments_total.toLocaleString("id-ID")}{" "}
+                        komentar
+                    </p>
                 </div>
+
+                <div className="px-4 py-3.5 sm:px-5">
+                    <p className="text-[12px] font-medium text-text-muted">
+                        Meta Pixel CAPI (junso.id)
+                    </p>
+                    <p className="mt-1 text-[20px] font-semibold tracking-tight text-text-primary tabular-nums">
+                        {data.kpis.capi_events_30d.toLocaleString("id-ID")}
+                    </p>
+                    <p className="mt-0.5 text-[11.5px] text-text-muted">
+                        {data.capi_enabled
+                            ? "Event Purchase (30 hari)"
+                            : "Belum diaktifkan di Setelan API"}
+                    </p>
+                </div>
+
+                {data.can_view_financials ? (
+                    <div className="px-4 py-3.5 sm:px-5">
+                        <p className="text-[12px] font-medium text-text-muted">
+                            Meta Ads (30 Hari)
+                        </p>
+                        <p className="mt-1 text-[20px] font-semibold tracking-tight text-text-primary tabular-nums">
+                            {data.kpis.ads_spend_30d !== null
+                                ? formatRupiahCompact(data.kpis.ads_spend_30d)
+                                : data.ads_ready
+                                  ? "Siap tarik"
+                                  : "—"}
+                        </p>
+                        <p className="mt-0.5 text-[11.5px] text-text-muted tabular-nums">
+                            {data.kpis.ads_roas_30d !== null
+                                ? `ROAS ${data.kpis.ads_roas_30d}x · ${data.kpis.ads_clicks} klik`
+                                : "Lihat rincian di tab Meta Ads"}
+                        </p>
+                    </div>
+                ) : (
+                    <div className="px-4 py-3.5 sm:px-5">
+                        <p className="text-[12px] font-medium text-text-muted">
+                            Klik Iklan Meta (30 Hari)
+                        </p>
+                        <p className="mt-1 text-[20px] font-semibold tracking-tight text-text-primary tabular-nums">
+                            {data.kpis.ads_clicks.toLocaleString("id-ID")}
+                        </p>
+                        <p className="mt-0.5 text-[11.5px] text-text-muted">
+                            Performa klik dan CTR kreatif
+                        </p>
+                    </div>
+                )}
             </div>
 
-            {/* Panel 5 Tab Interaktif */}
+            {/* Navigasi 5 Tab Meta */}
+            <div className="flex items-center gap-1 overflow-x-auto border-b border-border-subtle bg-surface-muted/35 px-4 py-2 sm:px-5">
+                {META_TABS.map((t) => {
+                    const Icon = t.icon;
+                    const active = panelOpen && activeTab === t.key;
+                    return (
+                        <button
+                            key={t.key}
+                            type="button"
+                            onClick={() => openTab(t.key)}
+                            className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                                active
+                                    ? "bg-navy text-white"
+                                    : "text-text-secondary hover:bg-surface hover:text-text-primary"
+                            }`}
+                        >
+                            <Icon className="h-3.5 w-3.5" />
+                            {t.label}
+                        </button>
+                    );
+                })}
+            </div>
+
+            {/* Konten Tab Interaktif */}
             {panelOpen && (
-                <div className="border-t border-border-subtle bg-surface">
-                    <div className="flex items-center gap-1 overflow-x-auto border-b border-border-subtle bg-surface-muted/40 px-4 pt-2">
-                        {META_TABS.map((t) => {
-                            const Icon = t.icon;
-                            const active = activeTab === t.key;
-                            return (
-                                <button
-                                    key={t.key}
-                                    type="button"
-                                    onClick={() => setActiveTab(t.key)}
-                                    className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-semibold transition-colors ${
-                                        active
-                                            ? "border-navy text-navy"
-                                            : "border-transparent text-text-muted hover:text-text-primary"
-                                    }`}
-                                >
-                                    <Icon className="h-3.5 w-3.5" />
-                                    {t.label}
-                                </button>
-                            );
-                        })}
-                    </div>
+                <div className="bg-surface">
 
                     {banner && (
                         <div

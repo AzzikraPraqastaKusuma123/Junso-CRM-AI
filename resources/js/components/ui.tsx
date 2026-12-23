@@ -243,7 +243,7 @@ export function SectionCard({
 }) {
     return (
         <section
-            className={`min-w-0 rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs transition-shadow duration-200 hover:shadow-sm sm:p-5 ${className}`}
+            className={`min-w-0 rounded-xl border border-border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5 ${className}`}
         >
             <div className="mb-4 flex flex-wrap items-start justify-between gap-2.5">
                 <div className="min-w-0">

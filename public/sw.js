@@ -1,4 +1,4 @@
-const CACHE_NAME = 'junso-crm-static-v21';
+const CACHE_NAME = 'junso-crm-static-v24';
 const OFFLINE_URL = '/offline.html';
 const STATIC_ASSETS = [
     OFFLINE_URL,

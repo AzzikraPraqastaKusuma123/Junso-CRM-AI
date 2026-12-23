@@ -2,15 +2,22 @@ import { router } from "@inertiajs/react";
 import {
     ArrowUpRight,
     CalendarClock,
+    CalendarDays,
+    ChartGantt,
     Check,
     ChevronLeft,
     ChevronRight,
+    Clapperboard,
     Clock,
+    ExternalLink,
     KeyRound,
+    LayoutGrid,
     Lock,
     Paperclip,
     Pencil,
     Plus,
+    Radio,
+    UploadCloud,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { requestAccess } from "@/components/activity-feed";
@@ -73,6 +80,61 @@ export type ScheduleItem = {
     can_schedule: boolean;
 };
 
+export type ScheduleLiveItem = {
+    id: string;
+    source: "host_slot" | "live_schedule";
+    date_wib: string;
+    day_label: string;
+    start_time: string;
+    time_label: string;
+    platform: string;
+    lane_label: string;
+    host_name: string;
+    title: string;
+    location: string | null;
+    note: string | null;
+    status: string;
+    status_label: string;
+    live_url: string | null;
+};
+
+export type ScheduleContentPlanItem = {
+    id: number;
+    title: string;
+    creator_name: string;
+    start_date: string;
+    end_date: string;
+    post_date: string | null;
+    work_date: string | null;
+    post_time: string | null;
+    platforms: string[];
+    content_type: string | null;
+    status: string;
+    approval_status: string | null;
+    hook: string | null;
+    caption: string | null;
+    post_link: string | null;
+    video_link: string | null;
+    note: string | null;
+};
+
+export type ScheduleUploadItem = {
+    id: string;
+    source: "social_post" | "social_broadcast";
+    date_wib: string;
+    day_label: string;
+    time_wib: string;
+    platform: string;
+    platform_label: string;
+    format_label: string;
+    title: string;
+    caption: string | null;
+    status: string;
+    status_label: string;
+    post_url: string | null;
+    last_error: string | null;
+};
+
 export type SchedulePayload = {
     mode: "week" | "timeline";
     from: string;
@@ -81,6 +143,9 @@ export type SchedulePayload = {
     today: string;
     can_edit?: boolean;
     items: ScheduleItem[];
+    live_schedules?: ScheduleLiveItem[];
+    content_plans?: ScheduleContentPlanItem[];
+    upload_schedules?: ScheduleUploadItem[];
     assistant_room_id?: number | null;
     assistant_reports?: ScheduleAssistantReport[];
     technical_room_id?: number | null;
@@ -208,8 +273,22 @@ type ModalState =
     | { kind: "edit"; item: ScheduleItem }
     | null;
 
-type FocusSection = "all" | "tasks" | "assistant" | "technical";
+type FocusSection =
+    | "all"
+    | "tasks"
+    | "live"
+    | "content"
+    | "upload"
+    | "assistant"
+    | "technical";
 type AiCategoryFilter = "all" | "report" | "live" | "content" | "stock";
+type UploadPlatformFilter =
+    | "all"
+    | "instagram"
+    | "facebook"
+    | "threads"
+    | "tiktok";
+type LayoutMode = "both" | "week" | "timeline";
 
 export function ScheduleBoard({
     schedule,
@@ -219,6 +298,7 @@ export function ScheduleBoard({
     categories = [],
     priorities = [],
     onOpenTask,
+    onSwitchMode,
 }: {
     schedule: SchedulePayload;
     isOwner: boolean;
@@ -227,13 +307,29 @@ export function ScheduleBoard({
     categories?: Array<{ value: string; label: string }>;
     priorities?: Array<{ value: TaskPriorityCode; label: string }>;
     onOpenTask: (taskId: number, messageId?: number | null) => void;
+    onSwitchMode?: (
+        next: "chat" | "week" | "timeline" | "live" | "content" | "upload",
+    ) => void;
 }) {
     const [modal, setModal] = useState<ModalState>(null);
+    const [layout, setLayout] = useState<LayoutMode>(() =>
+        schedule.mode === "timeline" ? "timeline" : "both",
+    );
+    useEffect(() => {
+        if (schedule.mode === "timeline") {
+            setLayout("timeline");
+        }
+    }, [schedule.mode]);
     const [focusSection, setFocusSection] = useState<FocusSection>("all");
     const [aiCategory, setAiCategory] = useState<AiCategoryFilter>("all");
+    const [uploadPlatform, setUploadPlatform] =
+        useState<UploadPlatformFilter>("all");
     const [detail, setDetail] = useState<DayDetailModal>(null);
     const canEdit = schedule.can_edit ?? isOwner;
 
+    const liveSchedules = schedule.live_schedules ?? [];
+    const contentPlans = schedule.content_plans ?? [];
+    const uploadSchedules = schedule.upload_schedules ?? [];
     const assistantReports = schedule.assistant_reports ?? [];
     const technicalIssues = schedule.technical_issues ?? [];
 
@@ -246,6 +342,13 @@ export function ScheduleBoard({
         }
         return assistantReports.filter((r) => r.kind === aiCategory);
     }, [assistantReports, aiCategory]);
+
+    const filteredUploads = useMemo(() => {
+        if (uploadPlatform === "all") return uploadSchedules;
+        return uploadSchedules.filter(
+            (u) => u.platform.toLowerCase() === uploadPlatform,
+        );
+    }, [uploadSchedules, uploadPlatform]);
 
     const go = (patch: Record<string, string | number>) => {
         router.get(
@@ -261,9 +364,9 @@ export function ScheduleBoard({
     };
 
     const step =
-        schedule.mode === "week"
-            ? 7
-            : Math.max(7, schedule.span >= 28 ? 28 : schedule.span);
+        layout === "timeline"
+            ? Math.max(7, schedule.span >= 28 ? 28 : schedule.span)
+            : 7;
 
     const toggleDone = (item: ScheduleItem) => {
         if (!item.can_act || isDone(item.status)) return;
@@ -280,18 +383,30 @@ export function ScheduleBoard({
             : schedule.from;
 
     const showTasks = focusSection === "all" || focusSection === "tasks";
+    const showLive = focusSection === "all" || focusSection === "live";
+    const showContent = focusSection === "all" || focusSection === "content";
+    const showUpload = focusSection === "all" || focusSection === "upload";
     const showAssistant =
         focusSection === "all" || focusSection === "assistant";
     const showTechnical =
         focusSection === "all" || focusSection === "technical";
     const totalAll =
         schedule.items.length +
+        liveSchedules.length +
+        contentPlans.length +
+        uploadSchedules.length +
         assistantReports.length +
         technicalIssues.length;
 
+    const weekEndIso = addDays(schedule.from, 6);
+    const activeRangeLabel =
+        layout === "week"
+            ? `${formatRange(schedule.from, weekEndIso)} ${toDate(weekEndIso).getUTCFullYear()}`
+            : `${formatRange(schedule.from, schedule.to)} ${toDate(schedule.to).getUTCFullYear()}`;
+
     return (
         <div className="flex min-h-0 flex-1 flex-col">
-            {/* Baris 1: Navigasi tanggal, rentang Timeline, dan tombol input jadwal */}
+            {/* Baris 1: Navigasi tanggal, sakelar Gabung/Kotak/Timeline, rentang Timeline, dan Input Jadwal */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-surface px-3 py-2.5 sm:px-4">
                 <div className="flex flex-wrap items-center gap-1.5">
                     <button
@@ -322,13 +437,57 @@ export function ScheduleBoard({
                         <ChevronRight className="h-4 w-4" />
                     </button>
                     <p className="ml-1.5 text-sm font-semibold text-text-primary tabular-nums">
-                        {formatRange(schedule.from, schedule.to)}{" "}
-                        {toDate(schedule.to).getUTCFullYear()}
+                        {activeRangeLabel}
                     </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                    {schedule.mode === "timeline" && (
+                    {/* Sakelar 3 tampilan: Gabung Sekaligus, Kotak 7 Hari, Timeline */}
+                    <div
+                        role="group"
+                        aria-label="Mode tampilan Not Timeline"
+                        className="inline-flex rounded-xl border border-border-subtle bg-surface-muted/70 p-0.5"
+                    >
+                        {(
+                            [
+                                {
+                                    v: "both",
+                                    l: "Gabung",
+                                    icon: LayoutGrid,
+                                },
+                                {
+                                    v: "week",
+                                    l: "Kotak 7 Hari",
+                                    icon: CalendarDays,
+                                },
+                                {
+                                    v: "timeline",
+                                    l: "Timeline",
+                                    icon: ChartGantt,
+                                },
+                            ] as const
+                        ).map((opt) => {
+                            const Icon = opt.icon;
+                            const active = layout === opt.v;
+                            return (
+                                <button
+                                    key={opt.v}
+                                    type="button"
+                                    onClick={() => setLayout(opt.v)}
+                                    className={`inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                                        active
+                                            ? "bg-navy text-white shadow-2xs"
+                                            : "text-text-muted hover:text-text-primary"
+                                    }`}
+                                >
+                                    <Icon className="h-3.5 w-3.5" />
+                                    <span>{opt.l}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    {(layout === "both" || layout === "timeline") && (
                         <div className="inline-flex rounded-xl border border-border-subtle bg-surface-muted/70 p-0.5">
                             {[
                                 { v: 7, l: "1 minggu" },
@@ -387,7 +546,7 @@ export function ScheduleBoard({
                 </div>
             </div>
 
-            {/* Baris 2: Filter terpadu (Minggu Ini & Timeline) + pintasan grup */}
+            {/* Baris 2: Filter terpadu lengkap + pintasan grup */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle/80 bg-surface-muted/30 px-3 py-2 sm:px-4">
                 <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
                     {(
@@ -401,6 +560,21 @@ export function ScheduleBoard({
                                 key: "tasks",
                                 label: "Tugas",
                                 count: schedule.items.length,
+                            },
+                            {
+                                key: "live",
+                                label: "Jadwal LIVE",
+                                count: liveSchedules.length,
+                            },
+                            {
+                                key: "content",
+                                label: "Jadwal Konten",
+                                count: contentPlans.length,
+                            },
+                            {
+                                key: "upload",
+                                label: "Upload Meta dan TikTok",
+                                count: uploadSchedules.length,
                             },
                             {
                                 key: "assistant",
@@ -439,6 +613,34 @@ export function ScheduleBoard({
                             </button>
                         );
                     })}
+
+                    {focusSection === "upload" &&
+                        uploadSchedules.length > 0 && (
+                            <div className="ml-1 flex items-center gap-1 border-l border-border-subtle pl-2">
+                                {(
+                                    [
+                                        { k: "all", l: "Semua" },
+                                        { k: "instagram", l: "Instagram" },
+                                        { k: "facebook", l: "Facebook" },
+                                        { k: "threads", l: "Threads" },
+                                        { k: "tiktok", l: "TikTok" },
+                                    ] as const
+                                ).map((p) => (
+                                    <button
+                                        key={p.k}
+                                        type="button"
+                                        onClick={() => setUploadPlatform(p.k)}
+                                        className={`h-7 shrink-0 rounded-lg px-2.5 text-[11px] font-medium transition-colors ${
+                                            uploadPlatform === p.k
+                                                ? "bg-indigo-100 text-navy ring-1 ring-navy/25"
+                                                : "bg-surface text-text-muted ring-1 ring-border-subtle hover:text-text-primary"
+                                        }`}
+                                    >
+                                        {p.l}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
 
                     {focusSection === "assistant" &&
                         assistantReports.length > 0 && (
@@ -508,14 +710,138 @@ export function ScheduleBoard({
                 </div>
             </div>
 
-            {schedule.mode === "week" ? (
+            {layout === "both" ? (
+                <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-surface-muted/30 p-3 sm:p-4">
+                    {/* Bagian 1: Kotak 7 Hari Mingguan */}
+                    <section className="rounded-2xl border border-border-subtle bg-surface shadow-2xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle/80 px-3.5 py-2.5">
+                            <div className="flex items-center gap-2">
+                                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-navy/10 text-navy">
+                                    <CalendarDays className="h-4 w-4" />
+                                </span>
+                                <div>
+                                    <h2 className="text-xs font-semibold text-text-primary sm:text-[13px]">
+                                        Jadwal Mingguan (Kotak 7 Hari)
+                                    </h2>
+                                    <p className="text-[11px] text-text-muted">
+                                        {formatRange(schedule.from, weekEndIso)}{" "}
+                                        · Tugas NOT, LIVE, Konten, Upload Meta
+                                        dan TikTok, Asisten Junso, dan Masalah
+                                        Teknis
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setLayout("week")}
+                                className="inline-flex h-7 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-[11px] font-medium text-text-secondary transition-colors hover:border-navy/35 hover:text-navy"
+                            >
+                                <span>Fokus 7 Hari</span>
+                                <ArrowUpRight className="h-3 w-3" />
+                            </button>
+                        </div>
+                        <WeekView
+                            embedded
+                            schedule={schedule}
+                            canEdit={canEdit}
+                            focusSection={focusSection}
+                            showTasks={showTasks}
+                            showLive={showLive}
+                            showContent={showContent}
+                            showUpload={showUpload}
+                            showAssistant={showAssistant}
+                            showTechnical={showTechnical}
+                            liveSchedules={liveSchedules}
+                            contentPlans={contentPlans}
+                            uploadSchedules={filteredUploads}
+                            assistantReports={filteredAiReports}
+                            technicalIssues={technicalIssues}
+                            onOpenTask={onOpenTask}
+                            onOpenDetail={setDetail}
+                            onToggleDone={toggleDone}
+                            onCreateForDay={(day) =>
+                                setModal({ kind: "create", defaultDate: day })
+                            }
+                            onEdit={(item) => setModal({ kind: "edit", item })}
+                        />
+                    </section>
+
+                    {/* Bagian 2: Timeline Gantt Lini Masa Terpadu */}
+                    <section className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-2xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle/80 px-3.5 py-2.5">
+                            <div className="flex items-center gap-2">
+                                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-navy">
+                                    <ChartGantt className="h-4 w-4" />
+                                </span>
+                                <div>
+                                    <h2 className="text-xs font-semibold text-text-primary sm:text-[13px]">
+                                        Timeline Lini Masa Terpadu (
+                                        {schedule.span === 7
+                                            ? "1 Minggu"
+                                            : schedule.span === 14
+                                              ? "2 Minggu"
+                                              : "1 Bulan"}
+                                        )
+                                    </h2>
+                                    <p className="text-[11px] text-text-muted">
+                                        Pantau alur kerja harian lintas tim,
+                                        slot LIVE, produksi konten, jadwal
+                                        upload, dan laporan dalam satu garis
+                                        waktu
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setLayout("timeline")}
+                                className="inline-flex h-7 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-[11px] font-medium text-text-secondary transition-colors hover:border-navy/35 hover:text-navy"
+                            >
+                                <span>Fokus Timeline</span>
+                                <ArrowUpRight className="h-3 w-3" />
+                            </button>
+                        </div>
+                        <TimelineView
+                            embedded
+                            schedule={schedule}
+                            canEdit={canEdit}
+                            focusSection={focusSection}
+                            showTasks={showTasks}
+                            showLive={showLive}
+                            showContent={showContent}
+                            showUpload={showUpload}
+                            showAssistant={showAssistant}
+                            showTechnical={showTechnical}
+                            liveSchedules={liveSchedules}
+                            contentPlans={contentPlans}
+                            uploadSchedules={filteredUploads}
+                            assistantReports={filteredAiReports}
+                            technicalIssues={technicalIssues}
+                            onOpenTask={onOpenTask}
+                            onOpenDetail={setDetail}
+                            onCreate={() =>
+                                setModal({
+                                    kind: "create",
+                                    defaultDate: defaultCreateDate,
+                                })
+                            }
+                            onEdit={(item) => setModal({ kind: "edit", item })}
+                        />
+                    </section>
+                </div>
+            ) : layout === "week" ? (
                 <WeekView
                     schedule={schedule}
                     canEdit={canEdit}
                     focusSection={focusSection}
                     showTasks={showTasks}
+                    showLive={showLive}
+                    showContent={showContent}
+                    showUpload={showUpload}
                     showAssistant={showAssistant}
                     showTechnical={showTechnical}
+                    liveSchedules={liveSchedules}
+                    contentPlans={contentPlans}
+                    uploadSchedules={filteredUploads}
                     assistantReports={filteredAiReports}
                     technicalIssues={technicalIssues}
                     onOpenTask={onOpenTask}
@@ -532,8 +858,14 @@ export function ScheduleBoard({
                     canEdit={canEdit}
                     focusSection={focusSection}
                     showTasks={showTasks}
+                    showLive={showLive}
+                    showContent={showContent}
+                    showUpload={showUpload}
                     showAssistant={showAssistant}
                     showTechnical={showTechnical}
+                    liveSchedules={liveSchedules}
+                    contentPlans={contentPlans}
+                    uploadSchedules={filteredUploads}
                     assistantReports={filteredAiReports}
                     technicalIssues={technicalIssues}
                     onOpenTask={onOpenTask}
@@ -674,6 +1006,305 @@ export function ScheduleBoard({
                 </SidePanel>
             )}
 
+            {detail?.kind === "live" && (
+                <SidePanel
+                    title={detail.item.title}
+                    description={`Jadwal LIVE · ${detail.item.day_label} · ${detail.item.time_label}`}
+                    onClose={() => setDetail(null)}
+                    width="30rem"
+                >
+                    <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200/80 bg-rose-50/45 px-3.5 py-2.5">
+                            <div className="flex items-center gap-2.5">
+                                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-rose-600 text-white">
+                                    <Radio className="h-4 w-4" />
+                                </span>
+                                <div>
+                                    <p className="text-xs font-semibold text-text-primary">
+                                        {detail.item.host_name}
+                                    </p>
+                                    <p className="text-[11px] text-text-muted">
+                                        {detail.item.lane_label} ·{" "}
+                                        {detail.item.time_label}
+                                    </p>
+                                </div>
+                            </div>
+                            <span className="inline-flex items-center rounded-md border border-rose-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+                                {detail.item.status_label}
+                            </span>
+                        </div>
+
+                        <div className="space-y-2 rounded-xl border border-border-subtle bg-surface p-4 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-text-muted">Tanggal</span>
+                                <span className="font-semibold text-text-primary">
+                                    {detail.item.day_label} ({detail.item.date_wib})
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-text-muted">Jam Tayang</span>
+                                <span className="font-semibold text-text-primary tabular-nums">
+                                    {detail.item.time_label}
+                                </span>
+                            </div>
+                            {detail.item.location && (
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-text-muted">Lokasi</span>
+                                    <span className="font-semibold text-text-primary">
+                                        {detail.item.location}
+                                    </span>
+                                </div>
+                            )}
+                            {detail.item.note && (
+                                <div className="border-t border-border-subtle/70 pt-2">
+                                    <p className="text-[11px] text-text-muted">
+                                        Catatan
+                                    </p>
+                                    <p className="mt-0.5 leading-relaxed text-text-primary">
+                                        {detail.item.note}
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                            {detail.item.live_url && (
+                                <a
+                                    href={detail.item.live_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-semibold text-text-primary transition-colors hover:border-navy/35 hover:text-navy"
+                                >
+                                    <span>Buka Link LIVE</span>
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                            )}
+                            {onSwitchMode && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setDetail(null);
+                                        onSwitchMode("live");
+                                    }}
+                                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-4 text-xs font-semibold text-white transition-colors hover:bg-navy-hover"
+                                >
+                                    <span>Buka Tab Jadwal Live</span>
+                                    <ArrowUpRight className="h-3.5 w-3.5" />
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </SidePanel>
+            )}
+
+            {detail?.kind === "content" && (
+                <SidePanel
+                    title={detail.item.title}
+                    description={`Jadwal Konten · Kreator: ${detail.item.creator_name}`}
+                    onClose={() => setDetail(null)}
+                    width="30rem"
+                >
+                    <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-violet-200/80 bg-violet-50/45 px-3.5 py-2.5">
+                            <div className="flex items-center gap-2.5">
+                                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-violet-700 text-white">
+                                    <Clapperboard className="h-4 w-4" />
+                                </span>
+                                <div>
+                                    <p className="text-xs font-semibold text-text-primary">
+                                        {detail.item.creator_name}
+                                    </p>
+                                    <p className="text-[11px] text-text-muted">
+                                        {formatRange(
+                                            detail.item.start_date,
+                                            detail.item.end_date,
+                                        )}
+                                        {detail.item.post_time
+                                            ? ` · ${detail.item.post_time} WIB`
+                                            : ""}
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1">
+                                <span className="inline-flex items-center rounded-md border border-violet-200 bg-white px-2 py-0.5 text-[10.5px] font-semibold text-violet-800">
+                                    {detail.item.status}
+                                </span>
+                                {detail.item.approval_status && (
+                                    <span
+                                        className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10.5px] font-semibold ${
+                                            detail.item.approval_status ===
+                                            "APPROVED"
+                                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                                : "border-amber-200 bg-amber-50 text-amber-800"
+                                        }`}
+                                    >
+                                        {detail.item.approval_status}
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="space-y-2.5 rounded-xl border border-border-subtle bg-surface p-4 text-xs">
+                            {detail.item.platforms.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    {detail.item.platforms.map((pf) => (
+                                        <span
+                                            key={pf}
+                                            className="rounded-md border border-border-subtle bg-surface-muted px-2 py-0.5 text-[10.5px] font-semibold text-text-secondary"
+                                        >
+                                            {pf}
+                                        </span>
+                                    ))}
+                                    {detail.item.content_type && (
+                                        <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10.5px] font-semibold text-navy">
+                                            {detail.item.content_type}
+                                        </span>
+                                    )}
+                                </div>
+                            )}
+                            {detail.item.hook && (
+                                <div>
+                                    <p className="text-[11px] font-medium text-text-muted">
+                                        Hook
+                                    </p>
+                                    <p className="mt-0.5 leading-relaxed text-text-primary">
+                                        {detail.item.hook}
+                                    </p>
+                                </div>
+                            )}
+                            {detail.item.caption && (
+                                <div>
+                                    <p className="text-[11px] font-medium text-text-muted">
+                                        Caption
+                                    </p>
+                                    <p className="mt-0.5 whitespace-pre-line leading-relaxed text-text-primary">
+                                        {detail.item.caption}
+                                    </p>
+                                </div>
+                            )}
+                            {detail.item.note && (
+                                <div>
+                                    <p className="text-[11px] font-medium text-text-muted">
+                                        Catatan
+                                    </p>
+                                    <p className="mt-0.5 leading-relaxed text-text-secondary">
+                                        {detail.item.note}
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                            {detail.item.post_link && (
+                                <a
+                                    href={detail.item.post_link}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-semibold text-text-primary transition-colors hover:border-navy/35 hover:text-navy"
+                                >
+                                    <span>Link Postingan</span>
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                            )}
+                            {onSwitchMode && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setDetail(null);
+                                        onSwitchMode("content");
+                                    }}
+                                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-4 text-xs font-semibold text-white transition-colors hover:bg-navy-hover"
+                                >
+                                    <span>Buka Tab Jadwal Konten</span>
+                                    <ArrowUpRight className="h-3.5 w-3.5" />
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </SidePanel>
+            )}
+
+            {detail?.kind === "upload" && (
+                <SidePanel
+                    title={detail.item.title}
+                    description={`Upload ${detail.item.platform_label} (${detail.item.format_label}) · ${detail.item.day_label} · ${detail.item.time_wib} WIB`}
+                    onClose={() => setDetail(null)}
+                    width="30rem"
+                >
+                    <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-muted/45 px-3.5 py-2.5">
+                            <div className="flex items-center gap-2.5">
+                                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-navy text-white">
+                                    <UploadCloud className="h-4 w-4" />
+                                </span>
+                                <div>
+                                    <p className="text-xs font-semibold text-text-primary">
+                                        {detail.item.platform_label} ·{" "}
+                                        {detail.item.format_label}
+                                    </p>
+                                    <p className="text-[11px] text-text-muted">
+                                        {detail.item.day_label} ·{" "}
+                                        {detail.item.time_wib} WIB
+                                    </p>
+                                </div>
+                            </div>
+                            <span
+                                className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${uploadStatusBadge(detail.item.status)}`}
+                            >
+                                {detail.item.status_label}
+                            </span>
+                        </div>
+
+                        {detail.item.caption && (
+                            <div className="rounded-xl border border-border-subtle bg-surface p-4 text-xs">
+                                <p className="text-[11px] font-medium text-text-muted">
+                                    Caption
+                                </p>
+                                <p className="mt-1 whitespace-pre-line leading-relaxed text-text-primary">
+                                    {detail.item.caption}
+                                </p>
+                            </div>
+                        )}
+
+                        {detail.item.last_error && (
+                            <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3.5 text-xs text-rose-800">
+                                <p className="font-semibold">Kendala Upload</p>
+                                <p className="mt-0.5 leading-relaxed">
+                                    {detail.item.last_error}
+                                </p>
+                            </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                            {detail.item.post_url && (
+                                <a
+                                    href={detail.item.post_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-semibold text-text-primary transition-colors hover:border-navy/35 hover:text-navy"
+                                >
+                                    <span>Lihat Postingan</span>
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                            )}
+                            {onSwitchMode && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setDetail(null);
+                                        onSwitchMode("upload");
+                                    }}
+                                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-4 text-xs font-semibold text-white transition-colors hover:bg-navy-hover"
+                                >
+                                    <span>Buka Tab Upload Konten</span>
+                                    <ArrowUpRight className="h-3.5 w-3.5" />
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </SidePanel>
+            )}
+
             {modal?.kind === "create" && (
                 <ScheduleFormModal
                     mode="create"
@@ -788,18 +1419,72 @@ function assistantExcerpt(rep: ScheduleAssistantReport): string {
     return bodyLines.slice(0, 2).join(" · ");
 }
 
+function uploadPlatformAccent(platform: string): string {
+    switch (platform.toLowerCase()) {
+        case "instagram":
+            return "border-l-fuchsia-600 border-fuchsia-200/80 bg-fuchsia-50/35 hover:border-fuchsia-300 hover:bg-fuchsia-50/75";
+        case "facebook":
+            return "border-l-blue-600 border-blue-200/80 bg-blue-50/35 hover:border-blue-300 hover:bg-blue-50/75";
+        case "threads":
+            return "border-l-slate-800 border-slate-300/80 bg-slate-50/70 hover:border-slate-400 hover:bg-slate-100/80";
+        case "tiktok":
+            return "border-l-emerald-600 border-emerald-200/80 bg-emerald-50/35 hover:border-emerald-300 hover:bg-emerald-50/75";
+        default:
+            return "border-l-navy border-indigo-200/80 bg-indigo-50/35 hover:border-indigo-300";
+    }
+}
+
+function uploadPlatformBadge(platform: string): string {
+    switch (platform.toLowerCase()) {
+        case "instagram":
+            return "border-fuchsia-200 bg-fuchsia-50 text-fuchsia-800";
+        case "facebook":
+            return "border-blue-200 bg-blue-50 text-blue-800";
+        case "threads":
+            return "border-slate-300 bg-slate-100 text-slate-800";
+        case "tiktok":
+            return "border-emerald-200 bg-emerald-50 text-emerald-800";
+        default:
+            return "border-indigo-200 bg-indigo-50 text-navy";
+    }
+}
+
+function uploadStatusBadge(status: string): string {
+    switch (status.toLowerCase()) {
+        case "published":
+            return "border-emerald-200 bg-emerald-50 text-emerald-800";
+        case "failed":
+            return "border-rose-200 bg-rose-50 text-rose-800";
+        case "publishing":
+        case "processing":
+            return "border-sky-200 bg-sky-50 text-sky-800";
+        default:
+            return "border-amber-200 bg-amber-50 text-amber-800";
+    }
+}
+
 type DayDetailModal =
     | { kind: "assistant"; item: ScheduleAssistantReport }
     | { kind: "technical"; item: ScheduleTechnicalIssue }
+    | { kind: "live"; item: ScheduleLiveItem }
+    | { kind: "content"; item: ScheduleContentPlanItem }
+    | { kind: "upload"; item: ScheduleUploadItem }
     | null;
 
 function WeekView({
+    embedded = false,
     schedule,
     canEdit,
     focusSection,
     showTasks,
+    showLive,
+    showContent,
+    showUpload,
     showAssistant,
     showTechnical,
+    liveSchedules,
+    contentPlans,
+    uploadSchedules,
     assistantReports,
     technicalIssues,
     onOpenTask,
@@ -808,12 +1493,19 @@ function WeekView({
     onCreateForDay,
     onEdit,
 }: {
+    embedded?: boolean;
     schedule: SchedulePayload;
     canEdit: boolean;
     focusSection: FocusSection;
     showTasks: boolean;
+    showLive: boolean;
+    showContent: boolean;
+    showUpload: boolean;
     showAssistant: boolean;
     showTechnical: boolean;
+    liveSchedules: ScheduleLiveItem[];
+    contentPlans: ScheduleContentPlanItem[];
+    uploadSchedules: ScheduleUploadItem[];
     assistantReports: ScheduleAssistantReport[];
     technicalIssues: ScheduleTechnicalIssue[];
     onOpenTask: (id: number, messageId?: number | null) => void;
@@ -827,6 +1519,26 @@ function WeekView({
         [schedule.from],
     );
     const scrollRef = useRef<HTMLDivElement | null>(null);
+
+    const liveByDay = useMemo(() => {
+        const map = new Map<string, ScheduleLiveItem[]>();
+        for (const item of liveSchedules) {
+            const list = map.get(item.date_wib) ?? [];
+            list.push(item);
+            map.set(item.date_wib, list);
+        }
+        return map;
+    }, [liveSchedules]);
+
+    const uploadByDay = useMemo(() => {
+        const map = new Map<string, ScheduleUploadItem[]>();
+        for (const item of uploadSchedules) {
+            const list = map.get(item.date_wib) ?? [];
+            list.push(item);
+            map.set(item.date_wib, list);
+        }
+        return map;
+    }, [uploadSchedules]);
 
     const aiByDay = useMemo(() => {
         const map = new Map<string, ScheduleAssistantReport[]>();
@@ -858,18 +1570,28 @@ function WeekView({
         return map;
     }, [technicalIssues]);
 
-    // Di HP hari-hari tersusun ke bawah: langsung tampilkan hari ini.
+    // Di HP hari-hari tersusun ke bawah: langsung tampilkan hari ini (hanya pada mode fokus 7 hari).
     useEffect(() => {
+        if (embedded) return;
         const box = scrollRef.current;
         const today = box?.querySelector<HTMLElement>("[data-today='1']");
         if (box && today && window.innerWidth < 1280) {
             box.scrollTop = Math.max(0, today.offsetTop - 12);
         }
-    }, [schedule.from]);
+    }, [schedule.from, embedded]);
 
     const emptyLabel = (isPast: boolean): string => {
         if (focusSection === "tasks") {
             return isPast ? "Tidak ada tugas" : "Belum ada tugas";
+        }
+        if (focusSection === "live") {
+            return "Belum ada jadwal LIVE";
+        }
+        if (focusSection === "content") {
+            return "Belum ada jadwal konten";
+        }
+        if (focusSection === "upload") {
+            return "Belum ada upload terjadwal";
         }
         if (focusSection === "assistant") {
             return "Tidak ada laporan Asisten Junso";
@@ -883,7 +1605,11 @@ function WeekView({
     return (
         <div
             ref={scrollRef}
-            className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-surface-muted/30 p-3 sm:p-4"
+            className={
+                embedded
+                    ? "p-3"
+                    : "relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-surface-muted/30 p-3 sm:p-4"
+            }
         >
             <div className="grid flex-1 grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-7">
                 {days.map((day) => {
@@ -893,30 +1619,53 @@ function WeekView({
                                   it.start_date <= day && it.end_date >= day,
                           )
                         : [];
+                    const dayLives = showLive ? (liveByDay.get(day) ?? []) : [];
+                    const dayContents = showContent
+                        ? contentPlans.filter(
+                              (cp) =>
+                                  cp.start_date <= day && cp.end_date >= day,
+                          )
+                        : [];
+                    const dayUploads = showUpload
+                        ? (uploadByDay.get(day) ?? [])
+                        : [];
                     const dayAi = showAssistant ? (aiByDay.get(day) ?? []) : [];
                     const dayTech = showTechnical
                         ? (techByDay.get(day) ?? [])
                         : [];
                     const totalEntries =
-                        dayTasks.length + dayAi.length + dayTech.length;
+                        dayTasks.length +
+                        dayLives.length +
+                        dayContents.length +
+                        dayUploads.length +
+                        dayAi.length +
+                        dayTech.length;
                     const isToday = day === schedule.today;
                     const isPast = day < schedule.today;
                     const doneCount = dayTasks.filter((it) =>
                         isDone(it.status),
                     ).length;
-                    const headerCountText =
+                    const onlyTasks =
                         dayTasks.length > 0 &&
+                        dayLives.length === 0 &&
+                        dayContents.length === 0 &&
+                        dayUploads.length === 0 &&
                         dayAi.length === 0 &&
-                        dayTech.length === 0
-                            ? `${doneCount}/${dayTasks.length}`
-                            : `${totalEntries}`;
-                    const headerTitle = `${dayTasks.length} tugas · ${dayAi.length} laporan Asisten Junso · ${dayTech.length} masalah teknis`;
+                        dayTech.length === 0;
+                    const headerCountText = onlyTasks
+                        ? `${doneCount}/${dayTasks.length}`
+                        : `${totalEntries}`;
+                    const headerTitle = `${dayTasks.length} tugas · ${dayLives.length} LIVE · ${dayContents.length} konten · ${dayUploads.length} upload · ${dayAi.length} Asisten Junso · ${dayTech.length} masalah teknis`;
 
                     return (
                         <section
                             key={day}
                             data-today={isToday ? "1" : undefined}
-                            className={`flex min-h-[200px] flex-col overflow-hidden rounded-xl border bg-surface shadow-2xs xl:min-h-[460px] xl:max-h-[680px] ${
+                            className={`flex flex-col overflow-hidden rounded-xl border bg-surface shadow-2xs ${
+                                embedded
+                                    ? "min-h-[190px] xl:min-h-[300px] xl:max-h-[440px]"
+                                    : "min-h-[200px] xl:min-h-[460px] xl:max-h-[680px]"
+                            } ${
                                 isToday
                                     ? "border-navy shadow-[0_0_0_1px_var(--color-navy)]"
                                     : "border-border-subtle"
@@ -1096,7 +1845,136 @@ function WeekView({
                                             );
                                         })}
 
-                                        {/* 2. Laporan Grup Asisten Junso pada hari ini */}
+                                        {/* 2. Jadwal LIVE Host pada hari ini */}
+                                        {dayLives.map((lv) => (
+                                            <li key={`live-${lv.id}`}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        onOpenDetail({
+                                                            kind: "live",
+                                                            item: lv,
+                                                        })
+                                                    }
+                                                    className="group block w-full rounded-lg border border-rose-200/85 border-l-[3px] border-l-rose-600 bg-rose-50/40 px-2.5 py-2 text-left transition-all hover:border-rose-400 hover:bg-rose-50/80 hover:shadow-2xs"
+                                                >
+                                                    <div className="flex items-center justify-between gap-1.5">
+                                                        <span className="inline-flex max-w-[68%] items-center gap-1 truncate rounded-md border border-rose-200 bg-white/85 px-1.5 py-px text-[10px] font-semibold text-rose-700">
+                                                            <Radio className="h-2.5 w-2.5 shrink-0" />
+                                                            <span className="truncate">
+                                                                {lv.lane_label}
+                                                            </span>
+                                                        </span>
+                                                        <span className="shrink-0 text-[10px] font-semibold text-rose-700 tabular-nums">
+                                                            {lv.start_time}
+                                                        </span>
+                                                    </div>
+                                                    <p className="mt-1 line-clamp-2 text-[11.5px] font-semibold leading-snug text-text-primary group-hover:text-rose-800">
+                                                        {lv.host_name}
+                                                    </p>
+                                                    <p className="mt-0.5 truncate text-[10px] text-text-secondary">
+                                                        {lv.time_label}
+                                                        {lv.location
+                                                            ? ` · ${lv.location}`
+                                                            : ""}
+                                                    </p>
+                                                </button>
+                                            </li>
+                                        ))}
+
+                                        {/* 3. Jadwal Konten (Content Planner) pada hari ini */}
+                                        {dayContents.map((cp) => (
+                                            <li key={`cp-${cp.id}`}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        onOpenDetail({
+                                                            kind: "content",
+                                                            item: cp,
+                                                        })
+                                                    }
+                                                    className="group block w-full rounded-lg border border-violet-200/85 border-l-[3px] border-l-violet-600 bg-violet-50/35 px-2.5 py-2 text-left transition-all hover:border-violet-400 hover:bg-violet-50/80 hover:shadow-2xs"
+                                                >
+                                                    <div className="flex items-center justify-between gap-1.5">
+                                                        <span className="inline-flex max-w-[66%] items-center gap-1 truncate rounded-md border border-violet-200 bg-white/85 px-1.5 py-px text-[10px] font-semibold text-violet-800">
+                                                            <Clapperboard className="h-2.5 w-2.5 shrink-0" />
+                                                            <span className="truncate">
+                                                                Konten
+                                                            </span>
+                                                        </span>
+                                                        {cp.approval_status && (
+                                                            <span
+                                                                className={`shrink-0 rounded px-1 py-px text-[9.5px] font-semibold ${
+                                                                    cp.approval_status ===
+                                                                    "APPROVED"
+                                                                        ? "bg-emerald-100 text-emerald-800"
+                                                                        : "bg-amber-100 text-amber-800"
+                                                                }`}
+                                                            >
+                                                                {cp.approval_status ===
+                                                                "APPROVED"
+                                                                    ? "OK"
+                                                                    : "Revisi"}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <p className="mt-1 line-clamp-2 text-[11.5px] font-semibold leading-snug text-text-primary group-hover:text-violet-900">
+                                                        {cp.title}
+                                                    </p>
+                                                    <p className="mt-0.5 truncate text-[10px] text-text-secondary">
+                                                        {cp.creator_name}
+                                                        {cp.platforms.length > 0
+                                                            ? ` · ${cp.platforms.slice(0, 2).join(", ")}`
+                                                            : ""}
+                                                    </p>
+                                                </button>
+                                            </li>
+                                        ))}
+
+                                        {/* 4. Upload Konten Terjadwal Meta dan TikTok */}
+                                        {dayUploads.map((up) => (
+                                            <li key={`up-${up.id}`}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        onOpenDetail({
+                                                            kind: "upload",
+                                                            item: up,
+                                                        })
+                                                    }
+                                                    className={`group block w-full rounded-lg border border-l-[3px] px-2.5 py-2 text-left transition-all hover:shadow-2xs ${uploadPlatformAccent(up.platform)}`}
+                                                >
+                                                    <div className="flex items-center justify-between gap-1.5">
+                                                        <span
+                                                            className={`inline-flex max-w-[68%] items-center gap-1 truncate rounded-md border px-1.5 py-px text-[10px] font-semibold ${uploadPlatformBadge(up.platform)}`}
+                                                        >
+                                                            <UploadCloud className="h-2.5 w-2.5 shrink-0" />
+                                                            <span className="truncate">
+                                                                {up.platform_label}
+                                                            </span>
+                                                        </span>
+                                                        <span className="shrink-0 text-[10px] font-semibold text-text-muted tabular-nums">
+                                                            {up.time_wib}
+                                                        </span>
+                                                    </div>
+                                                    <p className="mt-1 line-clamp-2 text-[11.5px] font-semibold leading-snug text-text-primary group-hover:text-navy">
+                                                        {up.title}
+                                                    </p>
+                                                    <div className="mt-1 flex items-center justify-between gap-1">
+                                                        <span className="truncate text-[10px] text-text-muted">
+                                                            {up.format_label}
+                                                        </span>
+                                                        <span
+                                                            className={`shrink-0 rounded border px-1 py-px text-[9.5px] font-semibold ${uploadStatusBadge(up.status)}`}
+                                                        >
+                                                            {up.status_label}
+                                                        </span>
+                                                    </div>
+                                                </button>
+                                            </li>
+                                        ))}
+
+                                        {/* 5. Laporan Grup Asisten Junso pada hari ini */}
                                         {dayAi.map((rep) => {
                                             const excerpt =
                                                 assistantExcerpt(rep);
@@ -1261,12 +2139,19 @@ const TIMELINE_AI_LANES: Array<{
 ];
 
 function TimelineView({
+    embedded = false,
     schedule,
     canEdit,
     focusSection,
     showTasks,
+    showLive,
+    showContent,
+    showUpload,
     showAssistant,
     showTechnical,
+    liveSchedules,
+    contentPlans,
+    uploadSchedules,
     assistantReports,
     technicalIssues,
     onOpenTask,
@@ -1274,12 +2159,19 @@ function TimelineView({
     onCreate,
     onEdit,
 }: {
+    embedded?: boolean;
     schedule: SchedulePayload;
     canEdit: boolean;
     focusSection: FocusSection;
     showTasks: boolean;
+    showLive: boolean;
+    showContent: boolean;
+    showUpload: boolean;
     showAssistant: boolean;
     showTechnical: boolean;
+    liveSchedules: ScheduleLiveItem[];
+    contentPlans: ScheduleContentPlanItem[];
+    uploadSchedules: ScheduleUploadItem[];
     assistantReports: ScheduleAssistantReport[];
     technicalIssues: ScheduleTechnicalIssue[];
     onOpenTask: (id: number, messageId?: number | null) => void;
@@ -1321,6 +2213,100 @@ function TimelineView({
         );
     }, [schedule.items, showTasks]);
 
+    const visibleLiveLanes = useMemo(() => {
+        if (!showLive || liveSchedules.length === 0) return [];
+        const map = new Map<
+            string,
+            {
+                key: string;
+                label: string;
+                byDay: Map<string, ScheduleLiveItem[]>;
+                count: number;
+            }
+        >();
+        for (const lv of liveSchedules) {
+            const key = lv.lane_label || "Jadwal LIVE";
+            const lane = map.get(key) ?? {
+                key,
+                label: key,
+                byDay: new Map<string, ScheduleLiveItem[]>(),
+                count: 0,
+            };
+            const list = lane.byDay.get(lv.date_wib) ?? [];
+            list.push(lv);
+            lane.byDay.set(lv.date_wib, list);
+            lane.count += 1;
+            map.set(key, lane);
+        }
+        return Array.from(map.values());
+    }, [liveSchedules, showLive]);
+
+    const visibleContentPlans = useMemo(() => {
+        if (!showContent) return [];
+        return contentPlans;
+    }, [contentPlans, showContent]);
+
+    const visibleUploadLanes = useMemo(() => {
+        if (!showUpload || uploadSchedules.length === 0) return [];
+        const order = ["instagram", "facebook", "threads", "tiktok"];
+        const labels: Record<string, string> = {
+            instagram: "Instagram",
+            facebook: "Facebook",
+            threads: "Threads",
+            tiktok: "TikTok",
+        };
+        const dots: Record<string, string> = {
+            instagram: "bg-fuchsia-600",
+            facebook: "bg-blue-600",
+            threads: "bg-slate-800",
+            tiktok: "bg-emerald-600",
+        };
+        const pills: Record<string, string> = {
+            instagram:
+                "border-fuchsia-200 bg-fuchsia-50/90 text-fuchsia-900 hover:border-fuchsia-400 hover:bg-fuchsia-100/80",
+            facebook:
+                "border-blue-200 bg-blue-50/90 text-blue-900 hover:border-blue-400 hover:bg-blue-100/80",
+            threads:
+                "border-slate-300 bg-slate-100/90 text-slate-900 hover:border-slate-500 hover:bg-slate-200/80",
+            tiktok: "border-emerald-200 bg-emerald-50/90 text-emerald-900 hover:border-emerald-400 hover:bg-emerald-100/80",
+        };
+
+        const map = new Map<
+            string,
+            {
+                key: string;
+                label: string;
+                dotCls: string;
+                pillCls: string;
+                byDay: Map<string, ScheduleUploadItem[]>;
+                count: number;
+            }
+        >();
+        for (const up of uploadSchedules) {
+            const key = up.platform.toLowerCase();
+            const lane = map.get(key) ?? {
+                key,
+                label: labels[key] ?? up.platform_label,
+                dotCls: dots[key] ?? "bg-navy",
+                pillCls:
+                    pills[key] ??
+                    "border-indigo-200 bg-indigo-50/90 text-navy hover:border-navy/45",
+                byDay: new Map<string, ScheduleUploadItem[]>(),
+                count: 0,
+            };
+            const list = lane.byDay.get(up.date_wib) ?? [];
+            list.push(up);
+            lane.byDay.set(up.date_wib, list);
+            lane.count += 1;
+            map.set(key, lane);
+        }
+        return Array.from(map.values()).sort((a, b) => {
+            const ia = order.indexOf(a.key);
+            const ib = order.indexOf(b.key);
+            return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+        });
+    }, [uploadSchedules, showUpload]);
+
     const visibleAiLanes = useMemo(() => {
         if (!showAssistant || assistantReports.length === 0) return [];
         const sorted = [...assistantReports].sort((a, b) =>
@@ -1360,7 +2346,12 @@ function TimelineView({
 
     const visibleTechCount = showTechnical ? technicalIssues.length : 0;
     const hasAnything =
-        groups.length > 0 || visibleAiLanes.length > 0 || visibleTechCount > 0;
+        groups.length > 0 ||
+        visibleLiveLanes.length > 0 ||
+        visibleContentPlans.length > 0 ||
+        visibleUploadLanes.length > 0 ||
+        visibleAiLanes.length > 0 ||
+        visibleTechCount > 0;
 
     const gridCols = `${nameWidth}px repeat(${schedule.span}, minmax(${dayWidth}px, 1fr))`;
     const minTotalWidth = nameWidth + dayWidth * schedule.span;
@@ -1371,11 +2362,17 @@ function TimelineView({
             <div className="flex flex-1 flex-col items-center justify-center bg-surface-muted/20 p-10 text-center">
                 <CalendarClock className="mb-2.5 h-8 w-8 text-text-muted/55" />
                 <p className="text-sm font-semibold text-text-primary">
-                    {focusSection === "assistant"
-                        ? "Belum ada laporan Asisten Junso di rentang ini"
-                        : focusSection === "technical"
-                          ? "Tidak ada laporan masalah teknis di rentang ini"
-                          : "Belum ada jadwal atau laporan di rentang ini"}
+                    {focusSection === "live"
+                        ? "Belum ada jadwal LIVE di rentang ini"
+                        : focusSection === "content"
+                          ? "Belum ada jadwal konten di rentang ini"
+                          : focusSection === "upload"
+                            ? "Belum ada upload Meta atau TikTok di rentang ini"
+                            : focusSection === "assistant"
+                              ? "Belum ada laporan Asisten Junso di rentang ini"
+                              : focusSection === "technical"
+                                ? "Tidak ada laporan masalah teknis di rentang ini"
+                                : "Belum ada jadwal atau laporan di rentang ini"}
                 </p>
                 <p className="mt-1 max-w-md text-xs text-text-muted">
                     {focusSection === "technical"
@@ -1384,22 +2381,30 @@ function TimelineView({
                           ? "Klik Input Jadwal untuk menambahkan tugas dengan tanggal dan jam kerja, atau geser rentang minggu."
                           : "Coba geser rentang waktu untuk melihat jadwal dan laporan pada periode lain."}
                 </p>
-                {canEdit && focusSection !== "technical" && (
-                    <button
-                        type="button"
-                        onClick={onCreate}
-                        className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-3.5 text-xs font-semibold text-white hover:bg-navy-hover"
-                    >
-                        <Plus className="h-3.5 w-3.5" />
-                        Input Jadwal Pertama
-                    </button>
-                )}
+                {canEdit &&
+                    focusSection !== "technical" &&
+                    focusSection !== "assistant" && (
+                        <button
+                            type="button"
+                            onClick={onCreate}
+                            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-3.5 text-xs font-semibold text-white hover:bg-navy-hover"
+                        >
+                            <Plus className="h-3.5 w-3.5" />
+                            Input Jadwal Pertama
+                        </button>
+                    )}
             </div>
         );
     }
 
     return (
-        <div className="relative min-h-0 flex-1 overflow-auto bg-surface">
+        <div
+            className={
+                embedded
+                    ? "relative overflow-x-auto bg-surface"
+                    : "relative min-h-0 flex-1 overflow-auto bg-surface"
+            }
+        >
             <div
                 style={{ minWidth: minTotalWidth }}
                 className="relative w-full"
@@ -1450,6 +2455,301 @@ function TimelineView({
                         );
                     })}
                 </div>
+
+                {/* 0A. Lini Masa Jadwal LIVE */}
+                {visibleLiveLanes.length > 0 && (
+                    <div>
+                        <div className="flex items-center justify-between border-b border-border-subtle bg-rose-50/55 px-3 py-2">
+                            <div className="sticky left-3 flex items-center gap-2">
+                                <Radio className="h-4 w-4 text-rose-600" />
+                                <span className="text-xs font-semibold text-rose-900">
+                                    Jadwal LIVE Host
+                                </span>
+                                <span className="rounded-full bg-white px-2 py-px text-[10.5px] font-semibold text-rose-700 tabular-nums ring-1 ring-rose-200">
+                                    {liveSchedules.length}
+                                </span>
+                            </div>
+                        </div>
+
+                        {visibleLiveLanes.map((lane) => (
+                            <div
+                                key={lane.key}
+                                style={{ gridTemplateColumns: gridCols }}
+                                className="grid border-b border-border-subtle/70"
+                            >
+                                <div className="sticky left-0 z-10 flex items-center gap-2 border-r border-border-subtle bg-surface px-3 py-2">
+                                    <span className="h-2 w-2 shrink-0 rounded-full bg-rose-500" />
+                                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-text-primary">
+                                        {lane.label}
+                                    </span>
+                                    <span className="shrink-0 rounded-full bg-surface-muted px-1.5 py-px text-[10px] font-semibold text-text-muted tabular-nums">
+                                        {lane.count}
+                                    </span>
+                                </div>
+
+                                {days.map((d) => {
+                                    const dow = dayOfWeek(d);
+                                    const weekend = dow === 0 || dow === 6;
+                                    const isToday = d === schedule.today;
+                                    const list = lane.byDay.get(d) ?? [];
+
+                                    return (
+                                        <div
+                                            key={d}
+                                            className={`flex min-h-[46px] flex-col justify-center gap-1 border-r border-border-subtle/50 p-1 ${
+                                                isToday
+                                                    ? "bg-navy/[0.035]"
+                                                    : weekend
+                                                      ? "bg-surface-muted/35"
+                                                      : ""
+                                            }`}
+                                        >
+                                            {list.map((lv) => (
+                                                <button
+                                                    key={lv.id}
+                                                    type="button"
+                                                    onClick={() =>
+                                                        onOpenDetail({
+                                                            kind: "live",
+                                                            item: lv,
+                                                        })
+                                                    }
+                                                    title={`${lv.time_label} · ${lv.host_name}`}
+                                                    className="w-full rounded-md border border-rose-200 bg-rose-50/90 px-1.5 py-1 text-left text-rose-900 transition-all hover:border-rose-400 hover:bg-rose-100/80 hover:shadow-2xs"
+                                                >
+                                                    <div className="flex items-center justify-between gap-1">
+                                                        <span className="truncate text-[10px] font-semibold tabular-nums">
+                                                            {lv.start_time}
+                                                        </span>
+                                                        {!isDense && (
+                                                            <span className="truncate text-[9.5px] opacity-80">
+                                                                {lv.status_label}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {!isDense && (
+                                                        <p className="mt-0.5 truncate text-[10.5px] font-medium leading-tight">
+                                                            {lv.host_name}
+                                                        </p>
+                                                    )}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ))}
+                    </div>
+                )}
+
+                {/* 0B. Lini Masa Jadwal Konten (Content Planner) */}
+                {visibleContentPlans.length > 0 && (
+                    <div>
+                        <div className="flex items-center justify-between border-b border-border-subtle bg-violet-50/55 px-3 py-2">
+                            <div className="sticky left-3 flex items-center gap-2">
+                                <Clapperboard className="h-4 w-4 text-violet-700" />
+                                <span className="text-xs font-semibold text-violet-950">
+                                    Jadwal Konten (Content Planner)
+                                </span>
+                                <span className="rounded-full bg-white px-2 py-px text-[10.5px] font-semibold text-violet-800 tabular-nums ring-1 ring-violet-200">
+                                    {visibleContentPlans.length}
+                                </span>
+                            </div>
+                        </div>
+
+                        {visibleContentPlans.map((cp) => {
+                            const startIdx = Math.max(
+                                0,
+                                diffDays(schedule.from, cp.start_date),
+                            );
+                            const endIdx = Math.min(
+                                schedule.span - 1,
+                                diffDays(schedule.from, cp.end_date),
+                            );
+                            if (endIdx < 0 || startIdx > schedule.span - 1) {
+                                return null;
+                            }
+                            const clippedLeft =
+                                diffDays(schedule.from, cp.start_date) < 0;
+                            const clippedRight =
+                                diffDays(schedule.from, cp.end_date) >
+                                schedule.span - 1;
+                            const spanCols = Math.max(
+                                1,
+                                endIdx - startIdx + 1,
+                            );
+
+                            return (
+                                <div
+                                    key={`cp-row-${cp.id}`}
+                                    style={{ gridTemplateColumns: gridCols }}
+                                    className="relative grid min-h-[40px] items-center border-b border-border-subtle/60"
+                                >
+                                    {days.map((d, idx) => {
+                                        const dow = dayOfWeek(d);
+                                        const weekend =
+                                            dow === 0 || dow === 6;
+                                        const isToday = d === schedule.today;
+                                        return (
+                                            <div
+                                                key={d}
+                                                style={{
+                                                    gridRow: 1,
+                                                    gridColumn: idx + 2,
+                                                }}
+                                                className={`h-full border-r border-border-subtle/45 ${
+                                                    isToday
+                                                        ? "bg-navy/[0.035]"
+                                                        : weekend
+                                                          ? "bg-surface-muted/35"
+                                                          : ""
+                                                }`}
+                                            />
+                                        );
+                                    })}
+
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            onOpenDetail({
+                                                kind: "content",
+                                                item: cp,
+                                            })
+                                        }
+                                        style={{ gridRow: 1, gridColumn: 1 }}
+                                        className="sticky left-0 z-10 flex h-full items-center gap-1.5 border-r border-border-subtle bg-surface px-3 text-left hover:bg-surface-muted/60"
+                                    >
+                                        <span className="h-2 w-2 shrink-0 rounded-full bg-violet-600" />
+                                        <span className="truncate text-xs text-text-primary">
+                                            {cp.title}
+                                        </span>
+                                    </button>
+
+                                    <div
+                                        style={{
+                                            gridRow: 1,
+                                            gridColumn: `${startIdx + 2} / span ${spanCols}`,
+                                        }}
+                                        className="z-[5] flex items-center px-1 py-1"
+                                    >
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                onOpenDetail({
+                                                    kind: "content",
+                                                    item: cp,
+                                                })
+                                            }
+                                            title={`${cp.title} · ${cp.creator_name} · ${cp.status}`}
+                                            className={`flex h-7 min-w-0 flex-1 items-center gap-1.5 overflow-hidden border border-violet-300 bg-violet-100/90 px-2 text-left text-[11px] font-semibold text-violet-950 shadow-2xs transition-shadow hover:shadow-md ${
+                                                clippedLeft
+                                                    ? "rounded-l-none border-l-0"
+                                                    : "rounded-l-md"
+                                            } ${clippedRight ? "rounded-r-none border-r-0" : "rounded-r-md"}`}
+                                        >
+                                            <span className="truncate">
+                                                {cp.title}
+                                            </span>
+                                            {!isDense && (
+                                                <span className="ml-auto hidden shrink-0 text-[10px] font-medium opacity-80 sm:inline">
+                                                    {cp.creator_name}
+                                                </span>
+                                            )}
+                                        </button>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+
+                {/* 0C. Lini Masa Upload Konten Meta dan TikTok */}
+                {visibleUploadLanes.length > 0 && (
+                    <div>
+                        <div className="flex items-center justify-between border-b border-border-subtle bg-emerald-50/55 px-3 py-2">
+                            <div className="sticky left-3 flex items-center gap-2">
+                                <UploadCloud className="h-4 w-4 text-emerald-700" />
+                                <span className="text-xs font-semibold text-emerald-950">
+                                    Upload Konten Meta dan TikTok
+                                </span>
+                                <span className="rounded-full bg-white px-2 py-px text-[10.5px] font-semibold text-emerald-800 tabular-nums ring-1 ring-emerald-200">
+                                    {uploadSchedules.length}
+                                </span>
+                            </div>
+                        </div>
+
+                        {visibleUploadLanes.map((lane) => (
+                            <div
+                                key={lane.key}
+                                style={{ gridTemplateColumns: gridCols }}
+                                className="grid border-b border-border-subtle/70"
+                            >
+                                <div className="sticky left-0 z-10 flex items-center gap-2 border-r border-border-subtle bg-surface px-3 py-2">
+                                    <span
+                                        className={`h-2 w-2 shrink-0 rounded-full ${lane.dotCls}`}
+                                    />
+                                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-text-primary">
+                                        {lane.label}
+                                    </span>
+                                    <span className="shrink-0 rounded-full bg-surface-muted px-1.5 py-px text-[10px] font-semibold text-text-muted tabular-nums">
+                                        {lane.count}
+                                    </span>
+                                </div>
+
+                                {days.map((d) => {
+                                    const dow = dayOfWeek(d);
+                                    const weekend = dow === 0 || dow === 6;
+                                    const isToday = d === schedule.today;
+                                    const list = lane.byDay.get(d) ?? [];
+
+                                    return (
+                                        <div
+                                            key={d}
+                                            className={`flex min-h-[46px] flex-col justify-center gap-1 border-r border-border-subtle/50 p-1 ${
+                                                isToday
+                                                    ? "bg-navy/[0.035]"
+                                                    : weekend
+                                                      ? "bg-surface-muted/35"
+                                                      : ""
+                                            }`}
+                                        >
+                                            {list.map((up) => (
+                                                <button
+                                                    key={up.id}
+                                                    type="button"
+                                                    onClick={() =>
+                                                        onOpenDetail({
+                                                            kind: "upload",
+                                                            item: up,
+                                                        })
+                                                    }
+                                                    title={`${up.time_wib} WIB · ${up.platform_label} (${up.format_label}) · ${up.title}`}
+                                                    className={`w-full rounded-md border px-1.5 py-1 text-left transition-all hover:shadow-2xs ${lane.pillCls}`}
+                                                >
+                                                    <div className="flex items-center justify-between gap-1">
+                                                        <span className="truncate text-[10px] font-semibold tabular-nums">
+                                                            {up.time_wib}
+                                                        </span>
+                                                        {!isDense && (
+                                                            <span className="truncate text-[9.5px] opacity-80">
+                                                                {up.status_label}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {!isDense && (
+                                                        <p className="mt-0.5 truncate text-[10.5px] font-medium leading-tight">
+                                                            {up.title}
+                                                        </p>
+                                                    )}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ))}
+                    </div>
+                )}
 
                 {/* 1. Lini Masa Laporan Asisten Junso */}
                 {visibleAiLanes.length > 0 && (

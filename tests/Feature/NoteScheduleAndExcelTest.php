@@ -6,8 +6,14 @@ use App\Enums\Permission;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Enums\UserRole;
+use App\Models\ContentPlannerItem;
 use App\Models\DailyTask;
 use App\Models\DailyTaskMessage;
+use App\Models\LiveCrew;
+use App\Models\LiveHostSlot;
+use App\Models\LiveSchedule;
+use App\Models\SocialBroadcast;
+use App\Models\SocialPost;
 use App\Models\User;
 use App\Services\VideoLinkService;
 use App\Support\SpreadsheetReader;
@@ -330,5 +336,113 @@ class NoteScheduleAndExcelTest extends TestCase
         $this->assertSame('Briefing Live Sore', $created->title);
         $this->assertSame('13:00', $created->start_time);
         $this->assertSame('16:00', $created->due_time);
+    }
+
+    public function test_unified_weekly_and_timeline_payload_includes_live_content_and_meta_tiktok_uploads(): void
+    {
+        $monday = now('Asia/Jakarta')->startOfWeek();
+        $mondayIso = $monday->toDateString();
+        $tuesdayIso = $monday->copy()->addDay()->toDateString();
+        $wednesdayIso = $monday->copy()->addDays(2)->toDateString();
+
+        // 1. Jadwal LIVE (Host Slot aktif + slot istirahat yang harus diabaikan + LiveSchedule)
+        $crew = LiveCrew::query()->create([
+            'name' => 'Tasya',
+            'role' => LiveCrew::ROLE_HOST,
+            'is_active' => true,
+        ]);
+        LiveHostSlot::query()->create([
+            'slot_date' => $mondayIso,
+            'start_hour' => 19,
+            'end_hour' => 22,
+            'lane' => 'tiktok',
+            'live_crew_id' => $crew->id,
+            'location' => 'Studio 1',
+            'created_by' => $this->owner->id,
+        ]);
+        LiveHostSlot::query()->create([
+            'slot_date' => $mondayIso,
+            'start_hour' => 12,
+            'end_hour' => 13,
+            'lane' => 'break',
+            'live_crew_id' => $crew->id,
+            'created_by' => $this->owner->id,
+        ]);
+        LiveSchedule::query()->create([
+            'created_by' => $this->owner->id,
+            'platform' => 'shopee',
+            'host_name' => 'Nadia',
+            'title' => 'Flash Sale Siang JUNSO',
+            'scheduled_at' => $monday->copy()->setTime(14, 0)->utc(),
+            'planned_minutes' => 90,
+            'status' => 'scheduled',
+        ]);
+
+        // 2. Jadwal Konten (Content Planner multi-hari dari work_date ke post_date)
+        $plannerItem = ContentPlannerItem::query()->create([
+            'title' => 'Reels Toner Jerawat Pria',
+            'creator_name' => 'RESTI',
+            'work_date' => $mondayIso,
+            'post_date' => $wednesdayIso,
+            'post_time' => '18:30',
+            'platforms' => ['INSTAGRAM', 'TIKTOK'],
+            'content_type' => 'REEL',
+            'status' => 'SCHEDULED',
+            'approval_status' => 'APPROVED',
+            'hook' => 'Muka berminyak baru 1 jam keluar rumah?',
+            'created_by' => $this->owner->id,
+        ]);
+
+        // 3. Upload Konten Terjadwal Meta (Instagram) dan TikTok (SocialPost + SocialBroadcast)
+        SocialPost::query()->create([
+            'content_planner_item_id' => $plannerItem->id,
+            'platform' => SocialPost::INSTAGRAM,
+            'scheduled_at' => $monday->copy()->addDay()->setTime(19, 0)->utc(),
+            'caption' => 'Reels baru JUNSO!',
+            'status' => SocialPost::SCHEDULED,
+            'created_by' => $this->owner->id,
+        ]);
+        SocialBroadcast::query()->create([
+            'kind' => SocialBroadcast::KIND_CONTENT,
+            'format' => SocialBroadcast::DRAF,
+            'platform' => SocialPost::TIKTOK,
+            'title' => 'Draf TikTok Face Wash',
+            'caption' => 'Cek keranjang kuning',
+            'scheduled_at' => $monday->copy()->addDay()->setTime(11, 30)->utc(),
+            'status' => SocialBroadcast::PUBLISHED,
+            'post_url' => 'https://www.tiktok.com/@junso/video/999',
+            'created_by' => $this->owner->id,
+        ]);
+        SocialBroadcast::query()->create([
+            'kind' => SocialBroadcast::KIND_CONTENT,
+            'format' => SocialBroadcast::STORY,
+            'platform' => SocialPost::FACEBOOK,
+            'title' => 'Story Dibatalkan',
+            'scheduled_at' => $monday->copy()->addDay()->setTime(10, 0)->utc(),
+            'status' => SocialBroadcast::CANCELLED,
+            'created_by' => $this->owner->id,
+        ]);
+
+        // Mode week (gabung) mendukung span 14 hari agar bagian Timeline bisa 2 minggu sekaligus.
+        $this->actingAs($this->staff)->get("/tasks?mode=week&from={$mondayIso}&span=14")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.mode', 'week')
+                ->where('schedule.span', 14)
+                ->has('schedule.live_schedules', 2)
+                ->where('schedule.live_schedules.0.host_name', 'Nadia')
+                ->where('schedule.live_schedules.0.start_time', '14:00')
+                ->where('schedule.live_schedules.1.host_name', 'Tasya')
+                ->where('schedule.live_schedules.1.start_time', '19:00')
+                ->has('schedule.content_plans', 1)
+                ->where('schedule.content_plans.0.title', 'Reels Toner Jerawat Pria')
+                ->where('schedule.content_plans.0.start_date', $mondayIso)
+                ->where('schedule.content_plans.0.end_date', $wednesdayIso)
+                ->has('schedule.upload_schedules', 2)
+                ->where('schedule.upload_schedules.0.platform', 'tiktok')
+                ->where('schedule.upload_schedules.0.date_wib', $tuesdayIso)
+                ->where('schedule.upload_schedules.0.time_wib', '11:30')
+                ->where('schedule.upload_schedules.1.platform', 'instagram')
+                ->where('schedule.upload_schedules.1.time_wib', '19:00'));
     }
 }

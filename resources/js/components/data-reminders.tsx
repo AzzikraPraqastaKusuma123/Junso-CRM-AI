@@ -1,5 +1,5 @@
 import { Link } from "@inertiajs/react";
-import { ArrowRight, ClipboardList, X } from "lucide-react";
+import { ArrowRight, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 type Reminder = { key: string; title: string; detail: string; pic: string; href: string; action: string };
@@ -43,30 +43,26 @@ export function DataReminders() {
     };
 
     return (
-        <section className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3 shadow-xs sm:p-4" aria-label="Pengingat isi data">
-            <div className="flex items-start justify-between gap-2">
-                <div className="flex items-start gap-2">
-                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800">
-                        <ClipboardList className="h-4 w-4" />
-                    </span>
-                    <div>
-                        <h2 className="text-sm font-semibold text-amber-950">Data yang belum diisi</h2>
-                        <p className="text-xs text-amber-900/80">Fiturnya sudah siap, tapi datanya masih kosong. Isi supaya laporan dan peringatan bisa jalan.</p>
-                    </div>
+        <section className="rounded-xl border border-border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]" aria-label="Pengingat isi data">
+            <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+                    <h2 className="text-[13px] font-semibold text-text-primary">Kelengkapan data</h2>
+                    <span className="text-xs text-text-muted">· {items.length} bagian belum terisi</span>
                 </div>
-                <button type="button" onClick={close} className="rounded-lg p-1 text-amber-900/70 hover:bg-amber-100" aria-label="Sembunyikan sampai besok" title="Sembunyikan sampai besok">
+                <button type="button" onClick={close} className="rounded-md p-1 text-text-muted hover:bg-surface-muted hover:text-text-primary" aria-label="Sembunyikan sampai besok" title="Sembunyikan sampai besok">
                     <X className="h-4 w-4" />
                 </button>
             </div>
             <ul className="mt-3 grid gap-2 md:grid-cols-2">
                 {items.map((r) => (
-                    <li key={r.key} className="flex flex-col rounded-xl border border-amber-200/80 bg-white p-3">
-                        <p className="text-[13px] font-semibold text-text-primary">{r.title}</p>
-                        <p className="mt-0.5 flex-1 text-xs text-text-secondary">{r.detail}</p>
+                    <li key={r.key} className="flex flex-col rounded-lg border border-border-subtle bg-surface-muted/35 p-3">
+                        <p className="text-[12.5px] font-semibold text-text-primary">{r.title}</p>
+                        <p className="mt-0.5 flex-1 text-xs text-text-muted">{r.detail}</p>
                         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                             <span className="text-[11px] text-text-muted">PIC: {r.pic}</span>
-                            <Link href={r.href} className="inline-flex items-center gap-1 text-xs font-semibold text-navy hover:underline">
-                                {r.action} <ArrowRight className="h-3.5 w-3.5" />
+                            <Link href={r.href} className="inline-flex items-center gap-1 text-xs font-medium text-navy hover:underline">
+                                {r.action} <ArrowRight className="h-3 w-3" />
                             </Link>
                         </div>
                     </li>

@@ -1,15 +1,14 @@
 import { Head, Link, router, usePage } from "@inertiajs/react";
 import {
-    Activity,
     AlertTriangle,
     CheckCircle2,
     KeyRound,
     Radio,
     RefreshCw,
     Settings,
-    ShieldAlert,
     Users,
 } from "lucide-react";
+import { useState } from "react";
 import {
     PageHeader,
     RoleOnboardingChecklist,
@@ -18,6 +17,11 @@ import {
 import { formatDateTime, statusBadgeClass } from "@/lib/format";
 import type { AdminAlertsSummary, SharedProps } from "@/types";
 import { DailyBriefingCard } from "@/components/daily-briefing-card";
+import {
+    DashboardKpiStrip,
+    DashboardWorkspaceTabs,
+} from "@/components/dashboard-chrome";
+import type { WorkspaceTabItem } from "@/components/dashboard-chrome";
 import { LiveMonitorCard } from "@/components/live-monitor";
 import type { LiveMonitorData } from "@/components/live-monitor";
 import { TikTokAffiliateCard } from "@/components/tiktok-affiliate-card";
@@ -144,7 +148,6 @@ function humanEventLabel(event: string): string {
 
 export default function AdminDashboard() {
     const {
-        auth,
         channels,
         webOverview,
         systemAlerts,
@@ -158,29 +161,79 @@ export default function AdminDashboard() {
         systemConfig,
     } = usePage<AdminDashboardProps>().props;
 
-    const activeChannels = channels.filter((c) => c.is_active).length;
+    const [workspaceTab, setWorkspaceTab] = useState<
+        "system" | "live" | "tiktok" | "meta"
+    >("system");
+
+    const workspaceTabs: WorkspaceTabItem<
+        "system" | "live" | "tiktok" | "meta"
+    >[] = [
+        {
+            key: "system",
+            label: "Sistem dan Koneksi",
+            badge:
+                systemAlerts && systemAlerts.open_count > 0
+                    ? `${systemAlerts.open_count} alert`
+                    : null,
+        },
+        ...(liveMonitor
+            ? [
+                  {
+                      key: "live" as const,
+                      label: "LIVE dan Konten",
+                      statusDot:
+                          liveMonitor.now.length > 0
+                              ? ("live" as const)
+                              : undefined,
+                      badge: liveMonitor.now.length > 0 ? "LIVE" : null,
+                  },
+              ]
+            : []),
+        ...(tiktokAffiliate
+            ? [
+                  {
+                      key: "tiktok" as const,
+                      label: "TikTok Shop",
+                      statusDot: tiktokAffiliate.connected
+                          ? ("connected" as const)
+                          : undefined,
+                  },
+              ]
+            : []),
+        ...(metaSuite
+            ? [
+                  {
+                      key: "meta" as const,
+                      label: "Meta dan CAPI",
+                      statusDot: metaSuite.connected
+                          ? ("connected" as const)
+                          : undefined,
+                  },
+              ]
+            : []),
+    ];
 
     return (
         <>
             <Head title="Beranda Administrator" />
 
-            <div className="space-y-3.5">
+            <div className="space-y-5">
                 <RoleOnboardingChecklist role="administrator" />
                 <PageHeader
                     title="Kontrol Sistem"
-                    description="Kesehatan API, token marketplace, kuota AI, dan keamanan akses tim."
+                    description="Kesehatan API, koneksi toko, token marketplace, dan keamanan akses tim."
                     actions={
                         <>
                             <Link
                                 href="/users"
-                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-navy px-3.5 text-[13px] font-medium text-white shadow-xs transition-all hover:bg-navy-hover"
+                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] transition-colors hover:bg-navy-hover"
                             >
                                 <Users className="h-3.5 w-3.5" />
                                 Akun Tim
                             </Link>
                             <Link
                                 href="/settings"
-                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary shadow-xs transition-all hover:border-navy/35 hover:bg-surface-muted/60"
+                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary transition-colors hover:border-navy/35 hover:bg-surface-muted/60"
                             >
                                 <Settings className="h-3.5 w-3.5" />
                                 Setelan API
@@ -189,228 +242,235 @@ export default function AdminDashboard() {
                     }
                 />
 
-                <DailyBriefingCard role="administrator" />
+                {/* 4 KPI Sistem dan Keamanan — Langsung di Atas */}
+                <DashboardKpiStrip
+                    ariaLabel="Ringkasan sistem dan keamanan"
+                    items={[
+                        {
+                            key: "users",
+                            label: "Akun aktif",
+                            value: `${securityStats.active_users}/${securityStats.total_users}`,
+                            hint: `${securityStats.admins} Admin · ${securityStats.owners} Owner · ${securityStats.karyawans} Staf`,
+                            href: "/users",
+                        },
+                        {
+                            key: "logins",
+                            label: "Login berhasil (24 jam)",
+                            value: securityStats.login_success_24h.toLocaleString(
+                                "id-ID",
+                            ),
+                            hint: `${securityStats.login_blocked_24h} gagal atau ditolak`,
+                            href: "/users",
+                            tone:
+                                securityStats.login_blocked_24h > 0
+                                    ? "danger"
+                                    : "default",
+                        },
+                        {
+                            key: "web",
+                            label: "Website junso.id",
+                            value: systemConfig.junso_web_configured
+                                ? "Terpasang"
+                                : "Belum Lengkap",
+                            hint:
+                                systemConfig.junso_web_url || "URL belum diisi",
+                            href: "/settings",
+                            tone: systemConfig.junso_web_configured
+                                ? "positive"
+                                : "warning",
+                        },
+                        {
+                            key: "sync",
+                            label: "Sinkron toko (24 jam)",
+                            value: `${systemConfig.sync_success_24h} sukses`,
+                            hint: `${systemConfig.sync_failed_24h} gagal dikirim`,
+                            href: "/sync-logs",
+                            tone:
+                                systemConfig.sync_failed_24h > 0
+                                    ? "danger"
+                                    : "positive",
+                        },
+                    ]}
+                />
 
+                {/* Bar Kesehatan API dan Alert */}
                 {systemAlerts && (
-                    <SectionCard
-                        title="Kesehatan API dan alert"
-                        action={
-                            <div className="flex items-center gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        router.post(
-                                            "/admin/alerts/check-health",
-                                            {},
-                                            { preserveScroll: true },
-                                        )
-                                    }
-                                    className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-primary hover:border-navy"
-                                >
-                                    <RefreshCw className="h-3 w-3" />
-                                    Cek Sekarang
-                                </button>
-                                <Link
-                                    href="/admin/alerts"
-                                    className="text-xs font-semibold text-navy hover:underline"
-                                >
-                                    Pusat Alert →
-                                </Link>
-                            </div>
-                        }
+                    <section
+                        aria-label="Kesehatan API dan alert"
+                        className="rounded-xl border border-border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
                     >
                         {systemAlerts.open_count === 0 ? (
-                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900">
-                                <span className="inline-flex items-center gap-2 font-semibold">
-                                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                                    Semua koneksi API, Webhook, dan Token aktif
-                                    dalam kondisi sehat (0 alert aktif).
-                                </span>
-                                <Link
-                                    href="/settings"
-                                    className="font-semibold text-emerald-800 hover:underline"
-                                >
-                                    Atur Notifikasi Telegram / Email →
-                                </Link>
+                            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+                                <div className="flex min-w-0 items-center gap-2.5 text-[13px]">
+                                    <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+                                    <span className="font-medium text-text-primary">
+                                        Semua koneksi API, webhook, dan token
+                                        aktif sehat
+                                    </span>
+                                    <span className="hidden text-xs text-text-muted sm:inline">
+                                        · 0 alert terbuka
+                                    </span>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            router.post(
+                                                "/admin/alerts/check-health",
+                                                {},
+                                                { preserveScroll: true },
+                                            )
+                                        }
+                                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-muted hover:text-text-primary"
+                                    >
+                                        <RefreshCw className="h-3.5 w-3.5" />
+                                        Cek Sekarang
+                                    </button>
+                                    <Link
+                                        href="/admin/alerts"
+                                        className="text-xs font-medium text-navy hover:underline"
+                                    >
+                                        Pusat Alert →
+                                    </Link>
+                                </div>
                             </div>
                         ) : (
-                            <div className="space-y-2">
-                                {systemAlerts.alerts.map((item) => (
-                                    <div
-                                        key={item.id}
-                                        className={`flex flex-wrap items-start justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
-                                            item.severity === "critical"
-                                                ? "border-rose-200 bg-rose-50/70 text-rose-950"
-                                                : "border-amber-200 bg-amber-50/70 text-amber-950"
-                                        }`}
-                                    >
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                                                <span className="font-semibold">
-                                                    {item.title}
-                                                </span>
-                                                <span className="rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-medium">
-                                                    {item.channel_name}
-                                                </span>
-                                                {item.occurrences > 1 && (
-                                                    <span className="text-[10px] font-semibold">
-                                                        ({item.occurrences}x)
+                            <div className="p-4 sm:p-5">
+                                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                        <span className="h-2 w-2 rounded-full bg-rose-500" />
+                                        <h2 className="text-[14px] font-semibold text-text-primary">
+                                            Perlu perhatian ({systemAlerts.open_count} alert API)
+                                        </h2>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                router.post(
+                                                    "/admin/alerts/check-health",
+                                                    {},
+                                                    { preserveScroll: true },
+                                                )
+                                            }
+                                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-text-primary hover:bg-surface-muted"
+                                        >
+                                            <RefreshCw className="h-3 w-3" />
+                                            Cek Ulang
+                                        </button>
+                                        <Link
+                                            href="/admin/alerts"
+                                            className="text-xs font-medium text-navy hover:underline"
+                                        >
+                                            Pusat Alert →
+                                        </Link>
+                                    </div>
+                                </div>
+                                <div className="space-y-2">
+                                    {systemAlerts.alerts.map((item) => (
+                                        <div
+                                            key={item.id}
+                                            className={`flex flex-wrap items-start justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-xs ${
+                                                item.severity === "critical"
+                                                    ? "border-rose-200 bg-rose-50/60 text-rose-950"
+                                                    : "border-amber-200 bg-amber-50/60 text-amber-950"
+                                            }`}
+                                        >
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                                                    <span className="font-semibold">
+                                                        {item.title}
                                                     </span>
+                                                    <span className="rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-medium">
+                                                        {item.channel_name}
+                                                    </span>
+                                                    {item.occurrences > 1 && (
+                                                        <span className="text-[10px] font-semibold">
+                                                            ({item.occurrences}x)
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p className="mt-0.5 text-[11px] opacity-90">
+                                                    {item.message}
+                                                </p>
+                                                {item.action_hint && (
+                                                    <p className="mt-1 text-[11px] font-medium">
+                                                        Saran: {item.action_hint}
+                                                    </p>
                                                 )}
                                             </div>
-                                            <p className="mt-0.5 text-[11px] opacity-90">
-                                                {item.message}
-                                            </p>
-                                            {item.action_hint && (
-                                                <p className="mt-1 text-[11px] font-medium">
-                                                    Saran: {item.action_hint}
-                                                </p>
-                                            )}
-                                        </div>
-                                        <div className="flex shrink-0 items-center gap-1.5">
-                                            {item.action_url && (
-                                                <Link
-                                                    href={item.action_url}
-                                                    className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-navy shadow-xs hover:bg-surface-muted"
+                                            <div className="flex shrink-0 items-center gap-1.5">
+                                                {item.action_url && (
+                                                    <Link
+                                                        href={item.action_url}
+                                                        className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-navy shadow-xs hover:bg-surface-muted"
+                                                    >
+                                                        Buka
+                                                    </Link>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        router.post(
+                                                            `/admin/alerts/${item.id}/resolve`,
+                                                            {},
+                                                            {
+                                                                preserveScroll: true,
+                                                            },
+                                                        )
+                                                    }
+                                                    className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
                                                 >
-                                                    Buka
-                                                </Link>
-                                            )}
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    router.post(
-                                                        `/admin/alerts/${item.id}/resolve`,
-                                                        {},
-                                                        {
-                                                            preserveScroll: true,
-                                                        },
-                                                    )
-                                                }
-                                                className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
-                                            >
-                                                Selesai
-                                            </button>
+                                                    Selesai
+                                                </button>
+                                            </div>
                                         </div>
-                                    </div>
-                                ))}
+                                    ))}
+                                </div>
                             </div>
                         )}
-                    </SectionCard>
+                    </section>
                 )}
 
-                {liveMonitor && <LiveMonitorCard initial={liveMonitor} />}
+                {/* Navigasi Ruang Kerja Beranda Admin */}
+                <DashboardWorkspaceTabs
+                    tabs={workspaceTabs}
+                    value={workspaceTab}
+                    onChange={setWorkspaceTab}
+                    ariaLabel="Ruang kerja Beranda Administrator"
+                />
 
-                {tiktokAffiliate && (
+                {workspaceTab === "live" && liveMonitor && (
+                    <LiveMonitorCard initial={liveMonitor} />
+                )}
+
+                {workspaceTab === "tiktok" && tiktokAffiliate && (
                     <TikTokAffiliateCard
                         data={tiktokAffiliate}
                         canManage={true}
                         showNotShortcut={false}
                         showChannelsShortcut={true}
+                        showAnalyticsShortcut={false}
+                        defaultExpanded={true}
                     />
                 )}
 
-                {metaSuite && (
+                {workspaceTab === "meta" && metaSuite && (
                     <MetaCommandCard
                         data={metaSuite}
                         canManageSettings={true}
                         canManageCapi={true}
                         canToggleCampaign={false}
+                        defaultExpanded={true}
                     />
                 )}
 
-                {/* 4 Ringkasan Sistem dan Keamanan */}
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-                    <Link
-                        href="/users"
-                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-slate-400 sm:p-4"
-                    >
-                        <div className="flex items-center justify-between gap-1 text-xs text-text-muted">
-                            <span className="truncate">Akun Terdaftar</span>
-                            <Users className="h-4 w-4 shrink-0 text-slate-700" />
-                        </div>
-                        <p className="tabular-nums mt-1.5 text-xl font-semibold text-text-primary sm:text-2xl">
-                            {securityStats.active_users}/
-                            {securityStats.total_users}
-                        </p>
-                        <p className="mt-1 text-[11px] text-text-muted">
-                            {securityStats.admins} Admin ·{" "}
-                            {securityStats.owners} Owner ·{" "}
-                            {securityStats.karyawans} Staf
-                        </p>
-                    </Link>
+                {workspaceTab === "system" && (
+                    <div className="space-y-5">
+                        <DailyBriefingCard role="administrator" />
 
-                    <Link
-                        href="/users"
-                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-slate-400 sm:p-4"
-                    >
-                        <div className="flex items-center justify-between gap-1 text-xs text-text-muted">
-                            <span className="truncate">
-                                Aktivitas Login (24j)
-                            </span>
-                            <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600" />
-                        </div>
-                        <p className="tabular-nums mt-1.5 text-xl font-semibold text-text-primary sm:text-2xl">
-                            {securityStats.login_success_24h} Sukses
-                        </p>
-                        <p
-                            className={`mt-1 text-[11px] tabular-nums ${
-                                securityStats.login_blocked_24h > 0
-                                    ? "font-medium text-rose-700"
-                                    : "text-text-muted"
-                            }`}
-                        >
-                            {securityStats.login_blocked_24h} gagal atau ditolak
-                        </p>
-                    </Link>
-
-                    <Link
-                        href="/settings"
-                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-slate-400 sm:p-4"
-                    >
-                        <div className="flex items-center justify-between gap-1 text-xs text-text-muted">
-                            <span className="truncate">
-                                Koneksi Website junso.id
-                            </span>
-                            <KeyRound className="h-4 w-4 shrink-0 text-emerald-600" />
-                        </div>
-                        <p className="mt-1.5 text-xl font-semibold text-text-primary sm:text-2xl">
-                            {systemConfig.junso_web_configured
-                                ? "Terpasang"
-                                : "Belum Lengkap"}
-                        </p>
-                        <p className="truncate text-[11px] text-text-muted">
-                            {systemConfig.junso_web_url || "URL belum diisi"}
-                        </p>
-                    </Link>
-
-                    <Link
-                        href="/sync-logs"
-                        className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-3.5 hover:border-slate-400 sm:p-4"
-                    >
-                        <div className="flex items-center justify-between gap-1 text-xs text-text-muted">
-                            <span className="truncate">
-                                Sinkronisasi Toko (24j)
-                            </span>
-                            <Activity className="h-4 w-4 shrink-0 text-navy" />
-                        </div>
-                        <p className="tabular-nums mt-1.5 text-xl font-semibold text-emerald-700 sm:text-2xl">
-                            {systemConfig.sync_success_24h} Berhasil
-                        </p>
-                        <p
-                            className={`mt-1 text-[11px] tabular-nums ${
-                                systemConfig.sync_failed_24h > 0
-                                    ? "font-medium text-rose-700"
-                                    : "text-text-muted"
-                            }`}
-                        >
-                            {systemConfig.sync_failed_24h} gagal dikirim
-                        </p>
-                    </Link>
-                </div>
-
-                {webOverview && (
+                        {webOverview && (
                     <SectionCard
                         title="Data Tersinkron Website junso.id"
                         subtitle={`Sumber Bridge: ${webOverview.source_url}${webOverview.last_synced_at ? ` · Terakhir ${formatDateTime(webOverview.last_synced_at)}` : ""}`}
@@ -754,6 +814,8 @@ export default function AdminDashboard() {
                         </div>
                     </SectionCard>
                 </div>
+                    </div>
+                )}
             </div>
         </>
     );

@@ -329,10 +329,14 @@ class MetaPlatformSuiteTest extends TestCase
             'name' => 'Bima Pratama',
             'platform' => 'instagram',
             'username' => '@bima_p',
+            'phone' => '0812-3456-7890',
             'notes' => 'Tanya toner jerawat',
         ])->assertOk()->assertJsonPath('ok', true);
 
-        $this->assertDatabaseHas('crm_customers', ['name' => 'Bima Pratama']);
+        $this->assertDatabaseHas('crm_customers', [
+            'name' => 'Bima Pratama',
+            'phone_normalized' => '6281234567890',
+        ]);
     }
 
     public function test_meta_ads_financial_isolation_campaign_rbac_and_capi_hashed_dedup(): void
@@ -351,7 +355,7 @@ class MetaPlatformSuiteTest extends TestCase
         $customer = CrmCustomer::query()->create([
             'name' => 'Andi Pembeli',
             'email' => 'Andi@Example.com',
-            'phone' => '081234567899',
+            'phone_normalized' => '6281234567899',
         ]);
         $order = OmnichannelOrder::query()->create([
             'channel_id' => $webChannel->id,

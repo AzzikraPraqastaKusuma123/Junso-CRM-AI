@@ -1,22 +1,22 @@
 import { Head, Link, router, usePage } from "@inertiajs/react";
 import {
     AlertTriangle,
-    ArrowDownRight,
-    ArrowUpRight,
-    Banknote,
-    CheckCircle2,
     ChevronRight,
     Download,
     MessageSquare,
     Printer,
-    Receipt,
     RefreshCw,
-    ShoppingBag,
-    Wallet,
 } from "lucide-react";
 import { useState } from "react";
 import { DualTrendAreaChart } from "@/components/charts";
 import { DailyBriefingCard } from "@/components/daily-briefing-card";
+import {
+    DashboardActionStrip,
+    DashboardKpiStrip,
+    DashboardWorkspaceTabs,
+    KpiDelta,
+} from "@/components/dashboard-chrome";
+import type { WorkspaceTabItem } from "@/components/dashboard-chrome";
 import { DataReminders } from "@/components/data-reminders";
 import type { SalesSnapshot } from "@/components/sales-snapshot";
 import { LiveMonitorCard } from "@/components/live-monitor";
@@ -254,11 +254,68 @@ export default function OwnerDashboard() {
         executiveSummary: initialSummary,
     } = usePage<OwnerDashboardProps>().props;
 
+    const [workspaceTab, setWorkspaceTab] = useState<
+        "overview" | "live" | "tiktok" | "meta"
+    >("overview");
     const [granularity, setGranularity] =
         useState<ReportGranularity>("monthly");
     const [chartType, setChartType] = useState<"line" | "bar">("line");
     const [summary, setSummary] = useState<ExecutiveSummary>(initialSummary);
     const [loadingSummary, setLoadingSummary] = useState(false);
+
+    const workspaceTabs: WorkspaceTabItem<
+        "overview" | "live" | "tiktok" | "meta"
+    >[] = [
+        { key: "overview", label: "Ringkasan Bisnis" },
+        ...(liveMonitor
+            ? [
+                  {
+                      key: "live" as const,
+                      label: "LIVE dan Konten",
+                      statusDot:
+                          liveMonitor.now.length > 0
+                              ? ("live" as const)
+                              : undefined,
+                      badge:
+                          liveMonitor.now.length > 0
+                              ? "LIVE"
+                              : liveMonitor.today.lives > 0
+                                ? liveMonitor.today.lives
+                                : null,
+                  },
+              ]
+            : []),
+        ...(tiktokAffiliate
+            ? [
+                  {
+                      key: "tiktok" as const,
+                      label: "TikTok Shop",
+                      statusDot: tiktokAffiliate.connected
+                          ? ("connected" as const)
+                          : undefined,
+                      badge:
+                          tiktokAffiliate.kpis.orders_30d > 0
+                              ? `${tiktokAffiliate.kpis.orders_30d} order`
+                              : null,
+                  },
+              ]
+            : []),
+        ...(metaSuite
+            ? [
+                  {
+                      key: "meta" as const,
+                      label: "Meta dan Ads",
+                      statusDot: metaSuite.connected
+                          ? ("connected" as const)
+                          : undefined,
+                      badge:
+                          metaSuite.kpis.posts_count > 0
+                              ? metaSuite.kpis.posts_count
+                              : null,
+                  },
+              ]
+            : []),
+    ];
 
     const comparisonKey = COMPARISON_FOR_PERIOD[period];
     const comparison = comparisonKey ? periodComparison?.[comparisonKey] : null;
@@ -363,103 +420,108 @@ export default function OwnerDashboard() {
                     </div>
                 </div>
 
-                {/* KPI utama */}
-                <section
-                    aria-label="Indikator utama"
-                    className="grid grid-cols-2 gap-3 lg:grid-cols-4"
-                >
-                    <Kpi
-                        label="Penjualan kotor"
-                        value={formatRupiah(kpis.gross_revenue)}
-                        growth={comparison?.growth_pct ?? null}
-                        icon={Wallet}
-                        accent="navy"
-                        hint={
-                            comparison
+                {/* 4 KPI Utama — Strip Monokrom Presisi */}
+                <DashboardKpiStrip
+                    items={[
+                        {
+                            key: "gross",
+                            label: "Penjualan kotor",
+                            value: formatRupiah(kpis.gross_revenue),
+                            growth: comparison?.growth_pct ?? null,
+                            hint: comparison
                                 ? `vs ${formatRupiahCompact(comparison.prev_gross)} periode lalu`
-                                : `${kpis.total_orders} pesanan dibayar`
-                        }
-                    />
-                    <Kpi
-                        label="Uang bersih"
-                        value={formatRupiah(kpis.net_payout)}
-                        icon={Banknote}
-                        accent="emerald"
-                        hint={`Biaya platform ${formatRupiahCompact(kpis.platform_fees)}`}
-                    />
-                    <Kpi
-                        label="Pesanan"
-                        value={kpis.total_orders.toLocaleString("id-ID")}
-                        icon={ShoppingBag}
-                        accent="indigo"
-                        hint={`${kpis.total_units.toLocaleString("id-ID")} unit · ${kpis.cancelled_count} batal`}
-                    />
-                    <Kpi
-                        label="Rata-rata per pesanan"
-                        value={formatRupiah(kpis.avg_order_value)}
-                        icon={Receipt}
-                        accent="slate"
-                        hint={`${kpis.total_customers.toLocaleString("id-ID")} pelanggan · ${kpis.active_vips} VIP`}
-                    />
-                </section>
+                                : `${kpis.total_orders} pesanan dibayar`,
+                        },
+                        {
+                            key: "net",
+                            label: "Uang bersih",
+                            value: formatRupiah(kpis.net_payout),
+                            hint: `Biaya platform ${formatRupiahCompact(kpis.platform_fees)}`,
+                        },
+                        {
+                            key: "orders",
+                            label: "Pesanan",
+                            value: kpis.total_orders.toLocaleString("id-ID"),
+                            hint: `${kpis.total_units.toLocaleString("id-ID")} unit · ${kpis.cancelled_count} batal`,
+                        },
+                        {
+                            key: "aov",
+                            label: "Rata-rata per pesanan",
+                            value: formatRupiah(kpis.avg_order_value),
+                            hint: `${kpis.total_customers.toLocaleString("id-ID")} pelanggan · ${kpis.active_vips} VIP`,
+                        },
+                    ]}
+                />
 
-                {/* Laporan dan Strategi AI Harian */}
-                <DailyBriefingCard role="owner" />
-                <DataReminders />
+                {/* Strip Tindakan Cepat */}
+                <DashboardActionStrip
+                    items={[
+                        {
+                            href: "/orders?status=ready_to_ship",
+                            label: "Siap dikirim",
+                            value: kpis.ready_to_ship,
+                            unit: "paket",
+                        },
+                        {
+                            href: "/orders?status=unpaid",
+                            label: "Belum dibayar",
+                            value: kpis.unpaid_count,
+                            unit: "pesanan",
+                        },
+                        {
+                            href: "/inventory?filter=low_stock",
+                            label: "Stok minimum",
+                            value: kpis.low_stock_count,
+                            unit: "item",
+                            tone: "danger",
+                        },
+                        {
+                            href: "/tasks",
+                            label: "Laporan staf",
+                            value: taskSummary.submitted,
+                            unit: "tugas",
+                        },
+                    ]}
+                />
 
-                {/* Perlu tindakan */}
-                <section
-                    aria-label="Perlu tindakan"
-                    className="grid grid-cols-2 gap-2.5 lg:grid-cols-4"
-                >
-                    <ActionCell
-                        href="/orders?status=ready_to_ship"
-                        label="Siap dikirim"
-                        value={kpis.ready_to_ship}
-                        unit="paket"
-                    />
-                    <ActionCell
-                        href="/orders?status=unpaid"
-                        label="Belum dibayar"
-                        value={kpis.unpaid_count}
-                        unit="pesanan"
-                    />
-                    <ActionCell
-                        href="/inventory?filter=low_stock"
-                        label="Stok minimum"
-                        value={kpis.low_stock_count}
-                        unit="item"
-                        tone="danger"
-                    />
-                    <ActionCell
-                        href="/tasks"
-                        label="Laporan staf"
-                        value={taskSummary.submitted}
-                        unit="tugas"
-                    />
-                </section>
+                {/* Navigasi Ruang Kerja Beranda */}
+                <DashboardWorkspaceTabs
+                    tabs={workspaceTabs}
+                    value={workspaceTab}
+                    onChange={setWorkspaceTab}
+                    ariaLabel="Ruang kerja Beranda Owner"
+                />
 
-                {liveMonitor && <LiveMonitorCard initial={liveMonitor} />}
+                {workspaceTab === "live" && liveMonitor && (
+                    <LiveMonitorCard initial={liveMonitor} />
+                )}
 
-                {tiktokAffiliate && (
+                {workspaceTab === "tiktok" && tiktokAffiliate && (
                     <TikTokAffiliateCard
                         data={tiktokAffiliate}
                         canManage={true}
                         showNotShortcut={true}
                         showChannelsShortcut={true}
+                        defaultExpanded={true}
                     />
                 )}
 
-                {metaSuite && (
+                {workspaceTab === "meta" && metaSuite && (
                     <MetaCommandCard
                         data={metaSuite}
                         canManageSettings={false}
                         canManageCapi={true}
                         canToggleCampaign={true}
+                        defaultExpanded={true}
                     />
                 )}
 
-                {/* Tren + kanal */}
+                {workspaceTab === "overview" && (
+                    <div className="space-y-5">
+                        <DailyBriefingCard role="owner" />
+                        <DataReminders />
+
+                        {/* Tren + kanal */}
                 <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-3">
                     <Panel
                         className="xl:col-span-2"
@@ -1124,7 +1186,7 @@ export default function OwnerDashboard() {
                                                     )}
                                                 </td>
                                                 <td className="px-5 py-2.5 text-right">
-                                                    <Growth
+                                                    <KpiDelta
                                                         value={row.growth_pct}
                                                     />
                                                 </td>
@@ -1209,6 +1271,8 @@ export default function OwnerDashboard() {
                         )}
                     </Panel>
                 </div>
+                    </div>
+                )}
             </div>
         </>
     );
@@ -1218,10 +1282,8 @@ export default function OwnerDashboard() {
 /* Komponen kecil halaman ini                                          */
 /* ------------------------------------------------------------------ */
 
-const btnPrimary =
-    "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-navy px-3.5 text-[13px] font-medium whitespace-nowrap text-white shadow-xs transition-all duration-150 hover:bg-navy-hover hover:shadow-sm active:scale-[0.98] disabled:opacity-60";
 const btnSecondary =
-    "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-[13px] font-medium whitespace-nowrap text-text-primary shadow-xs transition-all duration-150 hover:border-navy/30 hover:bg-surface-muted/60 active:scale-[0.98]";
+    "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium whitespace-nowrap text-text-primary shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-navy/30 hover:bg-surface-muted/60";
 
 function Segmented<T extends string>({
     options,
@@ -1272,132 +1334,6 @@ function Segmented<T extends string>({
     );
 }
 
-function Kpi({
-    label,
-    value,
-    hint,
-    growth = null,
-    icon: Icon,
-    accent = "navy",
-}: {
-    label: string;
-    value: string;
-    hint?: string;
-    growth?: number | null;
-    icon?: React.ComponentType<{ className?: string }>;
-    accent?: "navy" | "emerald" | "indigo" | "slate";
-}) {
-    const accentCls: Record<string, string> = {
-        navy: "bg-navy/[0.08] text-navy ring-navy/10",
-        emerald: "bg-emerald-50 text-emerald-700 ring-emerald-200/70",
-        indigo: "bg-indigo-50 text-indigo-700 ring-indigo-200/70",
-        slate: "bg-surface-muted text-text-muted ring-border-subtle",
-    };
-
-    return (
-        <div className="group min-w-0 rounded-2xl border border-border-subtle/90 bg-surface p-3.5 shadow-xs transition-all duration-150 hover:border-navy/25 hover:shadow-sm sm:p-5">
-            <div className="flex items-center justify-between gap-2">
-                <p className="truncate text-[12px] font-medium text-text-muted sm:text-[12.5px]">
-                    {label}
-                </p>
-                {Icon && (
-                    <span
-                        className={`inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-lg ring-1 transition-transform duration-150 group-hover:scale-105 sm:h-7 sm:w-7 ${accentCls[accent]}`}
-                    >
-                        <Icon className="h-3.5 w-3.5" />
-                    </span>
-                )}
-            </div>
-            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 sm:mt-2">
-                <p className="break-words text-[17px] leading-snug font-bold tracking-tight text-text-primary tabular-nums sm:text-[23px]">
-                    {value}
-                </p>
-                {growth !== null && <Growth value={growth} />}
-            </div>
-            {hint && (
-                <p className="mt-1 truncate text-[11px] text-text-muted sm:mt-1.5 sm:text-[11.5px]">
-                    {hint}
-                </p>
-            )}
-        </div>
-    );
-}
-
-function Growth({ value }: { value: number | null }) {
-    if (value === null || value === undefined) {
-        return <span className="text-xs text-text-muted">—</span>;
-    }
-    const up = value >= 0;
-    const Icon = up ? ArrowUpRight : ArrowDownRight;
-    return (
-        <span
-            className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ring-1 ${
-                up
-                    ? "bg-emerald-50 text-emerald-700 ring-emerald-200/70"
-                    : "bg-rose-50 text-rose-700 ring-rose-200/70"
-            }`}
-        >
-            <Icon className="h-3 w-3" />
-            {formatGrowth(value).replace("+", "")}
-        </span>
-    );
-}
-
-function ActionCell({
-    href,
-    label,
-    value,
-    unit,
-    tone = "default",
-}: {
-    href: string;
-    label: string;
-    value: number;
-    unit: string;
-    tone?: "default" | "danger";
-}) {
-    const attention = value > 0;
-    const isDanger = attention && tone === "danger";
-    const isWarn = attention && tone !== "danger";
-
-    return (
-        <Link
-            href={href}
-            className={`group flex items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 shadow-2xs transition-all duration-150 hover:shadow-xs sm:px-5 ${
-                isDanger
-                    ? "border-rose-200/90 bg-rose-50/45 hover:border-rose-300 hover:bg-rose-50/80"
-                    : isWarn
-                      ? "border-amber-200/90 bg-amber-50/35 hover:border-amber-300 hover:bg-amber-50/70"
-                      : "border-border-subtle/90 bg-surface hover:border-navy/25 hover:bg-surface-muted/40"
-            }`}
-        >
-            <div className="min-w-0">
-                <p className="truncate text-[11.5px] font-medium text-text-muted">
-                    {label}
-                </p>
-                <p className="mt-1 flex items-center gap-2 text-[16px] font-bold text-text-primary tabular-nums">
-                    {attention ? (
-                        <span
-                            className={`h-2 w-2 shrink-0 rounded-full ${
-                                isDanger ? "bg-rose-500" : "bg-amber-500"
-                            }`}
-                        />
-                    ) : (
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                    )}
-                    <span className={isDanger ? "text-rose-700" : ""}>
-                        {value}
-                    </span>{" "}
-                    <span className="text-xs font-normal text-text-muted">
-                        {unit}
-                    </span>
-                </p>
-            </div>
-            <ChevronRight className="h-4 w-4 shrink-0 text-text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-navy" />
-        </Link>
-    );
-}
-
 function Panel({
     title,
     description,
@@ -1415,7 +1351,7 @@ function Panel({
 }) {
     return (
         <section
-            className={`min-w-0 rounded-2xl border border-border-subtle/90 bg-surface shadow-xs transition-shadow duration-200 hover:shadow-sm ${className}`}
+            className={`min-w-0 rounded-xl border border-border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)] ${className}`}
         >
             <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-4.5 pb-3.5">
                 <div className="min-w-0">

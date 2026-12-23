@@ -127,7 +127,7 @@ class MetaConversionsService
         if ($email !== '') {
             $userData['em'] = [hash('sha256', $email)];
         }
-        $phoneDigits = preg_replace('/\D+/', '', (string) ($order->buyer_phone ?? $order->customer?->phone ?? '')) ?? '';
+        $phoneDigits = preg_replace('/\D+/', '', (string) ($order->buyer_phone ?: $order->customer?->phone_normalized ?: '')) ?? '';
         if ($phoneDigits !== '') {
             if (str_starts_with($phoneDigits, '0')) {
                 $phoneDigits = '62'.substr($phoneDigits, 1);

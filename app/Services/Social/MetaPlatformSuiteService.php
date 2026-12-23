@@ -833,9 +833,10 @@ class MetaPlatformSuiteService
         $username = trim((string) ($data['username'] ?? ''));
         $platform = strtolower(trim((string) $data['platform']));
 
+        $normalizedPhone = CrmCustomer::normalizePhone($phone !== '' ? $phone : null);
         $customer = null;
-        if ($phone !== '') {
-            $customer = CrmCustomer::query()->where('phone', $phone)->first();
+        if ($normalizedPhone !== null) {
+            $customer = CrmCustomer::query()->where('phone_normalized', $normalizedPhone)->first();
         }
         if ($customer === null && $name !== '') {
             $customer = CrmCustomer::query()->where('name', $name)->first();
@@ -851,8 +852,8 @@ class MetaPlatformSuiteService
 
         $created = CrmCustomer::query()->create([
             'name' => $name !== '' ? $name : ($username !== '' ? $username : 'Leads '.ucfirst($platform)),
-            'phone' => $phone !== '' ? $phone : null,
-            'rfm_segment' => RfmSegment::Potential,
+            'phone_normalized' => $normalizedPhone,
+            'rfm_segment' => RfmSegment::NewCustomer,
             'ai_notes' => 'Leads baru dari DM '.ucfirst($platform).($username !== '' ? " ({$username})" : '').(! empty($data['notes']) ? ': '.$data['notes'] : ''),
         ]);
 

@@ -328,23 +328,25 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
         ) || isLive;
 
     return (
-        <section className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-4 py-3">
+        <section className="overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-5 py-3.5">
                 <div className="min-w-0">
-                    <h2 className="flex items-center gap-2 text-[15px] font-semibold text-text-primary">
-                        <Radio className="h-4 w-4 text-rose-600" />
+                    <h2 className="flex items-center gap-2 text-[14.5px] font-semibold tracking-tight text-text-primary">
+                        <span
+                            className={`h-2 w-2 rounded-full ${isLive ? "bg-rose-500" : "bg-slate-400"}`}
+                        />
                         LIVE dan Konten
                     </h2>
-                    <p className="text-xs text-text-muted">
-                        Data otomatis dari TikTok Shop, tanpa input manual.
+                    <p className="mt-0.5 text-xs text-text-muted">
+                        Pemantauan sesi LIVE dan performa video TikTok Shop
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
                     <Link
                         href="/live"
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle px-2.5 text-xs font-medium text-text-primary hover:bg-surface-muted"
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-text-primary transition-colors hover:bg-surface-muted"
                     >
-                        Buka halaman LIVE
+                        Halaman LIVE
                         <ChevronRight className="h-3.5 w-3.5" />
                     </Link>
                 </div>

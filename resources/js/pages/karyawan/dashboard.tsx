@@ -1,6 +1,5 @@
 import { Head, Link, router, usePage } from "@inertiajs/react";
 import {
-    AlertTriangle,
     CalendarDays,
     ClipboardCheck,
     ExternalLink,
@@ -9,10 +8,14 @@ import {
     Plus,
     Truck,
     Upload,
-    Users,
 } from "lucide-react";
 import { useState } from "react";
 import { DailyBriefingCard } from "@/components/daily-briefing-card";
+import {
+    DashboardKpiStrip,
+    DashboardWorkspaceTabs,
+} from "@/components/dashboard-chrome";
+import type { WorkspaceTabItem } from "@/components/dashboard-chrome";
 import { DataReminders } from "@/components/data-reminders";
 import { SalesSnapshotBody } from "@/components/sales-snapshot";
 import type { SalesSnapshot } from "@/components/sales-snapshot";
@@ -123,6 +126,57 @@ export default function KaryawanDashboard() {
         metaSuite,
     } = usePage<KaryawanDashboardProps>().props;
     const [shippingOrderId, setShippingOrderId] = useState<number | null>(null);
+    const [workspaceTab, setWorkspaceTab] = useState<
+        "work" | "live" | "tiktok" | "meta"
+    >("work");
+
+    const workspaceTabs: WorkspaceTabItem<
+        "work" | "live" | "tiktok" | "meta"
+    >[] = [
+        {
+            key: "work",
+            label: "Kerja Hari Ini",
+            badge:
+                opsKpis.tasks_active + opsKpis.ready_to_ship > 0
+                    ? opsKpis.tasks_active + opsKpis.ready_to_ship
+                    : null,
+        },
+        ...(liveMonitor
+            ? [
+                  {
+                      key: "live" as const,
+                      label: "LIVE dan Konten",
+                      statusDot:
+                          liveMonitor.now.length > 0
+                              ? ("live" as const)
+                              : undefined,
+                      badge: liveMonitor.now.length > 0 ? "LIVE" : null,
+                  },
+              ]
+            : []),
+        ...(tiktokAffiliate
+            ? [
+                  {
+                      key: "tiktok" as const,
+                      label: "TikTok Shop",
+                      statusDot: tiktokAffiliate.connected
+                          ? ("connected" as const)
+                          : undefined,
+                  },
+              ]
+            : []),
+        ...(metaSuite
+            ? [
+                  {
+                      key: "meta" as const,
+                      label: "Meta",
+                      statusDot: metaSuite.connected
+                          ? ("connected" as const)
+                          : undefined,
+                  },
+              ]
+            : []),
+    ];
 
     const handleShipOrder = (orderId: number) => {
         router.post(
@@ -140,7 +194,7 @@ export default function KaryawanDashboard() {
         <>
             <Head title="Kerja Hari Ini (Staf)" />
 
-            <div className="space-y-3.5">
+            <div className="space-y-5">
                 <RoleOnboardingChecklist role="karyawan" />
                 <PageHeader
                     title={`Halo, ${(auth.user?.name ?? "").split(" ")[0] || "Tim"}`}
@@ -149,243 +203,172 @@ export default function KaryawanDashboard() {
                         <>
                             <Link
                                 href="/orders?open=manual"
-                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-navy px-3.5 text-[13px] font-medium text-white shadow-xs transition-colors hover:bg-navy-hover"
+                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] transition-colors hover:bg-navy-hover"
                             >
                                 <Plus className="h-4 w-4" />
                                 Catat Pesanan
                             </Link>
                             <Link
                                 href="/orders?channel=offline_event"
-                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs transition-colors hover:bg-surface-muted"
+                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-muted"
                             >
                                 <CalendarDays className="h-4 w-4" />
                                 Acara Offline
                             </Link>
                             <Link
                                 href="/orders?open=import"
-                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs transition-colors hover:bg-surface-muted"
+                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-muted"
                             >
                                 <Upload className="h-4 w-4" />
                                 Impor Excel
                             </Link>
                             <Link
                                 href="/inventory?open=import"
-                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs transition-colors hover:bg-surface-muted"
+                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-muted"
                             >
                                 <Package className="h-4 w-4" />
                                 Stok Gudang
                             </Link>
                             <Link
                                 href="/tasks"
-                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs transition-colors hover:bg-surface-muted"
+                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-muted"
                             >
                                 <ClipboardCheck className="h-4 w-4" />
-                                Tugas
+                                NOT
                             </Link>
                         </>
                     }
                 />
 
-                <DailyBriefingCard role="karyawan" />
-                <DataReminders />
+                {/* 4 KPI Operasional — Strip Monokrom Presisi */}
+                <DashboardKpiStrip
+                    ariaLabel="Ringkasan operasional"
+                    items={[
+                        {
+                            key: "tasks",
+                            label: "Tugas aktif saya",
+                            value: opsKpis.tasks_active.toLocaleString("id-ID"),
+                            hint: `${opsKpis.tasks_submitted} menunggu dicek · ${opsKpis.tasks_completed} selesai`,
+                            href: "/tasks",
+                        },
+                        {
+                            key: "ready",
+                            label: "Paket siap dikemas",
+                            value: opsKpis.ready_to_ship.toLocaleString(
+                                "id-ID",
+                            ),
+                            hint: `${opsKpis.new_orders_today} pesanan baru hari ini`,
+                            href: "/orders?status=ready_to_ship",
+                            tone:
+                                opsKpis.ready_to_ship > 0
+                                    ? "warning"
+                                    : "default",
+                        },
+                        {
+                            key: "low_stock",
+                            label: "Stok hampir habis",
+                            value: opsKpis.low_stock_count.toLocaleString(
+                                "id-ID",
+                            ),
+                            hint: "Perlu cek fisik di rak gudang",
+                            href: "/inventory?filter=low_stock",
+                            tone:
+                                opsKpis.low_stock_count > 0
+                                    ? "danger"
+                                    : "default",
+                        },
+                        {
+                            key: "customers",
+                            label: "Data pelanggan",
+                            value: opsKpis.total_customers.toLocaleString(
+                                "id-ID",
+                            ),
+                            hint: "Untuk layanan tanya jawab WA",
+                            href: "/customers",
+                        },
+                    ]}
+                />
 
-                {/* Ringkasan Jumlah Order dan Kemas Per Toko */}
-                {channelOpsSummary.length > 0 && (
-                    <div className="grid grid-cols-1 divide-y divide-border-subtle overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xs sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-                        {channelOpsSummary.map((ch) => (
-                            <Link
-                                key={ch.code}
-                                href={`/orders?channel=${ch.code}`}
-                                className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-surface-muted/60"
-                            >
-                                <div className="min-w-0">
-                                    <p className="flex items-center gap-2 text-[13px] font-medium text-text-primary">
-                                        <span
-                                            className="h-2 w-2 shrink-0 rounded-full"
-                                            style={{
-                                                backgroundColor:
-                                                    channelColorHex(ch.code),
-                                            }}
-                                        />
-                                        {ch.label}
-                                    </p>
-                                    <p className="mt-0.5 text-xs text-text-muted tabular-nums">
-                                        {ch.orders_count} pesanan ·{" "}
-                                        {ch.units_count} pcs
-                                    </p>
-                                </div>
-                                <div className="shrink-0 text-right">
-                                    <p
-                                        className={`text-lg leading-none font-semibold tabular-nums ${ch.ready_count > 0 ? "text-amber-700" : "text-text-primary"}`}
-                                    >
-                                        {ch.ready_count}
-                                    </p>
-                                    <p className="mt-1 text-[11px] text-text-muted">
-                                        siap kemas
-                                    </p>
-                                </div>
-                            </Link>
-                        ))}
-                    </div>
+                {/* Navigasi Ruang Kerja Beranda Staf */}
+                <DashboardWorkspaceTabs
+                    tabs={workspaceTabs}
+                    value={workspaceTab}
+                    onChange={setWorkspaceTab}
+                    ariaLabel="Ruang kerja Beranda Staf"
+                />
+
+                {workspaceTab === "live" && liveMonitor && (
+                    <LiveMonitorCard initial={liveMonitor} />
                 )}
 
-                {/* 4 Ringkasan Angka Operasional */}
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    <Link
-                        href="/tasks"
-                        className="group min-w-0 rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs transition-all duration-150 hover:border-navy/30 hover:shadow-sm sm:p-4.5"
-                    >
-                        <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-medium text-text-muted">
-                                Tugas Aktif Saya
-                            </p>
-                            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-navy ring-1 ring-indigo-200/70 transition-transform group-hover:scale-105">
-                                <ClipboardCheck className="h-3.5 w-3.5" />
-                            </span>
-                        </div>
-                        <p className="tabular-nums mt-2 text-2xl font-bold tracking-tight text-text-primary">
-                            {opsKpis.tasks_active}
-                        </p>
-                        <p className="mt-1 text-[11px] text-text-muted">
-                            {opsKpis.tasks_submitted} menunggu dicek ·{" "}
-                            {opsKpis.tasks_completed} selesai
-                        </p>
-                    </Link>
-
-                    <Link
-                        href="/orders?status=ready_to_ship"
-                        className="group min-w-0 rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs transition-all duration-150 hover:border-navy/30 hover:shadow-sm sm:p-4.5"
-                    >
-                        <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-medium text-text-muted">
-                                Paket Siap Dikemas
-                            </p>
-                            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 ring-1 ring-amber-200/70 transition-transform group-hover:scale-105">
-                                <Package className="h-3.5 w-3.5" />
-                            </span>
-                        </div>
-                        <p className="tabular-nums mt-2 text-2xl font-bold tracking-tight text-text-primary">
-                            {opsKpis.ready_to_ship}
-                        </p>
-                        <p className="mt-1 text-[11px] text-text-muted">
-                            {opsKpis.new_orders_today} pesanan baru hari ini
-                        </p>
-                    </Link>
-
-                    <Link
-                        href="/inventory?filter=low_stock"
-                        className={`group min-w-0 rounded-2xl border p-4 shadow-xs transition-all duration-150 hover:shadow-sm sm:p-4.5 ${
-                            opsKpis.low_stock_count > 0
-                                ? "border-rose-200/90 bg-rose-50/35 hover:border-rose-300"
-                                : "border-border-subtle/90 bg-surface hover:border-navy/30"
-                        }`}
-                    >
-                        <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-medium text-text-muted">
-                                Barang Hampir Habis
-                            </p>
-                            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600 ring-1 ring-rose-200/70 transition-transform group-hover:scale-105">
-                                <AlertTriangle className="h-3.5 w-3.5" />
-                            </span>
-                        </div>
-                        <p className="tabular-nums mt-2 text-2xl font-bold tracking-tight text-rose-700">
-                            {opsKpis.low_stock_count}
-                        </p>
-                        <p className="mt-1 text-[11px] text-text-muted">
-                            Segera cek fisik di rak gudang
-                        </p>
-                    </Link>
-
-                    <Link
-                        href="/customers"
-                        className="group min-w-0 rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs transition-all duration-150 hover:border-navy/30 hover:shadow-sm sm:p-4.5"
-                    >
-                        <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-medium text-text-muted">
-                                Data Pelanggan
-                            </p>
-                            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70 transition-transform group-hover:scale-105">
-                                <Users className="h-3.5 w-3.5" />
-                            </span>
-                        </div>
-                        <p className="tabular-nums mt-2 text-2xl font-bold tracking-tight text-text-primary">
-                            {opsKpis.total_customers}
-                        </p>
-                        <p className="mt-1 text-[11px] text-text-muted">
-                            Untuk layanan tanya jawab WA
-                        </p>
-                    </Link>
-                </div>
-
-                {liveMonitor && <LiveMonitorCard initial={liveMonitor} />}
-
-                {tiktokAffiliate && (
+                {workspaceTab === "tiktok" && tiktokAffiliate && (
                     <TikTokAffiliateCard
                         data={tiktokAffiliate}
                         canManage={false}
                         showNotShortcut={true}
                         showChannelsShortcut={false}
+                        defaultExpanded={true}
                     />
                 )}
 
-                {metaSuite && (
+                {workspaceTab === "meta" && metaSuite && (
                     <MetaCommandCard
                         data={metaSuite}
                         canManageSettings={false}
                         canManageCapi={false}
                         canToggleCampaign={false}
+                        defaultExpanded={true}
                     />
                 )}
 
-                {webOpsOverview && (
-                    <SectionCard
-                        title="Katalog dan Stok Live Website junso.id"
-                        subtitle={`${webOpsOverview.products} produk · ${webOpsOverview.web_stock_total.toLocaleString("id-ID")} pcs stok di web · ${webOpsOverview.customers_count} akun pelanggan (${webOpsOverview.active_members} member aktif)`}
-                        action={
-                            <Link
-                                href="/inventory"
-                                className="text-xs font-semibold text-navy hover:underline"
-                            >
-                                Kelola Stok →
-                            </Link>
-                        }
-                    >
-                        {webOpsOverview.products_breakdown.length > 0 && (
-                            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-                                {webOpsOverview.products_breakdown.map(
-                                    (item) => (
-                                        <Link
-                                            key={item.id}
-                                            href={`/inventory?search=${encodeURIComponent(item.sku)}`}
-                                            className="rounded-xl border border-border-subtle bg-surface-muted/40 p-2.5 transition-colors hover:border-navy/30"
-                                        >
-                                            <div className="flex items-center justify-between gap-1">
-                                                <span className="font-mono text-[11px] font-semibold text-navy">
-                                                    {item.sku}
-                                                </span>
-                                                <span className="tabular-nums text-[11px] font-semibold text-text-muted">
-                                                    Web: {item.web_stock}
-                                                </span>
-                                            </div>
-                                            <p className="mt-1 truncate text-xs font-semibold text-text-primary">
-                                                {item.name}
+                {workspaceTab === "work" && (
+                    <div className="space-y-5">
+                        <DailyBriefingCard role="karyawan" />
+                        <DataReminders />
+
+                        {/* Ringkasan Jumlah Order dan Kemas Per Toko */}
+                        {channelOpsSummary.length > 0 && (
+                            <div className="grid grid-cols-1 divide-y divide-border-subtle overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                                {channelOpsSummary.map((ch) => (
+                                    <Link
+                                        key={ch.code}
+                                        href={`/orders?channel=${ch.code}`}
+                                        className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-surface-muted/50"
+                                    >
+                                        <div className="min-w-0">
+                                            <p className="flex items-center gap-2 text-[13px] font-medium text-text-primary">
+                                                <span
+                                                    className="h-2 w-2 shrink-0 rounded-full"
+                                                    style={{
+                                                        backgroundColor:
+                                                            channelColorHex(
+                                                                ch.code,
+                                                            ),
+                                                    }}
+                                                />
+                                                {ch.label}
                                             </p>
-                                            <p className="tabular-nums mt-0.5 text-[11px] text-text-muted">
-                                                Stok Gudang:{" "}
-                                                <strong className="text-text-primary">
-                                                    {item.warehouse_stock}
-                                                </strong>{" "}
-                                                pcs
+                                            <p className="mt-0.5 text-xs text-text-muted tabular-nums">
+                                                {ch.orders_count} pesanan ·{" "}
+                                                {ch.units_count} pcs
                                             </p>
-                                        </Link>
-                                    ),
-                                )}
+                                        </div>
+                                        <div className="shrink-0 text-right">
+                                            <p
+                                                className={`text-lg leading-none font-semibold tabular-nums ${ch.ready_count > 0 ? "text-amber-700" : "text-text-primary"}`}
+                                            >
+                                                {ch.ready_count}
+                                            </p>
+                                            <p className="mt-1 text-[11px] text-text-muted">
+                                                siap kemas
+                                            </p>
+                                        </div>
+                                    </Link>
+                                ))}
                             </div>
                         )}
-                    </SectionCard>
-                )}
 
-                <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
+                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
                     <SectionCard
                         title="Tugas dari Owner"
                         className="lg:col-span-6"
@@ -680,9 +663,9 @@ export default function KaryawanDashboard() {
                                 {topUnitMovers.map((m) => (
                                     <div
                                         key={m.sku}
-                                        className="flex items-center justify-between rounded-xl bg-surface-muted/60 px-3 py-2 text-xs"
+                                        className="flex items-center justify-between rounded-lg bg-surface-muted/60 px-3 py-2 text-xs"
                                     >
-                                        <span className="truncate pr-2 font-semibold text-text-primary">
+                                        <span className="truncate pr-2 font-medium text-text-primary">
                                             {m.product_name} ({m.sku})
                                         </span>
                                         <span className="shrink-0 tabular-nums font-semibold whitespace-nowrap text-navy">
@@ -694,6 +677,60 @@ export default function KaryawanDashboard() {
                         )}
                     </SectionCard>
                 </div>
+
+                        {webOpsOverview && (
+                            <SectionCard
+                                title="Katalog dan Stok Website junso.id"
+                                subtitle={`${webOpsOverview.products} produk · ${webOpsOverview.web_stock_total.toLocaleString("id-ID")} pcs stok web · ${webOpsOverview.customers_count} pelanggan (${webOpsOverview.active_members} VIP)`}
+                                action={
+                                    <Link
+                                        href="/inventory"
+                                        className="text-xs font-medium text-navy hover:underline"
+                                    >
+                                        Kelola Stok →
+                                    </Link>
+                                }
+                            >
+                                {webOpsOverview.products_breakdown.length >
+                                    0 && (
+                                    <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                                        {webOpsOverview.products_breakdown.map(
+                                            (item) => (
+                                                <Link
+                                                    key={item.id}
+                                                    href={`/inventory?search=${encodeURIComponent(item.sku)}`}
+                                                    className="rounded-lg border border-border-subtle bg-surface-muted/35 p-3 transition-colors hover:border-navy/30 hover:bg-surface"
+                                                >
+                                                    <div className="flex items-center justify-between gap-1">
+                                                        <span className="font-mono text-[11px] font-medium text-navy">
+                                                            {item.sku}
+                                                        </span>
+                                                        <span className="tabular-nums text-[11px] text-text-muted">
+                                                            Web:{" "}
+                                                            {item.web_stock}
+                                                        </span>
+                                                    </div>
+                                                    <p className="mt-1 truncate text-xs font-semibold text-text-primary">
+                                                        {item.name}
+                                                    </p>
+                                                    <p className="tabular-nums mt-0.5 text-[11px] text-text-muted">
+                                                        Gudang:{" "}
+                                                        <strong className="text-text-primary">
+                                                            {
+                                                                item.warehouse_stock
+                                                            }
+                                                        </strong>{" "}
+                                                        pcs
+                                                    </p>
+                                                </Link>
+                                            ),
+                                        )}
+                                    </div>
+                                )}
+                            </SectionCard>
+                        )}
+                    </div>
+                )}
             </div>
         </>
     );

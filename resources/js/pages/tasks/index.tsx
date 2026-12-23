@@ -5,7 +5,6 @@ import {
     CalendarDays,
     CalendarRange,
     Camera,
-    ChartGantt,
     Clapperboard,
     Radio,
     CircleHelp,
@@ -1451,7 +1450,7 @@ export default function TasksIndex() {
                         aria-label="Tampilan NOT"
                         className={
                             notApp
-                                ? "grid w-full max-w-full min-w-0 grid-cols-6 rounded-xl border border-border-subtle bg-surface p-1 shadow-xs sm:inline-flex sm:w-auto"
+                                ? "grid w-full max-w-full min-w-0 grid-cols-5 rounded-xl border border-border-subtle bg-surface p-1 shadow-xs sm:inline-flex sm:w-auto"
                                 : "no-scrollbar -mb-px flex min-w-0 items-center gap-0.5 overflow-x-auto"
                         }
                     >
@@ -1460,33 +1459,36 @@ export default function TasksIndex() {
                                 { v: "chat", l: "Chat", icon: MessagesSquare },
                                 {
                                     v: "week",
-                                    l: "Minggu Ini",
+                                    l: "Not Timeline",
+                                    shortLabel: "Not Timeline",
                                     icon: CalendarDays,
-                                },
-                                {
-                                    v: "timeline",
-                                    l: "Timeline",
-                                    icon: ChartGantt,
                                 },
                                 {
                                     v: "live",
                                     l: "Jadwal Live",
+                                    shortLabel: "Live",
                                     icon: Radio,
                                 },
                                 {
                                     v: "content",
                                     l: "Jadwal Konten",
+                                    shortLabel: "Konten",
                                     icon: Clapperboard,
                                 },
                                 {
                                     v: "upload",
                                     l: "Upload Konten",
+                                    shortLabel: "Upload",
                                     icon: UploadCloud,
                                 },
                             ] as const
                         ).map((o) => {
                             const Icon = o.icon;
-                            const active = shownMode === o.v;
+                            const active =
+                                o.v === "week"
+                                    ? shownMode === "week" ||
+                                      shownMode === "timeline"
+                                    : shownMode === o.v;
                             return (
                                 <button
                                     key={o.v}
@@ -1516,7 +1518,11 @@ export default function TasksIndex() {
                                                 : `h-3.5 w-3.5 ${active ? "text-navy" : "text-slate-400"}`
                                         }
                                     />
-                                    {notApp ? o.l.replace("Jadwal ", "") : o.l}
+                                    {notApp
+                                        ? "shortLabel" in o
+                                            ? o.shortLabel
+                                            : o.l
+                                        : o.l}
                                 </button>
                             );
                         })}
@@ -1605,6 +1611,7 @@ export default function TasksIndex() {
                             onOpenTask={(id, msgId) =>
                                 openTaskChat(id, msgId ?? null)
                             }
+                            onSwitchMode={switchMode}
                         />
                     </div>
                 ) : (
@@ -5068,16 +5075,15 @@ export default function TasksIndex() {
                 {notApp && !(shownMode === "chat" && mobileChatOpen) && (
                     <nav
                         aria-label="Navigasi utama NOT Junso"
-                        className="z-30 grid shrink-0 grid-cols-6 border-t border-border-subtle/80 bg-surface/95 px-1 pt-1.5 pb-[max(env(safe-area-inset-bottom),0.5rem)] shadow-[0_-4px_20px_-8px_rgba(15,23,42,0.12)] backdrop-blur-md sm:hidden"
+                        className="z-30 grid shrink-0 grid-cols-5 border-t border-border-subtle/80 bg-surface/95 px-1 pt-1.5 pb-[max(env(safe-area-inset-bottom),0.5rem)] shadow-[0_-4px_20px_-8px_rgba(15,23,42,0.12)] backdrop-blur-md sm:hidden"
                     >
                         {(
                             [
                                 { v: "chat", l: "Chat", icon: MessagesSquare },
-                                { v: "week", l: "Minggu", icon: CalendarDays },
                                 {
-                                    v: "timeline",
-                                    l: "Timeline",
-                                    icon: ChartGantt,
+                                    v: "week",
+                                    l: "Not Timeline",
+                                    icon: CalendarDays,
                                 },
                                 { v: "live", l: "Live", icon: Radio },
                                 {
@@ -5093,7 +5099,11 @@ export default function TasksIndex() {
                             ] as const
                         ).map((item) => {
                             const Icon = item.icon;
-                            const active = shownMode === item.v;
+                            const active =
+                                item.v === "week"
+                                    ? shownMode === "week" ||
+                                      shownMode === "timeline"
+                                    : shownMode === item.v;
                             return (
                                 <button
                                     key={item.v}
@@ -5126,7 +5136,7 @@ export default function TasksIndex() {
                                             )}
                                     </span>
                                     <span
-                                        className={`text-[10.5px] leading-tight ${
+                                        className={`max-w-full truncate px-0.5 text-[10px] leading-tight ${
                                             active
                                                 ? "font-bold"
                                                 : "font-medium"

@@ -1,19 +1,16 @@
 import {
     ArrowRight,
-    CalendarCheck,
     ChevronDown,
     ChevronUp,
+    FileText,
     History,
     MessageSquareText,
     RotateCcw,
-    Sparkles,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { AssistantAvatar } from "@/components/assistant-avatar";
 import {
     AssistantBlockView,
     AssistantRichText,
-    engineLabel,
     formatShortDate,
     formatTimeWib,
     openAssistantPanel,
@@ -25,19 +22,16 @@ type RoleKey = "owner" | "karyawan" | "administrator";
 
 const ROLE_META: Record<RoleKey, { title: string; subtitle: string }> = {
     owner: {
-        title: "Laporan dan Strategi AI Hari Ini",
-        subtitle:
-            "Ringkasan omzet, kanal, stok dan rekomendasi prioritas · Auto 07:00 dan 17:00 WIB",
+        title: "Ringkasan Harian",
+        subtitle: "Omzet, kanal, stok, dan prioritas hari ini",
     },
     karyawan: {
-        title: "Briefing Operasional Hari Ini",
-        subtitle:
-            "Prioritas paket siap kirim, tugas aktif dan stok kritis · Auto 07:00 dan 17:00 WIB",
+        title: "Ringkasan Operasional",
+        subtitle: "Paket siap kirim, tugas aktif, dan stok",
     },
     administrator: {
-        title: "Laporan Kesehatan Sistem dan API Harian",
-        subtitle:
-            "Status token, sync marketplace, kuota AI dan keamanan · Auto 07:00 dan 17:00 WIB",
+        title: "Ringkasan Sistem",
+        subtitle: "Status token, sinkronisasi toko, dan keamanan",
     },
 };
 
@@ -167,21 +161,10 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
 
     if (loading) {
         return (
-            <section className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs">
-                <div className="h-14 bg-gradient-to-r from-[#09103a] via-[#121e5b] to-[#1a296f] px-5 py-3.5">
-                    <div className="h-3.5 w-48 rounded-full bg-white/20" />
-                    <div className="mt-1.5 h-2.5 w-72 max-w-full rounded-full bg-white/12" />
-                </div>
-                <div className="grid grid-cols-1 gap-4 p-5 lg:grid-cols-12">
-                    <div className="space-y-2.5 lg:col-span-7">
-                        <div className="junso-shimmer h-3 w-full rounded-full" />
-                        <div className="junso-shimmer h-3 w-5/6 rounded-full" />
-                        <div className="junso-shimmer h-3 w-2/3 rounded-full" />
-                    </div>
-                    <div className="space-y-2 lg:col-span-5">
-                        <div className="junso-shimmer h-10 w-full rounded-xl" />
-                        <div className="junso-shimmer h-10 w-full rounded-xl" />
-                    </div>
+            <section className="rounded-xl border border-border-subtle bg-surface px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                <div className="flex items-center justify-between gap-4">
+                    <div className="h-3.5 w-44 rounded bg-surface-muted" />
+                    <div className="h-7 w-24 rounded-lg bg-surface-muted" />
                 </div>
             </section>
         );
@@ -193,8 +176,10 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
 
     const active = history.find((h) => h.id === activeId) ?? briefing;
     const meta = ROLE_META[role];
-    const eng = engineLabel(active.engine);
     const updatedWib = formatTimeWib(active.updated_at);
+    const previewLine = stripLeadingEmojis(
+        active.reply.replace(/[#*`]/g, "").split("\n")[0] ?? "",
+    );
 
     const visualBlocks = active.blocks.filter(
         (b): b is Exclude<Block, { type: "file" } | { type: "action" }> =>
@@ -210,45 +195,50 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
     return (
         <section
             aria-label={meta.title}
-            className="animate-fade-up overflow-hidden rounded-2xl border border-border-subtle border-l-4 border-l-navy bg-surface shadow-xs"
+            className="overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
         >
-            {/* Header Ringkas Executive — bersih tanpa gradasi berat */}
-            <div className="flex flex-col gap-3 border-b border-border-subtle/70 bg-surface px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                <div className="flex min-w-0 items-start gap-3 sm:items-center">
-                    <AssistantAvatar
-                        size={36}
-                        shape="circle"
-                        className="shadow-2xs ring-1 ring-navy/15"
-                    />
+            {/* Bar ringkas profesional: tenang saat tertutup, informatif saat dibuka */}
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+                <button
+                    type="button"
+                    onClick={toggleCollapse}
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                >
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-muted/70 text-text-secondary">
+                        <FileText className="h-4 w-4" />
+                    </span>
                     <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                            <h2 className="text-[14px] font-semibold tracking-tight text-text-primary sm:text-[15px]">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <h2 className="text-[13.5px] font-semibold text-text-primary">
                                 {meta.title}
                             </h2>
-                            <span className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-surface-muted px-2 py-0.5 text-[10.5px] font-medium text-text-muted">
-                                <CalendarCheck className="h-3 w-3 text-navy" />
+                            <span className="text-[11.5px] text-text-muted tabular-nums">
                                 {active.date_label}
                                 {updatedWib ? ` · ${updatedWib} WIB` : ""}
                             </span>
                         </div>
-                        <p className="mt-0.5 line-clamp-1 text-[12px] text-text-muted">
-                            {meta.subtitle}
+                        <p className="mt-0.5 truncate text-[12px] text-text-muted">
+                            {collapsed && previewLine !== ""
+                                ? previewLine
+                                : meta.subtitle}
                         </p>
                     </div>
-                </div>
+                </button>
 
                 <div className="flex shrink-0 items-center gap-1.5">
                     <button
                         type="button"
                         disabled={refreshing}
                         onClick={() => void handleRefresh()}
-                        title="Hitung ulang laporan dan strategi dari data database terbaru"
-                        className="inline-flex h-8.5 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 text-[12px] font-medium text-text-primary transition-colors hover:bg-surface-muted disabled:opacity-50"
+                        title="Hitung ulang ringkasan dari data terbaru"
+                        className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-[12px] font-medium text-text-secondary transition-colors hover:bg-surface-muted hover:text-text-primary disabled:opacity-50"
                     >
                         <RotateCcw
-                            className={`h-3.5 w-3.5 text-text-muted ${refreshing ? "animate-spin" : ""}`}
+                            className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
                         />
-                        <span>{refreshing ? "Memuat…" : "Perbarui"}</span>
+                        <span className="hidden sm:inline">
+                            {refreshing ? "Memuat…" : "Perbarui"}
+                        </span>
                     </button>
                     <button
                         type="button"
@@ -258,10 +248,10 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                                 showBriefing: active,
                             })
                         }
-                        className="inline-flex h-8.5 flex-1 items-center justify-center gap-1.5 rounded-xl bg-navy px-3.5 text-[12px] font-semibold text-white shadow-xs transition-colors hover:bg-navy-hover sm:flex-none"
+                        className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-[12px] font-medium text-text-primary transition-colors hover:border-navy/35 hover:text-navy"
                     >
                         <MessageSquareText className="h-3.5 w-3.5" />
-                        <span>Tanya Asisten</span>
+                        <span>Tanya</span>
                     </button>
                     <button
                         type="button"
@@ -269,28 +259,25 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                         aria-expanded={!collapsed}
                         aria-label={
                             collapsed
-                                ? "Buka laporan harian"
-                                : "Ringkas laporan harian"
+                                ? "Buka ringkasan harian"
+                                : "Tutup ringkasan harian"
                         }
-                        className="inline-flex h-8.5 shrink-0 items-center justify-center gap-1 rounded-xl border border-border-subtle bg-surface px-2.5 text-[12px] font-medium text-text-secondary transition-colors hover:bg-surface-muted hover:text-text-primary"
+                        className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg bg-surface-muted px-2.5 text-[12px] font-medium text-text-primary transition-colors hover:bg-slate-200/70"
                     >
-                        <span className="hidden sm:inline">
-                            {collapsed ? "Lihat Ringkasan" : "Sembunyikan"}
-                        </span>
+                        <span>{collapsed ? "Detail" : "Tutup"}</span>
                         {collapsed ? (
-                            <ChevronDown className="h-4 w-4" />
+                            <ChevronDown className="h-3.5 w-3.5" />
                         ) : (
-                            <ChevronUp className="h-4 w-4" />
+                            <ChevronUp className="h-3.5 w-3.5" />
                         )}
                     </button>
                 </div>
             </div>
 
-            {/* Strip Arsip 7 Hari (geser horizontal mulus di HP) */}
             {!collapsed && history.length > 1 && (
-                <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-border-subtle/80 bg-surface-muted/50 px-3.5 py-2 sm:px-5">
+                <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-border-subtle bg-surface-muted/40 px-4 py-2 sm:px-5">
                     <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-text-muted">
-                        <History className="h-3.5 w-3.5 text-navy/70" />
+                        <History className="h-3.5 w-3.5" />
                         Arsip:
                     </span>
                     {history.slice(0, 7).map((item, idx) => {
@@ -300,10 +287,10 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                                 key={item.id}
                                 type="button"
                                 onClick={() => setActiveId(item.id)}
-                                className={`shrink-0 rounded-lg px-2.5 py-0.5 text-[11px] font-semibold transition-all ${
+                                className={`shrink-0 rounded-md px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                                     isSelected
-                                        ? "bg-navy text-white shadow-2xs"
-                                        : "border border-border-subtle bg-surface text-text-muted hover:border-navy/35 hover:text-navy"
+                                        ? "bg-navy text-white"
+                                        : "border border-border-subtle bg-surface text-text-muted hover:text-text-primary"
                                 }`}
                             >
                                 {idx === 0
@@ -315,9 +302,8 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                 </div>
             )}
 
-            {/* Isi Laporan dan Strategi: KPI + Grafik 2 Kolom + Tabel Platform + Strategi */}
-            {!collapsed ? (
-                <div className="space-y-4 p-3.5 sm:p-5">
+            {!collapsed && (
+                <div className="space-y-4 border-t border-border-subtle p-4 sm:p-5">
                     {statsBlock && (
                         <AssistantBlockView block={statsBlock} wide />
                     )}
@@ -353,7 +339,7 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                                     wide
                                 />
                             ))}
-                            <div className="rounded-xl border border-border-subtle/80 bg-surface p-3 sm:p-4">
+                            <div className="rounded-xl border border-border-subtle bg-surface p-3.5 sm:p-4">
                                 <AssistantRichText text={active.reply} />
                             </div>
                         </div>
@@ -371,9 +357,9 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                     </div>
 
                     {active.suggestions.length > 0 && (
-                        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-border-subtle/70 pt-3 pb-0.5 sm:flex-wrap sm:overflow-visible">
-                            <span className="mr-0.5 shrink-0 text-[11px] font-semibold text-text-muted">
-                                Tanya lanjut:
+                        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-border-subtle pt-3 pb-0.5 sm:flex-wrap sm:overflow-visible">
+                            <span className="mr-0.5 shrink-0 text-[11px] font-medium text-text-muted">
+                                Pertanyaan lanjutan:
                             </span>
                             {active.suggestions.slice(0, 4).map((q) => (
                                 <button
@@ -385,29 +371,14 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                                             prompt: q,
                                         })
                                     }
-                                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border-subtle bg-surface px-3 py-1.5 text-[11.5px] font-medium text-text-primary transition-all hover:border-navy/40 hover:bg-indigo-50/50 hover:text-navy"
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11.5px] font-medium text-text-secondary transition-colors hover:border-navy/35 hover:text-navy"
                                 >
                                     <span>{q}</span>
-                                    <ArrowRight className="h-3 w-3 text-navy/70" />
+                                    <ArrowRight className="h-3 w-3" />
                                 </button>
                             ))}
                         </div>
                     )}
-                </div>
-            ) : (
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-surface-muted/30 px-3.5 py-2.5 text-[12.5px] text-text-muted sm:px-5">
-                    <p className="min-w-0 flex-1 truncate">
-                        {stripLeadingEmojis(
-                            active.reply.replace(/[#*`]/g, "").split("\n")[0],
-                        )}
-                    </p>
-                    <button
-                        type="button"
-                        onClick={toggleCollapse}
-                        className="shrink-0 text-xs font-semibold text-navy hover:underline"
-                    >
-                        Tampilkan ringkasan →
-                    </button>
                 </div>
             )}
         </section>

@@ -12,7 +12,11 @@ use App\Models\ContentPlannerLog;
 use App\Models\DailyTask;
 use App\Models\DailyTaskMessage;
 use App\Models\DailyTaskRead;
+use App\Models\LiveHostSlot;
+use App\Models\LiveSchedule;
 use App\Models\LiveScheduleLog;
+use App\Models\SocialBroadcast;
+use App\Models\SocialPost;
 use App\Models\User;
 use App\Models\WeeklyRecap;
 use App\Services\ActivityService;
@@ -28,6 +32,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -1459,8 +1464,8 @@ class DailyTaskController extends Controller
      */
     private function schedulePayload(Request $request, User $user, string $mode, string $todayWib): array
     {
-        $span = (int) $request->query('span', $mode === 'week' ? 7 : 14);
-        $span = $mode === 'week' ? 7 : (in_array($span, self::SPANS, true) ? $span : 14);
+        $rawSpan = (int) $request->query('span', $mode === 'week' ? 7 : 14);
+        $span = in_array($rawSpan, self::SPANS, true) ? $rawSpan : ($mode === 'week' ? 7 : 14);
 
         $fromRaw = (string) $request->query('from', '');
         $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', $fromRaw) === 1
@@ -1582,14 +1587,258 @@ class DailyTaskController extends Controller
                 ->all()
             : [];
 
+        $fromIso = $from->toDateString();
+        $toIso = $to->toDateString();
+
+        // 1. Jadwal LIVE (gabungan slot jadwal host + jadwal live terjadwal)
+        $liveSchedules = [];
+        if (Schema::hasTable('live_host_slots')) {
+            $slots = LiveHostSlot::query()
+                ->with('crew:id,name,role')
+                ->whereBetween('slot_date', [$fromIso, $toIso])
+                ->where('lane', '!=', 'break')
+                ->orderBy('slot_date')
+                ->orderBy('start_hour')
+                ->limit(200)
+                ->get();
+
+            foreach ($slots as $slot) {
+                $slotDate = $slot->slot_date?->toDateString() ?? $fromIso;
+                $atDay = Carbon::parse($slotDate, self::TZ);
+                $laneKey = strtolower((string) $slot->lane);
+                $laneLabel = HostLiveScheduleService::LANES[$laneKey] ?? ucfirst((string) $slot->lane);
+                $platform = str_contains($laneKey, 'shopee') ? 'shopee' : (str_contains($laneKey, 'tiktok') ? 'tiktok' : $laneKey);
+                $hostName = $slot->crew?->name ?? 'Host';
+                $startTime = sprintf('%02d:00', (int) $slot->start_hour);
+                $endTime = sprintf('%02d:00', (int) $slot->end_hour);
+
+                $liveSchedules[] = [
+                    'id' => 'slot-'.$slot->id,
+                    'source' => 'host_slot',
+                    'date_wib' => $slotDate,
+                    'day_label' => $atDay->translatedFormat('D, j M'),
+                    'start_time' => $startTime,
+                    'time_label' => "{$startTime}–{$endTime} WIB",
+                    'platform' => $platform,
+                    'lane_label' => $laneLabel,
+                    'host_name' => $hostName,
+                    'title' => "{$laneLabel} · {$hostName}",
+                    'location' => $slot->location,
+                    'note' => $slot->note,
+                    'status' => 'scheduled',
+                    'status_label' => 'Terjadwal',
+                    'live_url' => null,
+                ];
+            }
+        }
+
+        if (Schema::hasTable('live_schedules')) {
+            $plannedLives = LiveSchedule::query()
+                ->whereBetween('scheduled_at', [$rangeStartUtc, $rangeEndUtc])
+                ->where('status', '!=', 'cancelled')
+                ->orderBy('scheduled_at')
+                ->limit(150)
+                ->get();
+
+            foreach ($plannedLives as $ls) {
+                $atWib = $ls->scheduled_at?->copy()->timezone(self::TZ);
+                if ($atWib === null) {
+                    continue;
+                }
+                $startTime = $atWib->format('H:i');
+                $endWib = $ls->planned_minutes ? $atWib->copy()->addMinutes((int) $ls->planned_minutes) : null;
+                $timeLabel = $endWib !== null
+                    ? "{$startTime}–{$endWib->format('H:i')} WIB"
+                    : "{$startTime} WIB";
+                $platform = strtolower((string) ($ls->platform ?: 'tiktok'));
+                $hostName = trim((string) ($ls->host_name ?: 'Host'));
+                $statusVal = strtolower((string) ($ls->status ?: 'scheduled'));
+                $statusLabel = match ($statusVal) {
+                    'live', 'running', 'active' => 'Sedang LIVE',
+                    'completed', 'done', 'ended' => 'Selesai',
+                    default => 'Terjadwal',
+                };
+
+                $liveSchedules[] = [
+                    'id' => 'live-'.$ls->id,
+                    'source' => 'live_schedule',
+                    'date_wib' => $atWib->toDateString(),
+                    'day_label' => $atWib->translatedFormat('D, j M'),
+                    'start_time' => $startTime,
+                    'time_label' => $timeLabel,
+                    'platform' => $platform,
+                    'lane_label' => strtoupper($platform).' LIVE',
+                    'host_name' => $hostName,
+                    'title' => trim((string) ($ls->title ?: "LIVE {$hostName}")),
+                    'location' => null,
+                    'note' => $ls->planned_minutes ? "Rencana durasi {$ls->planned_minutes} menit" : null,
+                    'status' => $statusVal,
+                    'status_label' => $statusLabel,
+                    'live_url' => $ls->live_url,
+                ];
+            }
+        }
+
+        usort($liveSchedules, static fn (array $a, array $b): int => [$a['date_wib'], $a['start_time']] <=> [$b['date_wib'], $b['start_time']]);
+
+        // 2. Jadwal Konten (Content Planner)
+        $contentPlans = [];
+        if (Schema::hasTable('content_planner_items')) {
+            $plans = ContentPlannerItem::query()
+                ->with('creator:id,name')
+                ->where(function ($q) use ($fromIso, $toIso): void {
+                    $q->whereBetween('post_date', [$fromIso, $toIso])
+                        ->orWhereBetween('work_date', [$fromIso, $toIso])
+                        ->orWhere(function ($spanQ) use ($fromIso, $toIso): void {
+                            $spanQ->whereNotNull('work_date')
+                                ->whereNotNull('post_date')
+                                ->whereDate('work_date', '<=', $toIso)
+                                ->whereDate('post_date', '>=', $fromIso);
+                        });
+                })
+                ->orderByRaw('COALESCE(post_date, work_date) ASC')
+                ->orderBy('post_time')
+                ->limit(200)
+                ->get();
+
+            foreach ($plans as $cp) {
+                $postDate = $cp->post_date?->toDateString();
+                $workDate = $cp->work_date?->toDateString();
+                $startDate = $workDate ?? $postDate;
+                $endDate = $postDate ?? $workDate;
+                if ($startDate === null || $endDate === null) {
+                    continue;
+                }
+                if ($endDate < $startDate) {
+                    [$startDate, $endDate] = [$endDate, $startDate];
+                }
+
+                $contentPlans[] = [
+                    'id' => $cp->id,
+                    'title' => trim((string) ($cp->title ?: 'Konten Terjadwal')),
+                    'creator_name' => trim((string) ($cp->creator_name ?: ($cp->creator?->name ?? 'Tim Konten'))),
+                    'start_date' => $startDate,
+                    'end_date' => $endDate,
+                    'post_date' => $postDate,
+                    'work_date' => $workDate,
+                    'post_time' => $cp->post_time ? substr((string) $cp->post_time, 0, 5) : null,
+                    'platforms' => array_values(array_filter(array_map('strval', (array) ($cp->platforms ?? [])))),
+                    'content_type' => $cp->content_type ? (string) $cp->content_type : null,
+                    'status' => (string) ($cp->status ?: 'SCHEDULED'),
+                    'approval_status' => $cp->approval_status ? (string) $cp->approval_status : null,
+                    'hook' => $cp->hook ? (string) $cp->hook : null,
+                    'caption' => $cp->caption ? (string) $cp->caption : null,
+                    'post_link' => $cp->post_link ? (string) $cp->post_link : null,
+                    'video_link' => $cp->video_link ? (string) $cp->video_link : null,
+                    'note' => $cp->note ? (string) $cp->note : null,
+                ];
+            }
+        }
+
+        // 3. Upload Konten Terjadwal Meta (IG, FB, Threads) dan TikTok
+        $uploadSchedules = [];
+        if (Schema::hasTable('social_posts')) {
+            $socialPosts = SocialPost::query()
+                ->with('item:id,title')
+                ->where('status', '!=', SocialPost::CANCELLED)
+                ->where(function ($q) use ($rangeStartUtc, $rangeEndUtc): void {
+                    $q->whereBetween('scheduled_at', [$rangeStartUtc, $rangeEndUtc])
+                        ->orWhereBetween('published_at', [$rangeStartUtc, $rangeEndUtc]);
+                })
+                ->orderByRaw('COALESCE(scheduled_at, published_at) ASC')
+                ->limit(200)
+                ->get();
+
+            foreach ($socialPosts as $sp) {
+                $atWib = ($sp->scheduled_at ?? $sp->published_at)?->copy()->timezone(self::TZ);
+                if ($atWib === null) {
+                    continue;
+                }
+                $statusLabel = match ($sp->status) {
+                    SocialPost::SCHEDULED => 'Terjadwal',
+                    SocialPost::PREPARED => 'Siap Tayang',
+                    SocialPost::PUBLISHING, SocialPost::PROCESSING => 'Diproses',
+                    SocialPost::PUBLISHED => 'Tayang',
+                    SocialPost::FAILED => 'Gagal',
+                    default => ucfirst((string) $sp->status),
+                };
+
+                $uploadSchedules[] = [
+                    'id' => 'post-'.$sp->id,
+                    'source' => 'social_post',
+                    'date_wib' => $atWib->toDateString(),
+                    'day_label' => $atWib->translatedFormat('D, j M'),
+                    'time_wib' => $atWib->format('H:i'),
+                    'platform' => (string) $sp->platform,
+                    'platform_label' => $sp->label(),
+                    'format_label' => 'Video',
+                    'title' => trim((string) ($sp->item?->title ?: Str::limit((string) ($sp->caption ?: 'Upload '.$sp->label()), 80))),
+                    'caption' => $sp->caption ? (string) $sp->caption : null,
+                    'status' => (string) $sp->status,
+                    'status_label' => $statusLabel,
+                    'post_url' => $sp->post_url ? (string) $sp->post_url : null,
+                    'last_error' => $sp->last_error ? (string) $sp->last_error : null,
+                ];
+            }
+        }
+
+        if (Schema::hasTable('social_broadcasts')) {
+            $broadcasts = SocialBroadcast::query()
+                ->where('status', '!=', SocialBroadcast::CANCELLED)
+                ->where(function ($q) use ($rangeStartUtc, $rangeEndUtc): void {
+                    $q->whereBetween('scheduled_at', [$rangeStartUtc, $rangeEndUtc])
+                        ->orWhereBetween('published_at', [$rangeStartUtc, $rangeEndUtc]);
+                })
+                ->orderByRaw('COALESCE(scheduled_at, published_at) ASC')
+                ->limit(200)
+                ->get();
+
+            foreach ($broadcasts as $sb) {
+                $atWib = ($sb->scheduled_at ?? $sb->published_at)?->copy()->timezone(self::TZ);
+                if ($atWib === null) {
+                    continue;
+                }
+                $formatLabel = match ($sb->format) {
+                    SocialBroadcast::FOTO => 'Foto',
+                    SocialBroadcast::CAROUSEL => 'Carousel',
+                    SocialBroadcast::STORY => 'Story',
+                    SocialBroadcast::TEKS => 'Teks',
+                    SocialBroadcast::DRAF => 'Draf TikTok',
+                    default => ucfirst((string) ($sb->format ?: 'Konten')),
+                };
+
+                $uploadSchedules[] = [
+                    'id' => 'bc-'.$sb->id,
+                    'source' => 'social_broadcast',
+                    'date_wib' => $atWib->toDateString(),
+                    'day_label' => $atWib->translatedFormat('D, j M'),
+                    'time_wib' => $atWib->format('H:i'),
+                    'platform' => (string) $sb->platform,
+                    'platform_label' => $sb->label(),
+                    'format_label' => $formatLabel,
+                    'title' => trim((string) ($sb->title ?: Str::limit((string) ($sb->caption ?: 'Postingan '.$sb->label()), 80))),
+                    'caption' => $sb->caption ? (string) $sb->caption : null,
+                    'status' => (string) $sb->status,
+                    'status_label' => SocialBroadcast::STATUS_LABELS[$sb->status] ?? ucfirst((string) $sb->status),
+                    'post_url' => $sb->post_url ? (string) $sb->post_url : null,
+                    'last_error' => $sb->last_error ? (string) $sb->last_error : null,
+                ];
+            }
+        }
+
+        usort($uploadSchedules, static fn (array $a, array $b): int => [$a['date_wib'], $a['time_wib']] <=> [$b['date_wib'], $b['time_wib']]);
+
         return [
             'mode' => $mode,
-            'from' => $from->toDateString(),
-            'to' => $to->toDateString(),
+            'from' => $fromIso,
+            'to' => $toIso,
             'span' => $span,
             'today' => $todayWib,
             'can_edit' => $this->canManageSchedule($user),
             'items' => $items,
+            'live_schedules' => $liveSchedules,
+            'content_plans' => $contentPlans,
+            'upload_schedules' => $uploadSchedules,
             'assistant_room_id' => $assistantRoomVisible ? $assistantRoom->id : null,
             'assistant_reports' => $assistantReports,
             'technical_room_id' => $techRoomVisible ? $techRoom->id : null,
