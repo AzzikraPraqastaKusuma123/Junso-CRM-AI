@@ -1518,7 +1518,7 @@ class DailyTaskController extends Controller
                 ->whereBetween('created_at', [$rangeStartUtc, $rangeEndUtc])
                 ->latest('created_at')
                 ->latest('id')
-                ->limit(40)
+                ->limit(80)
                 ->get(['id', 'daily_task_id', 'message', 'message_type', 'created_at'])
                 ->map(function (DailyTaskMessage $m): array {
                     $atWib = $m->created_at?->copy()->timezone(self::TZ);
@@ -1550,7 +1550,7 @@ class DailyTaskController extends Controller
                 ->whereBetween('created_at', [$rangeStartUtc, $rangeEndUtc])
                 ->latest('created_at')
                 ->latest('id')
-                ->limit(40)
+                ->limit(80)
                 ->get(['id', 'daily_task_id', 'user_id', 'message', 'attachment_name', 'attachment_path', 'created_at'])
                 ->map(function (DailyTaskMessage $m): array {
                     $atWib = $m->created_at?->copy()->timezone(self::TZ);
