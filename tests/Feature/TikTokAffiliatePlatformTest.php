@@ -366,8 +366,9 @@ class TikTokAffiliatePlatformTest extends TestCase
         $staff = $this->createUser(UserRole::Karyawan, 'staff-ops-aff@junso.id');
 
         $sentMessageBody = null;
+        $sentMessageUrl = null;
 
-        Http::fake(function (Request $req) use (&$sentMessageBody) {
+        Http::fake(function (Request $req) use (&$sentMessageBody, &$sentMessageUrl) {
             $url = $req->url();
             if (str_contains($url, '/sample_applications/search')) {
                 return Http::response([
@@ -453,8 +454,9 @@ class TikTokAffiliatePlatformTest extends TestCase
                     ],
                 ]);
             }
-            if (str_contains($url, '/messages/send')) {
+            if ($req->method() === 'POST' && preg_match('#/affiliate_seller/202412/conversations/[^/?]+/messages#', $url) === 1) {
                 $sentMessageBody = json_decode($req->body(), true);
+                $sentMessageUrl = $url;
 
                 return Http::response([
                     'code' => 0,
@@ -521,8 +523,8 @@ class TikTokAffiliatePlatformTest extends TestCase
             ->assertJsonPath('ok', true)
             ->assertJsonPath('message_id', 'm_2');
 
-        $this->assertSame('conv_101', $sentMessageBody['conversation_id']);
-        $this->assertSame('TEXT', $sentMessageBody['type']);
+        $this->assertStringContainsString('/affiliate_seller/202412/conversations/conv_101/messages', (string) $sentMessageUrl);
+        $this->assertSame('TEXT', $sentMessageBody['msg_type']);
 
         // 5. Endpoint live-counts untuk badge real-time langsung di semua Beranda Dashboard
         $this->actingAs($staff)->getJson('/affiliates/tiktok-platform/live-counts?fresh=1')
@@ -532,5 +534,489 @@ class TikTokAffiliatePlatformTest extends TestCase
             ->assertJsonPath('samples_pending', 1)
             ->assertJsonPath('inbox_total', 1)
             ->assertJsonPath('inbox_unread', 1);
+    }
+
+    public function test_open_sample_rules_open_creator_content_and_remove_creator_rbac(): void
+    {
+        $this->seedTikTokChannel();
+        $owner = $this->createUser(UserRole::Owner, 'owner-open-ext@junso.id');
+        $staff = $this->createUser(UserRole::Karyawan, 'staff-open-ext@junso.id');
+
+        $savedRuleBody = null;
+        $removedCreatorBody = null;
+
+        Http::fake(function (Request $req) use (&$savedRuleBody, &$removedCreatorBody) {
+            $url = $req->url();
+            if (str_contains($url, '/open_collaborations/sample_rules') && $req->method() === 'GET') {
+                return Http::response([
+                    'code' => 0,
+                    'data' => [
+                        'sample_rules' => [
+                            [
+                                'product_id' => '1732999888777',
+                                'status' => 'ACTIVE',
+                                'sample_quota' => 25,
+                                'is_sample_time_unlimited' => true,
+                                'thresholds' => [
+                                    'minimum_follower_count' => 5000,
+                                    'minimum_avg_ec_video_views' => 1500,
+                                    'predicted_fulfillment_rank' => 'MEDIUM',
+                                ],
+                                'refundable_sample_rule' => [
+                                    'is_enrolled' => true,
+                                    'min_sale_count' => 5,
+                                ],
+                            ],
+                        ],
+                    ],
+                ]);
+            }
+            if (str_contains($url, '/open_collaborations/sample_rules') && $req->method() === 'POST') {
+                $savedRuleBody = json_decode($req->body(), true);
+
+                return Http::response(['code' => 0, 'message' => 'Success']);
+            }
+            if (str_contains($url, '/open_collaborations/creator_content_details')) {
+                return Http::response([
+                    'code' => 0,
+                    'data' => [
+                        'total_count' => 1,
+                        'creator_content_details' => [
+                            [
+                                'creator_profile' => [
+                                    'creator_open_id' => 'open_creator_777',
+                                    'username' => 'andi_grooming',
+                                    'nickname' => 'Andi Grooming',
+                                    'follower_count' => 18500,
+                                    'avatar' => ['url' => 'https://cdn.example.com/andi.jpg'],
+                                ],
+                                'video_count' => 4,
+                                'live_count' => 2,
+                                'promotion_status' => 'NORMAL',
+                            ],
+                        ],
+                    ],
+                ]);
+            }
+            if (str_contains($url, '/open_collaborations/oc_555/remove_creator')) {
+                $removedCreatorBody = json_decode($req->body(), true);
+
+                return Http::response(['code' => 0, 'message' => 'Success']);
+            }
+
+            return Http::response(['code' => 0, 'data' => []]);
+        });
+
+        // Karyawan boleh membaca aturan sampel dan daftar kreator Open Collaboration
+        $this->actingAs($staff)
+            ->getJson('/affiliates/tiktok-platform/open-collaborations/sample-rules?product_ids=1732999888777')
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('rules.1732999888777.sample_quota', 25)
+            ->assertJsonPath('rules.1732999888777.refundable_enabled', true);
+
+        $this->actingAs($staff)
+            ->getJson('/affiliates/tiktok-platform/open-collaborations/creators?product_id=1732999888777')
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('total_count', 1)
+            ->assertJsonPath('creators.0.username', '@andi_grooming')
+            ->assertJsonPath('creators.0.video_count', 4);
+
+        // Karyawan dilarang mengubah aturan sampel atau mencabut kreator
+        $this->actingAs($staff)
+            ->postJson('/affiliates/tiktok-platform/open-collaborations/sample-rules', [
+                'product_id' => '1732999888777',
+                'sample_quota' => 30,
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($staff)
+            ->postJson('/affiliates/tiktok-platform/open-collaborations/oc_555/remove-creator', [
+                'creator_open_id' => 'open_creator_777',
+            ])
+            ->assertForbidden();
+
+        // Owner berhasil menyimpan aturan sampel dan mencabut kreator
+        $this->actingAs($owner)
+            ->postJson('/affiliates/tiktok-platform/open-collaborations/sample-rules', [
+                'product_id' => '1732999888777',
+                'sample_quota' => 30,
+                'is_sample_time_unlimited' => true,
+                'min_follower_count' => 10000,
+                'refundable_enabled' => true,
+                'refundable_min_sales' => 4,
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $this->assertSame('1732999888777', $savedRuleBody['product_id']);
+        $this->assertSame(30, $savedRuleBody['sample_rules'][0]['sample_quota']);
+
+        $this->actingAs($owner)
+            ->postJson('/affiliates/tiktok-platform/open-collaborations/oc_555/remove-creator', [
+                'creator_open_id' => 'open_creator_777',
+                'product_id' => '1732999888777',
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $this->assertSame('open_creator_777', $removedCreatorBody['creator_user_open_id']);
+    }
+
+    public function test_target_filters_detail_link_update_delete_and_sample_fulfillments(): void
+    {
+        $this->seedTikTokChannel();
+        $owner = $this->createUser(UserRole::Owner, 'owner-target-ext@junso.id');
+        $staff = $this->createUser(UserRole::Karyawan, 'staff-target-ext@junso.id');
+
+        $capturedSearchQuery = null;
+        $capturedSearchBody = null;
+        $capturedUpdateBody = null;
+
+        Http::fake(function (Request $req) use (&$capturedSearchQuery, &$capturedSearchBody, &$capturedUpdateBody) {
+            $url = $req->url();
+            if (str_contains($url, '/target_collaborations/search')) {
+                $capturedSearchQuery = parse_url($url, PHP_URL_QUERY);
+                $capturedSearchBody = json_decode($req->body(), true);
+
+                return Http::response([
+                    'code' => 0,
+                    'data' => [
+                        'target_collaborations' => [
+                            [
+                                'id' => '7400999888777',
+                                'name' => 'Kampanye VIP Desember',
+                                'status' => 'COMPLETED',
+                                'creator_inivited_count' => 42,
+                                'product_count' => 2,
+                                'free_sample_rule' => ['has_free_sample' => true],
+                                'products' => [],
+                            ],
+                        ],
+                    ],
+                ]);
+            }
+            if (str_contains($url, '/target_collaboration/7400999888777/link')) {
+                return Http::response([
+                    'code' => 0,
+                    'data' => ['link' => 'https://shop.tiktok.com/target/invite/xyz999'],
+                ]);
+            }
+            if (str_contains($url, '/target_collaborations/7400999888777') && $req->method() === 'GET') {
+                return Http::response([
+                    'code' => 0,
+                    'data' => [
+                        'target_collaboration' => [
+                            'id' => '7400999888777',
+                            'name' => 'Kampanye VIP Desember',
+                            'status' => 'ONGOING',
+                            'creator_inivited_count' => 2,
+                            'content_creator_count' => 1,
+                            'free_sample_rule' => ['has_free_sample' => true, 'is_sample_approval_exempt' => false],
+                            'products' => [
+                                ['id' => '1732999888777', 'title' => 'JUNSO Face Wash', 'commission_rate' => 2000],
+                            ],
+                            'creators' => [
+                                [
+                                    'creator_open_id' => 'open_id_vip_1',
+                                    'username' => 'reza_style',
+                                    'nickname' => 'Reza Style',
+                                    'collaboration_status' => 'NORMAL',
+                                    'showcase_product_count' => 1,
+                                    'content_product_count' => 1,
+                                ],
+                            ],
+                        ],
+                    ],
+                ]);
+            }
+            if (str_contains($url, '/target_collaborations/7400999888777') && $req->method() === 'PUT') {
+                $capturedUpdateBody = json_decode($req->body(), true);
+
+                return Http::response(['code' => 0, 'message' => 'Success']);
+            }
+            if (str_contains($url, '/target_collaborations/7400999888777') && $req->method() === 'DELETE') {
+                return Http::response(['code' => 0, 'message' => 'Success']);
+            }
+            if (str_contains($url, '/sample_applications/sa_done/fulfillments/search')) {
+                return Http::response([
+                    'code' => 0,
+                    'data' => [
+                        'fulfillments' => [
+                            [
+                                'status' => 'FULFILLED',
+                                'content' => [
+                                    'id' => 'vid_9901',
+                                    'format' => 'VIDEO',
+                                    'description' => 'Review JUNSO Acne Toner Serum',
+                                    'url' => 'https://www.tiktok.com/@reza/video/9901',
+                                    'view_count' => 12500,
+                                    'like_count' => 840,
+                                    'paid_order_count' => 14,
+                                ],
+                            ],
+                        ],
+                    ],
+                ]);
+            }
+            if (str_contains($url, '/sample_applications/sa_empty/fulfillments/search')) {
+                return Http::response(['code' => 98001004, 'message' => 'Requested Record Not Found']);
+            }
+
+            return Http::response(['code' => 0, 'data' => []]);
+        });
+
+        // 1. Filter Target Collaboration (status, keyword, free_sample) + penanganan typo `creator_inivited_count`
+        $this->actingAs($staff)
+            ->getJson('/affiliates/tiktok-platform/target-collaborations?status=COMPLETED&keyword=Desember&free_sample=WITH_FREE_SAMPLE')
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('items.0.creator_count', 42);
+
+        $this->assertStringContainsString('page_size=20', (string) $capturedSearchQuery);
+        $this->assertSame('COMPLETED', $capturedSearchBody['collaboration_status']);
+        $this->assertSame('WITH_FREE_SAMPLE', $capturedSearchBody['free_sample_setting']);
+        $this->assertSame('Desember', $capturedSearchBody['search_param']['keyword']);
+
+        // 2. Detail 50 kreator dan generate link undangan
+        $this->actingAs($staff)
+            ->getJson('/affiliates/tiktok-platform/target-collaborations/7400999888777')
+            ->assertOk()
+            ->assertJsonPath('detail.creators.0.username', '@reza_style')
+            ->assertJsonPath('detail.products.0.commission_percent', 20);
+
+        $this->actingAs($staff)
+            ->postJson('/affiliates/tiktok-platform/target-collaborations/7400999888777/link')
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('link', 'https://shop.tiktok.com/target/invite/xyz999');
+
+        // 3. RBAC Edit dan Hapus Target Collaboration
+        $this->actingAs($staff)->putJson('/affiliates/tiktok-platform/target-collaborations/7400999888777', ['name' => 'Dilarang'])->assertForbidden();
+        $this->actingAs($staff)->deleteJson('/affiliates/tiktok-platform/target-collaborations/7400999888777')->assertForbidden();
+
+        $this->actingAs($owner)
+            ->putJson('/affiliates/tiktok-platform/target-collaborations/7400999888777', [
+                'name' => 'Kampanye VIP Diperpanjang',
+                'end_date' => '2027-02-28',
+                'has_free_sample' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+        $this->assertSame('Kampanye VIP Diperpanjang', $capturedUpdateBody['name']);
+
+        $this->actingAs($owner)
+            ->deleteJson('/affiliates/tiktok-platform/target-collaborations/7400999888777')
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        // 4. Pemenuhan konten sampel (terisi & 98001004 kosong elegan)
+        $this->actingAs($staff)
+            ->getJson('/affiliates/tiktok-platform/sample-applications/sa_done/fulfillments')
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonPath('fulfillments.0.views', 12500)
+            ->assertJsonPath('fulfillments.0.orders', 14);
+
+        $this->actingAs($staff)
+            ->getJson('/affiliates/tiktok-platform/sample-applications/sa_empty/fulfillments')
+            ->assertOk()
+            ->assertJsonPath('ok', true)
+            ->assertJsonCount(0, 'fulfillments');
+    }
+
+    public function test_creator_performance_inbox_rich_cards_and_affiliate_orders_financial_isolation(): void
+    {
+        $channel = $this->seedTikTokChannel();
+        $owner = $this->createUser(UserRole::Owner, 'owner-orders-ext@junso.id');
+        $staff = $this->createUser(UserRole::Karyawan, 'staff-orders-ext@junso.id');
+
+        TikTokAffiliateOrder::query()->create([
+            'channel_id' => $channel->id,
+            'external_order_id' => 'TT-ORD-8801',
+            'external_line_id' => 'L-1',
+            'creator_username' => '@bima_skincare',
+            'creator_username_normalized' => 'bima_skincare',
+            'product_id' => '1732999888777',
+            'product_name' => 'JUNSO Hair Powder',
+            'seller_sku' => 'JUNSO-HP-01',
+            'content_type' => 'VIDEO',
+            'collaboration_type' => 'OPEN',
+            'order_status' => 'COMPLETED',
+            'quantity' => 2,
+            'gross_amount' => 190000,
+            'commission_rate_bps' => 1500,
+            'estimated_commission' => 28500,
+            'actual_commission' => 28500,
+            'ordered_at' => now()->subDay(),
+        ]);
+
+        $sentPayloads = [];
+        $capturedDiscoverBody = null;
+        $capturedDiscoverQuery = null;
+        $capturedMessagesQuery = null;
+
+        Http::fake(function (Request $req) use (&$sentPayloads, &$capturedDiscoverBody, &$capturedDiscoverQuery, &$capturedMessagesQuery) {
+            $url = $req->url();
+            if (str_contains($url, '/marketplace_creators/search')) {
+                $capturedDiscoverQuery = parse_url($url, PHP_URL_QUERY);
+                $capturedDiscoverBody = json_decode($req->body(), true);
+
+                return Http::response([
+                    'code' => 0,
+                    'data' => [
+                        'next_page_token' => 'tok_page_2',
+                        'search_key' => 'skey_abc',
+                        'creators' => [
+                            [
+                                'creator_user_id' => 'u_creator_1',
+                                'creator_open_id' => 'open_creator_1',
+                                'username' => 'bima_skincare',
+                                'follower_count' => 88000,
+                                'avg_ec_video_view_count' => 21000,
+                                'gmv' => ['amount' => '45000000'],
+                            ],
+                        ],
+                    ],
+                ]);
+            }
+            if (str_contains($url, '/marketplace_creators/u_creator_1')) {
+                return Http::response([
+                    'code' => 0,
+                    'data' => [
+                        'creator' => [
+                            'creator_user_id' => 'u_creator_1',
+                            'creator_open_id' => 'open_creator_1',
+                            'username' => 'bima_skincare',
+                            'follower_count' => 88000,
+                            'avg_ec_video_view_count' => 21000,
+                            'avg_ec_video_engagement_rate' => 0.065,
+                            'sample_fulfillment_rate' => 0.92,
+                            'brand_collaboration_count' => 18,
+                            'gmv' => ['amount' => '45000000'],
+                            'video_gpm' => ['amount' => '180000'],
+                        ],
+                    ],
+                ]);
+            }
+            if ($req->method() === 'POST' && preg_match('#/affiliate_seller/202412/conversations/[^/?]+/messages#', $url) === 1) {
+                $sentPayloads[] = json_decode($req->body(), true);
+
+                return Http::response(['code' => 0, 'data' => ['message_id' => 'm_card_1']]);
+            }
+            if (str_contains($url, '/202412/conversatons/read')) {
+                return Http::response(['code' => 0, 'message' => 'Success']);
+            }
+            if (str_contains($url, '/conversation/conv_101/messages')) {
+                $capturedMessagesQuery = parse_url($url, PHP_URL_QUERY);
+
+                return Http::response([
+                    'code' => 0,
+                    'data' => [
+                        'messages' => [
+                            [
+                                'id' => 'm_sys',
+                                'message_body' => [
+                                    'id' => 'm_sys',
+                                    'type' => 'NOTIFICATION',
+                                    'content' => '{"content":"im_threshold_seller_five_before_respond"}',
+                                    'create_time' => now()->timestamp,
+                                ],
+                            ],
+                        ],
+                    ],
+                ]);
+            }
+
+            return Http::response(['code' => 0, 'data' => []]);
+        });
+
+        // 1. Cari Kreator dengan filter demografi + paginasi (page_size wajib 20, GMV di-strip untuk Karyawan)
+        $this->actingAs($staff)
+            ->getJson('/affiliates/tiktok-platform/creators/discover?keyword=skincare&gender=MALE&age_segment=25-34&sort_by=GMV')
+            ->assertOk()
+            ->assertJsonPath('next_page_token', 'tok_page_2')
+            ->assertJsonPath('search_key', 'skey_abc')
+            ->assertJsonPath('creators.0.gmv', null);
+
+        $this->assertStringContainsString('page_size=20', (string) $capturedDiscoverQuery);
+        $this->assertSame([1], $capturedDiscoverBody['follower_demographics']['genders']);
+        $this->assertSame(['25-34'], $capturedDiscoverBody['follower_demographics']['age_segments']);
+
+        // 2. Detail Performa Kreator: Owner melihat GMV dan GPM; Karyawan nol Rupiah
+        $this->actingAs($owner)
+            ->getJson('/affiliates/tiktok-platform/creators/u_creator_1/performance')
+            ->assertOk()
+            ->assertJsonPath('creator.gmv', 45000000)
+            ->assertJsonPath('creator.gpm', 180000)
+            ->assertJsonPath('creator.engagement_rate_pct', 6.5);
+
+        $this->actingAs($staff)
+            ->getJson('/affiliates/tiktok-platform/creators/u_creator_1/performance')
+            ->assertOk()
+            ->assertJsonPath('creator.gmv', null)
+            ->assertJsonPath('creator.gpm', null)
+            ->assertJsonPath('creator.engagement_rate_pct', 6.5);
+
+        // 3. Inbox: PRODUCT_CARD, TARGET_COLLABORATION_CARD, Mark Read, terjemahan kode sistem, dan Bantu Tulis AI
+        $this->actingAs($staff)
+            ->postJson('/affiliates/tiktok-platform/conversations/conv_101/messages', [
+                'type' => 'PRODUCT_CARD',
+                'product_id' => '1732999888777',
+            ])
+            ->assertOk();
+
+        $this->actingAs($staff)
+            ->postJson('/affiliates/tiktok-platform/conversations/conv_101/messages', [
+                'type' => 'TARGET_COLLABORATION_CARD',
+                'target_collaboration_id' => '7400999888777',
+            ])
+            ->assertOk();
+
+        $this->assertSame('PRODUCT_CARD', $sentPayloads[0]['msg_type']);
+        $this->assertSame('TARGET_COLLABORATION_CARD', $sentPayloads[1]['msg_type']);
+
+        $this->actingAs($staff)
+            ->postJson('/affiliates/tiktok-platform/conversations/conv_101/read')
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $this->actingAs($staff)
+            ->getJson('/affiliates/tiktok-platform/conversations/conv_101/messages')
+            ->assertOk()
+            ->assertJsonPath('messages.0.sender_role', 'SYSTEM')
+            ->assertJsonPath('messages.0.content', 'Info TikTok: Anda dapat mengirim hingga 5 pesan awal sebelum kreator membalas.');
+
+        $this->assertStringContainsString('page_size=20', (string) $capturedMessagesQuery);
+
+        $this->actingAs($staff)
+            ->postJson('/affiliates/tiktok-platform/inbox/ai-reply', [
+                'creator_name' => '@bima_skincare',
+                'goal' => 'outreach',
+            ])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        // 4. Tab 6 Pesanan Affiliate: Isolasi keuangan ketat antara Owner dan Karyawan
+        $this->actingAs($owner)
+            ->getJson('/affiliates/tiktok-platform/orders?status=COMPLETED&search=bima')
+            ->assertOk()
+            ->assertJsonPath('summary.total_orders', 1)
+            ->assertJsonPath('summary.total_units', 2)
+            ->assertJsonPath('summary.gmv', 190000)
+            ->assertJsonPath('summary.commission', 28500)
+            ->assertJsonPath('orders.0.gross_amount', 190000);
+
+        $this->actingAs($staff)
+            ->getJson('/affiliates/tiktok-platform/orders?status=COMPLETED&search=bima')
+            ->assertOk()
+            ->assertJsonPath('summary.total_orders', 1)
+            ->assertJsonPath('summary.total_units', 2)
+            ->assertJsonPath('summary.gmv', null)
+            ->assertJsonPath('summary.commission', null)
+            ->assertJsonPath('orders.0.gross_amount', null)
+            ->assertJsonPath('orders.0.estimated_commission', null)
+            ->assertJsonPath('orders.0.actual_commission', null);
     }
 }

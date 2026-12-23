@@ -968,7 +968,7 @@ export function OwnerQuickNoteModal({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 sm:items-center sm:p-4"
             role="dialog"
             aria-modal="true"
             aria-labelledby="owner-quick-note-title"
@@ -987,7 +987,7 @@ export function OwnerQuickNoteModal({
             onDrop={onDropFiles}
         >
             <div className="fixed inset-0" onClick={onClose} />
-            <div className="relative z-10 max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-border-subtle bg-surface p-5 shadow-2xl sm:rounded-2xl sm:p-6">
+            <div className="relative z-10 max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-[12px] border border-border-subtle bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-[12px] sm:p-6">
                 {dragOver && (
                     <div className="pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-navy bg-surface/95 text-center">
                         <Paperclip className="h-6 w-6 text-navy" />

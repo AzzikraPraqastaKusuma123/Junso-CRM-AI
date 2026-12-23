@@ -1,4 +1,4 @@
-const CACHE_NAME = 'junso-crm-static-v24';
+const CACHE_NAME = 'junso-crm-static-v28';
 const OFFLINE_URL = '/offline.html';
 const STATIC_ASSETS = [
     OFFLINE_URL,
@@ -51,7 +51,9 @@ self.addEventListener('fetch', (event) => {
         req.headers.has('X-Inertia') ||
         url.pathname.startsWith('/f/') ||
         url.pathname.startsWith('/t/') ||
+        url.pathname.startsWith('/klaim-poin') ||
         url.pathname.startsWith('/affiliates/live') ||
+        url.pathname.startsWith('/affiliates/tiktok-platform') ||
         url.pathname.startsWith('/affiliates/export') ||
         url.pathname.startsWith('/reports/') ||
         url.pathname.startsWith('/inventory/export') ||

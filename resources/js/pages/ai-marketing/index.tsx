@@ -229,7 +229,7 @@ function TeamCard({
     onStart: (key: AgentKey) => void;
 }) {
     return (
-        <li className="flex flex-col rounded-xl border border-border-subtle bg-surface p-3">
+        <li className="flex flex-col rounded-[10px] border border-border-subtle bg-surface p-4">
             <div className="flex items-start gap-3">
                 <AgentAvatar agent={agent.key} size="lg" />
                 <div className="min-w-0">
@@ -336,7 +336,7 @@ export default function AiMarketingIndex() {
         <>
             <Head title="Tim AI Marketing" />
 
-            <div className="@container space-y-3.5">
+            <div className="@container space-y-4 sm:space-y-6">
                 <PageHeader
                     title="Tim AI Marketing"
                     description="Lima agent AI menyiapkan konten dari ide sampai skrip, lalu dikirim ke NOT."

@@ -1712,7 +1712,7 @@ export function UploadComposer({
     return (
         <div className="flex min-h-full flex-col">
             {/* Bar pilih jenis konten: menempel rapi di atas agar tidak pernah terpotong saat scroll */}
-            <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200/80 bg-surface/95 px-3 py-2.5 backdrop-blur sm:px-5">
+            <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2.5 border-b border-border-subtle bg-surface px-3 py-2.5 sm:px-5">
                 <div
                     role="radiogroup"
                     aria-label="Jenis konten"
@@ -1799,7 +1799,7 @@ export function UploadComposer({
             </div>
 
             {/* Bilah aksi (utuh di dasar panel & aman dari tombol Asisten AI di pojok kanan bawah) */}
-            <div className="sticky bottom-0 z-20 border-t border-slate-200/90 bg-surface/95 px-3 py-2.5 backdrop-blur sm:px-5 md:pr-20">
+            <div className="sticky bottom-0 z-20 border-t border-border-subtle bg-surface px-3 py-2.5 sm:px-5 md:pr-20">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
                     <div className="relative min-w-0 max-sm:w-full sm:flex-1">
                         {allIssues.length > 0 ? (

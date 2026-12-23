@@ -43,7 +43,7 @@ type MetaPerf = {
     top: { title: string; url: string | null; views: number | null; likes: number | null; at: string | null }[];
 };
 
-const BAR = "#3b5bdb";
+const BAR = "#09103A";
 const ORDER: PlatformKey[] = ["facebook", "instagram", "threads", "tiktok"];
 const LABEL: Record<PlatformKey, string> = { facebook: "Facebook", instagram: "Instagram", threads: "Threads", tiktok: "TikTok" };
 const nf = new Intl.NumberFormat("id-ID");
@@ -81,7 +81,7 @@ export function UploadAnalytics() {
 
     return (
         <div className="space-y-3 p-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-5">
-            <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface p-3 shadow-xs sm:p-4">
+            <section className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border-subtle bg-surface p-4">
                 <div>
                     <h2 className="text-[16px] font-semibold text-text-primary">Analitik</h2>
                     <p className="text-[12.5px] text-text-muted">{data ? `${shortDate(data.from)} sampai ${shortDate(data.to)}, jam dalam WIB` : "Ringkasan konten tim"}</p>
@@ -358,7 +358,7 @@ function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
                     {rows.map((r, i) => (
                         <tr key={i} className="border-b border-border-subtle last:border-b-0">
                             {r.map((c, j) => (
-                                <td key={j} className={`px-2 py-2 ${j > 0 ? "text-right tabular-nums" : ""}`}>
+                                <td key={j} className={`px-2 py-2.5 ${j > 0 ? "text-right tabular-nums" : ""}`}>
                                     {c}
                                 </td>
                             ))}
@@ -412,7 +412,7 @@ function HourChart({ hours, unit = "video" }: { hours: Analytics["tiktok"]["hour
                     <div className="relative min-w-0 flex-1">
                         <div className="pointer-events-none absolute inset-x-0 top-0 bottom-5 flex flex-col justify-between">
                             {ticks.map((_, i) => (
-                                <span key={i} className={`block border-t ${i === ticks.length - 1 ? "border-slate-300" : "border-dashed border-slate-200"}`} />
+                                <span key={i} className={`block border-t ${i === ticks.length - 1 ? "border-border-subtle" : "border-dashed border-border-subtle/80"}`} />
                             ))}
                         </div>
                         <div className="relative flex h-48 items-stretch" role="list" aria-label="Rata-rata views per jam unggah">
@@ -444,7 +444,7 @@ function HourChart({ hours, unit = "video" }: { hours: Analytics["tiktok"]["hour
                                                 />
                                             )}
                                             {hover === h.hour && (
-                                                <span style={{ bottom: `calc(${pct}% + 8px)` }} className={`pointer-events-none absolute z-10 w-max max-w-[220px] rounded-lg ${h.hour < 3 ? "left-0" : h.hour > 20 ? "right-0" : "left-1/2 -translate-x-1/2"} bg-slate-900 px-2.5 py-1.5 text-[11.5px] leading-snug text-white shadow-lg`}>
+                                                <span style={{ bottom: `calc(${pct}% + 8px)` }} className={`pointer-events-none absolute z-10 w-max max-w-[220px] rounded-lg ${h.hour < 3 ? "left-0" : h.hour > 20 ? "right-0" : "left-1/2 -translate-x-1/2"} bg-navy px-2.5 py-1.5 text-[11.5px] leading-snug text-white shadow-lg`}>
                                                     <b>Pukul {pad(h.hour)}.00</b>
                                                     <br />
                                                     {h.posts > 0 ? `${nf.format(h.avg ?? 0)} views rata-rata, ${h.posts} ${unit}` : `Belum ada ${unit}`}

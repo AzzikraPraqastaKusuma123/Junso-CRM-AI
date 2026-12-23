@@ -122,24 +122,22 @@ export function AccessRequestDialog() {
 
     return (
         <div
-            className="fixed inset-0 z-[70] flex items-end justify-center bg-black/30 p-3 sm:items-center"
+            className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/40 p-4 sm:items-center"
             role="dialog"
             aria-modal="true"
             aria-label="Minta akses"
             onClick={(e) => e.target === e.currentTarget && setPermission(null)}
         >
-            <div className="w-full max-w-md rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl">
+            <div className="w-full max-w-md rounded-[12px] border border-border-subtle bg-surface p-5 shadow-xl">
                 <div className="flex items-start gap-3">
-                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
-                        <KeyRound className="h-5 w-5" />
-                    </span>
+                    <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-navy" />
                     <div className="min-w-0 flex-1">
                         <p className="text-[15px] font-semibold text-text-primary">
                             {done
                                 ? "Permintaan terkirim"
                                 : "Perlu izin dari Administrator"}
                         </p>
-                        <p className="mt-0.5 text-[13px] text-text-muted">
+                        <p className="mt-1 text-[13px] leading-relaxed text-text-muted">
                             {done ??
                                 `Anda bisa melihat data ini, tetapi untuk mengubahnya perlu izin "${option?.label ?? permission}".`}
                         </p>
@@ -148,7 +146,7 @@ export function AccessRequestDialog() {
                         type="button"
                         onClick={() => setPermission(null)}
                         aria-label="Tutup"
-                        className="rounded-md p-1 text-text-muted hover:bg-surface-muted"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors duration-150 hover:bg-surface-muted"
                     >
                         <X className="h-4 w-4" />
                     </button>

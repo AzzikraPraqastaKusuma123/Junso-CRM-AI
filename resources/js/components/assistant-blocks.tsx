@@ -181,39 +181,37 @@ function matchLeadingEmojiCallout(line: string): CalloutMatch | null {
         {
             prefix: /^📊\s*/,
             icon: BarChart3,
-            badgeCls: "bg-indigo-50 text-navy ring-1 ring-indigo-200/70",
+            badgeCls: "text-navy",
         },
         {
             prefix: /^🎬\s*/,
             icon: Video,
-            badgeCls: "bg-sky-50 text-sky-700 ring-1 ring-sky-200/70",
+            badgeCls: "text-text-secondary",
         },
         {
             prefix: /^🎯\s*/,
             icon: Target,
-            badgeCls: "bg-rose-50 text-accent ring-1 ring-rose-200/70",
+            badgeCls: "text-navy",
         },
         {
             prefix: /^💰\s*/,
             icon: Wallet,
-            badgeCls:
-                "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70",
+            badgeCls: "text-success",
         },
         {
             prefix: /^📈\s*/,
             icon: TrendingUp,
-            badgeCls:
-                "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70",
+            badgeCls: "text-success",
         },
         {
             prefix: /^📦\s*/,
             icon: Package,
-            badgeCls: "bg-amber-50 text-amber-700 ring-1 ring-amber-200/70",
+            badgeCls: "text-amber-700",
         },
         {
             prefix: /^⚠️?\s*/,
             icon: AlertTriangle,
-            badgeCls: "bg-amber-50 text-amber-700 ring-1 ring-amber-200/70",
+            badgeCls: "text-amber-700",
         },
     ];
 
@@ -269,14 +267,14 @@ export function AssistantRichText({
                 nodes.push(
                     <h4
                         key={`h-${i}`}
-                        className={`flex items-center gap-2.5 text-[14.5px] font-bold tracking-tight text-navy ${
+                        className={`flex items-baseline gap-2.5 text-[15px] font-semibold tracking-[-0.015em] text-text-primary ${
                             section > 1
-                                ? "mt-4 border-t border-border-subtle/80 pt-4"
+                                ? "mt-5 border-t border-border-subtle pt-4"
                                 : ""
                         }`}
                     >
-                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-navy text-[11.5px] font-bold text-white tabular-nums">
-                            {section}
+                        <span className="shrink-0 text-[13px] font-medium text-text-muted tabular-nums">
+                            {String(section).padStart(2, "0")}.
                         </span>
                         <span>
                             {renderInline(stripLeadingEmojis(headingMatch[2]))}
@@ -289,38 +287,33 @@ export function AssistantRichText({
             nodes.push(
                 <h4
                     key={`h-${i}`}
-                    className={`flex items-center gap-2 font-semibold tracking-tight text-navy ${
+                    className={`font-semibold tracking-[-0.012em] text-text-primary ${
                         level === 1
-                            ? "pt-1 text-[14.5px]"
-                            : "pt-1.5 text-[12px] uppercase tracking-[0.06em]"
+                            ? "pt-1 text-[16px]"
+                            : "pt-2 text-[14px]"
                     }`}
                 >
-                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
-                    <span>
-                        {renderInline(stripLeadingEmojis(headingMatch[2]))}
-                    </span>
+                    {renderInline(stripLeadingEmojis(headingMatch[2]))}
                 </h4>,
             );
             i++;
             continue;
         }
 
-        // Structured emoji-led highlight line (e.g. from daily briefing) -> crisp Lucide icon row
+        // Structured emoji-led highlight line -> clean editorial row without pastel icon boxes
         const callout = matchLeadingEmojiCallout(trimmed);
         if (callout) {
             const Icon = callout.icon;
             nodes.push(
                 <div
                     key={`co-${i}`}
-                    className="flex items-start gap-2.5 rounded-xl border border-border-subtle/75 bg-surface-muted/35 px-3 py-2.5"
+                    className="flex items-start gap-2.5 border-l-2 border-border-subtle py-1 pl-3"
                 >
-                    <span
-                        className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${callout.badgeCls}`}
-                    >
-                        <Icon className="h-3.5 w-3.5" />
-                    </span>
+                    <Icon
+                        className={`mt-1 h-4 w-4 shrink-0 ${callout.badgeCls}`}
+                    />
                     <p
-                        className={`min-w-0 flex-1 ${compact ? "text-[12.5px]" : "text-[13px] sm:text-[13.5px]"} leading-relaxed text-text-primary`}
+                        className={`junso-prose min-w-0 flex-1 ${compact ? "text-[13px]" : "text-[14px]"} leading-[1.6] text-text-primary`}
                     >
                         {renderInline(callout.text)}
                     </p>
@@ -343,15 +336,15 @@ export function AssistantRichText({
             nodes.push(
                 <ul
                     key={`ul-${i}`}
-                    className="space-y-1.5 pl-0.5 text-[13px] sm:text-[13.5px] leading-relaxed text-text-primary"
+                    className="junso-prose space-y-1.5 pl-0.5 text-[14px] leading-[1.6] text-text-secondary"
                 >
                     {items.map((item, idx) => (
                         <li
                             key={idx}
-                            className={`flex items-start gap-2 ${item.sub ? "pl-5" : ""}`}
+                            className={`flex items-start gap-2.5 ${item.sub ? "pl-5" : ""}`}
                         >
                             <span
-                                className={`mt-2 shrink-0 rounded-full ${item.sub ? "h-1 w-1 bg-navy/40" : "h-1.5 w-1.5 bg-navy/60"}`}
+                                className={`mt-2.5 shrink-0 rounded-full ${item.sub ? "h-1 w-1 bg-text-muted/60" : "h-1.5 w-1.5 bg-navy/50"}`}
                             />
                             <span className="min-w-0 flex-1">
                                 {renderInline(item.text)}
@@ -374,12 +367,12 @@ export function AssistantRichText({
             nodes.push(
                 <ol
                     key={`ol-${i}`}
-                    className="space-y-1.5 text-[13px] sm:text-[13.5px] leading-relaxed text-text-primary"
+                    className="junso-prose space-y-2 text-[14px] leading-[1.6] text-text-secondary"
                 >
                     {items.map((item, idx) => (
-                        <li key={idx} className="flex items-start gap-2.5">
-                            <span className="mt-0.5 inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md bg-indigo-50 px-1 text-[11px] font-bold text-navy tabular-nums">
-                                {item.num}
+                        <li key={idx} className="flex items-baseline gap-2.5">
+                            <span className="w-5 shrink-0 text-right text-[13px] font-medium text-text-muted tabular-nums">
+                                {item.num}.
                             </span>
                             <span className="min-w-0 flex-1">
                                 {renderInline(item.body)}
@@ -408,7 +401,7 @@ export function AssistantRichText({
         nodes.push(
             <p
                 key={`p-${i}`}
-                className={`${compact ? "text-[12.5px]" : "text-[13px] sm:text-[13.5px]"} leading-relaxed text-text-primary`}
+                className={`junso-prose ${compact ? "text-[13px]" : "text-[14px]"} leading-[1.6] text-text-secondary`}
             >
                 {paraLines.map((line, idx) => (
                     <Fragment key={idx}>
@@ -503,20 +496,20 @@ function BlockShell({
     children: React.ReactNode;
 }) {
     return (
-        <div className="overflow-hidden rounded-xl border border-border-subtle/90 bg-surface shadow-xs">
+        <div className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface">
             {title && (
-                <div className="flex items-center justify-between gap-2 border-b border-border-subtle/75 bg-surface-muted/55 px-3.5 py-2">
-                    <p className="text-[12px] font-semibold tracking-tight text-text-primary">
+                <div className="flex items-center justify-between gap-2 border-b border-border-subtle px-4 py-3">
+                    <p className="text-[14px] font-semibold tracking-[-0.012em] text-text-primary">
                         {title}
                     </p>
                     {badge && (
-                        <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-navy ring-1 ring-border-subtle">
+                        <span className="shrink-0 text-[12px] font-medium text-text-muted tabular-nums">
                             {badge}
                         </span>
                     )}
                 </div>
             )}
-            <div className="p-3 sm:p-3.5">{children}</div>
+            <div className="p-4">{children}</div>
         </div>
     );
 }
@@ -537,52 +530,46 @@ export function AssistantBlockView({
                       ? "grid-cols-2 sm:grid-cols-4"
                       : "grid-cols-2";
             return (
-                <div className={`grid gap-2 ${cols}`}>
-                    {block.items.map((s, i) => {
-                        const style = s.tone ? toneCardStyle[s.tone] : null;
-                        const isLastOdd =
-                            i === block.items.length - 1 &&
-                            block.items.length % 2 === 1;
-                        const spanClass = isLastOdd
-                            ? wide && block.items.length >= 5
-                                ? "col-span-2 sm:col-span-1"
-                                : !wide
-                                  ? "col-span-2"
-                                  : ""
-                            : "";
-                        return (
-                            <div
-                                key={`${s.label}-${i}`}
-                                className={`relative overflow-hidden rounded-xl border px-3 py-2.5 shadow-2xs transition-colors hover:border-navy/25 ${
-                                    style
-                                        ? style.bg
-                                        : "border-border-subtle/90 bg-surface"
-                                } ${spanClass}`}
-                            >
-                                {style && (
-                                    <span
-                                        aria-hidden
-                                        className={`absolute inset-y-0 left-0 w-[3px] ${style.bar}`}
-                                    />
-                                )}
-                                <p className="truncate text-[11px] font-medium text-text-muted">
-                                    {s.label}
-                                </p>
-                                <p
-                                    className={`mt-0.5 break-words text-[15px] leading-snug font-bold tracking-tight tabular-nums sm:text-[17px] ${
-                                        style ? style.text : "text-text-primary"
-                                    }`}
+                <div className="overflow-hidden rounded-lg border border-border-subtle bg-surface">
+                    <div className={`grid gap-px bg-border-subtle ${cols}`}>
+                        {block.items.map((s, i) => {
+                            const style = s.tone ? toneCardStyle[s.tone] : null;
+                            const isLastOdd =
+                                i === block.items.length - 1 &&
+                                block.items.length % 2 === 1;
+                            const spanClass = isLastOdd
+                                ? wide && block.items.length >= 5
+                                    ? "col-span-2 sm:col-span-1"
+                                    : !wide
+                                      ? "col-span-2"
+                                      : ""
+                                : "";
+                            return (
+                                <div
+                                    key={`${s.label}-${i}`}
+                                    className={`min-w-0 bg-surface px-4 py-3 ${spanClass}`}
                                 >
-                                    {s.value}
-                                </p>
-                                {s.hint && (
-                                    <p className="mt-0.5 truncate text-[10.5px] text-text-muted">
-                                        {s.hint}
+                                    <p className="truncate text-[12px] font-medium text-text-muted">
+                                        {s.label}
                                     </p>
-                                )}
-                            </div>
-                        );
-                    })}
+                                    <p
+                                        className={`mt-1 break-words text-[18px] leading-snug font-semibold tracking-[-0.02em] tabular-nums sm:text-[20px] ${
+                                            style
+                                                ? style.text
+                                                : "text-text-primary"
+                                        }`}
+                                    >
+                                        {s.value}
+                                    </p>
+                                    {s.hint && (
+                                        <p className="mt-1 truncate text-[12px] text-text-muted">
+                                            {s.hint}
+                                        </p>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
                 </div>
             );
         }
@@ -612,25 +599,25 @@ export function AssistantBlockView({
                     title={block.title}
                     badge={`${block.rows.length} ${isLiveTable ? "sesi" : "platform"}`}
                 >
-                    <div className="-mx-3 -my-1 overflow-x-auto px-3 sm:-mx-3.5 sm:px-3.5">
-                        <table className="w-full text-[12px] tabular-nums sm:text-[12.5px]">
+                    <div className="-mx-4 -my-1 overflow-x-auto px-4">
+                        <table className="w-full text-[13px] tabular-nums">
                             <thead>
-                                <tr className="border-b border-border-subtle text-left text-[10.5px] font-semibold tracking-wide text-text-muted uppercase">
+                                <tr className="border-b border-border-subtle text-left text-[12px] font-medium text-text-muted">
                                     {block.columns.map((c, i) => (
                                         <th
                                             key={c}
-                                            className={`pb-2 whitespace-nowrap ${i > 0 ? "pl-3 text-right" : ""}`}
+                                            className={`pb-2.5 whitespace-nowrap ${i > 0 ? "pl-3 text-right" : ""}`}
                                         >
                                             {c}
                                         </th>
                                     ))}
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-border-subtle/70">
+                            <tbody className="divide-y divide-border-subtle">
                                 {block.rows.map((r, i) => (
                                     <tr
                                         key={i}
-                                        className="transition-colors hover:bg-surface-muted/55"
+                                        className="transition-colors duration-150 hover:bg-surface-muted/50"
                                     >
                                         {r.map((cell, j) => {
                                             const dot =
@@ -640,9 +627,9 @@ export function AssistantBlockView({
                                             return (
                                                 <td
                                                     key={j}
-                                                    className={`py-2.5 align-middle ${
+                                                    className={`py-3 align-middle ${
                                                         j === 0
-                                                            ? "min-w-[140px] font-semibold text-text-primary"
+                                                            ? "min-w-[140px] font-medium text-text-primary"
                                                             : "pl-3 text-right whitespace-nowrap text-text-primary"
                                                     }`}
                                                 >
@@ -685,7 +672,7 @@ export function AssistantBlockView({
                     title={block.title}
                     badge={isStrategy ? "Prioritas" : undefined}
                 >
-                    <ul className="space-y-2">
+                    <ul className="divide-y divide-border-subtle">
                         {block.items.map((it, i) => {
                             const Icon =
                                 it.tone === "danger" || it.tone === "warning"
@@ -695,28 +682,27 @@ export function AssistantBlockView({
                                       : isStrategy
                                         ? Sparkles
                                         : Info;
-                            const iconCls =
+                            const iconTone =
                                 it.tone === "danger"
-                                    ? "bg-rose-100/80 text-rose-700"
+                                    ? "text-danger"
                                     : it.tone === "warning"
-                                      ? "bg-amber-100/80 text-amber-800"
+                                      ? "text-amber-700"
                                       : it.tone === "positive"
-                                        ? "bg-emerald-100/80 text-emerald-700"
-                                        : "bg-navy text-white";
+                                        ? "text-success"
+                                        : "text-text-muted";
                             return (
                                 <li
                                     key={i}
-                                    className="flex items-start gap-2.5 rounded-xl border border-border-subtle/75 bg-surface-muted/35 px-3 py-2.5 text-[12.5px] sm:text-[13px] leading-relaxed text-text-primary transition-colors hover:border-navy/25 hover:bg-surface"
+                                    className="flex items-start gap-2.5 py-2.5 text-[13.5px] leading-[1.55] text-text-primary first:pt-0 last:pb-0"
                                 >
                                     {isStrategy ? (
-                                        // Semua langkah strategi bernomor urut; warna nomor menandai urgensi.
                                         <span
-                                            className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10.5px] font-bold text-white tabular-nums ${
+                                            className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border text-[11px] font-semibold tabular-nums ${
                                                 it.tone === "danger"
-                                                    ? "bg-rose-600"
+                                                    ? "border-danger/30 bg-rose-50 text-danger"
                                                     : it.tone === "warning"
-                                                      ? "bg-amber-600"
-                                                      : "bg-navy"
+                                                      ? "border-amber-300 bg-[#FFFBEB] text-amber-800"
+                                                      : "border-border-subtle bg-surface-muted text-navy"
                                             }`}
                                             title={
                                                 it.tone === "danger"
@@ -729,13 +715,11 @@ export function AssistantBlockView({
                                             {i + 1}
                                         </span>
                                     ) : (
-                                        <span
-                                            className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md ${iconCls}`}
-                                        >
-                                            <Icon className="h-3 w-3" />
-                                        </span>
+                                        <Icon
+                                            className={`mt-1 h-4 w-4 shrink-0 ${iconTone}`}
+                                        />
                                     )}
-                                    <span className="min-w-0 flex-1">
+                                    <span className="junso-prose min-w-0 flex-1">
                                         {renderInline(it.text)}
                                     </span>
                                 </li>
@@ -770,14 +754,14 @@ function AssistantBarChart({
                                 ? "#15803d"
                                 : it.value < 0
                                   ? "#b42318"
-                                  : "#1e2a63");
+                                  : "#09103a");
                     const pct =
                         total > 0 && it.value > 0
                             ? Math.round((it.value / total) * 100)
                             : null;
                     return (
                         <li key={it.label}>
-                            <div className="flex items-baseline justify-between gap-3 text-[12px]">
+                            <div className="flex items-baseline justify-between gap-3 text-[13px]">
                                 <span className="truncate font-medium text-text-primary">
                                     {it.label}
                                 </span>
@@ -786,13 +770,13 @@ function AssistantBarChart({
                                         ? formatRupiah(it.value)
                                         : formatValue(it.value)}
                                     {pct !== null && block.items.length > 1 && (
-                                        <span className="ml-1.5 text-[10.5px] font-normal text-text-muted">
+                                        <span className="ml-1.5 text-[11.5px] font-normal text-text-muted">
                                             ({pct}%)
                                         </span>
                                     )}
                                 </span>
                             </div>
-                            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-muted">
+                            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-muted">
                                 <div
                                     className="h-full rounded-full transition-all duration-300"
                                     style={{
@@ -893,26 +877,26 @@ function AssistantLineChart({
 
     return (
         <BlockShell title={block.title} badge={`${pts.length} titik data`}>
-            <div className="mb-3 grid grid-cols-3 gap-2 text-[11px]">
-                <div className="rounded-lg bg-surface-muted/60 px-2.5 py-1.5">
+            <div className="mb-3.5 grid grid-cols-3 divide-x divide-border-subtle border-b border-border-subtle pb-3 text-[12px]">
+                <div className="pr-3">
                     <p className="text-text-muted">Total</p>
-                    <p className="text-[13px] font-bold text-text-primary tabular-nums">
+                    <p className="mt-0.5 text-[14px] font-semibold text-text-primary tabular-nums">
                         {formatValue(total, block.unit)}
                     </p>
                 </div>
-                <div className="rounded-lg bg-surface-muted/60 px-2.5 py-1.5">
+                <div className="px-3">
                     <p className="text-text-muted">Rata-rata</p>
-                    <p className="text-[13px] font-bold text-text-primary tabular-nums">
+                    <p className="mt-0.5 text-[14px] font-semibold text-text-primary tabular-nums">
                         {formatValue(Math.round(avg), block.unit)}
                     </p>
                 </div>
-                <div className="rounded-lg bg-surface-muted/60 px-2.5 py-1.5">
-                    <p className="text-text-muted">Terakhir ({last.label})</p>
-                    <p className="flex items-baseline gap-1.5 text-[13px] font-bold text-text-primary tabular-nums">
+                <div className="pl-3">
+                    <p className="truncate text-text-muted">Terakhir ({last.label})</p>
+                    <p className="mt-0.5 flex flex-wrap items-baseline gap-1.5 text-[14px] font-semibold text-text-primary tabular-nums">
                         {formatValue(last.value, block.unit)}
                         {change !== null && (
                             <span
-                                className={`text-[10.5px] font-semibold ${change >= 0 ? "text-emerald-700" : "text-rose-700"}`}
+                                className={`text-[11px] font-medium ${change >= 0 ? "text-success" : "text-[#E11D48]"}`}
                             >
                                 {change >= 0 ? "▲" : "▼"} {Math.abs(change)}%
                             </span>
@@ -962,12 +946,12 @@ function AssistantLineChart({
                                 >
                                     <stop
                                         offset="0%"
-                                        stopColor="#1e2a63"
-                                        stopOpacity="0.18"
+                                        stopColor="#09103A"
+                                        stopOpacity="0.10"
                                     />
                                     <stop
                                         offset="100%"
-                                        stopColor="#1e2a63"
+                                        stopColor="#09103A"
                                         stopOpacity="0"
                                     />
                                 </linearGradient>
@@ -981,8 +965,8 @@ function AssistantLineChart({
                                     y2={(i / (ticks.length - 1)) * H}
                                     stroke={
                                         i === ticks.length - 1
-                                            ? "#cbd2e0"
-                                            : "#eceff5"
+                                            ? "#CBD2DF"
+                                            : "#E3E7EF"
                                     }
                                     vectorEffect="non-scaling-stroke"
                                 />
@@ -1030,7 +1014,7 @@ function AssistantLineChart({
                                     <span
                                         className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 ${
                                             isPeak
-                                                ? "h-3 w-3 border-white bg-[#c8102e] shadow"
+                                                ? "h-2.5 w-2.5 border-white bg-[#c8102e]"
                                                 : isActive
                                                   ? "h-3 w-3 border-navy bg-white"
                                                   : "h-2 w-2 border-navy bg-white"

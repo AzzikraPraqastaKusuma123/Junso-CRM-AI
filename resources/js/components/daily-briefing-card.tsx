@@ -161,10 +161,10 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
 
     if (loading) {
         return (
-            <section className="rounded-xl border border-border-subtle bg-surface px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+            <section className="rounded-[10px] border border-border-subtle bg-surface px-4 py-3.5 sm:px-5">
                 <div className="flex items-center justify-between gap-4">
                     <div className="h-3.5 w-44 rounded bg-surface-muted" />
-                    <div className="h-7 w-24 rounded-lg bg-surface-muted" />
+                    <div className="h-8 w-24 rounded-lg bg-surface-muted" />
                 </div>
             </section>
         );
@@ -195,29 +195,27 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
     return (
         <section
             aria-label={meta.title}
-            className="overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+            className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface"
         >
             {/* Bar ringkas profesional: tenang saat tertutup, informatif saat dibuka */}
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
                 <button
                     type="button"
                     onClick={toggleCollapse}
                     className="flex min-w-0 flex-1 items-center gap-3 text-left"
                 >
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-muted/70 text-text-secondary">
-                        <FileText className="h-4 w-4" />
-                    </span>
+                    <FileText className="h-4 w-4 shrink-0 text-navy" />
                     <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <h2 className="text-[13.5px] font-semibold text-text-primary">
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                            <h2 className="text-[14.5px] font-semibold text-text-primary">
                                 {meta.title}
                             </h2>
-                            <span className="text-[11.5px] text-text-muted tabular-nums">
+                            <span className="text-[12px] text-text-muted tabular-nums">
                                 {active.date_label}
                                 {updatedWib ? ` · ${updatedWib} WIB` : ""}
                             </span>
                         </div>
-                        <p className="mt-0.5 truncate text-[12px] text-text-muted">
+                        <p className="mt-0.5 truncate text-[13px] text-text-muted">
                             {collapsed && previewLine !== ""
                                 ? previewLine
                                 : meta.subtitle}
@@ -225,13 +223,13 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                     </div>
                 </button>
 
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-2">
                     <button
                         type="button"
                         disabled={refreshing}
                         onClick={() => void handleRefresh()}
                         title="Hitung ulang ringkasan dari data terbaru"
-                        className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-[12px] font-medium text-text-secondary transition-colors hover:bg-surface-muted hover:text-text-primary disabled:opacity-50"
+                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary disabled:opacity-50 sm:h-9"
                     >
                         <RotateCcw
                             className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
@@ -248,7 +246,7 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                                 showBriefing: active,
                             })
                         }
-                        className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-[12px] font-medium text-text-primary transition-colors hover:border-navy/35 hover:text-navy"
+                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary transition-colors duration-150 hover:border-navy/35 hover:text-navy sm:h-9"
                     >
                         <MessageSquareText className="h-3.5 w-3.5" />
                         <span>Tanya</span>
@@ -262,7 +260,7 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                                 ? "Buka ringkasan harian"
                                 : "Tutup ringkasan harian"
                         }
-                        className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg bg-surface-muted px-2.5 text-[12px] font-medium text-text-primary transition-colors hover:bg-slate-200/70"
+                        className="inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-lg bg-surface-muted px-3 text-[13px] font-medium text-text-primary transition-colors duration-150 hover:bg-border-subtle/70 sm:h-9"
                     >
                         <span>{collapsed ? "Detail" : "Tutup"}</span>
                         {collapsed ? (
@@ -275,8 +273,8 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
             </div>
 
             {!collapsed && history.length > 1 && (
-                <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-border-subtle bg-surface-muted/40 px-4 py-2 sm:px-5">
-                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-text-muted">
+                <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-border-subtle bg-surface-muted/50 px-4 py-2 sm:px-5">
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-medium text-text-muted">
                         <History className="h-3.5 w-3.5" />
                         Arsip:
                     </span>
@@ -287,10 +285,10 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                                 key={item.id}
                                 type="button"
                                 onClick={() => setActiveId(item.id)}
-                                className={`shrink-0 rounded-md px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                                className={`inline-flex h-8 shrink-0 items-center rounded-md px-2.5 text-[12px] font-medium transition-colors duration-150 sm:h-7 ${
                                     isSelected
                                         ? "bg-navy text-white"
-                                        : "border border-border-subtle bg-surface text-text-muted hover:text-text-primary"
+                                        : "border border-border-subtle bg-surface text-text-secondary hover:bg-surface-muted hover:text-text-primary"
                                 }`}
                             >
                                 {idx === 0
@@ -303,14 +301,14 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
             )}
 
             {!collapsed && (
-                <div className="space-y-4 border-t border-border-subtle p-4 sm:p-5">
+                <div className="space-y-4 border-t border-border-subtle p-4 sm:space-y-5 sm:p-5 lg:p-6">
                     {statsBlock && (
                         <AssistantBlockView block={statsBlock} wide />
                     )}
 
                     {chartBlocks.length > 0 && (
                         <div
-                            className={`grid grid-cols-1 gap-3.5 ${
+                            className={`grid grid-cols-1 items-start gap-4 sm:gap-5 ${
                                 chartBlocks.length >= 3
                                     ? "lg:grid-cols-3"
                                     : chartBlocks.length === 2
@@ -328,9 +326,9 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                         </div>
                     )}
 
-                    <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
+                    <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-12">
                         <div
-                            className={`space-y-3 ${listBlocks.length > 0 ? "lg:col-span-7" : "lg:col-span-12"}`}
+                            className={`space-y-4 sm:space-y-5 ${listBlocks.length > 0 ? "lg:col-span-7" : "lg:col-span-12"}`}
                         >
                             {tableBlocks.map((b, idx) => (
                                 <AssistantBlockView
@@ -339,13 +337,13 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                                     wide
                                 />
                             ))}
-                            <div className="rounded-xl border border-border-subtle bg-surface p-3.5 sm:p-4">
+                            <div className="rounded-[10px] border border-border-subtle bg-surface p-4 sm:p-5 lg:p-6">
                                 <AssistantRichText text={active.reply} />
                             </div>
                         </div>
 
                         {listBlocks.length > 0 && (
-                            <div className="space-y-3 lg:col-span-5">
+                            <div className="space-y-4 sm:space-y-5 lg:col-span-5">
                                 {listBlocks.map((b, idx) => (
                                     <AssistantBlockView
                                         key={`ls-${idx}`}
@@ -357,8 +355,8 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                     </div>
 
                     {active.suggestions.length > 0 && (
-                        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-border-subtle pt-3 pb-0.5 sm:flex-wrap sm:overflow-visible">
-                            <span className="mr-0.5 shrink-0 text-[11px] font-medium text-text-muted">
+                        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto border-t border-border-subtle pt-3.5 pb-0.5 sm:flex-wrap sm:overflow-visible">
+                            <span className="mr-0.5 shrink-0 text-[12px] font-medium text-text-muted">
                                 Pertanyaan lanjutan:
                             </span>
                             {active.suggestions.slice(0, 4).map((q) => (
@@ -371,10 +369,10 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                                             prompt: q,
                                         })
                                     }
-                                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11.5px] font-medium text-text-secondary transition-colors hover:border-navy/35 hover:text-navy"
+                                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-secondary transition-colors duration-150 hover:border-navy/35 hover:text-navy sm:h-8"
                                 >
                                     <span>{q}</span>
-                                    <ArrowRight className="h-3 w-3" />
+                                    <ArrowRight className="h-3.5 w-3.5" />
                                 </button>
                             ))}
                         </div>

@@ -281,7 +281,7 @@ export function AffiliateTrackingLinksSection({
                         </div>
                         <div className="rounded-xl border border-border-subtle bg-surface-muted/40 px-3 py-2">
                             <p className="text-[11px] text-text-muted">
-                                Total Klik (Real-Time)
+                                Total Klik
                             </p>
                             <p className="mt-0.5 text-base font-bold text-teal-700 tabular-nums">
                                 {data.summary.total_clicks.toLocaleString(
@@ -301,7 +301,7 @@ export function AffiliateTrackingLinksSection({
                         </div>
                         <div className="rounded-xl border border-border-subtle bg-surface-muted/40 px-3 py-2">
                             <p className="text-[11px] text-text-muted">
-                                Link TikTok API Resmi
+                                Link TikTok Resmi
                             </p>
                             <p className="mt-0.5 text-base font-bold text-text-primary tabular-nums">
                                 {data.summary.tiktok_synced_links} link

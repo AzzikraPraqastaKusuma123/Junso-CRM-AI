@@ -63,7 +63,7 @@ function CameraScanner({ onClose, onResult }: { onClose: () => void; onResult: (
         (async () => {
             const Ctor = detectorCtor();
             if (!Ctor) {
-                fail("HP atau browser ini belum mendukung scan kamera. Pakai Chrome di Android atau aplikasi NOT Junso, atau ketik nomor resi.");
+                fail("HP atau browser ini belum mendukung scan kamera. Pakai Chrome di Android atau aplikasi CRM Junso, atau ketik nomor resi.");
                 return;
             }
             if (!navigator.mediaDevices?.getUserMedia) {

@@ -139,12 +139,12 @@ type PageProps = SharedProps & {
 
 const BASE = "/website-admin";
 const card =
-    "min-w-0 rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs sm:p-5";
+    "min-w-0 rounded-[10px] border border-border-subtle bg-surface p-4 sm:p-5 lg:p-6";
 const input =
-    "h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[13px] outline-none focus:border-navy";
+    "h-10 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[13.5px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-9";
 const textarea =
-    "w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[13px] outline-none focus:border-navy";
-const label = "mb-1 block text-xs font-semibold text-text-primary";
+    "w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[13.5px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10";
+const label = "mb-1.5 block text-[13px] font-medium text-text-primary";
 
 const ORDER_BADGE: Record<string, string> = {
     menunggu_pembayaran: "bg-amber-50 text-amber-800",

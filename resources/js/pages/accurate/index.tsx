@@ -7,6 +7,7 @@ import {
     Upload,
 } from "lucide-react";
 import { useState } from "react";
+import { AccurateApiPanel } from "@/components/accurate-api-panel";
 import { useAccess } from "@/components/activity-feed";
 import { RichMessage } from "@/components/not/rich-message";
 import { SidePanel } from "@/components/side-panel";
@@ -165,11 +166,9 @@ export default function AccurateIndex() {
                                           ? "Belum ada data Accurate di periode ini"
                                           : undefined
                                 }
-                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-50"
+                                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-50 sm:h-9"
                             >
-                                <Sparkles
-                                    className={`h-3.5 w-3.5 ${analyzing ? "animate-pulse" : ""}`}
-                                />
+                                <Sparkles className="h-4 w-4" />
                                 {analyzing
                                     ? "AI sedang membaca data..."
                                     : "Analisis dengan AI"}
@@ -247,6 +246,8 @@ export default function AccurateIndex() {
                         </p>
                     </section>
                 ) : null}
+
+                <AccurateApiPanel />
 
                 <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[minmax(0,1fr)_18rem]">
                     <SectionCard
@@ -509,14 +510,14 @@ function Table({
     }
 
     return (
-        <div className="overflow-x-auto rounded-xl border border-border-subtle">
-            <table className="w-full text-xs">
-                <thead className="bg-surface-muted/60 text-[11px] text-text-muted">
+        <div className="overflow-x-auto rounded-[10px] border border-border-subtle">
+            <table className="w-full text-[13px]">
+                <thead className="border-b border-border-subtle bg-surface-muted/70 text-[12px] text-text-muted">
                     <tr>
                         {head.map((h, i) => (
                             <th
                                 key={h}
-                                className={`px-3 py-2 font-semibold ${i === 0 ? "text-left" : "text-right"}`}
+                                className={`px-3.5 py-2.5 font-medium ${i === 0 ? "text-left" : "text-right"}`}
                             >
                                 {h}
                             </th>
@@ -525,11 +526,11 @@ function Table({
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
                     {rows.map((r, ri) => (
-                        <tr key={ri}>
+                        <tr key={ri} className="hover:bg-surface-muted/40">
                             {r.map((cell, ci) => (
                                 <td
                                     key={ci}
-                                    className={`px-3 py-2 ${ci === 0 ? "max-w-[16rem]" : "text-right tabular-nums"}`}
+                                    className={`px-3.5 py-2.5 ${ci === 0 ? "max-w-[16rem]" : "text-right tabular-nums"}`}
                                 >
                                     {cell}
                                 </td>

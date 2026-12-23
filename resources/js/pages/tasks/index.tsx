@@ -1432,7 +1432,7 @@ export default function TasksIndex() {
                 className={
                     notApp
                         ? "relative flex min-h-0 flex-1 flex-col sm:gap-2"
-                        : "flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200/90 bg-surface shadow-[0_1px_3px_rgba(9,16,58,0.04)]"
+                        : "flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-border-subtle bg-surface"
                 }
             >
                 {/* Bar Navigasi Workspace Executive Minimal. Di aplikasi HP digantikan Bottom Navigation Bar pada layar ponsel. */}
@@ -2154,7 +2154,7 @@ export default function TasksIndex() {
                                                 Boolean(globalRoom)) ||
                                                 groupRooms.length > 0) && (
                                                 <Fragment>
-                                                    <div className="sticky top-0 z-10 flex items-center justify-between bg-indigo-50/95 px-3.5 py-1.5 text-[11px] font-semibold tracking-wide text-navy uppercase backdrop-blur">
+                                                    <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border-subtle bg-surface-muted px-3.5 py-2 text-[11px] font-semibold tracking-wide text-navy uppercase">
                                                         <span>Grup Chat</span>
                                                         <span className="tabular-nums">
                                                             {(showGlobalRoomCard &&
@@ -2430,7 +2430,7 @@ export default function TasksIndex() {
                                         ) : (
                                     groupedTasks.map((group) => (
                                         <Fragment key={group.label}>
-                                            <div className="sticky top-0 z-10 flex items-center justify-between bg-surface-muted/90 px-3.5 py-1.5 text-[11px] font-semibold tracking-wide text-text-muted uppercase backdrop-blur">
+                                            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border-subtle bg-surface-muted px-3.5 py-2 text-[11px] font-semibold tracking-wide text-text-muted uppercase">
                                                 <span>{group.label}</span>
                                                 <span className="tabular-nums">
                                                     {group.items.length}
@@ -2774,7 +2774,7 @@ export default function TasksIndex() {
                                 <>
                                     {/* Header Chat (Di Aplikasi HP tampil sebagai header native tunggal tanpa double header) */}
                                     <header
-                                        className={`z-10 flex items-center justify-between gap-2 border-b px-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:px-4 ${
+                                        className={`z-10 flex items-center justify-between gap-2 border-b px-3 sm:px-4 ${
                                             notApp
                                                 ? "border-navy/15 bg-navy pt-[max(env(safe-area-inset-top),0.65rem)] pb-2.5 text-white lg:border-border-subtle lg:bg-surface lg:py-2.5 lg:text-text-primary"
                                                 : "border-border-subtle bg-surface py-2.5"
@@ -2991,24 +2991,7 @@ export default function TasksIndex() {
                                             {activeTask.is_system_room ||
                                             activeTask.room_kind === "direct" ||
                                             activeTask.room_kind === "group" ||
-                                            activeTask.is_group ? (
-                                                <span
-                                                    title={
-                                                        liveClockWib ||
-                                                        "Sinkronisasi real-time WIB aktif"
-                                                    }
-                                                    className={`inline-flex h-7 w-7 items-center justify-center rounded-full border text-[11px] font-semibold sm:h-8 sm:w-auto sm:gap-1.5 sm:rounded-lg sm:px-2.5 ${
-                                                        notApp
-                                                            ? "border-white/20 bg-white/12 text-white lg:border-emerald-200/80 lg:bg-emerald-50 lg:text-emerald-800"
-                                                            : "border-emerald-200/80 bg-emerald-50 text-emerald-800"
-                                                    }`}
-                                                >
-                                                    <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-                                                    <span className="hidden sm:inline">
-                                                        Live WIB
-                                                    </span>
-                                                </span>
-                                            ) : !isOwner &&
+                                            activeTask.is_group ? null : !isOwner &&
                                               !activeTask.can_act ? (
                                                 <span className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 px-2.5 text-[11px] font-semibold text-slate-700">
                                                     <MessageCircle className="h-3.5 w-3.5" />
@@ -3523,17 +3506,17 @@ export default function TasksIndex() {
                                                                     <AssistantAvatar
                                                                         size={36}
                                                                         shape="circle"
-                                                                        className="mt-0.5 shadow-sm ring-1 ring-navy/15"
+                                                                        className="mt-0.5 ring-1 ring-border-subtle"
                                                                     />
-                                                                    <div className="min-w-0 max-w-3xl flex-1 rounded-2xl rounded-tl-md border border-slate-200/90 bg-surface px-4 py-3 xl:max-w-4xl text-xs text-text-primary shadow-[0_1px_3px_rgba(9,16,58,0.04)]">
-                                                                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                                                                    <div className="min-w-0 max-w-3xl flex-1 rounded-[10px] rounded-tl-md border border-border-subtle bg-surface px-4 py-3 xl:max-w-4xl text-xs text-text-primary">
+                                                                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-2">
                                                                             <div className="flex items-center gap-2">
                                                                                 <span className="text-[13px] font-semibold tracking-tight text-navy">
                                                                                     {
                                                                                         msg.sender_name
                                                                                     }
                                                                                 </span>
-                                                                                <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10.5px] font-medium text-navy ring-1 ring-inset ring-navy/10">
+                                                                                <span className="rounded-md border border-border-subtle bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-text-secondary">
                                                                                     {msg.sender_role_label ||
                                                                                         "Otomatis"}
                                                                                 </span>
@@ -3827,7 +3810,7 @@ export default function TasksIndex() {
                                                             />
                                                         )}
                                                         <div
-                                                            className={`w-fit min-w-[92px] max-w-[85%] rounded-2xl px-3 py-2 shadow-[0_1px_2px_rgba(17,24,39,0.06)] sm:max-w-[75%] ${
+                                                            className={`w-fit min-w-[92px] max-w-[85%] rounded-[10px] px-3.5 py-2.5 sm:max-w-[75%] ${
                                                                 msg.is_mine
                                                                     ? `${bubbleMine} rounded-br-sm`
                                                                     : "rounded-bl-sm border border-border-subtle bg-surface text-text-primary"
@@ -4637,7 +4620,7 @@ export default function TasksIndex() {
                                                                 className="h-9 w-9 shrink-0 rounded-lg object-cover"
                                                             />
                                                         ) : (
-                                                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-navy">
+                                                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-muted text-text-secondary">
                                                                 {isVideoFile(
                                                                     f,
                                                                 ) ? (
@@ -5066,16 +5049,16 @@ export default function TasksIndex() {
                             onClick={() => setShowCreateModal(true)}
                             aria-label={isOwner ? "Buat tugas" : "Buat NOT"}
                             title={isOwner ? "Buat tugas" : "Buat NOT"}
-                            className={`fixed right-4 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] z-30 flex h-14 w-14 items-center justify-center rounded-2xl text-white shadow-[0_10px_28px_-6px_rgba(12,21,74,0.55)] ring-1 ring-white/20 transition active:scale-95 sm:hidden ${accentBg}`}
+                            className={`fixed right-4 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] z-30 flex h-12 w-12 items-center justify-center rounded-[10px] text-white shadow-lg transition-colors duration-150 sm:hidden ${accentBg}`}
                         >
-                            <Plus className="h-6 w-6 stroke-[2.5]" />
+                            <Plus className="h-5 w-5 stroke-[2.25]" />
                         </button>
                     )}
 
                 {notApp && !(shownMode === "chat" && mobileChatOpen) && (
                     <nav
                         aria-label="Navigasi utama NOT Junso"
-                        className="z-30 grid shrink-0 grid-cols-5 border-t border-border-subtle/80 bg-surface/95 px-1 pt-1.5 pb-[max(env(safe-area-inset-bottom),0.5rem)] shadow-[0_-4px_20px_-8px_rgba(15,23,42,0.12)] backdrop-blur-md sm:hidden"
+                        className="z-30 grid shrink-0 grid-cols-5 border-t border-border-subtle bg-surface px-1 pt-1.5 pb-[max(env(safe-area-inset-bottom),0.5rem)] sm:hidden"
                     >
                         {(
                             [

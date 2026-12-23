@@ -199,7 +199,7 @@ function Generator({ platforms, products, team }: { platforms: Record<string, st
                                         key={p.id}
                                         type="button"
                                         onClick={() => toggleSku(p.id)}
-                                        className={`rounded-full border px-2.5 py-1 text-[12px] ${on ? "border-navy bg-navy text-white" : "border-border-subtle text-text-muted"}`}
+                                        className={`rounded-md border px-2.5 py-1 text-[12px] font-medium transition-colors duration-150 ${on ? "border-navy bg-navy text-white" : "border-border-subtle bg-surface text-text-secondary hover:bg-surface-muted"}`}
                                     >
                                         {p.name}
                                     </button>

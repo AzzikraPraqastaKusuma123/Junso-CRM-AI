@@ -187,7 +187,7 @@ export function DualTrendAreaChart({
 
     if (rows.length === 0) {
         return (
-            <div className="flex h-56 items-center justify-center rounded-xl border border-dashed border-border-subtle bg-surface-muted/50 px-4 text-center text-xs text-text-muted">
+            <div className="flex h-36 items-center justify-center rounded-lg border border-dashed border-border-subtle bg-surface-muted/40 px-4 text-center text-[13px] text-text-muted">
                 Belum ada pesanan terbayar pada rentang periode ini. Order
                 berstatus batal atau belum dibayar tidak masuk ke grafik omzet.
             </div>
@@ -254,13 +254,13 @@ export function DualTrendAreaChart({
         <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 {chartType === "line" ? (
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-                        <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
-                            <span className="h-2.5 w-2.5 rounded-full bg-[#2C3B7E]" />
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+                        <span className="inline-flex items-center gap-2 text-[13px] font-medium text-text-primary">
+                            <span className="h-2 w-2 rounded-full bg-navy" />
                             Penjualan Kotor
                         </span>
-                        <span className="inline-flex items-center gap-1.5 font-semibold text-text-primary">
-                            <span className="h-2.5 w-2.5 rounded-full bg-[#8C9AD0]" />
+                        <span className="inline-flex items-center gap-2 text-[13px] font-medium text-text-secondary">
+                            <span className="h-2 w-2 rounded-full bg-[#7180B6]" />
                             Uang Bersih
                         </span>
                     </div>
@@ -309,13 +309,13 @@ export function DualTrendAreaChart({
                         >
                             <stop
                                 offset="0%"
-                                stopColor="#2C3B7E"
-                                stopOpacity="0.22"
+                                stopColor="#09103A"
+                                stopOpacity="0.10"
                             />
                             <stop
                                 offset="100%"
-                                stopColor="#2C3B7E"
-                                stopOpacity="0.01"
+                                stopColor="#09103A"
+                                stopOpacity="0.00"
                             />
                         </linearGradient>
                     </defs>
@@ -329,9 +329,9 @@ export function DualTrendAreaChart({
                                     x2={width - padRight}
                                     y1={y}
                                     y2={y}
-                                    stroke="#EBEDF5"
+                                    stroke="#E3E7EF"
                                     strokeDasharray={
-                                        idx === 0 ? undefined : "4 4"
+                                        idx === 0 ? undefined : "3 4"
                                     }
                                     strokeWidth="1"
                                 />
@@ -339,8 +339,8 @@ export function DualTrendAreaChart({
                                     x={padLeft - 10}
                                     y={y + 4}
                                     textAnchor="end"
-                                    fontSize="10.5"
-                                    fill="#7B8199"
+                                    fontSize="11"
+                                    fill="#526075"
                                     className="tabular-nums"
                                 >
                                     {val === 0
@@ -364,16 +364,16 @@ export function DualTrendAreaChart({
                                     <path
                                         d={grossPath}
                                         fill="none"
-                                        stroke="#2C3B7E"
-                                        strokeWidth="2.5"
+                                        stroke="#09103A"
+                                        strokeWidth="2"
                                         strokeLinecap="round"
                                         strokeLinejoin="round"
                                     />
                                     <path
                                         d={netPath}
                                         fill="none"
-                                        stroke="#8C9AD0"
-                                        strokeWidth="2"
+                                        stroke="#7180B6"
+                                        strokeWidth="1.75"
                                         strokeLinecap="round"
                                         strokeLinejoin="round"
                                     />
@@ -414,26 +414,26 @@ export function DualTrendAreaChart({
                                         <circle
                                             cx={cx}
                                             cy={cyNet}
-                                            r={isSelected ? 5 : 3.5}
+                                            r={isSelected ? 4.5 : 3}
                                             fill="#FFFFFF"
-                                            stroke="#8C9AD0"
-                                            strokeWidth="2"
+                                            stroke="#7180B6"
+                                            strokeWidth="1.75"
                                         />
                                         <circle
                                             cx={cx}
                                             cy={cyGross}
-                                            r={isSelected ? 5.5 : 3.8}
+                                            r={isSelected ? 5 : 3.5}
                                             fill={
                                                 isSelected
-                                                    ? "#1E2D70"
+                                                    ? "#09103A"
                                                     : "#FFFFFF"
                                             }
                                             stroke={
                                                 isSelected
                                                     ? "#FFFFFF"
-                                                    : "#1E2D70"
+                                                    : "#09103A"
                                             }
-                                            strokeWidth="2.4"
+                                            strokeWidth="2"
                                         />
                                         {isSelected && (
                                             <g>

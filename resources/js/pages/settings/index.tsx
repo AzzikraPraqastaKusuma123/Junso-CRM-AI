@@ -49,6 +49,10 @@ type SettingsProps = SharedProps & {
         meta_capi_enabled?: boolean;
         threads_app_id?: string;
         threads_app_secret?: string;
+        tiktok_ads_advertiser_id?: string;
+        tiktok_ads_access_token?: string;
+        accurate_client_id?: string;
+        accurate_client_secret?: string;
         alert_telegram_bot_token: string;
         alert_telegram_chat_id: string;
         alert_email_enabled: boolean;
@@ -147,6 +151,13 @@ type SettingsProps = SharedProps & {
     callbackUrls?: {
         shopee: string;
         tiktok: string;
+        accurate?: string;
+    };
+    accurateApi?: {
+        client_configured: boolean;
+        connected: boolean;
+        db_name: string;
+        host: string;
     };
     webhookUrls: {
         junso: string;
@@ -167,6 +178,8 @@ type SecretKey =
     | "meta_app_secret"
     | "meta_capi_access_token"
     | "threads_app_secret"
+    | "tiktok_ads_access_token"
+    | "accurate_client_secret"
     | "ai_api_key"
     | "alert_telegram_bot_token";
 
@@ -182,6 +195,7 @@ export default function SettingsIndex() {
         shopeeVideo,
         shopeeLive,
         marketplaceWarehouse,
+        accurateApi,
         secretsSet = {},
         assistant,
     } = usePage<SettingsProps>().props;
@@ -221,6 +235,10 @@ export default function SettingsIndex() {
         meta_capi_enabled: settings.meta_capi_enabled ?? false,
         threads_app_id: settings.threads_app_id ?? "",
         threads_app_secret: "",
+        tiktok_ads_advertiser_id: settings.tiktok_ads_advertiser_id ?? "",
+        tiktok_ads_access_token: "",
+        accurate_client_id: settings.accurate_client_id ?? "",
+        accurate_client_secret: "",
         alert_telegram_bot_token: settings.alert_telegram_bot_token ?? "",
         alert_telegram_chat_id: settings.alert_telegram_chat_id ?? "",
         alert_email_enabled: settings.alert_email_enabled ?? false,
@@ -258,10 +276,10 @@ export default function SettingsIndex() {
         <>
             <Head title="Pengaturan API" />
 
-            <div className="space-y-3.5">
+            <div className="space-y-4 sm:space-y-6">
                 <PageHeader title="Pengaturan API" />
 
-                <form onSubmit={submit} className="space-y-3.5">
+                <form onSubmit={submit} className="space-y-4 sm:space-y-6">
                     <SectionCard title="Website junso.id">
                         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                             <Field
@@ -304,10 +322,10 @@ export default function SettingsIndex() {
                         )}
                     </SectionCard>
 
-                    <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2 lg:gap-6">
                         <SectionCard title="Koneksi Toko Shopee">
-                            <div className="space-y-3">
-                                <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                            <div className="space-y-3.5">
+                                <div className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[12px] font-medium text-success">
                                     Koneksi Langsung · Toko Asli (Production)
                                 </div>
                                 <Field
@@ -339,8 +357,8 @@ export default function SettingsIndex() {
                         </SectionCard>
 
                         <SectionCard title="Koneksi Toko TikTok Shop">
-                            <div className="space-y-3">
-                                <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                            <div className="space-y-3.5">
+                                <div className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[12px] font-medium text-success">
                                     Koneksi Langsung · Toko Asli (Production)
                                 </div>
                                 <Field
@@ -1452,6 +1470,73 @@ export default function SettingsIndex() {
                                 Kirim Tes Alert Administrator
                             </button>
                         </div>
+                    </SectionCard>
+
+                    <SectionCard
+                        title="TikTok Ads API (GMV Max dan Blended ROAS)"
+                        subtitle="Isi Advertiser ID dan Access Token TikTok Business API v1.3 agar biaya iklan dan ROAS tersinkron ke laporan Keuangan Owner."
+                    >
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                            <Field
+                                label="Advertiser ID TikTok Ads"
+                                value={form.data.tiktok_ads_advertiser_id}
+                                onChange={(v) =>
+                                    form.setData("tiktok_ads_advertiser_id", v)
+                                }
+                                placeholder="mis. 7391234567890123456"
+                                error={form.errors.tiktok_ads_advertiser_id}
+                            />
+                            <SecretInput
+                                label="Access Token TikTok Ads API"
+                                {...secretProps("tiktok_ads_access_token")}
+                            />
+                        </div>
+                    </SectionCard>
+
+                    <SectionCard
+                        title="Accurate Online API (OAuth2 Langsung)"
+                        subtitle={
+                            accurateApi?.connected
+                                ? `Database aktif: ${accurateApi.db_name || "Accurate Online"}`
+                                : "Isi Client ID dan Client Secret dari Developer Portal Accurate Online untuk sinkron saldo kas/bank dan dorong faktur harian."
+                        }
+                    >
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                            <Field
+                                label="Client ID Accurate Online"
+                                value={form.data.accurate_client_id}
+                                onChange={(v) =>
+                                    form.setData("accurate_client_id", v)
+                                }
+                                placeholder="Client ID dari accurate.id"
+                                error={form.errors.accurate_client_id}
+                            />
+                            <SecretInput
+                                label="Client Secret Accurate Online"
+                                {...secretProps("accurate_client_secret")}
+                            />
+                        </div>
+                        {callbackUrls?.accurate && (
+                            <p className="mt-2.5 text-[11px] text-text-muted">
+                                Redirect URI OAuth:{" "}
+                                <code className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-navy">
+                                    {callbackUrls.accurate}
+                                </code>
+                            </p>
+                        )}
+                        {accurateApi?.client_configured && (
+                            <div className="mt-3">
+                                <a
+                                    href="/auth/accurate/redirect"
+                                    className={btn.secondary}
+                                >
+                                    <PlugZap className="h-3.5 w-3.5" />
+                                    {accurateApi.connected
+                                        ? "Otorisasi Ulang Accurate Online"
+                                        : "Sambungkan Akun Accurate Online"}
+                                </a>
+                            </div>
+                        )}
                     </SectionCard>
 
                     <button

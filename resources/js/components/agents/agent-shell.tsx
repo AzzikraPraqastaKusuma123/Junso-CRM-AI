@@ -8,9 +8,9 @@ import {
     UsersRound,
 } from "lucide-react";
 
-export const label = "mb-1 block text-xs font-medium text-text-muted";
+export const label = "mb-1.5 block text-[13px] font-medium text-text-primary";
 export const field =
-    "w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[13px] focus:border-navy focus:outline-none";
+    "h-11 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-10 sm:text-[13.5px]";
 
 const MENUS = [
     { href: "/agen/marketplace", text: "Analisis Marketplace", icon: BarChart3 },
@@ -35,13 +35,13 @@ export function AgentMenu({ active }: { active: string }) {
                     <Link
                         key={m.href}
                         href={m.href}
-                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
+                        className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition-colors duration-150 sm:h-9 ${
                             on
                                 ? "border-navy bg-navy text-white"
-                                : "border-border-subtle bg-surface text-text-muted hover:text-text-primary"
+                                : "border-border-subtle bg-surface text-text-secondary hover:bg-surface-muted hover:text-text-primary"
                         }`}
                     >
-                        <Icon className="h-3.5 w-3.5" />
+                        <Icon className="h-4 w-4 shrink-0" />
                         {m.text}
                     </Link>
                 );
@@ -54,11 +54,11 @@ export function AgentMenu({ active }: { active: string }) {
 export function AccessNotice() {
     return (
         <div
-            className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-amber-900"
+            className="flex items-start gap-2.5 rounded-[10px] border border-amber-200 bg-[#FFFBEB] px-4 py-3 text-[13px] leading-relaxed text-amber-900"
             data-tour="agent-limits"
         >
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-            <p>
+            <p className="junso-prose">
                 Agen hanya memberi draf dan peringatan. Agen tidak meloloskan QC,
                 tidak memproses refund, tidak mengirim pesan, tidak posting, dan tidak
                 mengubah harga atau iklan. HPP dan data pribadi pembeli tidak pernah
@@ -82,16 +82,16 @@ export function Stat({
     const toneClass = {
         default: "text-text-primary",
         warn: "text-amber-700",
-        bad: "text-red-700",
-        good: "text-emerald-700",
+        bad: "text-danger",
+        good: "text-success",
     }[tone];
     return (
-        <div className="rounded-xl border border-border-subtle bg-surface px-3.5 py-3">
-            <p className="text-[11.5px] font-medium text-text-muted">{title}</p>
-            <p className={`mt-1 text-xl font-semibold tabular-nums ${toneClass}`}>
+        <div className="rounded-[10px] border border-border-subtle bg-surface px-4 py-3.5">
+            <p className="text-[12px] font-medium text-text-muted">{title}</p>
+            <p className={`mt-1.5 text-[24px] leading-none font-semibold tracking-[-0.02em] tabular-nums ${toneClass}`}>
                 {value === null ? <NotAvailable /> : value}
             </p>
-            {hint && <p className="mt-0.5 text-[11.5px] text-text-muted">{hint}</p>}
+            {hint && <p className="mt-1.5 text-[12px] text-text-muted">{hint}</p>}
         </div>
     );
 }

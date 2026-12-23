@@ -54,7 +54,7 @@ export default function PackingSlipPage() {
                 }
             `}</style>
 
-            <div className="no-print sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+            <div className="no-print sticky top-0 z-20 border-b border-border-subtle bg-surface">
                 <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 py-3">
                     <div className="flex flex-wrap items-center gap-2">
                         <Link

@@ -108,7 +108,7 @@ export function NotesFeed({
         <div className="pb-4">
             {groups.map(([day, rows]) => (
                 <section key={day}>
-                    <h3 className="sticky top-0 z-10 border-b border-border-subtle bg-surface/95 px-3.5 py-1.5 text-[11px] font-semibold tracking-wide text-text-muted uppercase backdrop-blur">
+                    <h3 className="sticky top-0 z-10 border-b border-border-subtle bg-surface px-3.5 py-2 text-[11px] font-semibold tracking-wide text-text-muted uppercase">
                         {dayHeading(day, today)}
                     </h3>
                     <ul className="divide-y divide-border-subtle">

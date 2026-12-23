@@ -195,15 +195,9 @@ function QuotaStrip({ platforms, quotas, connections, tiktokDraft, canToggleTikT
                     <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[k]}`} />
                     {label(k)}
                 </p>
-                {c.ready ? (
-                    <p className="mt-1 flex min-w-0 items-center gap-1 text-[11.5px] text-emerald-700">
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">{c.account ? `Tersambung, @${c.account.replace(/^@/, "")}` : "Tersambung"}</span>
-                    </p>
-                ) : (
-                    <p className="mt-1 flex items-center gap-1 text-[11.5px] text-amber-700">
-                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                        Belum tersambung
+                {c.ready && c.account && (
+                    <p className="mt-1 truncate text-[11.5px] text-text-muted">
+                        @{c.account.replace(/^@/, "")}
                     </p>
                 )}
                 <div className="mt-3 flex items-baseline justify-between gap-2">

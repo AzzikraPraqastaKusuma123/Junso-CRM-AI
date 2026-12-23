@@ -28,6 +28,7 @@ import type {
 } from "@/components/warehouse/warehouse-stock-panel";
 import { StorefrontControlPanel } from "@/components/warehouse/storefront-control-panel";
 import type { StorefrontOverviewData } from "@/components/warehouse/storefront-control-panel";
+import { ShopeeStoreSuite } from "@/components/shopee-store-suite";
 import { EventSalePanel } from "@/components/event-sale-panel";
 import type { EventSkuOption } from "@/components/event-sale-panel";
 import { SidePanel } from "@/components/side-panel";
@@ -184,12 +185,15 @@ export default function InventoryIndex() {
     const showWarehouseTab =
         Boolean(warehouseStock) && auth.user?.role === "administrator";
     const [inventoryTab, setInventoryTab] = useState<
-        "gudang" | "ecommerce" | "storefront"
+        "gudang" | "ecommerce" | "storefront" | "shopee"
     >(() => {
         if (typeof window !== "undefined") {
             const tabParam = new URLSearchParams(window.location.search).get(
                 "tab",
             );
+            if (tabParam === "shopee") {
+                return "shopee";
+            }
             if (tabParam === "toko" || tabParam === "storefront") {
                 return "storefront";
             }
@@ -207,7 +211,9 @@ export default function InventoryIndex() {
     useEffect(() => {
         const query = page.url.includes("?") ? page.url.split("?")[1] : "";
         const tabParam = new URLSearchParams(query).get("tab");
-        if (tabParam === "toko" || tabParam === "storefront") {
+        if (tabParam === "shopee") {
+            setInventoryTab("shopee");
+        } else if (tabParam === "toko" || tabParam === "storefront") {
             setInventoryTab("storefront");
         } else if (tabParam === "ecommerce") {
             setInventoryTab("ecommerce");
@@ -475,6 +481,10 @@ export default function InventoryIndex() {
                                       },
                                   ]
                                 : []),
+                            {
+                                key: "shopee" as const,
+                                label: "Shopee Suite",
+                            },
                         ]}
                     />
                 )}
@@ -492,6 +502,13 @@ export default function InventoryIndex() {
                         data={storefront}
                         userRole={auth.user?.role}
                         canInputStock={canInputStock}
+                    />
+                ) : inventoryTab === "shopee" ? (
+                    <ShopeeStoreSuite
+                        canEditShopee={
+                            auth.user?.role === "owner" ||
+                            auth.user?.role === "administrator"
+                        }
                     />
                 ) : (
                     <>
@@ -551,15 +568,15 @@ export default function InventoryIndex() {
                 )}
 
                 {webOverview && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface px-4 py-3 text-xs shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-border-subtle bg-surface px-4 py-3.5 text-[13px] sm:px-5">
                         <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
                                 <span
-                                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                                         webOverview.connection_ok !== false &&
                                         (webOverview.failed_logs_24h ?? 0) === 0
-                                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                            : "border-amber-200 bg-amber-50 text-amber-800"
+                                            ? "border-emerald-200 bg-emerald-50 text-success"
+                                            : "border-amber-200 bg-[#FFFBEB] text-amber-800"
                                     }`}
                                 >
                                     {webOverview.connection_ok !== false
@@ -569,14 +586,14 @@ export default function InventoryIndex() {
                                 </span>
                                 <span
                                     title={webOverview.source_url}
-                                    className="font-semibold text-navy"
+                                    className="font-semibold text-text-primary"
                                 >
                                     Koneksi Stok Gudang ke{" "}
                                     {webOverview.connection_label ||
                                         "Website junso.id"}
                                 </span>
                             </div>
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-text-muted">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-text-muted">
                                 <span className="tabular-nums text-text-primary">
                                     Stok Web Terdaftar:{" "}
                                     <strong>
@@ -613,7 +630,7 @@ export default function InventoryIndex() {
                                     type="button"
                                     disabled={webSyncBusy !== null}
                                     onClick={() => runWebSync("push")}
-                                    className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
+                                    className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-60 sm:h-9"
                                 >
                                     <RefreshCw
                                         className={`h-3.5 w-3.5 ${webSyncBusy === "push" ? "animate-spin" : ""}`}
@@ -627,7 +644,7 @@ export default function InventoryIndex() {
                     </div>
                 )}
 
-                <div className="flex flex-col gap-2.5 rounded-2xl border border-border-subtle bg-surface p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 rounded-[10px] border border-border-subtle bg-surface p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
                     <div className="no-scrollbar scroll-fade -mx-1 flex flex-nowrap gap-1.5 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:[mask-image:none]">
                         {[
                             { key: "all", label: `Semua Item (${allCount})` },
@@ -652,10 +669,10 @@ export default function InventoryIndex() {
                                 key={tab.key}
                                 type="button"
                                 onClick={() => applyFilter(tab.key)}
-                                className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                className={`inline-flex h-9 shrink-0 items-center rounded-lg border px-3 text-[12.5px] font-medium tabular-nums transition-colors duration-150 sm:h-8 ${
                                     filters.filter === tab.key
                                         ? "border-navy bg-navy text-white"
-                                        : "border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary"
+                                        : "border-border-subtle bg-surface-muted/60 text-text-secondary hover:border-navy/40 hover:text-text-primary"
                                 }`}
                             >
                                 {tab.label}
@@ -670,18 +687,18 @@ export default function InventoryIndex() {
                         }}
                         className="flex w-full gap-2 sm:w-auto"
                     >
-                        <div className="relative flex-1 sm:w-56">
-                            <Search className="absolute top-2.5 left-3 h-3.5 w-3.5 text-text-muted" />
+                        <div className="relative flex-1 sm:w-60">
+                            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-text-muted" />
                             <input
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Cari kode SKU atau nama..."
-                                className="w-full rounded-xl border border-border-subtle py-1.5 pr-3 pl-8 text-xs outline-none focus:border-navy"
+                                className="h-10 w-full rounded-lg border border-border-subtle bg-surface pr-3 pl-9 text-[13.5px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-9 sm:text-[13px]"
                             />
                         </div>
                         <button
                             type="submit"
-                            className="rounded-xl border border-border-subtle px-3.5 py-1.5 text-xs font-semibold bg-surface text-text-primary shadow-xs hover:bg-surface-muted"
+                            className="inline-flex h-10 items-center justify-center rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-9"
                         >
                             Cari
                         </button>
@@ -689,9 +706,9 @@ export default function InventoryIndex() {
                 </div>
 
                 {/* Tabel Desktop */}
-                <div className="hidden overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-xs md:block">
-                    <table className="w-full min-w-[780px] text-left text-xs">
-                        <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11px] font-semibold text-text-muted">
+                <div className="hidden overflow-x-auto rounded-[10px] border border-border-subtle bg-surface md:block">
+                    <table className="w-full min-w-[780px] text-left text-[13px]">
+                        <thead className="border-b border-border-subtle bg-surface-muted/70 text-[12px] font-medium text-text-muted">
                             <tr>
                                 <th className="px-4 py-3">Produk</th>
                                 <th className="px-4 py-3 text-right">

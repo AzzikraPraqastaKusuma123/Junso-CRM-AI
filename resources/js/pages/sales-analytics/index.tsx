@@ -1,4 +1,4 @@
-import { Head, Link, router } from "@inertiajs/react";
+import { Head, Link, router, usePage } from "@inertiajs/react";
 import {
     CalendarRange,
     AlertTriangle,
@@ -29,7 +29,9 @@ import type {
     PillarOption,
     SkuOption,
 } from "@/components/sales-analytics-forms";
+import { SalesTargetPanel } from "@/components/sales-target-panel";
 import { btn, PageHeader, SectionCard, Segmented, Tabs } from "@/components/ui";
+import type { SharedProps } from "@/types";
 import {
     channelColorHex,
     formatGrowth,
@@ -220,7 +222,7 @@ type Props = {
     feeRatePct: number | null;
 };
 
-type Tab = "produk" | "live" | "konten" | "evaluasi";
+type Tab = "produk" | "live" | "konten" | "evaluasi" | "target";
 
 const CHANNELS: Array<{ code: ChannelCode; label: string }> = [
     { code: "web_junso", label: "Web junso.id" },
@@ -281,6 +283,9 @@ export default function SalesAnalyticsIndex(props: Props) {
         feeRatePct,
     } = props;
 
+    const { auth } = usePage<SharedProps>().props;
+    const canManageTargets =
+        auth.user?.role === "owner" || auth.user?.role === "administrator";
     const [tab, setTab] = useState<Tab>(filters.tab);
     const [customFrom, setCustomFrom] = useState(filters.from);
     const [customTo, setCustomTo] = useState(filters.to);
@@ -354,7 +359,7 @@ export default function SalesAnalyticsIndex(props: Props) {
         <>
             <Head title="Analisis Penjualan" />
 
-            <div className="space-y-3.5 pb-16">
+            <div className="space-y-4 pb-16 sm:space-y-6">
                 <PageHeader
                     title="Analisis Penjualan"
                     description={
@@ -392,122 +397,6 @@ export default function SalesAnalyticsIndex(props: Props) {
                     }
                 />
 
-                {realtimeStatus && (
-                    <div
-                        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs ${
-                            realtimeStatus.tiktok_connected ||
-                            realtimeStatus.web_connected ||
-                            realtimeStatus.shopee_connected
-                                ? "border-emerald-200 bg-emerald-50/70 text-emerald-950"
-                                : "border-border-subtle bg-surface text-text-muted"
-                        }`}
-                    >
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                            <span className="inline-flex items-center gap-1.5">
-                                <span
-                                    className={`h-2 w-2 rounded-full ${
-                                        realtimeStatus.web_connected
-                                            ? "animate-pulse bg-emerald-500"
-                                            : "bg-amber-400"
-                                    }`}
-                                />
-                                <span className="font-semibold text-text-primary">
-                                    {realtimeStatus.web_connected
-                                        ? "Website junso.id Live"
-                                        : "Website junso.id belum sinkron"}
-                                </span>
-                                {realtimeStatus.web_last_synced_at && (
-                                    <span className="text-[11px] opacity-80">
-                                        ·{" "}
-                                        {fmtDate(
-                                            realtimeStatus.web_last_synced_at,
-                                        )}
-                                    </span>
-                                )}
-                            </span>
-                            <span className="hidden text-emerald-300 sm:inline">
-                                |
-                            </span>
-                            <span className="inline-flex items-center gap-1.5">
-                                <span
-                                    className={`h-2 w-2 rounded-full ${
-                                        realtimeStatus.tiktok_connected
-                                            ? "animate-pulse bg-emerald-500"
-                                            : "bg-amber-400"
-                                    }`}
-                                />
-                                <span className="font-semibold text-text-primary">
-                                    {realtimeStatus.tiktok_connected
-                                        ? "TikTok Shop API Live"
-                                        : "TikTok Shop API belum terhubung"}
-                                </span>
-                                {realtimeStatus.tiktok_last_synced_at && (
-                                    <span className="text-[11px] opacity-80">
-                                        ·{" "}
-                                        {fmtDate(
-                                            realtimeStatus.tiktok_last_synced_at,
-                                        )}
-                                    </span>
-                                )}
-                            </span>
-                            <span className="hidden text-emerald-300 sm:inline">
-                                |
-                            </span>
-                            <span className="inline-flex items-center gap-1.5">
-                                <span
-                                    className={`h-2 w-2 rounded-full ${
-                                        realtimeStatus.tiktok_content_connected
-                                            ? "bg-emerald-500"
-                                            : "bg-slate-300"
-                                    }`}
-                                />
-                                <span className="font-semibold text-text-primary">
-                                    {realtimeStatus.tiktok_content_connected
-                                        ? "TikTok Organik Aktif"
-                                        : "TikTok Organik belum aktif"}
-                                </span>
-                            </span>
-                            <span className="hidden text-emerald-300 sm:inline">
-                                |
-                            </span>
-                            <span className="inline-flex items-center gap-1.5">
-                                <span
-                                    className={`h-2 w-2 rounded-full ${
-                                        realtimeStatus.shopee_connected
-                                            ? "animate-pulse bg-emerald-500"
-                                            : "bg-slate-300"
-                                    }`}
-                                />
-                                <span className="font-semibold text-text-primary">
-                                    {realtimeStatus.shopee_connected
-                                        ? "Shopee API Live"
-                                        : "Shopee belum terhubung"}
-                                </span>
-                                {realtimeStatus.shopee_last_synced_at &&
-                                    realtimeStatus.shopee_connected && (
-                                        <span className="text-[11px] opacity-80">
-                                            ·{" "}
-                                            {fmtDate(
-                                                realtimeStatus.shopee_last_synced_at,
-                                            )}
-                                        </span>
-                                    )}
-                            </span>
-                        </div>
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-text-primary">
-                            <input
-                                type="checkbox"
-                                checked={autoRefresh}
-                                onChange={(e) =>
-                                    setAutoRefresh(e.target.checked)
-                                }
-                                className="accent-navy"
-                            />
-                            Auto-refresh layar 30 dtk
-                        </label>
-                    </div>
-                )}
-
                 {/* Periode: preset + rentang tanggal sendiri */}
                 <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                     <Segmented
@@ -522,7 +411,7 @@ export default function SalesAnalyticsIndex(props: Props) {
                         stretch
                     />
                     <div
-                        className={`flex flex-wrap items-center gap-1 rounded-lg border bg-surface p-1 shadow-xs sm:h-9 sm:flex-nowrap sm:py-0 sm:pr-0.5 sm:pl-2 ${
+                        className={`flex flex-wrap items-center gap-1 rounded-lg border bg-surface p-1 sm:h-9 sm:flex-nowrap sm:py-0 sm:pr-0.5 sm:pl-2 ${
                             filters.period === "custom"
                                 ? "border-navy ring-1 ring-navy"
                                 : "border-border-subtle"
@@ -581,6 +470,10 @@ export default function SalesAnalyticsIndex(props: Props) {
                             label: "Evaluasi",
                             count: insights.length,
                         },
+                        {
+                            key: "target",
+                            label: "Target dan Komisi Host",
+                        },
                     ]}
                 />
 
@@ -632,6 +525,13 @@ export default function SalesAnalyticsIndex(props: Props) {
                                 area: i.area,
                             })
                         }
+                    />
+                )}
+
+                {tab === "target" && (
+                    <SalesTargetPanel
+                        canManage={canManageTargets}
+                        canViewFinancials={canViewFinancials}
                     />
                 )}
             </div>
@@ -1303,11 +1203,16 @@ function TrendBars({ rows }: { rows: TrendRow[] }) {
 
     return (
         <div>
-            <div className="flex h-48 items-end gap-[3px]">
+            <div className="relative flex h-48 items-end gap-[3px] border-b border-border-subtle pb-px">
+                <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
+                    <span className="border-t border-dashed border-border-subtle/70" />
+                    <span className="border-t border-dashed border-border-subtle/70" />
+                    <span />
+                </div>
                 {data.map((r) => (
                     <div
                         key={r.date}
-                        className="group relative flex h-full min-w-0 flex-1 flex-col justify-end"
+                        className="group relative z-10 flex h-full min-w-0 flex-1 flex-col justify-end"
                         title={`${r.label}: ${r.total} pcs (Web ${r.web_junso}, Shopee ${r.shopee}, TikTok ${r.tiktok}, Event ${r.offline_event ?? 0})`}
                     >
                         <div

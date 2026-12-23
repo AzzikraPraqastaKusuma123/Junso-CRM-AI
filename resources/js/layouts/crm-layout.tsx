@@ -58,7 +58,6 @@ import {
     useActivityFeed,
 } from "@/components/activity-feed";
 import { AssistantWidget } from "@/components/assistant-widget";
-import { MobileSystemNotice } from "@/components/mobile-system-notice";
 import { CommandPalette } from "@/components/command-palette";
 import { PageTourButton } from "@/components/page-tour";
 import { SearchResults, useGlobalSearch } from "@/components/global-search";
@@ -238,6 +237,68 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
     );
     const [swWaitingReg, setSwWaitingReg] =
         useState<ServiceWorkerRegistration | null>(null);
+    const [mobileImeOpen, setMobileImeOpen] = useState(false);
+
+    // Deteksi virtual keyboard pada Android WebView (junso:android-ime) dan browser HP (visualViewport)
+    // agar bottom navigation tidak naik menutupi input atau tombol simpan.
+    useEffect(() => {
+        if (typeof window === "undefined") {
+            return;
+        }
+        let maxHeight = window.innerHeight;
+        const onAndroidIme = (ev: Event) => {
+            const detail = (ev as CustomEvent<{ open?: boolean }>).detail;
+            setMobileImeOpen(Boolean(detail?.open));
+        };
+        window.addEventListener("junso:android-ime", onAndroidIme);
+
+        const vv = window.visualViewport;
+        const onViewportResize = () => {
+            if (!vv || window.innerWidth >= 768) {
+                setMobileImeOpen(false);
+                return;
+            }
+            const h = Math.round(vv.height * vv.scale);
+            if (window.innerHeight > maxHeight) maxHeight = window.innerHeight;
+            if (h > maxHeight) maxHeight = h;
+            setMobileImeOpen(maxHeight - h > 140);
+        };
+        const onOrientationChange = () => {
+            maxHeight = window.innerHeight;
+            setMobileImeOpen(false);
+        };
+        let focusScrollTimer = 0;
+        const onFocusIn = (ev: FocusEvent) => {
+            if (window.innerWidth >= 768) {
+                return;
+            }
+            const target = ev.target;
+            if (
+                target instanceof HTMLInputElement ||
+                target instanceof HTMLTextAreaElement ||
+                target instanceof HTMLSelectElement
+            ) {
+                window.clearTimeout(focusScrollTimer);
+                focusScrollTimer = window.setTimeout(() => {
+                    target.scrollIntoView({
+                        behavior: "smooth",
+                        block: "nearest",
+                    });
+                }, 220);
+            }
+        };
+        vv?.addEventListener("resize", onViewportResize);
+        window.addEventListener("orientationchange", onOrientationChange);
+        document.addEventListener("focusin", onFocusIn);
+
+        return () => {
+            window.clearTimeout(focusScrollTimer);
+            window.removeEventListener("junso:android-ime", onAndroidIme);
+            vv?.removeEventListener("resize", onViewportResize);
+            window.removeEventListener("orientationchange", onOrientationChange);
+            document.removeEventListener("focusin", onFocusIn);
+        };
+    }, []);
 
     const user = props.auth.user;
     const role = user?.role ?? "karyawan";
@@ -299,18 +360,6 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
     const stockAlertTotal =
         stockAlerts?.total_count ?? props.navStats?.lowStock ?? 0;
     const apiDisconnectedCount = apiStatus?.disconnected_count ?? 0;
-
-    const [apiBannerDismissed, setApiBannerDismissed] = useState(false);
-
-    useEffect(() => {
-        try {
-            if (window.sessionStorage.getItem("junso.banner.api.dismissed") === "1") {
-                setApiBannerDismissed(true);
-            }
-        } catch {
-            // Abaikan bila sessionStorage tidak tersedia.
-        }
-    }, []);
 
     // Bunyikan nada halus saat jumlah notifikasi baru / alert sistem / stok menipis bertambah secara real-time.
     const prevSignalRef = useRef<{
@@ -823,23 +872,23 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 onClick={() => setMobileOpen(false)}
                 aria-current={active ? "page" : undefined}
                 title={item.label}
-                className={`group relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-all duration-150 rail:mx-auto rail:h-9 rail:w-9 rail:justify-center rail:px-0 ${
+                className={`group relative flex h-10 items-center gap-3 rounded-lg px-3 text-[13.5px] transition-colors duration-150 rail:mx-auto rail:h-10 rail:w-10 rail:justify-center rail:px-0 ${
                     active
-                        ? "bg-white/[0.11] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ring-1 ring-inset ring-white/[0.10]"
-                        : "text-slate-300/85 hover:bg-white/[0.06] hover:text-white"
+                        ? "bg-navy-hover font-medium text-white"
+                        : "font-normal text-slate-300/90 hover:bg-navy-hover/75 hover:text-white"
                 }`}
             >
                 {active && (
                     <span
                         aria-hidden="true"
-                        className="absolute top-2 bottom-2 left-0 w-[2.5px] rounded-r-full bg-amber-400 rail:hidden"
+                        className="absolute top-2 bottom-2 left-0 w-[2px] rounded-r bg-white rail:hidden"
                     />
                 )}
                 <Icon
-                    className={`h-4 w-4 shrink-0 transition-colors ${
+                    className={`h-[17px] w-[17px] shrink-0 transition-colors duration-150 ${
                         active
                             ? "text-white"
-                            : "text-slate-400 group-hover:text-slate-100"
+                            : "text-slate-400 group-hover:text-white"
                     }`}
                 />
                 <span className="flex-1 truncate rail:sr-only">
@@ -847,10 +896,10 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 </span>
                 {hasBadge && (
                     <span
-                        className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-md px-1.5 text-[10.5px] font-medium tabular-nums rail:absolute rail:top-0.5 rail:right-0.5 rail:h-3.5 rail:min-w-3.5 rail:px-1 rail:text-[9px] ${
+                        className={`inline-flex h-5 min-w-5 items-center justify-center rounded px-1.5 text-[11px] font-medium tabular-nums rail:absolute rail:top-1 rail:right-1 rail:h-4 rail:min-w-4 rail:px-1 rail:text-[10px] ${
                             item.alert
-                                ? "bg-rose-500/20 text-rose-300 ring-1 ring-inset ring-rose-500/30"
-                                : "bg-white/[0.09] text-slate-200"
+                                ? "bg-accent text-white"
+                                : "bg-white/12 text-slate-100"
                         }`}
                     >
                         {item.badge}
@@ -869,23 +918,23 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             data-sidebar={mode}
             className="flex h-full flex-col border-r border-white/[0.08] bg-navy text-slate-100"
         >
-            <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] px-3 rail:h-auto rail:flex-col rail:justify-center rail:gap-2 rail:px-2 rail:py-2.5">
+            <div className="flex h-[60px] shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] px-3.5 rail:h-auto rail:flex-col rail:justify-center rail:gap-2 rail:px-2 rail:py-3">
                 <Link
                     href={homePath}
                     onClick={() => setMobileOpen(false)}
-                    className="flex min-w-0 items-center gap-2.5 px-1 rail:px-0"
+                    className="flex min-w-0 items-center gap-2.5 px-0.5 rail:px-0"
                     title="JUNSO"
                 >
                     <img
                         src="/icons/junso-app-icon.svg"
                         alt=""
-                        className="h-7 w-7 shrink-0 rounded-lg ring-1 ring-white/15"
+                        className="h-7 w-7 shrink-0 rounded-md ring-1 ring-white/15"
                     />
                     <span className="min-w-0 leading-tight rail:hidden">
-                        <span className="block truncate text-[13.5px] font-semibold tracking-[0.06em] text-white">
+                        <span className="block truncate text-[14px] font-semibold tracking-[0.06em] text-white">
                             JUNSO
                         </span>
-                        <span className="block truncate text-[11px] text-slate-400">
+                        <span className="block truncate text-[11.5px] text-slate-400">
                             {workspaceSubtitle}
                         </span>
                     </span>
@@ -901,7 +950,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             isSidebarCompact ? "Lebarkan menu" : "Ciutkan menu"
                         }
                         aria-expanded={!isSidebarCompact}
-                        className="hidden h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/[0.10] bg-white/[0.06] text-slate-300 shadow-xs transition-all duration-150 hover:border-white/[0.22] hover:bg-white/[0.14] hover:text-white active:scale-95 md:inline-flex rail:h-6 rail:w-6 rail:rounded-md"
+                        className="hidden h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-white/[0.12] bg-white/[0.06] text-slate-300 transition-colors duration-150 hover:border-white/[0.24] hover:bg-navy-hover hover:text-white md:inline-flex rail:h-7 rail:w-7"
                     >
                         <svg
                             viewBox="0 0 16 16"
@@ -1101,29 +1150,30 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
 
     return (
         <div
+            data-ime-open={mobileImeOpen ? "1" : "0"}
             className={`flex overflow-x-clip bg-surface-muted text-text-primary ${
                 isNotWorkspace
-                    ? "min-h-screen md:h-dvh md:overflow-hidden"
-                    : "min-h-screen"
+                    ? "min-h-dvh md:h-dvh md:overflow-hidden"
+                    : "min-h-dvh"
             }`}
         >
             {tabletExpanded && (
                 <div
                     aria-hidden
                     onClick={() => setTabletExpanded(false)}
-                    className="fixed inset-0 z-40 hidden bg-slate-950/35 backdrop-blur-[1px] md:block lg:hidden"
+                    className="fixed inset-0 z-40 hidden bg-slate-950/35 md:block lg:hidden"
                 />
             )}
             <aside
-                className={`z-40 hidden shrink-0 bg-navy transition-[width] duration-200 md:block ${
+                className={`z-40 hidden shrink-0 bg-navy transition-[width] duration-150 md:block ${
                     tabletExpanded
-                        ? "md:fixed md:inset-y-0 md:left-0 md:z-50 md:w-[244px] md:shadow-2xl lg:relative lg:z-40 lg:shadow-none"
+                        ? "md:fixed md:inset-y-0 md:left-0 md:z-50 md:w-[240px] md:shadow-2xl lg:relative lg:z-40 lg:shadow-none"
                         : collapsed
-                          ? "relative md:w-[76px]"
-                          : "relative md:w-[76px] lg:w-[244px]"
+                          ? "relative md:w-[68px]"
+                          : "relative md:w-[68px] lg:w-[240px]"
                 }`}
             >
-                <div className="sticky top-0 h-screen">
+                <div className="sticky top-0 h-dvh">
                     {renderSidebar(
                         tabletExpanded ? "full" : collapsed ? "rail" : "auto",
                         true,
@@ -1134,14 +1184,14 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             {mobileOpen && (
                 <div className="fixed inset-0 z-50 flex md:hidden">
                     <div
-                        className="fixed inset-0 bg-slate-950/40 backdrop-blur-[2px]"
+                        className="fixed inset-0 bg-slate-950/45"
                         onClick={() => setMobileOpen(false)}
                     />
-                    <aside className="relative z-10 w-72 max-w-[84vw] bg-navy shadow-2xl">
+                    <aside className="relative z-10 w-[280px] max-w-[85vw] bg-navy shadow-2xl">
                         <button
                             type="button"
                             onClick={() => setMobileOpen(false)}
-                            className="absolute top-3.5 right-3 z-20 rounded-md p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                            className="absolute top-3 right-3 z-20 inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-300 hover:bg-navy-hover hover:text-white"
                             aria-label="Tutup menu"
                         >
                             <X className="h-5 w-5" />
@@ -1150,7 +1200,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         <button
                             type="button"
                             onClick={toggleSound}
-                            className="absolute top-3.5 right-11 z-20 rounded-md p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                            className="absolute top-3 right-14 z-20 inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-300 hover:bg-navy-hover hover:text-white"
                             aria-label={
                                 soundEnabled
                                     ? "Bisukan suara notifikasi"
@@ -1178,13 +1228,13 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                     isNotWorkspace ? "md:h-dvh md:overflow-hidden" : ""
                 }`}
             >
-                <header className="sticky top-0 z-40 border-b border-border-subtle/80 bg-surface/90 shadow-[0_1px_2px_rgb(9_16_58/0.03)] backdrop-blur-xl">
-                    <div className="flex h-14 items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5 lg:px-6">
+                <header className="pt-safe sticky top-0 z-40 border-b border-border-subtle bg-surface">
+                    <div className="flex h-14 items-center justify-between gap-2 px-4 sm:gap-3 sm:px-5 md:h-[60px] lg:px-6 xl:px-8">
                         <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
                             <button
                                 type="button"
                                 onClick={() => setMobileOpen(true)}
-                                className="-ml-1 rounded-lg p-2 text-text-primary hover:bg-surface-muted md:hidden"
+                                className="-ml-2 inline-flex h-11 w-11 items-center justify-center rounded-lg text-text-primary transition-colors duration-150 hover:bg-surface-muted md:hidden"
                                 aria-label="Buka menu"
                             >
                                 <Menu className="h-5 w-5" />
@@ -1192,14 +1242,14 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
 
                             <Link
                                 href={homePath}
-                                className="flex shrink-0 items-center gap-1.5 md:hidden"
+                                className="flex shrink-0 items-center gap-2 md:hidden"
                             >
                                 <img
                                     src="/icons/junso-app-icon.svg"
                                     alt="Junso"
-                                    className="h-7 w-7 shrink-0 rounded-lg"
+                                    className="h-7 w-7 shrink-0 rounded-md"
                                 />
-                                <span className="text-[13px] font-semibold tracking-[0.16em] text-navy">
+                                <span className="text-[13.5px] font-semibold tracking-[0.14em] text-navy">
                                     JUNSO
                                 </span>
                             </Link>
@@ -1230,13 +1280,13 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                             ? "Cari produk atau catatan sinkronisasi"
                                             : "Cari NOT, chat, pesanan, pelanggan, produk…"
                                     }
-                                    className="h-9 w-full rounded-lg border border-border-subtle bg-surface-muted/60 pr-16 pl-9 text-[13px] text-text-primary transition-colors placeholder:text-text-muted/80 focus:border-navy/40 focus:bg-surface"
+                                    className="h-9 w-full rounded-lg border border-border-subtle bg-surface-muted/70 pr-16 pl-9 text-[13.5px] text-text-primary transition-colors duration-150 placeholder:text-text-muted focus:border-navy focus:bg-surface"
                                 />
                                 <button
                                     type="button"
                                     onClick={() => setPaletteOpen(true)}
                                     title="Buka Navigasi dan Pencarian Cepat (Ctrl+K)"
-                                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded border border-border-subtle bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-text-muted hover:border-navy hover:text-navy"
+                                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded border border-border-subtle bg-surface px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-text-muted transition-colors duration-150 hover:border-navy hover:text-navy"
                                 >
                                     Ctrl+K
                                 </button>
@@ -1250,11 +1300,11 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             </form>
                         </div>
 
-                        <div className="relative flex shrink-0 items-center gap-0.5 sm:gap-2">
+                        <div className="relative flex shrink-0 items-center gap-1 sm:gap-2">
                             <button
                                 type="button"
                                 onClick={() => setPaletteOpen(true)}
-                                className="rounded-lg p-1.5 text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary sm:p-2 md:hidden"
+                                className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary md:hidden"
                                 aria-label="Cari dan loncat menu cepat"
                             >
                                 <Search className="h-[18px] w-[18px]" />
@@ -1273,7 +1323,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         ? "Bisukan suara notifikasi"
                                         : "Aktifkan suara notifikasi"
                                 }
-                                className="rounded-lg p-1.5 text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary max-md:hidden sm:p-2"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-text-muted transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary max-md:hidden"
                             >
                                 {soundEnabled ? (
                                     <Volume2 className="h-[18px] w-[18px]" />
@@ -1287,7 +1337,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                     type="button"
                                     onClick={() => setQuickNoteModalOpen(true)}
                                     aria-label="Buat Note"
-                                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-2.5 text-[13px] font-semibold text-white shadow-xs transition-colors hover:bg-navy-hover sm:px-3"
+                                    className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-navy px-3 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover sm:h-9 sm:px-3.5"
                                 >
                                     <StickyNote className="h-4 w-4" />
                                     <span className="hidden sm:inline">
@@ -1301,13 +1351,13 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             <button
                                 type="button"
                                 onClick={() => setNotifOpen((prev) => !prev)}
-                                className="relative rounded-lg p-2 text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary"
+                                className="relative inline-flex h-11 w-11 items-center justify-center rounded-lg text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary sm:h-9 sm:w-9"
                                 aria-label={`Notifikasi${alertCount > 0 ? ` (${alertCount})` : ""}`}
                                 aria-expanded={notifOpen}
                             >
                                 <Bell className="h-[18px] w-[18px]" />
                                 {alertCount > 0 && (
-                                    <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-semibold text-white ring-2 ring-surface tabular-nums">
+                                    <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F43F5E] px-1 text-[10.5px] font-semibold text-white ring-2 ring-surface tabular-nums sm:top-0.5 sm:right-0.5">
                                         {alertCount > 99 ? "99+" : alertCount}
                                     </span>
                                 )}
@@ -1747,10 +1797,10 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             {showFlash && flashText && (
                                 <div
                                     role="status"
-                                    className={`pointer-events-auto flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-[13px] font-medium shadow-xl backdrop-blur-md ${
+                                    className={`pointer-events-auto flex items-start justify-between gap-3 rounded-lg border px-4 py-3 text-[13.5px] font-medium shadow-lg ${
                                         flashKind === "error"
-                                            ? "border-rose-200 bg-rose-50/95 text-rose-900"
-                                            : "border-emerald-200 bg-emerald-50/95 text-emerald-900"
+                                            ? "border-rose-200 bg-rose-50 text-rose-900"
+                                            : "border-emerald-200 bg-emerald-50 text-emerald-900"
                                     }`}
                                 >
                                     <span className="leading-relaxed">
@@ -1784,110 +1834,10 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 <main
                     className={
                         isNotWorkspace
-                            ? "mx-auto flex w-full max-w-[1600px] flex-1 flex-col px-2.5 pt-2 pb-20 sm:px-4 sm:pt-2.5 md:min-h-0 md:overflow-hidden md:px-4 md:py-3 lg:px-5 lg:py-3"
-                            : "mx-auto w-full max-w-[1440px] flex-1 px-3 pt-3 pb-24 sm:px-5 sm:pt-4 md:px-6 md:pt-5 md:pb-24 lg:px-8 lg:pt-6"
+                            ? "mx-auto flex w-full max-w-[1600px] flex-1 flex-col px-3 pt-2.5 pb-20 sm:px-4 sm:pt-3 md:min-h-0 md:overflow-hidden md:px-5 md:py-4 lg:px-6"
+                            : "mx-auto w-full max-w-[1520px] flex-1 px-4 pt-4 pb-24 sm:px-5 sm:pt-5 md:px-6 md:pt-5 md:pb-12 lg:px-6 lg:pt-6 xl:px-8 xl:pt-6"
                     }
                 >
-                    {/* HP: dua kotak peringatan di bawah diringkas jadi satu baris kecil yang bisa diketuk. */}
-                    {(role === "administrator" || role === "owner") && (
-                        <MobileSystemNotice
-                            isAdmin={role === "administrator"}
-                            alert={
-                                openSystemAlertsCount > 0 &&
-                                !url.startsWith("/admin/alerts") &&
-                                liveAdminAlerts?.alerts[0]
-                                    ? {
-                                          count: openSystemAlertsCount,
-                                          critical:
-                                              liveAdminAlerts.critical_count > 0,
-                                          title: liveAdminAlerts.alerts[0].title,
-                                          channelName:
-                                              liveAdminAlerts.alerts[0]
-                                                  .channel_name,
-                                          message:
-                                              liveAdminAlerts.alerts[0].message,
-                                          actionUrl:
-                                              liveAdminAlerts.alerts[0]
-                                                  .action_url ?? null,
-                                      }
-                                    : null
-                            }
-                            api={
-                                apiStatus &&
-                                !apiStatus.all_connected &&
-                                !apiBannerDismissed &&
-                                !url.startsWith("/settings")
-                                    ? {
-                                          disconnected:
-                                              apiStatus.disconnected_count,
-                                          total: apiStatus.total,
-                                          names: apiStatus.disconnected_names,
-                                      }
-                                    : null
-                            }
-                            onDismissApi={() => {
-                                setApiBannerDismissed(true);
-                                try {
-                                    window.sessionStorage.setItem(
-                                        "junso.banner.api.dismissed",
-                                        "1",
-                                    );
-                                } catch {
-                                    // Abaikan.
-                                }
-                            }}
-                        />
-                    )}
-                    {apiStatus &&
-                        !apiStatus.all_connected &&
-                        !apiBannerDismissed &&
-                        (role === "administrator" || role === "owner") &&
-                        !url.startsWith("/settings") && (
-                            <div
-                                role="status"
-                                className="mb-3 hidden flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950 md:flex"
-                            >
-                                <div className="flex min-w-0 flex-1 items-center gap-2">
-                                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
-                                    <span className="leading-snug">
-                                        <strong>
-                                            {apiStatus.disconnected_count} dari{" "}
-                                            {apiStatus.total} koneksi API belum
-                                            terhubung:
-                                        </strong>{" "}
-                                        {apiStatus.disconnected_names.join(", ")}
-                                        .
-                                    </span>
-                                </div>
-                                <div className="flex shrink-0 items-center gap-2">
-                                    {role === "administrator" && (
-                                        <Link
-                                            href="/settings"
-                                            className="rounded-lg bg-navy px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-navy-hover"
-                                        >
-                                            Sambungkan API
-                                        </Link>
-                                    )}
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setApiBannerDismissed(true);
-                                            try {
-                                                window.sessionStorage.setItem(
-                                                    "junso.banner.api.dismissed",
-                                                    "1",
-                                                );
-                                            } catch {
-                                                // Abaikan.
-                                            }
-                                        }}
-                                        className="rounded-lg px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-200/50"
-                                    >
-                                        Tutup
-                                    </button>
-                                </div>
-                            </div>
-                        )}
                     {!isOnline && (
                         <div
                             role="alert"
@@ -1925,75 +1875,6 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                             </button>
                         </div>
                     )}
-                    {(role === "administrator" || role === "owner") &&
-                        openSystemAlertsCount > 0 &&
-                        !url.startsWith("/admin/alerts") &&
-                        liveAdminAlerts?.alerts[0] && (
-                            <div
-                                role="alert"
-                                className={`mb-3 hidden flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs md:flex ${
-                                    liveAdminAlerts.critical_count > 0
-                                        ? "border-rose-300 bg-rose-50 text-rose-950"
-                                        : "border-amber-300 bg-amber-50 text-amber-950"
-                                }`}
-                            >
-                                <div className="flex min-w-0 flex-1 items-start gap-2">
-                                    <AlertTriangle
-                                        className={`mt-0.5 h-4 w-4 shrink-0 ${
-                                            liveAdminAlerts.critical_count > 0
-                                                ? "text-rose-600"
-                                                : "text-amber-600"
-                                        }`}
-                                    />
-                                    <div className="min-w-0">
-                                        <p className="font-semibold">
-                                            {openSystemAlertsCount} gangguan API
-                                            aktif —{" "}
-                                            {liveAdminAlerts.alerts[0].title}
-                                        </p>
-                                        <p className="truncate text-[11px] opacity-90">
-                                            {
-                                                liveAdminAlerts.alerts[0]
-                                                    .channel_name
-                                            }
-                                            :{" "}
-                                            {liveAdminAlerts.alerts[0].message}
-                                        </p>
-                                    </div>
-                                </div>
-                                {role === "administrator" ? (
-                                    <div className="flex shrink-0 items-center gap-1.5">
-                                        {liveAdminAlerts.alerts[0]
-                                            .action_url && (
-                                            <Link
-                                                href={
-                                                    liveAdminAlerts.alerts[0]
-                                                        .action_url
-                                                }
-                                                className="rounded-lg border border-current/20 bg-white/80 px-2.5 py-1 text-[11px] font-semibold hover:bg-white"
-                                            >
-                                                Perbaiki
-                                            </Link>
-                                        )}
-                                        <Link
-                                            href="/admin/alerts"
-                                            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white ${
-                                                liveAdminAlerts.critical_count >
-                                                0
-                                                    ? "bg-rose-600 hover:bg-rose-700"
-                                                    : "bg-amber-600 hover:bg-amber-700"
-                                            }`}
-                                        >
-                                            Lihat Semua Alert
-                                        </Link>
-                                    </div>
-                                ) : (
-                                    <span className="shrink-0 rounded-lg border border-current/20 bg-white/75 px-2.5 py-1 text-[11px] font-semibold">
-                                        Minta Administrator perbaiki
-                                    </span>
-                                )}
-                            </div>
-                        )}
                     <PinnedNotesBanner
                         role={role}
                         pinnedNotes={props.pinnedNotes ?? []}
@@ -2020,10 +1901,10 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 />
             )}
 
-            {/* Mobile Floating Bottom Navigation Bar disesuaikan per Role */}
+            {/* Mobile Bottom Navigation Bar disesuaikan per Role */}
             <nav
                 aria-label="Navigasi Mobile"
-                className="pb-safe fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 items-end border-t border-border-subtle bg-surface/95 px-2 pt-1.5 shadow-[0_-6px_24px_rgba(23,26,47,0.08)] backdrop-blur-md md:hidden"
+                className="pb-safe fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 items-center border-t border-border-subtle bg-surface px-2 pt-1.5 md:hidden"
             >
                 {mobileSlots.slice(0, 2).map((item) => {
                     const Icon = item.icon;
@@ -2033,9 +1914,9 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         <Link
                             key={item.href}
                             href={item.href}
-                            className={`relative flex flex-col items-center justify-center gap-1 py-1.5 text-[11px] font-semibold transition-colors ${
+                            className={`relative flex min-h-[48px] flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium transition-colors duration-150 ${
                                 active
-                                    ? "text-navy"
+                                    ? "font-semibold text-navy"
                                     : "text-text-muted hover:text-text-primary"
                             }`}
                         >
@@ -2043,12 +1924,12 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 <Icon className="h-5 w-5" />
                                 {typeof item.badge === "number" &&
                                     item.badge > 0 && (
-                                        <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-semibold text-white">
+                                        <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F43F5E] px-1 text-[10px] font-semibold text-white">
                                             {item.badge}
                                         </span>
                                     )}
                             </div>
-                            <span>{item.shortLabel}</span>
+                            <span className="truncate">{item.shortLabel}</span>
                         </Link>
                     );
                 })}
@@ -2058,9 +1939,9 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         type="button"
                         onClick={() => setQuickSheetOpen(true)}
                         aria-label="Aksi Cepat"
-                        className={`-mt-6 mb-1.5 flex h-12 w-12 items-center justify-center rounded-full text-white ring-4 ring-surface shadow-lg transition-transform active:scale-95 bg-navy hover:bg-navy-hover`}
+                        className="flex h-11 w-11 items-center justify-center rounded-full bg-navy text-white transition-colors duration-150 hover:bg-navy-hover"
                     >
-                        <Plus className="h-6 w-6" />
+                        <Plus className="h-5 w-5" />
                     </button>
                 </div>
 
@@ -2072,9 +1953,9 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         <Link
                             key={item.href}
                             href={item.href}
-                            className={`relative flex flex-col items-center justify-center gap-1 py-1.5 text-[11px] font-semibold transition-colors ${
+                            className={`relative flex min-h-[48px] flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium transition-colors duration-150 ${
                                 active
-                                    ? "text-navy"
+                                    ? "font-semibold text-navy"
                                     : "text-text-muted hover:text-text-primary"
                             }`}
                         >
@@ -2082,12 +1963,12 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                 <Icon className="h-5 w-5" />
                                 {typeof item.badge === "number" &&
                                     item.badge > 0 && (
-                                        <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-semibold text-white">
+                                        <span className="tabular-nums absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F43F5E] px-1 text-[10px] font-semibold text-white">
                                             {item.badge}
                                         </span>
                                     )}
                             </div>
-                            <span>{item.shortLabel}</span>
+                            <span className="truncate">{item.shortLabel}</span>
                         </Link>
                     );
                 })}
@@ -2099,22 +1980,23 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         className="fixed inset-0"
                         onClick={() => setQuickSheetOpen(false)}
                     />
-                    <div className="pb-safe relative z-10 max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl bg-surface p-5 shadow-2xl">
-                        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-slate-200" />
-                        <div className="mb-3 flex items-center justify-between">
-                            <h3 className="text-sm font-semibold text-text-primary">
+                    <div className="pb-safe relative z-10 max-h-[85dvh] w-full overflow-y-auto rounded-t-[12px] border-t border-border-subtle bg-surface p-5 shadow-2xl">
+                        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-border-subtle" />
+                        <div className="mb-3.5 flex items-center justify-between">
+                            <h3 className="text-[15px] font-semibold text-text-primary">
                                 Menu Cepat ({user?.role_label})
                             </h3>
                             <button
                                 type="button"
                                 onClick={() => setQuickSheetOpen(false)}
-                                className="rounded-lg p-1 text-text-muted"
+                                aria-label="Tutup menu cepat"
+                                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-text-muted hover:bg-surface-muted"
                             >
                                 <X className="h-4 w-4" />
                             </button>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2.5 text-xs font-semibold [&_a]:min-w-0 [&_a]:truncate [&_button]:min-w-0 [&_button]:truncate">
+                        <div className="grid grid-cols-2 gap-2.5 text-[13px] font-medium [&_a]:min-h-[44px] [&_a]:min-w-0 [&_a]:truncate [&_button]:min-h-[44px] [&_button]:min-w-0 [&_button]:truncate">
                             {role === "administrator" ? (
                                 <>
                                     <Link
@@ -2179,7 +2061,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         onClick={() => setQuickSheetOpen(false)}
                                         className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                                     >
-                                        <FileSpreadsheet className="h-4 w-4 shrink-0 text-emerald-600" />
+                                        <FileSpreadsheet className="h-4 w-4 shrink-0 text-navy" />
                                         Excel Harian
                                     </a>
                                     <a
@@ -2187,7 +2069,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                         onClick={() => setQuickSheetOpen(false)}
                                         className="flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-3 text-text-primary hover:bg-surface-muted"
                                     >
-                                        <FileSpreadsheet className="h-4 w-4 shrink-0 text-accent" />
+                                        <FileSpreadsheet className="h-4 w-4 shrink-0 text-navy" />
                                         Excel Bulanan
                                     </a>
                                     <a

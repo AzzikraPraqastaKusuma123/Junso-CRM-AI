@@ -302,11 +302,11 @@ export function LiveCameraModal({
                 }}
             />
 
-            <div className="flex h-[100dvh] w-full flex-col bg-slate-950 text-white sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:overflow-hidden sm:rounded-2xl sm:border sm:border-white/15 sm:shadow-2xl">
+            <div className="flex h-[100dvh] w-full flex-col bg-slate-950 text-white sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:overflow-hidden sm:rounded-[12px] sm:border sm:border-white/15 sm:shadow-xl">
                 {/* Header Kamera */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
-                    <div className="flex items-center gap-2">
-                        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-600/25 text-teal-300">
+                    <div className="flex items-center gap-2.5">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white">
                             <Camera className="h-4 w-4" />
                         </span>
                         <div>
@@ -435,8 +435,8 @@ export function LiveCameraModal({
 
                             {status === "live" && (
                                 <>
-                                    <div className="pointer-events-none absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-xs">
-                                        <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
+                                    <div className="pointer-events-none absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-md bg-black/75 px-2.5 py-1 text-[11px] font-semibold text-white">
+                                        <span className="h-2 w-2 rounded-full bg-accent" />
                                         LIVE ·{" "}
                                         {facingMode === "user"
                                             ? "Depan"

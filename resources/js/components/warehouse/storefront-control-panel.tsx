@@ -299,10 +299,10 @@ export function StorefrontControlPanel({
                                     setSelectedChannel(active ? "all" : ch.code);
                                 }
                             }}
-                            className={`cursor-pointer rounded-xl border p-4 transition-all ${
+                            className={`cursor-pointer rounded-[10px] border p-4 transition-colors duration-150 ${
                                 active
-                                    ? "border-navy bg-navy/[0.03] ring-1 ring-navy/20 shadow-xs"
-                                    : "border-border-subtle bg-surface hover:border-slate-300 shadow-xs"
+                                    ? "border-navy bg-navy/[0.03] ring-1 ring-navy/20"
+                                    : "border-border-subtle bg-surface hover:border-navy/35"
                             }`}
                         >
                             <div className="flex items-start justify-between gap-2">
@@ -321,22 +321,6 @@ export function StorefrontControlPanel({
                                         </p>
                                     </div>
                                 </div>
-                                <span
-                                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                                        ch.connected
-                                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                            : "border-amber-200 bg-amber-50 text-amber-800"
-                                    }`}
-                                >
-                                    <span
-                                        className={`h-1.5 w-1.5 rounded-full ${
-                                            ch.connected
-                                                ? "bg-emerald-500"
-                                                : "bg-amber-500"
-                                        }`}
-                                    />
-                                    {ch.connected ? "Terhubung" : "Belum Aktif"}
-                                </span>
                             </div>
 
                             <div className="mt-3.5 grid grid-cols-3 gap-2 border-t border-border-subtle pt-3 text-center">
@@ -387,13 +371,13 @@ export function StorefrontControlPanel({
             </div>
 
             {/* Panel 1: Stok dan Harga per Toko Online */}
-            <div className="rounded-xl border border-border-subtle bg-surface shadow-xs">
-                <div className="flex flex-col gap-3 border-b border-border-subtle px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="rounded-[10px] border border-border-subtle bg-surface">
+                <div className="flex flex-col gap-3 border-b border-border-subtle px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <h2 className="text-sm font-semibold text-text-primary">
+                        <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-text-primary">
                             Stok dan Harga Produk per Toko
                         </h2>
-                        <p className="mt-0.5 text-xs text-text-muted">
+                        <p className="mt-0.5 text-[13px] text-text-muted">
                             Ubah stok, harga jual, dan status sinkron langsung
                             ke TikTok Shop, Shopee, dan Website junso.id.
                         </p>
@@ -1392,8 +1376,7 @@ function CreatePromotionModal({
                                             {meta?.short ?? ch.name}
                                         </p>
                                         <p className="text-[10px] text-text-muted">
-                                            {ch.listings_count} SKU ·{" "}
-                                            {ch.connected ? "API Aktif" : "Draf"}
+                                            {ch.listings_count} SKU
                                         </p>
                                     </div>
                                     <span

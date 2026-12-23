@@ -9,6 +9,7 @@ use App\Models\Channel;
 use App\Models\ChannelListing;
 use App\Models\OmnichannelOrder;
 use App\Services\CrmSettingsService;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -439,7 +440,10 @@ class WebsiteJunsoAdapter implements MarketplaceChannelInterface
             return $pending->withBody($body, 'application/json')->post($url);
         }
 
-        return $pending->get($url);
+        // Permintaan baca diulang sekali bila server junso.id sempat lambat menerima koneksi.
+        return $pending
+            ->retry(2, 1000, fn (Throwable $e): bool => $e instanceof ConnectionException, throw: false)
+            ->get($url);
     }
 
     public static function isLoopbackUrl(string $url): bool

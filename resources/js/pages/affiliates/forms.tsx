@@ -164,8 +164,8 @@ export default function AffiliateFormsPage() {
                     }
                     actions={
                         <>
-                            <span className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-800">
-                                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                            <span className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-[12.5px] font-medium text-success tabular-nums sm:h-9">
+                                <span className="h-2 w-2 rounded-full bg-success" />
                                 {totalSubmissions} pendaftar · {lastLiveClock}
                             </span>
                             {canManage && (

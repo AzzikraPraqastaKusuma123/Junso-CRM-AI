@@ -1,7 +1,8 @@
 import { Head, Link, router, usePage } from "@inertiajs/react";
 import { MessageCircle, RefreshCw, Search, Sparkles } from "lucide-react";
 import { useState } from "react";
-import { InfoTip, PageHeader, Pagination, SectionCard } from "@/components/ui";
+import { RetentionLoyaltyPanel } from "@/components/retention-loyalty-panel";
+import { InfoTip, PageHeader, Pagination, SectionCard, Tabs } from "@/components/ui";
 import { formatDateTime, formatRupiah, rfmBadgeClass } from "@/lib/format";
 import type { Paginated, SharedProps } from "@/types";
 
@@ -63,6 +64,11 @@ export default function CustomersIndex() {
         segments,
     } = usePage<CustomersProps>().props;
     const canViewReports = Boolean(auth.user?.can_view_reports);
+    const canManageRetention =
+        auth.user?.role === "owner" || auth.user?.role === "administrator";
+    const [customerTab, setCustomerTab] = useState<"list" | "retention">(
+        "list",
+    );
     const [search, setSearch] = useState(filters.search);
     const [recalculating, setRecalculating] = useState(false);
 
@@ -108,6 +114,27 @@ export default function CustomersIndex() {
                     }
                 />
 
+                <Tabs
+                    label="Bagian pelanggan"
+                    value={customerTab}
+                    onChange={setCustomerTab}
+                    tabs={[
+                        {
+                            key: "list",
+                            label: "Daftar Pelanggan",
+                            count: customerSummary?.total_customers,
+                        },
+                        {
+                            key: "retention",
+                            label: "Retensi dan Klaim Poin",
+                        },
+                    ]}
+                />
+
+                {customerTab === "retention" ? (
+                    <RetentionLoyaltyPanel canManage={canManageRetention} />
+                ) : (
+                    <>
                 {customerSummary && (
                     <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
                         <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs">
@@ -164,11 +191,11 @@ export default function CustomersIndex() {
                             </button>
                         }
                     >
-                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                        <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-border-subtle bg-border-subtle sm:grid-cols-2 lg:grid-cols-3">
                             {repeatOrderQueue.slice(0, 6).map((item) => (
                                 <div
                                     key={item.id}
-                                    className="flex flex-col justify-between rounded-xl border border-emerald-200/70 bg-emerald-50/35 p-3.5 text-xs"
+                                    className="flex flex-col justify-between bg-surface p-4 text-[13px]"
                                 >
                                     <div>
                                         <div className="flex items-start justify-between gap-2">
@@ -178,18 +205,18 @@ export default function CustomersIndex() {
                                             >
                                                 {item.name}
                                             </Link>
-                                            <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 tabular-nums">
+                                            <span className="shrink-0 rounded-md border border-amber-200 bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-medium text-amber-800 tabular-nums">
                                                 {item.days_since_last_order} hr
                                                 lalu
                                             </span>
                                         </div>
-                                        <p className="mt-1 truncate text-[11px] text-text-muted">
+                                        <p className="mt-1.5 truncate text-[12px] text-text-muted">
                                             Terakhir beli:{" "}
-                                            <strong className="text-text-primary">
+                                            <strong className="font-medium text-text-primary">
                                                 {item.last_product}
                                             </strong>
                                         </p>
-                                        <p className="mt-0.5 text-[11px] text-text-muted">
+                                        <p className="mt-0.5 text-[12px] text-text-muted">
                                             {item.orders_count}x belanja
                                             {item.skin_type
                                                 ? ` · Kulit ${item.skin_type}`
@@ -197,8 +224,8 @@ export default function CustomersIndex() {
                                             {item.city ? ` · ${item.city}` : ""}
                                         </p>
                                     </div>
-                                    <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-emerald-200/60 pt-2">
-                                        <span className="truncate font-mono text-[11px] text-text-muted">
+                                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-border-subtle pt-2.5">
+                                        <span className="truncate font-mono text-[12px] text-text-muted">
                                             {item.phone_normalized ||
                                                 "Belum ada nomor WA"}
                                         </span>
@@ -207,7 +234,7 @@ export default function CustomersIndex() {
                                                 href={item.wa_url}
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-800"
+                                                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-success px-2.5 text-[12px] font-medium text-white transition-colors duration-150 hover:opacity-90"
                                             >
                                                 <MessageCircle className="h-3.5 w-3.5" />
                                                 Chat WA
@@ -215,7 +242,7 @@ export default function CustomersIndex() {
                                         ) : (
                                             <Link
                                                 href={`/customers/${item.id}`}
-                                                className="text-[11px] font-semibold text-navy hover:underline"
+                                                className="text-[12px] font-medium text-navy hover:underline"
                                             >
                                                 Profil →
                                             </Link>
@@ -227,15 +254,15 @@ export default function CustomersIndex() {
                     </SectionCard>
                 )}
 
-                <div className="flex flex-col gap-2.5 rounded-2xl border border-border-subtle bg-surface p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 rounded-[10px] border border-border-subtle bg-surface p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
                     <div className="no-scrollbar scroll-fade -mx-1 flex flex-nowrap gap-1.5 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:[mask-image:none]">
                         <button
                             type="button"
                             onClick={() => navigate({ segment: "all" })}
-                            className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            className={`inline-flex h-9 shrink-0 items-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors duration-150 sm:h-8 ${
                                 filters.segment === "all"
                                     ? "border-navy bg-navy text-white"
-                                    : "border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary"
+                                    : "border-border-subtle bg-surface-muted/60 text-text-secondary hover:border-navy/40 hover:text-text-primary"
                             }`}
                         >
                             Semua Kelompok
@@ -243,13 +270,13 @@ export default function CustomersIndex() {
                         <button
                             type="button"
                             onClick={() => navigate({ segment: "repeat_due" })}
-                            className={`inline-flex shrink-0 items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-medium transition-colors duration-150 sm:h-8 ${
                                 filters.segment === "repeat_due"
-                                    ? "border-emerald-700 bg-emerald-700 text-white"
-                                    : "border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:border-emerald-600"
+                                    ? "border-success bg-success text-white"
+                                    : "border-emerald-200 bg-emerald-50 text-success hover:border-success"
                             }`}
                         >
-                            <Sparkles className="h-3 w-3" />
+                            <Sparkles className="h-3.5 w-3.5" />
                             Waktunya Repeat Order ({repeatDueCount})
                         </button>
                         {segments.map((seg) => (
@@ -257,10 +284,10 @@ export default function CustomersIndex() {
                                 key={seg.value}
                                 type="button"
                                 onClick={() => navigate({ segment: seg.value })}
-                                className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                className={`inline-flex h-9 shrink-0 items-center rounded-lg border px-3 text-[12.5px] font-medium tabular-nums transition-colors duration-150 sm:h-8 ${
                                     filters.segment === seg.value
                                         ? "border-navy bg-navy text-white"
-                                        : "border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary"
+                                        : "border-border-subtle bg-surface-muted/60 text-text-secondary hover:border-navy/40 hover:text-text-primary"
                                 }`}
                             >
                                 {seg.label} ({seg.count})
@@ -275,18 +302,18 @@ export default function CustomersIndex() {
                         }}
                         className="flex w-full gap-2 sm:w-auto"
                     >
-                        <div className="relative flex-1 sm:w-60">
-                            <Search className="absolute top-2.5 left-3 h-3.5 w-3.5 text-text-muted" />
+                        <div className="relative flex-1 sm:w-64">
+                            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-text-muted" />
                             <input
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Cari nama, no. WA, email..."
-                                className="w-full rounded-xl border border-border-subtle py-1.5 pr-3 pl-8 text-xs outline-none focus:border-navy"
+                                className="h-10 w-full rounded-lg border border-border-subtle bg-surface pr-3 pl-9 text-[13.5px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-9 sm:text-[13px]"
                             />
                         </div>
                         <button
                             type="submit"
-                            className="rounded-xl border border-border-subtle px-3.5 py-1.5 text-xs font-semibold bg-surface text-text-primary shadow-xs hover:bg-surface-muted"
+                            className="inline-flex h-10 items-center justify-center rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-9"
                         >
                             Cari
                         </button>
@@ -294,9 +321,9 @@ export default function CustomersIndex() {
                 </div>
 
                 {/* Tabel Desktop */}
-                <div className="hidden overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-xs md:block">
-                    <table className="w-full min-w-[780px] text-left text-xs">
-                        <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11px] font-semibold text-text-muted">
+                <div className="hidden overflow-x-auto rounded-[10px] border border-border-subtle bg-surface md:block">
+                    <table className="w-full min-w-[780px] text-left text-[13px]">
+                        <thead className="border-b border-border-subtle bg-surface-muted/70 text-[12px] font-medium text-text-muted">
                             <tr>
                                 <th className="px-4 py-3">Pembeli</th>
                                 <th className="px-4 py-3">
@@ -507,6 +534,8 @@ export default function CustomersIndex() {
                     links={customers.links}
                     lastPage={customers.last_page}
                 />
+                    </>
+                )}
             </div>
         </>
     );

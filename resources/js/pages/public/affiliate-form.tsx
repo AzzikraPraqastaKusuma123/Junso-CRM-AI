@@ -121,54 +121,54 @@ export default function PublicAffiliateForm() {
     const submittedSuccess = Boolean(flash?.success);
 
     return (
-        <div className="min-h-screen bg-gradient-to-b from-[#09103A]/[0.06] via-[#F5F6FA] to-white px-3 py-6 text-[#101828] sm:px-6 sm:py-10">
+        <div className="min-h-dvh bg-surface-muted px-4 py-6 text-text-primary sm:px-6 sm:py-10">
             <Head title={`${cfg.title} · JUNSO Official`}>
                 <meta name="robots" content="noindex, nofollow, noarchive" />
             </Head>
 
             <div className="mx-auto w-full max-w-2xl space-y-4">
                 {/* Brand Header Card */}
-                <header className="overflow-hidden rounded-3xl border border-[#09103A]/10 bg-white shadow-sm">
-                    <div className="bg-gradient-to-r from-[#09103A] via-[#14225C] to-[#1E2E73] px-5 py-5 text-white sm:px-7 sm:py-6">
+                <header className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface">
+                    <div className="bg-navy px-5 py-4 text-white sm:px-6 sm:py-5">
                         <div className="flex items-center justify-between gap-3">
                             <div className="flex items-center gap-3">
                                 <img
                                     src="/icons/junso-app-icon.svg"
                                     alt="JUNSO Official"
-                                    className="h-10 w-10 shrink-0 rounded-xl ring-1 ring-white/25"
+                                    className="h-9 w-9 shrink-0 rounded-lg ring-1 ring-white/20"
                                 />
                                 <div>
-                                    <p className="text-[11px] font-semibold tracking-[0.22em] text-white/75 uppercase">
+                                    <p className="text-[11px] font-semibold tracking-[0.16em] text-white/75 uppercase">
                                         JUNSO OFFICIAL
                                     </p>
-                                    <p className="text-xs text-white/90">
+                                    <p className="text-[12px] text-white/90">
                                         Program Resmi Anggota Affiliate
                                     </p>
                                 </div>
                             </div>
-                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white">
+                            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white">
                                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
                                 Terverifikasi
                             </span>
                         </div>
                     </div>
 
-                    <div className="px-5 py-5 sm:px-7 sm:py-6">
-                        <h1 className="text-xl font-bold tracking-tight text-[#09103A] sm:text-2xl">
+                    <div className="px-5 py-5 sm:px-6 sm:py-6">
+                        <h1 className="text-[22px] leading-snug font-semibold tracking-[-0.02em] text-text-primary sm:text-[24px]">
                             {cfg.title}
                         </h1>
                         {cfg.description && (
-                            <p className="mt-2.5 text-sm leading-relaxed whitespace-pre-line text-slate-600">
+                            <p className="junso-prose mt-2 text-[14px] leading-relaxed whitespace-pre-line text-text-secondary">
                                 {cfg.description}
                             </p>
                         )}
-                        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3.5 text-[11px] text-slate-500">
-                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700">
-                                <Lock className="h-3 w-3 text-[#09103A]" />
+                        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border-subtle pt-3.5 text-[12px] text-text-muted">
+                            <span className="inline-flex items-center gap-1.5 font-medium text-text-secondary">
+                                <Lock className="h-3.5 w-3.5 text-navy" />
                                 Privasi terjaga · Khusus pendataan affiliate
                             </span>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
-                                <Sparkles className="h-3 w-3" />
+                            <span className="inline-flex items-center gap-1.5 font-medium text-success">
+                                <Sparkles className="h-3.5 w-3.5" />
                                 Pengisian cepat (±1 menit)
                             </span>
                         </div>
@@ -177,21 +177,21 @@ export default function PublicAffiliateForm() {
 
                 {/* Error Flash Banner */}
                 {flash?.error && (
-                    <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+                    <div className="rounded-[10px] border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] font-medium text-danger">
                         {flash.error}
                     </div>
                 )}
 
                 {/* Form Tertutup */}
                 {!cfg.is_active ? (
-                    <section className="rounded-3xl border border-slate-200 bg-white p-7 text-center shadow-sm sm:p-10">
-                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
-                            <Lock className="h-6 w-6" />
+                    <section className="rounded-[10px] border border-border-subtle bg-surface p-6 text-center sm:p-10">
+                        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg border border-amber-200 bg-[#FFFBEB] text-amber-800">
+                            <Lock className="h-5 w-5" />
                         </div>
-                        <h2 className="mt-4 text-lg font-bold text-slate-900">
+                        <h2 className="mt-4 text-[18px] font-semibold text-text-primary">
                             Formulir Sedang Ditutup Sementara
                         </h2>
-                        <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-600">
+                        <p className="mx-auto mt-1.5 max-w-md text-[14px] leading-relaxed text-text-secondary">
                             Periode pendataan untuk formulir ini sedang ditutup
                             oleh tim JUNSO Official. Silakan hubungi admin
                             affiliate JUNSO di WhatsApp jika membutuhkan
@@ -200,21 +200,21 @@ export default function PublicAffiliateForm() {
                     </section>
                 ) : submittedSuccess ? (
                     /* Konfirmasi Sukses */
-                    <section className="rounded-3xl border border-emerald-200 bg-white p-7 text-center shadow-sm sm:p-10">
-                        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200">
-                            <CheckCircle2 className="h-8 w-8" />
+                    <section className="rounded-[10px] border border-emerald-200 bg-surface p-6 text-center sm:p-10">
+                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-success">
+                            <CheckCircle2 className="h-6 w-6" />
                         </div>
-                        <h2 className="mt-4 text-xl font-bold text-[#09103A]">
+                        <h2 className="mt-4 text-[20px] font-semibold text-text-primary">
                             Data Berhasil Terkirim!
                         </h2>
-                        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-600">
+                        <p className="mx-auto mt-2 max-w-md text-[14px] leading-relaxed text-text-secondary">
                             {flash?.success}
                         </p>
                         <div className="mt-6">
                             <button
                                 type="button"
                                 onClick={() => window.location.reload()}
-                                className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                                className="inline-flex h-11 items-center justify-center rounded-lg border border-border-subtle bg-surface px-5 text-[14px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-10"
                             >
                                 Isi Formulir Lagi untuk Akun Lain
                             </button>
@@ -222,7 +222,7 @@ export default function PublicAffiliateForm() {
                     </section>
                 ) : (
                     /* Formulir Pengisian Utama */
-                    <form onSubmit={submit} className="space-y-3.5">
+                    <form onSubmit={submit} className="space-y-4">
                         {/* Honeypot anti-bot (tersembunyi dari manusia) */}
                         <div
                             aria-hidden="true"
@@ -243,17 +243,17 @@ export default function PublicAffiliateForm() {
 
                         {/* Progress Pengisian */}
                         {requiredFields.length > 0 && (
-                            <div className="rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-xs sm:px-6">
-                                <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+                            <div className="rounded-[10px] border border-border-subtle bg-surface px-4 py-3.5 sm:px-6">
+                                <div className="flex items-center justify-between text-[13px] font-medium text-text-secondary">
                                     <span>Kelengkapan Data Wajib</span>
-                                    <span className="tabular-nums text-[#09103A]">
+                                    <span className="font-semibold text-navy tabular-nums">
                                         {completedRequired} /{" "}
                                         {requiredFields.length} ({progressPct}%)
                                     </span>
                                 </div>
-                                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
                                     <div
-                                        className="h-full rounded-full bg-[#09103A] transition-all duration-300"
+                                        className="h-full rounded-full bg-navy transition-all duration-200"
                                         style={{ width: `${progressPct}%` }}
                                     />
                                 </div>
@@ -262,13 +262,13 @@ export default function PublicAffiliateForm() {
 
                         {/* Kode Undangan Khusus Anggota (Opsional) */}
                         {cfg.require_access_code && (
-                            <div className="rounded-2xl border border-[#09103A]/20 bg-white p-5 shadow-xs sm:p-6">
-                                <label className="flex items-center gap-1.5 text-sm font-semibold text-[#09103A]">
-                                    <Lock className="h-4 w-4" />
+                            <div className="rounded-[10px] border border-navy/25 bg-surface p-5 sm:p-6">
+                                <label className="flex items-center gap-1.5 text-[14px] font-medium text-text-primary">
+                                    <Lock className="h-4 w-4 text-navy" />
                                     Kode Undangan Anggota Affiliate
-                                    <span className="text-rose-600">*</span>
+                                    <span className="text-danger">*</span>
                                 </label>
-                                <p className="mt-1 text-xs text-slate-500">
+                                <p className="mt-1 text-[13px] text-text-muted">
                                     Masukkan kode resmi yang dibagikan tim JUNSO
                                     khusus anggota affiliate.
                                 </p>
@@ -283,10 +283,10 @@ export default function PublicAffiliateForm() {
                                         )
                                     }
                                     placeholder="Masukkan kode undangan..."
-                                    className="mt-3 h-11 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3.5 font-mono text-sm font-semibold tracking-wider text-slate-900 outline-none focus:border-[#09103A] focus:bg-white focus:ring-2 focus:ring-[#09103A]/15"
+                                    className="mt-3 h-11 w-full rounded-lg border border-border-subtle bg-surface px-3.5 font-mono text-[14px] font-semibold tracking-wider text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-10"
                                 />
                                 {form.errors.access_code && (
-                                    <p className="mt-1.5 text-xs font-medium text-rose-600">
+                                    <p className="mt-1.5 text-xs font-medium text-danger">
                                         {form.errors.access_code}
                                     </p>
                                 )}
@@ -301,22 +301,22 @@ export default function PublicAffiliateForm() {
                             return (
                                 <div
                                     key={field.key}
-                                    className={`rounded-2xl border bg-white p-5 shadow-xs transition-colors sm:p-6 ${
+                                    className={`rounded-[10px] border bg-surface p-5 transition-colors duration-150 sm:p-6 ${
                                         err
                                             ? "border-rose-300 ring-1 ring-rose-100"
-                                            : "border-slate-200/80 focus-within:border-[#09103A]/40"
+                                            : "border-border-subtle focus-within:border-navy/40"
                                     }`}
                                 >
-                                    <label className="block text-sm font-semibold text-slate-900">
+                                    <label className="block text-[14px] font-medium text-text-primary">
                                         {field.label}
                                         {field.required && (
-                                            <span className="ml-1 text-rose-600">
+                                            <span className="ml-1 text-danger">
                                                 *
                                             </span>
                                         )}
                                     </label>
                                     {field.helper && (
-                                        <p className="mt-1 text-xs text-slate-500">
+                                        <p className="mt-1 text-[13px] text-text-muted">
                                             {field.helper}
                                         </p>
                                     )}
@@ -337,7 +337,7 @@ export default function PublicAffiliateForm() {
                                                     field.placeholder ||
                                                     "Tulis jawaban Kakak di sini..."
                                                 }
-                                                className="w-full rounded-xl border border-slate-300 bg-slate-50/40 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#09103A] focus:bg-white focus:ring-2 focus:ring-[#09103A]/15"
+                                                className="w-full rounded-lg border border-border-subtle bg-surface px-3.5 py-2.5 text-[14px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10"
                                             />
                                         ) : field.type === "select" ? (
                                             <select
@@ -349,7 +349,7 @@ export default function PublicAffiliateForm() {
                                                         e.target.value,
                                                     )
                                                 }
-                                                className="h-11 w-full rounded-xl border border-slate-300 bg-slate-50/40 px-3.5 text-sm text-slate-900 outline-none focus:border-[#09103A] focus:bg-white focus:ring-2 focus:ring-[#09103A]/15"
+                                                className="h-11 w-full rounded-lg border border-border-subtle bg-surface px-3.5 text-[14px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-10"
                                             >
                                                 <option value="">
                                                     -- Pilih salah satu --
@@ -367,16 +367,16 @@ export default function PublicAffiliateForm() {
                                             </select>
                                         ) : field.type === "image" ? (
                                             <div className="space-y-2.5">
-                                                <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-4 py-4 text-center transition-colors hover:border-[#09103A]/50 hover:bg-slate-50">
-                                                    <ImagePlus className="h-5 w-5 text-[#09103A]" />
-                                                    <span className="text-xs font-semibold text-[#09103A]">
+                                                <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border-subtle bg-surface-muted/50 px-4 py-5 text-center transition-colors duration-150 hover:border-navy/50 hover:bg-surface-muted">
+                                                    <ImagePlus className="h-5 w-5 text-navy" />
+                                                    <span className="text-[13px] font-medium text-navy">
                                                         {(form.data.files[
                                                             field.key
                                                         ]?.length ?? 0) > 0
                                                             ? `${form.data.files[field.key].length} gambar dipilih (maks 3)`
                                                             : "Pilih gambar dari galeri (maks 3)"}
                                                     </span>
-                                                    <span className="text-[11px] text-slate-500">
+                                                    <span className="text-[12px] text-text-muted">
                                                         JPG, PNG, WEBP, atau HEIC
                                                     </span>
                                                     <input
@@ -420,7 +420,7 @@ export default function PublicAffiliateForm() {
                                                         ].map((f, idx) => (
                                                             <span
                                                                 key={`${f.name}-${idx}`}
-                                                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700"
+                                                                className="inline-flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface-muted px-2.5 py-1 text-xs text-text-primary"
                                                             >
                                                                 <span className="max-w-[160px] truncate">
                                                                     {f.name}
@@ -449,7 +449,7 @@ export default function PublicAffiliateForm() {
                                                                             ),
                                                                         )
                                                                     }
-                                                                    className="text-slate-400 hover:text-rose-600"
+                                                                    className="text-text-muted hover:text-danger"
                                                                 >
                                                                     <X className="h-3.5 w-3.5" />
                                                                 </button>
@@ -459,7 +459,7 @@ export default function PublicAffiliateForm() {
                                                 )}
                                             </div>
                                         ) : field.type === "checkbox" ? (
-                                            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 transition-colors hover:border-[#09103A]/30">
+                                            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border-subtle bg-surface-muted/50 p-3.5 transition-colors duration-150 hover:border-navy/30">
                                                 <input
                                                     type="checkbox"
                                                     required={field.required}
@@ -470,9 +470,9 @@ export default function PublicAffiliateForm() {
                                                             e.target.checked,
                                                         )
                                                     }
-                                                    className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#09103A]"
+                                                    className="mt-0.5 h-4 w-4 shrink-0 rounded accent-navy"
                                                 />
-                                                <span className="text-xs leading-relaxed font-medium text-slate-800 sm:text-sm">
+                                                <span className="text-[13px] leading-relaxed font-medium text-text-primary sm:text-[14px]">
                                                     {field.options?.[0] ||
                                                         field.helper ||
                                                         "Saya setuju data ini digunakan oleh JUNSO untuk keperluan program affiliate"}
@@ -516,13 +516,13 @@ export default function PublicAffiliateForm() {
                                                     field.placeholder ||
                                                     "Jawaban singkat"
                                                 }
-                                                className="h-11 w-full rounded-xl border border-slate-300 bg-slate-50/40 px-3.5 text-sm text-slate-900 outline-none focus:border-[#09103A] focus:bg-white focus:ring-2 focus:ring-[#09103A]/15"
+                                                className="h-11 w-full rounded-lg border border-border-subtle bg-surface px-3.5 text-[14px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-10"
                                             />
                                         )}
                                     </div>
 
                                     {err && (
-                                        <p className="mt-1.5 text-xs font-medium text-rose-600">
+                                        <p className="mt-1.5 text-xs font-medium text-danger">
                                             {err}
                                         </p>
                                     )}
@@ -535,7 +535,7 @@ export default function PublicAffiliateForm() {
                             <button
                                 type="submit"
                                 disabled={form.processing}
-                                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#09103A] px-6 text-sm font-semibold text-white shadow-md transition-all hover:bg-[#14225C] active:scale-[0.99] disabled:opacity-60"
+                                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-navy px-6 text-[14px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-60"
                             >
                                 <Send className="h-4 w-4" />
                                 {form.processing
@@ -546,7 +546,7 @@ export default function PublicAffiliateForm() {
                     </form>
                 )}
 
-                <footer className="pt-2 pb-6 text-center text-[11px] text-slate-400">
+                <footer className="pt-2 pb-6 text-center text-[12px] text-text-muted">
                     © {new Date().getFullYear()} JUNSO Official · Formulir
                     Eksklusif Anggota Affiliate
                 </footer>

@@ -90,7 +90,7 @@ export default function CustomerShow() {
         <>
             <Head title={`Profil ${customer.name}`} />
 
-            <div className="space-y-3.5">
+            <div className="space-y-4 sm:space-y-6">
                 <PageHeader
                     backHref="/customers"
                     backLabel="Daftar Pelanggan"
@@ -98,7 +98,7 @@ export default function CustomerShow() {
                     actions={
                         <>
                             <span
-                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${rfmBadgeClass(customer.rfm_segment)}`}
+                                className={`inline-flex h-9 items-center rounded-lg border px-2.5 text-[12px] font-medium ${rfmBadgeClass(customer.rfm_segment)}`}
                             >
                                 {customer.rfm_label}
                             </span>
@@ -106,9 +106,9 @@ export default function CustomerShow() {
                                 type="button"
                                 onClick={runAiInsight}
                                 disabled={loading}
-                                className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
+                                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-60 sm:h-9"
                             >
-                                <MessageSquareText className="h-3.5 w-3.5" />
+                                <MessageSquareText className="h-4 w-4" />
                                 {loading ? "Memproses..." : "Buat Sapaan WA"}
                             </button>
                         </>
@@ -117,7 +117,7 @@ export default function CustomerShow() {
 
                 {/* Saran dan contoh sapaan WhatsApp */}
                 {(insight || notes) && (
-                    <section className="rounded-2xl border border-border-subtle border-l-4 border-l-navy bg-surface p-5 shadow-xs">
+                    <section className="rounded-[10px] border border-border-subtle border-l-4 border-l-navy bg-surface p-5 sm:p-6">
                         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-navy">
                                 <MessageSquareText className="h-3.5 w-3.5" />

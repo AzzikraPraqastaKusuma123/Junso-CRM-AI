@@ -444,7 +444,7 @@ export function CommandPalette({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/55 p-3 pt-[8vh] backdrop-blur-[2px] sm:p-4 sm:pt-[12vh]"
+            className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/45 p-3 pt-[8vh] sm:p-4 sm:pt-[12vh]"
             onClick={onClose}
             onKeyDown={handleKeyDown}
         >
@@ -453,7 +453,7 @@ export function CommandPalette({
                 aria-modal="true"
                 aria-label="Navigasi dan Pencarian Cepat"
                 onClick={(e) => e.stopPropagation()}
-                className="flex max-h-[78dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-2xl"
+                className="flex max-h-[78dvh] w-full max-w-xl flex-col overflow-hidden rounded-[12px] border border-border-subtle bg-surface shadow-xl"
             >
                 <div className="flex items-center gap-2.5 border-b border-border-subtle px-4 py-3">
                     <Search className="h-4 w-4 shrink-0 text-text-muted" />

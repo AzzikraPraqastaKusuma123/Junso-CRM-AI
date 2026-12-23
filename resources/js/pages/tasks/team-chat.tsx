@@ -787,13 +787,6 @@ export default function TeamUpdateChatPage({
                                             anggota
                                         </span>
                                     )}
-                                    <span
-                                        title={liveClockWib}
-                                        className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800"
-                                    >
-                                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                                        Live WIB
-                                    </span>
                                 </div>
                                 <p className="line-clamp-1 text-[11px] text-text-muted">
                                     {isSystemRoom
@@ -1015,15 +1008,15 @@ export default function TeamUpdateChatPage({
                                                 <AssistantAvatar
                                                     size={36}
                                                     shape="circle"
-                                                    className="mt-0.5 shadow-sm ring-1 ring-navy/15"
+                                                    className="mt-0.5 ring-1 ring-border-subtle"
                                                 />
-                                                <div className="min-w-0 max-w-2xl flex-1 rounded-2xl rounded-tl-md border border-slate-200/90 bg-surface px-4 py-3 text-xs text-text-primary shadow-[0_1px_3px_rgba(9,16,58,0.04)]">
-                                                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                                                <div className="min-w-0 max-w-2xl flex-1 rounded-[10px] rounded-tl-md border border-border-subtle bg-surface px-4 py-3 text-xs text-text-primary">
+                                                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-2">
                                                         <div className="flex items-center gap-2">
                                                             <span className="text-[13px] font-semibold tracking-tight text-navy">
                                                                 {msg.sender_name}
                                                             </span>
-                                                            <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10.5px] font-medium text-navy ring-1 ring-inset ring-navy/10">
+                                                            <span className="rounded-md border border-border-subtle bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-text-secondary">
                                                                 {msg.sender_role_label ||
                                                                     "Otomatis"}
                                                             </span>
@@ -1425,7 +1418,7 @@ export default function TeamUpdateChatPage({
                                                 className="h-9 w-9 shrink-0 rounded-lg object-cover"
                                             />
                                         ) : (
-                                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-navy">
+                                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-muted text-text-secondary">
                                                 {isVideoFile(f) ? (
                                                     <Film className="h-4 w-4" />
                                                 ) : (

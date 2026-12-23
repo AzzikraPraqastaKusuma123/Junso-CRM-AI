@@ -39,10 +39,10 @@ export function Pagination({
                     href={link.url ?? "#"}
                     preserveScroll
                     aria-current={link.active ? "page" : undefined}
-                    className={`inline-flex h-8 min-w-8 items-center justify-center rounded-lg border px-2.5 text-xs font-medium tabular-nums transition-colors ${
+                    className={`inline-flex h-9 min-w-9 items-center justify-center rounded-lg border px-2.5 text-[13px] font-medium tabular-nums transition-colors duration-150 sm:h-8 sm:min-w-8 ${
                         link.active
-                            ? "border-navy bg-navy text-white shadow-xs"
-                            : "border-border-subtle bg-surface text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                            ? "border-navy bg-navy text-white"
+                            : "border-border-subtle bg-surface text-text-secondary hover:bg-surface-muted hover:text-text-primary"
                     } ${!link.url ? "pointer-events-none opacity-40" : ""}`}
                 >
                     {formatPaginationLabel(link.label)}
@@ -55,7 +55,7 @@ export function Pagination({
 export function PageHeader({
     context,
     title,
-    description,
+    description: _description,
     actions,
     backHref,
     backLabel,
@@ -67,35 +67,30 @@ export function PageHeader({
     backHref?: string;
     backLabel?: string;
 }) {
+    void _description;
     return (
         <div className="junso-page-header flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pb-1">
             <div className="min-w-[min(100%,18rem)] flex-1">
                 {backHref && (
                     <Link
                         href={backHref}
-                        className="mb-2 inline-flex items-center gap-1 text-xs font-medium text-text-muted transition-colors hover:text-navy"
+                        className="mb-1.5 inline-flex items-center gap-1 text-[13px] font-medium text-text-muted transition-colors duration-150 hover:text-navy"
                     >
-                        <ChevronLeft className="h-3.5 w-3.5" />
+                        <ChevronLeft className="h-4 w-4" />
                         {backLabel || "Kembali"}
                     </Link>
                 )}
                 {context && (
-                    <p className="mb-1 text-[11px] font-semibold tracking-[0.08em] text-text-muted uppercase">
+                    <p className="mb-1 text-[12px] font-medium text-text-muted">
                         {context}
                     </p>
                 )}
-                <h1 className="text-xl font-semibold tracking-tight text-text-primary sm:text-[22px]">
+                <h1 className="text-[22px] leading-[1.22] font-semibold tracking-[-0.02em] text-text-primary sm:text-[26px]">
                     {title}
                 </h1>
-                {description && (
-                    <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-text-muted">
-                        {description}
-                    </p>
-                )}
             </div>
             {actions && (
-                // HP: semua tombol terlihat, tersusun dua per baris dengan lebar sama (tidak ada yang terpotong);
-                // desktop: rata kanan dan otomatis turun ke baris bawah bila ruang sempit.
+                // HP: tombol tetap proporsional dan mudah disentuh; desktop: rata kanan dan turun rapi bila sempit.
                 <div className="junso-page-actions flex w-full flex-wrap items-stretch gap-2 [&>div]:contents max-sm:*:min-w-[calc(50%-0.25rem)] max-sm:*:flex-1 max-sm:*:justify-center max-sm:[&>div>*]:min-w-[calc(50%-0.25rem)] max-sm:[&>div>*]:flex-1 max-sm:[&>div>*]:justify-center sm:w-auto sm:max-w-full sm:items-center sm:*:shrink-0 sm:[&>div]:flex">
                     {actions}
                 </div>
@@ -127,21 +122,16 @@ export function WorkflowStepsBar({
             ? "grid-cols-2 lg:grid-cols-4 junso-steps-4"
             : "grid-cols-1 sm:grid-cols-3";
 
-    const toneBadge: Record<string, string> = {
-        indigo: "bg-indigo-50 text-navy ring-1 ring-indigo-200/70",
-        teal: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70",
-        amber: "bg-amber-50 text-amber-800 ring-1 ring-amber-200/70",
-        slate: "bg-surface-muted text-text-primary ring-1 ring-border-subtle",
-    };
-
     return (
-        <section className="rounded-2xl border border-border-subtle/90 bg-surface p-2 shadow-xs">
+        <section className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface">
             {heading && (
-                <p className="px-2.5 pt-1 pb-2 text-[11px] font-semibold tracking-[0.08em] text-text-muted uppercase">
+                <p className="border-b border-border-subtle px-4 py-2 text-[12px] font-medium text-text-muted">
                     {heading}
                 </p>
             )}
-            <div className={`grid gap-2 ${gridCols}`}>
+            <div
+                className={`grid divide-y divide-border-subtle sm:divide-x lg:divide-y-0 ${gridCols}`}
+            >
                 {steps.map((item) => {
                     const interactive = !!(item.onClick || item.href);
                     const hasCount = typeof item.count === "number";
@@ -151,30 +141,31 @@ export function WorkflowStepsBar({
                         (item.count ?? 0) > 0;
                     const inner = (
                         <div
-                            className={`group flex h-full items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 transition-all duration-150 ${
+                            className={`group flex h-full items-center justify-between gap-2.5 px-4 py-3 transition-colors duration-150 ${
                                 isAlert
-                                    ? "border-amber-200/80 bg-amber-50/40 hover:border-amber-300 hover:bg-amber-50/80"
-                                    : "border-transparent bg-surface-muted/45 hover:border-navy/15 hover:bg-surface hover:shadow-xs"
+                                    ? "bg-[#FFFBEB] hover:bg-amber-50"
+                                    : "bg-surface hover:bg-surface-muted/60"
                             } ${interactive ? "cursor-pointer" : ""}`}
                         >
                             <div className="flex min-w-0 items-center gap-3">
                                 <span
-                                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold tabular-nums transition-transform duration-150 group-hover:scale-105 ${
-                                        toneBadge[item.tone ?? "indigo"] ??
-                                        toneBadge.indigo
+                                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border text-[12px] font-semibold tabular-nums ${
+                                        isAlert
+                                            ? "border-amber-300 bg-surface text-amber-800"
+                                            : "border-border-subtle bg-surface-muted text-text-secondary"
                                     }`}
                                 >
                                     {item.step}
                                 </span>
                                 <div className="min-w-0">
-                                    <p className="line-clamp-2 text-[12.5px] leading-snug font-semibold text-text-primary group-hover:text-navy sm:text-[13px]">
+                                    <p className="line-clamp-2 text-[13px] leading-snug font-medium text-text-primary group-hover:text-navy sm:text-[14px]">
                                         {item.title}
                                     </p>
                                     {hasCount && item.countLabel && (
                                         <p
-                                            className={`text-xs tabular-nums ${
+                                            className={`mt-0.5 text-[12px] tabular-nums ${
                                                 isAlert
-                                                    ? "font-semibold text-amber-800"
+                                                    ? "font-medium text-amber-800"
                                                     : "text-text-muted"
                                             }`}
                                         >
@@ -187,7 +178,7 @@ export function WorkflowStepsBar({
                                 </div>
                             </div>
                             {interactive && (
-                                <ChevronRight className="h-4 w-4 shrink-0 text-text-muted/80 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-navy" />
+                                <ChevronRight className="h-4 w-4 shrink-0 text-text-muted transition-colors duration-150 group-hover:text-navy" />
                             )}
                         </div>
                     );
@@ -243,15 +234,15 @@ export function SectionCard({
 }) {
     return (
         <section
-            className={`min-w-0 rounded-xl border border-border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5 ${className}`}
+            className={`min-w-0 rounded-[10px] border border-border-subtle bg-surface p-4 sm:p-5 lg:p-6 ${className}`}
         >
-            <div className="mb-4 flex flex-wrap items-start justify-between gap-2.5">
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <h2 className="text-[15px] font-semibold tracking-tight text-text-primary">
+                    <h2 className="text-[16px] leading-snug font-semibold tracking-[-0.015em] text-text-primary sm:text-[17px]">
                         {title}
                     </h2>
                     {subtitle && (
-                        <p className="mt-0.5 text-[12.5px] leading-relaxed text-text-muted">
+                        <p className="mt-1 text-[13px] leading-relaxed text-text-muted">
                             {subtitle}
                         </p>
                     )}
@@ -264,17 +255,17 @@ export function SectionCard({
 }
 
 /**
- * Kelas tombol bersama. Satu tinggi (36px), satu radius, satu bobot huruf,
- * supaya tombol di semua halaman terasa dari sistem yang sama.
+ * Kelas tombol bersama: tinggi 44px di mobile (touch target nyaman) dan 36px di desktop,
+ * radius 8px, tanpa dekorasi bayangan berlebih.
  */
 const btnBase =
-    "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3.5 text-[13px] font-medium whitespace-nowrap transition-all duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-55 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0";
+    "inline-flex h-11 items-center justify-center gap-2 rounded-lg px-3.5 text-[14px] font-medium whitespace-nowrap transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 sm:h-9 sm:px-3.5 sm:text-[13.5px] [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0";
 
 export const btn = {
-    primary: `${btnBase} bg-navy text-white shadow-xs hover:bg-navy-hover hover:shadow-sm`,
-    secondary: `${btnBase} border border-border-subtle bg-surface text-text-primary shadow-xs hover:border-navy/30 hover:bg-surface-muted/60`,
-    ghost: `${btnBase} text-text-muted hover:bg-surface-muted hover:text-text-primary`,
-    danger: `${btnBase} border border-red-200 bg-surface text-red-700 shadow-xs hover:bg-red-50`,
+    primary: `${btnBase} bg-navy text-white hover:bg-navy-hover`,
+    secondary: `${btnBase} border border-border-subtle bg-surface text-text-primary hover:border-navy/35 hover:bg-surface-muted/70`,
+    ghost: `${btnBase} text-text-secondary hover:bg-surface-muted hover:text-text-primary`,
+    danger: `${btnBase} border border-danger/30 bg-surface text-danger hover:bg-rose-50`,
 } as const;
 
 /**
@@ -299,9 +290,9 @@ export function Segmented<T extends string>({
         <div
             role="radiogroup"
             aria-label={label}
-            className={`no-scrollbar h-9 max-w-full overflow-x-auto rounded-lg border border-border-subtle bg-surface-muted/70 p-0.5 ${
+            className={`no-scrollbar h-10 max-w-full overflow-x-auto rounded-lg border border-border-subtle bg-surface-muted p-0.5 sm:h-9 ${
                 stretch
-                    ? "flex w-full *:flex-1 max-sm:*:px-1 max-sm:*:text-xs sm:inline-flex sm:w-auto sm:*:flex-none"
+                    ? "flex w-full *:flex-1 max-sm:*:px-1.5 max-sm:*:text-[13px] sm:inline-flex sm:w-auto sm:*:flex-none"
                     : "inline-flex"
             }`}
         >
@@ -314,10 +305,10 @@ export function Segmented<T extends string>({
                         role="radio"
                         aria-checked={active}
                         onClick={() => onChange(opt.key)}
-                        className={`shrink-0 rounded-md px-2.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                        className={`shrink-0 rounded-[6px] px-3 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 ${
                             active
-                                ? "bg-surface text-text-primary shadow-xs ring-1 ring-border-subtle"
-                                : "text-text-muted hover:text-text-primary"
+                                ? "border border-border-subtle bg-surface text-text-primary"
+                                : "border border-transparent text-text-muted hover:text-text-primary"
                         }`}
                     >
                         {opt.label}
@@ -328,7 +319,7 @@ export function Segmented<T extends string>({
     );
 }
 
-/** Tab bagian halaman: garis bawah, bukan pil, agar beda dari filter. */
+/** Tab bagian halaman: garis bawah minimalis dengan active indicator navy yang tegas. */
 export function Tabs<T extends string>({
     tabs,
     value,
@@ -346,7 +337,7 @@ export function Tabs<T extends string>({
         <div
             role="tablist"
             aria-label={label}
-            className={`no-scrollbar -mx-3 flex gap-5 overflow-x-auto border-b border-border-subtle px-3 sm:mx-0 sm:px-0 ${className}`}
+            className={`no-scrollbar -mx-4 flex gap-6 overflow-x-auto border-b border-border-subtle px-4 sm:mx-0 sm:px-0 ${className}`}
         >
             {tabs.map((tab) => {
                 const active = tab.key === value;
@@ -357,18 +348,18 @@ export function Tabs<T extends string>({
                         role="tab"
                         aria-selected={active}
                         onClick={() => onChange(tab.key)}
-                        className={`relative -mb-px inline-flex h-10 shrink-0 items-center gap-1.5 border-b-2 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                        className={`relative -mb-px inline-flex h-11 shrink-0 items-center gap-2 border-b-2 text-[14px] whitespace-nowrap transition-colors duration-150 sm:h-10 ${
                             active
-                                ? "border-navy text-text-primary"
-                                : "border-transparent text-text-muted hover:text-text-primary"
+                                ? "border-navy font-semibold text-navy"
+                                : "border-transparent font-medium text-text-muted hover:border-border-subtle hover:text-text-primary"
                         }`}
                     >
                         {tab.label}
                         {typeof tab.count === "number" && (
                             <span
-                                className={`rounded-md px-1.5 py-px text-[11px] tabular-nums ${
+                                className={`rounded px-1.5 py-px text-[12px] font-medium tabular-nums ${
                                     active
-                                        ? "bg-navy/[0.07] text-navy"
+                                        ? "bg-navy/[0.08] text-navy"
                                         : "bg-surface-muted text-text-muted"
                                 }`}
                             >
@@ -542,13 +533,13 @@ export function RoleOnboardingChecklist({
     const cfg = ROLE_CHECKLIST[role];
 
     return (
-        <section className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
+        <section className="rounded-[10px] border border-border-subtle bg-surface p-4 sm:p-5">
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <h2 className="text-sm font-semibold text-text-primary">
+                    <h2 className="text-[15px] font-semibold text-text-primary">
                         {cfg.heading}
                     </h2>
-                    <p className="mt-0.5 text-xs text-text-muted">
+                    <p className="mt-0.5 text-[13px] text-text-muted">
                         {cfg.subtitle}
                     </p>
                 </div>
@@ -560,24 +551,24 @@ export function RoleOnboardingChecklist({
                     }}
                     title="Sembunyikan panduan ini"
                     aria-label="Sembunyikan panduan"
-                    className="rounded-lg p-1 text-text-muted hover:bg-surface-muted hover:text-text-primary"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary"
                 >
                     <X className="h-4 w-4" />
                 </button>
             </div>
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="mt-3.5 grid grid-cols-1 divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                 {cfg.items.map((item, idx) => (
                     <Link
                         key={item.href}
                         href={item.href}
-                        className="group flex items-start gap-2.5 rounded-xl border border-border-subtle bg-surface p-3 transition-colors hover:border-navy/40 hover:bg-surface-muted/40"
+                        className="group flex items-start gap-2.5 bg-surface p-3.5 transition-colors duration-150 hover:bg-surface-muted/60"
                     >
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-navy/60 group-hover:text-navy" />
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-text-muted transition-colors duration-150 group-hover:text-navy" />
                         <div className="min-w-0">
-                            <p className="text-xs font-semibold text-text-primary group-hover:text-navy">
+                            <p className="text-[13px] font-semibold text-text-primary group-hover:text-navy">
                                 {idx + 1}. {item.title}
                             </p>
-                            <p className="mt-0.5 text-[11px] leading-snug text-text-muted">
+                            <p className="mt-0.5 text-[12px] leading-snug text-text-muted">
                                 {item.hint}
                             </p>
                         </div>

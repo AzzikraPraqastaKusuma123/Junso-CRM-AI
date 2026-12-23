@@ -67,6 +67,18 @@ class CrmSettingsService
         'assistant_name' => ['services.assistant.name', 'string'],
         'assistant_avatar_path' => ['services.assistant.avatar_path', 'string'],
         'assistant_briefing_time' => ['services.assistant.briefing_time', 'string'],
+        // TikTok Ads / GMV Max API (Business API v1.3)
+        'tiktok_ads_advertiser_id' => ['services.tiktok_ads.advertiser_id', 'string'],
+        'tiktok_ads_access_token' => ['services.tiktok_ads.access_token', 'string'],
+        // Accurate Online OAuth2 API langsung
+        'accurate_client_id' => ['services.accurate.client_id', 'string'],
+        'accurate_client_secret' => ['services.accurate.client_secret', 'string'],
+        'accurate_access_token' => ['services.accurate.access_token', 'string'],
+        'accurate_refresh_token' => ['services.accurate.refresh_token', 'string'],
+        'accurate_host' => ['services.accurate.host', 'string'],
+        'accurate_session_id' => ['services.accurate.session_id', 'string'],
+        'accurate_db_id' => ['services.accurate.db_id', 'string'],
+        'accurate_db_name' => ['services.accurate.db_name', 'string'],
         // Bot grup WhatsApp lewat gerbang tidak resmi (Fonnte / Wablas).
         'wa_group_enabled' => ['services.wa_group.enabled', 'bool'],
         'wa_group_provider' => ['services.wa_group.provider', 'string'], // fonnte | wablas
@@ -158,6 +170,11 @@ class CrmSettingsService
         'alert_telegram_bot_token',
         'wa_group_token',
         'wa_group_webhook_secret',
+        'tiktok_ads_access_token',
+        'accurate_client_secret',
+        'accurate_access_token',
+        'accurate_refresh_token',
+        'accurate_session_id',
     ];
 
     /**

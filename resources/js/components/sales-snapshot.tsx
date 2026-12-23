@@ -64,12 +64,12 @@ export function SalesSnapshotBody({ snapshot }: { snapshot: SalesSnapshot }) {
             </div>
 
             {snapshot.top.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-border-subtle bg-surface-muted/40 px-3 py-4 text-center text-xs text-text-muted">
+                <p className="py-4 text-[13px] text-text-muted">
                     Belum ada produk terjual dalam {snapshot.days} hari
                     terakhir.
                 </p>
             ) : (
-                <ul className="space-y-2.5">
+                <ul className="space-y-3">
                     {snapshot.top.map((p) => (
                         <li key={p.id}>
                             <div className="flex items-baseline justify-between gap-3 text-[13px]">
@@ -80,7 +80,7 @@ export function SalesSnapshotBody({ snapshot }: { snapshot: SalesSnapshot }) {
                                     {nf(p.total_out)} pcs
                                 </span>
                             </div>
-                            <div className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-surface-muted">
+                            <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-surface-muted">
                                 {CHANNELS.map((c) =>
                                     p.channels[c.code] > 0 ? (
                                         <div
@@ -101,15 +101,15 @@ export function SalesSnapshotBody({ snapshot }: { snapshot: SalesSnapshot }) {
             )}
 
             {snapshot.stock_risks.length > 0 && (
-                <div className="space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/60 p-3">
-                    <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+                <div className="space-y-1.5 rounded-lg border border-amber-200 bg-[#FFFBEB] px-3.5 py-3">
+                    <p className="flex items-center gap-1.5 text-[12px] font-medium text-amber-900">
                         <AlertTriangle className="h-3.5 w-3.5" />
                         Perkiraan stok habis menurut laju jual saat ini
                     </p>
                     {snapshot.stock_risks.map((p) => (
                         <div
                             key={p.id}
-                            className="flex items-center justify-between gap-2 text-xs"
+                            className="flex items-center justify-between gap-2 text-[12.5px]"
                         >
                             <span className="truncate text-text-primary">
                                 {p.name}
@@ -131,7 +131,7 @@ export function SalesSnapshotBody({ snapshot }: { snapshot: SalesSnapshot }) {
 
             <Link
                 href="/sales-analytics"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-navy hover:underline"
+                className="inline-flex items-center gap-1 text-[13px] font-medium text-navy hover:underline"
             >
                 Lihat analisis penjualan lengkap
                 <ArrowRight className="h-3.5 w-3.5" />

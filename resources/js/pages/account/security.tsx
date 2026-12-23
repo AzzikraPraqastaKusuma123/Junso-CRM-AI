@@ -151,21 +151,21 @@ export default function AccountSecurity() {
         <>
             <Head title="Profil Akun" />
 
-            <div className="space-y-3.5">
-                <div>
-                    <h1 className="text-xl font-semibold tracking-tight text-text-primary sm:text-2xl">
+            <div className="space-y-4 sm:space-y-6">
+                <div className="junso-page-header pb-1">
+                    <h1 className="text-[22px] leading-[1.22] font-semibold tracking-[-0.02em] text-text-primary sm:text-[26px]">
                         Profil Akun
                     </h1>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
+                <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-12 lg:gap-6">
                     <SectionCard
                         title="Profil Saya"
                         subtitle="Ubah nama tampilan, foto profil, atau pilih karakter avatar"
                         className="lg:col-span-5"
                     >
                         <form onSubmit={submitProfile} className="space-y-4">
-                            <div className="flex flex-wrap items-center gap-3.5 rounded-2xl border border-border-subtle bg-surface-muted/40 p-3.5">
+                            <div className="flex flex-wrap items-center gap-3.5 rounded-lg border border-border-subtle bg-surface-muted/50 p-4">
                                 <RolePersonAvatar
                                     variant={
                                         profile.role === "owner"

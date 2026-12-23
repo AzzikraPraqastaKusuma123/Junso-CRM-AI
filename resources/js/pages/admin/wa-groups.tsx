@@ -136,7 +136,7 @@ export default function WaGroupsPage() {
         <>
             <Head title="Bot Grup WhatsApp" />
 
-            <div className="space-y-3.5">
+            <div className="space-y-4 sm:space-y-6">
                 <PageHeader
                     title="Bot Grup WhatsApp"
                     description="Pantau konsultasi anggota di grup, atur bot per grup, dan balas langsung."
@@ -150,12 +150,12 @@ export default function WaGroupsPage() {
 
                 {summary && <WaGroupSummaryCard summary={summary} />}
 
-                <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+                <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-2 lg:gap-6">
                     <WaGroupAnnouncementsCard announcements={announcements ?? []} groups={approvedGroups ?? []} />
                     <WaGroupCommandsCard commands={commands} />
                 </div>
 
-                <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[320px_1fr]">
+                <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-[320px_1fr] lg:gap-6">
                     <SectionCard title="Grup" className="lg:max-h-[70vh] lg:overflow-y-auto">
                         {sessions.length === 0 ? (
                             <EmptyGroups />

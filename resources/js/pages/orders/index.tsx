@@ -20,6 +20,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useAccess } from "@/components/activity-feed";
 import { EventSalePanel } from "@/components/event-sale-panel";
+import { PackingScanModal } from "@/components/order-packing-tools";
 import { SidePanel } from "@/components/side-panel";
 import { btn, PageHeader, Pagination, WorkflowStepsBar } from "@/components/ui";
 import { RecordHistoryButton } from "@/components/record-history";
@@ -137,9 +138,33 @@ export default function OrdersIndex() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
     const [verifyingOrder, setVerifyingOrder] = useState<OrderRow | null>(null);
+    const [showPackingScan, setShowPackingScan] = useState(false);
+    const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([]);
     const [linkingChannelId, setLinkingChannelId] = useState<number | null>(
         null,
     );
+
+    const toggleSelectOrder = (orderId: number) => {
+        setSelectedOrderIds((prev) =>
+            prev.includes(orderId)
+                ? prev.filter((id) => id !== orderId)
+                : [...prev, orderId],
+        );
+    };
+    const allVisibleSelected =
+        orders.data.length > 0 &&
+        orders.data.every((o) => selectedOrderIds.includes(o.id));
+    const toggleSelectAllVisible = () => {
+        if (allVisibleSelected) {
+            setSelectedOrderIds([]);
+        } else {
+            setSelectedOrderIds(orders.data.map((o) => o.id));
+        }
+    };
+    const batchLabelsHref =
+        selectedOrderIds.length > 0
+            ? `/orders/shipping-labels?ids=${selectedOrderIds.join(",")}`
+            : "/orders/shipping-labels";
 
     const handleShip = (orderId: number) => {
         router.post(
@@ -231,6 +256,23 @@ export default function OrdersIndex() {
                                 <Printer />
                                 Cetak Packing Slip
                             </Link>
+                            <Link
+                                href={batchLabelsHref}
+                                className={btn.secondary}
+                            >
+                                <Printer />
+                                {selectedOrderIds.length > 0
+                                    ? `Cetak Label (${selectedOrderIds.length})`
+                                    : "Cetak Label Massal"}
+                            </Link>
+                            <button
+                                type="button"
+                                onClick={() => setShowPackingScan(true)}
+                                className={btn.secondary}
+                            >
+                                <ScanBarcode />
+                                Scan Packing
+                            </button>
                             {channelSummary.length > 0 && (
                                 <>
                                     <button
@@ -293,10 +335,10 @@ export default function OrdersIndex() {
                         {channelSummary.map((ch) => (
                             <div
                                 key={ch.id}
-                                className={`flex flex-col justify-between rounded-xl border bg-surface p-3.5 shadow-xs transition-colors ${
+                                className={`flex flex-col justify-between rounded-[10px] border bg-surface p-4 transition-colors duration-150 ${
                                     filters.channel === ch.code
                                         ? "border-navy ring-1 ring-navy"
-                                        : "border-border-subtle hover:border-navy/30"
+                                        : "border-border-subtle hover:border-navy/35"
                                 }`}
                             >
                                 <button
@@ -385,15 +427,15 @@ export default function OrdersIndex() {
                 />
 
                 {/* Filter Status, Toko, dan Pencarian dalam satu panel kompak */}
-                <div className="space-y-2.5 rounded-2xl border border-border-subtle bg-surface p-3 shadow-xs">
+                <div className="space-y-3 rounded-[10px] border border-border-subtle bg-surface p-3.5 sm:p-4">
                     <div className="no-scrollbar scroll-fade -mx-1 flex flex-nowrap gap-1.5 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:[mask-image:none]">
                         <button
                             type="button"
                             onClick={() => navigate({ status: "all" })}
-                            className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            className={`inline-flex h-9 shrink-0 items-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors duration-150 sm:h-8 ${
                                 filters.status === "all"
                                     ? "border-navy bg-navy text-white"
-                                    : "border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary"
+                                    : "border-border-subtle bg-surface-muted/60 text-text-secondary hover:border-navy/40 hover:text-text-primary"
                             }`}
                         >
                             Semua Status
@@ -403,10 +445,10 @@ export default function OrdersIndex() {
                                 key={st.value}
                                 type="button"
                                 onClick={() => navigate({ status: st.value })}
-                                className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                className={`inline-flex h-9 shrink-0 items-center rounded-lg border px-3 text-[12.5px] font-medium tabular-nums transition-colors duration-150 sm:h-8 ${
                                     filters.status === st.value
                                         ? "border-navy bg-navy text-white"
-                                        : "border-border-subtle bg-surface-muted/50 text-text-muted hover:border-navy hover:text-text-primary"
+                                        : "border-border-subtle bg-surface-muted/60 text-text-secondary hover:border-navy/40 hover:text-text-primary"
                                 }`}
                             >
                                 {st.label} ({st.count})
@@ -414,15 +456,15 @@ export default function OrdersIndex() {
                         ))}
                     </div>
 
-                    <div className="flex flex-col gap-2 border-t border-border-subtle pt-2.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-col gap-2.5 border-t border-border-subtle pt-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="no-scrollbar scroll-fade -mx-1 flex flex-nowrap gap-1.5 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:[mask-image:none]">
                             <button
                                 type="button"
                                 onClick={() => navigate({ channel: "all" })}
-                                className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                className={`inline-flex h-9 shrink-0 items-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors duration-150 sm:h-8 ${
                                     filters.channel === "all"
                                         ? "border-navy bg-navy text-white"
-                                        : "border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary"
+                                        : "border-border-subtle bg-surface-muted/60 text-text-secondary hover:text-text-primary"
                                 }`}
                             >
                                 Semua Toko
@@ -434,10 +476,10 @@ export default function OrdersIndex() {
                                     onClick={() =>
                                         navigate({ channel: c.value })
                                     }
-                                    className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                    className={`inline-flex h-9 shrink-0 items-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors duration-150 sm:h-8 ${
                                         filters.channel === c.value
                                             ? "border-navy bg-navy text-white"
-                                            : "border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary"
+                                            : "border-border-subtle bg-surface-muted/60 text-text-secondary hover:text-text-primary"
                                     }`}
                                 >
                                     {c.label}
@@ -452,18 +494,18 @@ export default function OrdersIndex() {
                             }}
                             className="flex w-full gap-2 sm:w-auto"
                         >
-                            <div className="relative flex-1 sm:w-60">
-                                <Search className="absolute top-2.5 left-3 h-3.5 w-3.5 text-text-muted" />
+                            <div className="relative flex-1 sm:w-64">
+                                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-text-muted" />
                                 <input
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                     placeholder="No. pesanan, nama pembeli, resi..."
-                                    className="w-full rounded-xl border border-border-subtle bg-surface py-1.5 pr-3 pl-8 text-xs outline-none focus:border-navy"
+                                    className="h-10 w-full rounded-lg border border-border-subtle bg-surface pr-3 pl-9 text-[13.5px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-9 sm:text-[13px]"
                                 />
                             </div>
                             <button
                                 type="submit"
-                                className="rounded-xl border border-border-subtle px-3.5 py-1.5 text-xs font-semibold bg-surface text-text-primary shadow-xs hover:bg-surface-muted"
+                                className="inline-flex h-10 items-center justify-center rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-9"
                             >
                                 Cari
                             </button>
@@ -472,10 +514,19 @@ export default function OrdersIndex() {
                 </div>
 
                 {/* Tabel Desktop */}
-                <div className="hidden overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-xs md:block">
-                    <table className="w-full min-w-[760px] text-left text-xs">
-                        <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11px] font-semibold text-text-muted">
+                <div className="hidden overflow-x-auto rounded-[10px] border border-border-subtle bg-surface md:block">
+                    <table className="w-full min-w-[760px] text-left text-[13px]">
+                        <thead className="border-b border-border-subtle bg-surface-muted/70 text-[12px] font-medium text-text-muted">
                             <tr>
+                                <th className="w-9 px-3 py-3">
+                                    <input
+                                        type="checkbox"
+                                        checked={allVisibleSelected}
+                                        onChange={toggleSelectAllVisible}
+                                        aria-label="Pilih semua pesanan untuk cetak label"
+                                        className="h-3.5 w-3.5 rounded accent-navy"
+                                    />
+                                </th>
                                 <th className="px-4 py-3">Pesanan</th>
                                 <th className="px-4 py-3">Pembeli</th>
                                 <th className="px-4 py-3">Status</th>
@@ -494,7 +545,7 @@ export default function OrdersIndex() {
                             {orders.data.length === 0 ? (
                                 <tr>
                                     <td
-                                        colSpan={6}
+                                        colSpan={7}
                                         className="px-4 py-8 text-center text-text-muted"
                                     >
                                         Belum ada pesanan yang cocok dengan
@@ -507,6 +558,19 @@ export default function OrdersIndex() {
                                         key={order.id}
                                         className="hover:bg-surface-muted/40"
                                     >
+                                        <td className="px-3 py-3">
+                                            <input
+                                                type="checkbox"
+                                                checked={selectedOrderIds.includes(
+                                                    order.id,
+                                                )}
+                                                onChange={() =>
+                                                    toggleSelectOrder(order.id)
+                                                }
+                                                aria-label={`Pilih pesanan ${order.order_number}`}
+                                                className="h-3.5 w-3.5 rounded accent-navy"
+                                            />
+                                        </td>
                                         <td className="px-4 py-3">
                                             <Link
                                                 href={`/orders/${order.id}`}
@@ -825,6 +889,14 @@ export default function OrdersIndex() {
                         onClose={() => setVerifyingOrder(null)}
                     />
                 )}
+
+                <PackingScanModal
+                    open={showPackingScan}
+                    onClose={() => setShowPackingScan(false)}
+                    onVerified={() =>
+                        router.reload({ only: ["orders", "statuses"] })
+                    }
+                />
             </div>
         </>
     );

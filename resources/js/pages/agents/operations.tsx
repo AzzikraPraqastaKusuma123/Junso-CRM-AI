@@ -509,7 +509,7 @@ function Screenings({
                                 <div className="min-w-0">
                                     <p className="font-medium text-text-primary">
                                         @{s.handle}{" "}
-                                        <span className={`ml-1 rounded-full border px-2 py-0.5 text-[11px] ${VERDICT_STYLE[s.verdict]}`}>
+                                        <span className={`ml-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${VERDICT_STYLE[s.verdict]}`}>
                                             {s.verdict_label}
                                             {s.total_percent !== null && s.coverage_percent >= rules.min_coverage ? ` · ${s.total_percent}%` : ""}
                                         </span>

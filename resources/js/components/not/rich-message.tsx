@@ -409,12 +409,12 @@ export function VideoCard({
 function providerBackdrop(provider: VideoEmbed["provider"]): string {
     switch (provider) {
         case "tiktok":
-            return "bg-gradient-to-br from-slate-950 via-slate-900 to-rose-900";
+            return "bg-[#0F172A]";
         case "instagram":
-            return "bg-gradient-to-br from-amber-500 via-rose-600 to-violet-700";
+            return "bg-[#1A2563]";
         case "drive":
-            return "bg-gradient-to-br from-sky-700 via-emerald-700 to-amber-600";
+            return "bg-[#09103A]";
         default:
-            return "bg-gradient-to-br from-slate-800 to-slate-950";
+            return "bg-slate-900";
     }
 }

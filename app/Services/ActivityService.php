@@ -307,7 +307,7 @@ class ActivityService
                     ? 'Asisten Junso'
                     : ($e->actor?->name ?? 'Sistem'),
                 'actor_role' => $e->actor?->userRole()->label(),
-                'link' => $e->link,
+                'link' => $this->linkFor($user, $e->link),
                 'unread' => $e->id > (int) $user->activity_seen_id,
                 'created_at' => $e->created_at?->toIso8601String(),
             ])->values()->all(),
@@ -375,7 +375,7 @@ class ActivityService
                 ? 'Asisten Junso'
                 : ($e->actor?->name ?? 'Sistem'),
             'actor_role' => $e->actor?->userRole()->label(),
-            'link' => $e->link,
+            'link' => $this->linkFor($user, $e->link),
             'created_at' => $e->created_at?->toIso8601String(),
         ]);
 
@@ -387,6 +387,45 @@ class ActivityService
             ->all();
 
         return ['events' => $page, 'modules' => $modules, 'actors' => $actors];
+    }
+
+    /** @var array<string, bool> */
+    private array $linkAccessCache = [];
+
+    /**
+     * Link catatan aktivitas hanya ditampilkan bila peran pembaca boleh membuka halamannya,
+     * supaya misalnya Administrator tidak diarahkan ke halaman khusus Owner lalu mendapat 403.
+     */
+    private function linkFor(User $viewer, ?string $link): ?string
+    {
+        $link = trim((string) $link);
+        if ($link === '') {
+            return null;
+        }
+
+        $path = (string) (parse_url($link, PHP_URL_PATH) ?: '/');
+        $role = $viewer->userRole()->value;
+        $key = $role.'|'.$path;
+
+        if (! array_key_exists($key, $this->linkAccessCache)) {
+            try {
+                $route = app('router')->getRoutes()->match(Request::create($path, 'GET'));
+                $allowed = true;
+                foreach ($route->gatherMiddleware() as $middleware) {
+                    if (is_string($middleware) && str_starts_with($middleware, 'role:')
+                        && ! in_array($role, explode(',', substr($middleware, 5)), true)) {
+                        $allowed = false;
+                        break;
+                    }
+                }
+                $this->linkAccessCache[$key] = $allowed;
+            } catch (Throwable) {
+                // Halaman tidak ada lagi: jangan tampilkan link yang rusak.
+                $this->linkAccessCache[$key] = false;
+            }
+        }
+
+        return $this->linkAccessCache[$key] ? $link : null;
     }
 
     /** Terjemahkan jenis Baru/Edit/Hapus ke pola nama rute untuk filter SQL. */

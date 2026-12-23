@@ -172,7 +172,7 @@ export default function ChannelsIndex() {
         <>
             <Head title="Toko Online" />
 
-            <div className="space-y-3.5">
+            <div className="space-y-4 sm:space-y-6">
                 <PageHeader
                     title="Koneksi Toko Online"
                     description="Website junso.id, Shopee, dan TikTok Shop tersinkron otomatis di latar belakang."
@@ -201,11 +201,11 @@ export default function ChannelsIndex() {
                     ]}
                 />
 
-                <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-3">
                     {channels.map((ch) => (
                         <div
                             key={ch.id}
-                            className="flex flex-col justify-between rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs"
+                            className="flex flex-col justify-between rounded-[10px] border border-border-subtle bg-surface p-5"
                         >
                             <div>
                                 <div className="flex items-start justify-between gap-3">
@@ -232,7 +232,7 @@ export default function ChannelsIndex() {
                                     </div>
                                     <span
                                         title={connectionState(ch).detail}
-                                        className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${connectionState(ch).tone}`}
+                                        className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-medium ${connectionState(ch).tone}`}
                                     >
                                         {connectionState(ch).label}
                                     </span>
@@ -264,7 +264,7 @@ export default function ChannelsIndex() {
                                         </p>
                                     </div>
                                     {ch.code === "web_junso" && webOverview && (
-                                        <div className="col-span-2 grid grid-cols-2 gap-2 rounded-xl border border-indigo-100 bg-indigo-50/40 p-2.5 text-[11px]">
+                                        <div className="col-span-2 grid grid-cols-2 gap-2 rounded-lg border border-border-subtle bg-surface-muted/60 p-3 text-[12px]">
                                             <div>
                                                 <p className="text-text-muted">
                                                     Stok Web vs Gudang

@@ -16,6 +16,8 @@ use App\Services\DatabaseBackupService;
 use App\Services\DataRetentionService;
 use App\Services\LiveMonitorService;
 use App\Services\OmnichannelSyncService;
+use App\Services\RetentionAndLoyaltyService;
+use App\Services\ReturnInspectionService;
 use App\Services\RfmAnalyzerService;
 use App\Services\ShopeeContentLiveService;
 use App\Services\ShopeeFinanceSyncService;
@@ -23,6 +25,7 @@ use App\Services\ShopeeHealthMonitorService;
 use App\Services\SystemAlertService;
 use App\Services\Social\MetaConversionsService;
 use App\Services\Social\MetaPlatformSuiteService;
+use App\Services\TikTokAdsService;
 use App\Services\TikTokAffiliateSyncService;
 use App\Services\TikTokContentService;
 use App\Services\TikTokFinanceSyncService;
@@ -542,3 +545,45 @@ Artisan::command('crm:meta-capi-sync', function (MetaConversionsService $capi): 
 })->purpose('Kirim event Purchase pesanan lunas website junso.id ke Meta Pixel CAPI');
 
 Schedule::command('crm:meta-capi-sync')->everyThirtyMinutes()->withoutOverlapping(10);
+
+// Sinkron retur Shopee ke modul QC dan antrean inspeksi gudang tiap jam.
+Artisan::command('crm:shopee-returns-sync {--days=30 : Rentang hari ke belakang}', function (ReturnInspectionService $returns): void {
+    $res = $returns->syncShopeeReturns((int) $this->option('days'));
+    $this->info($res['message']);
+})->purpose('Tarik pengajuan retur Shopee ke modul QC dan inspeksi fisik gudang');
+
+Schedule::command('crm:shopee-returns-sync')->hourly()->withoutOverlapping(10);
+
+// Sinkron metrik biaya iklan dan GMV TikTok Ads (GMV Max) tiap jam bila kredensial aktif.
+Artisan::command('crm:tiktok-ads-sync {--days=7 : Rentang hari ke belakang}', function (TikTokAdsService $ads): void {
+    if (! $ads->isConfigured()) {
+        $this->info('[tiktok.ads] dilewati: kredensial TikTok Ads API belum diisi.');
+
+        return;
+    }
+    $res = $ads->syncCampaignMetrics((int) $this->option('days'));
+    $this->info('[tiktok.ads] '.$res['message']);
+})->purpose('Tarik metrik biaya iklan dan ROAS TikTok Ads / GMV Max');
+
+Schedule::command('crm:tiktok-ads-sync')->hourly()->withoutOverlapping(10);
+
+// Sinkron biaya iklan Meta Ads per kampanye per hari tiap jam bila Ad Account dan akun Meta tersambung.
+Artisan::command('crm:meta-ads-sync {--days=7 : Rentang hari ke belakang}', function (App\Services\MetaAdsSyncService $metaAds): void {
+    if (! $metaAds->isConfigured()) {
+        $this->info('[meta.ads] dilewati: Ad Account ID atau akun Meta belum tersambung.');
+
+        return;
+    }
+    $res = $metaAds->syncAdSpend((int) $this->option('days'));
+    $this->info('[meta.ads] '.$res['message']);
+})->purpose('Tarik biaya iklan Meta Ads per kampanye per hari untuk Keuangan dan Blended ROAS');
+
+Schedule::command('crm:meta-ads-sync')->hourlyAt(35)->withoutOverlapping(10);
+
+// Jalankan automasi retensi pelanggan aktif setiap hari pukul 10.30 WIB (deduplikasi 30 hari per kampanye).
+Artisan::command('crm:retention-run {--dry-run : Simulasi tanpa mengirim pesan}', function (RetentionAndLoyaltyService $retention): void {
+    $res = $retention->runAllActive((bool) $this->option('dry-run'));
+    $this->info("Automasi retensi: {$res['campaigns_run']} kampanye, {$res['sent']} pesan diproses.");
+})->purpose('Jalankan seluruh kampanye automasi retensi pelanggan (RFM win-back dan repeat order)');
+
+Schedule::command('crm:retention-run')->timezone('Asia/Jakarta')->dailyAt('10:30')->withoutOverlapping(15);

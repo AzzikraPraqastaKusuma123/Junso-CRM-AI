@@ -106,7 +106,7 @@ export default function OrderShow() {
         <>
             <Head title={`Pesanan ${order.order_number}`} />
 
-            <div className="space-y-3.5">
+            <div className="space-y-4 sm:space-y-6">
                 <PageHeader
                     backHref="/orders"
                     backLabel="Daftar Pesanan"
@@ -115,12 +115,12 @@ export default function OrderShow() {
                     actions={
                         <>
                             <span
-                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${channelBadgeClass(order.channel_code)}`}
+                                className={`inline-flex h-9 items-center rounded-lg border px-2.5 text-[12px] font-medium ${channelBadgeClass(order.channel_code)}`}
                             >
                                 {order.channel_name}
                             </span>
                             <span
-                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${statusBadgeClass(order.status_unified)}`}
+                                className={`inline-flex h-9 items-center rounded-lg border px-2.5 text-[12px] font-medium ${statusBadgeClass(order.status_unified)}`}
                             >
                                 {order.status_label}
                             </span>
@@ -137,9 +137,9 @@ export default function OrderShow() {
                                             setShowEditModal(true),
                                         )
                                     }
-                                    className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 h-9 text-[13px] font-medium text-text-primary hover:border-navy hover:text-navy"
+                                    className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13.5px] font-medium text-text-primary transition-colors duration-150 hover:border-navy/40 hover:bg-surface-muted sm:h-9"
                                 >
-                                    <Pencil className="h-3.5 w-3.5" />
+                                    <Pencil className="h-4 w-4" />
                                     Edit Data
                                 </button>
                             )}
@@ -148,7 +148,7 @@ export default function OrderShow() {
                                     type="button"
                                     disabled={shipping}
                                     onClick={handleShip}
-                                    className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
+                                    className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-60 sm:h-9"
                                 >
                                     <Truck className="h-4 w-4" />
                                     {shipping ? "Memproses..." : "Buat Resi"}

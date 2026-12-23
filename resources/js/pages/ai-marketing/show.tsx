@@ -635,7 +635,7 @@ export default function AiMarketingShow() {
         <>
             <Head title={demo ? "Mode Presentasi · Tim AI Marketing" : title} />
 
-            <div className="@container space-y-3.5">
+            <div className="@container space-y-4 sm:space-y-6">
                 <Link
                     href="/ai-marketing"
                     className="inline-flex items-center gap-1 text-xs font-medium text-text-muted transition-colors hover:text-navy"
@@ -656,7 +656,7 @@ export default function AiMarketingShow() {
                     </Callout>
                 ) : null}
 
-                <section className="rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs sm:p-5">
+                <section className="rounded-[10px] border border-border-subtle bg-surface p-5 sm:p-6">
                     <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                         <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
@@ -666,7 +666,7 @@ export default function AiMarketingShow() {
                                     pulse={running !== null}
                                 />
                                 {job.mode === "video" ? (
-                                    <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-navy">
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-navy/20 bg-navy/[0.06] px-2 py-0.5 text-[11.5px] font-medium text-navy">
                                         <Film className="h-3 w-3" />
                                         Analisis Video
                                     </span>

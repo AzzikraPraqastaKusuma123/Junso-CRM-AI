@@ -43,26 +43,26 @@ export function DataReminders() {
     };
 
     return (
-        <section className="rounded-xl border border-border-subtle bg-surface p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]" aria-label="Pengingat isi data">
-            <div className="flex items-start justify-between gap-3">
+        <section className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface" aria-label="Pengingat isi data">
+            <div className="flex items-center justify-between gap-3 border-b border-border-subtle px-4 py-3 sm:px-5">
                 <div className="flex items-center gap-2">
                     <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
-                    <h2 className="text-[13px] font-semibold text-text-primary">Kelengkapan data</h2>
-                    <span className="text-xs text-text-muted">· {items.length} bagian belum terisi</span>
+                    <h2 className="text-[14px] font-semibold text-text-primary">Kelengkapan data</h2>
+                    <span className="text-[12.5px] text-text-muted">· {items.length} bagian belum terisi</span>
                 </div>
-                <button type="button" onClick={close} className="rounded-md p-1 text-text-muted hover:bg-surface-muted hover:text-text-primary" aria-label="Sembunyikan sampai besok" title="Sembunyikan sampai besok">
+                <button type="button" onClick={close} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary" aria-label="Sembunyikan sampai besok" title="Sembunyikan sampai besok">
                     <X className="h-4 w-4" />
                 </button>
             </div>
-            <ul className="mt-3 grid gap-2 md:grid-cols-2">
+            <ul className="grid gap-px bg-border-subtle md:grid-cols-2">
                 {items.map((r) => (
-                    <li key={r.key} className="flex flex-col rounded-lg border border-border-subtle bg-surface-muted/35 p-3">
-                        <p className="text-[12.5px] font-semibold text-text-primary">{r.title}</p>
-                        <p className="mt-0.5 flex-1 text-xs text-text-muted">{r.detail}</p>
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[11px] text-text-muted">PIC: {r.pic}</span>
-                            <Link href={r.href} className="inline-flex items-center gap-1 text-xs font-medium text-navy hover:underline">
-                                {r.action} <ArrowRight className="h-3 w-3" />
+                    <li key={r.key} className="flex flex-col bg-surface p-4 sm:px-5">
+                        <p className="text-[13.5px] font-semibold text-text-primary">{r.title}</p>
+                        <p className="mt-0.5 flex-1 text-[13px] leading-relaxed text-text-muted">{r.detail}</p>
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[12px] text-text-muted">PIC: {r.pic}</span>
+                            <Link href={r.href} className="inline-flex items-center gap-1 text-[13px] font-medium text-navy hover:underline">
+                                {r.action} <ArrowRight className="h-3.5 w-3.5" />
                             </Link>
                         </div>
                     </li>

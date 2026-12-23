@@ -381,106 +381,108 @@ export default function UsersIndex() {
         <>
             <Head title="Akun Tim" />
 
-            <div className="space-y-3.5">
-                <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-4 sm:space-y-6">
+                <div className="junso-page-header flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pb-1">
                     <div>
-                        <h1 className="text-xl font-semibold tracking-tight text-text-primary sm:text-2xl">
+                        <h1 className="text-[22px] leading-[1.22] font-semibold tracking-[-0.02em] text-text-primary sm:text-[26px]">
                             Akun Tim
                         </h1>
                     </div>
-                    <Link
-                        href="/account/security"
-                        className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 h-9 text-[13px] font-medium text-navy hover:border-navy"
-                    >
-                        <KeyRound className="h-3.5 w-3.5" />
-                        Sandi Saya
-                    </Link>
+                    <div className="junso-page-actions flex items-center gap-2">
+                        <Link
+                            href="/account/security"
+                            className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 text-[14px] font-medium text-text-primary transition-colors duration-150 hover:border-navy/35 hover:bg-surface-muted/70 sm:h-9 sm:text-[13.5px]"
+                        >
+                            <KeyRound className="h-4 w-4 text-navy" />
+                            Sandi Saya
+                        </Link>
+                    </div>
                 </div>
 
                 {/* Hak Akses 3 Role */}
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                    <div className="rounded-2xl border border-slate-300 bg-surface p-4">
-                        <span className="inline-block rounded-lg bg-slate-800 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                <div className="grid grid-cols-1 gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle md:grid-cols-3">
+                    <div className="bg-surface p-4 sm:p-5">
+                        <span className="inline-block rounded-md bg-navy px-2.5 py-0.5 text-[11.5px] font-medium text-white">
                             Administrator
                         </span>
-                        <p className="mt-2 text-xs text-text-muted">
+                        <p className="mt-2 text-[13px] leading-relaxed text-text-secondary">
                             Kelola akun, toko online, API Key, keamanan login.
                         </p>
                     </div>
-                    <div className="rounded-2xl border border-indigo-200 bg-surface p-4">
-                        <span className="inline-block rounded-lg bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-navy">
+                    <div className="bg-surface p-4 sm:p-5">
+                        <span className="inline-block rounded-md border border-navy/20 bg-navy/[0.06] px-2.5 py-0.5 text-[11.5px] font-medium text-navy">
                             Owner
                         </span>
-                        <p className="mt-2 text-xs text-text-muted">
+                        <p className="mt-2 text-[13px] leading-relaxed text-text-secondary">
                             Pantau omzet, laporan penjualan, tugas staf, audit.
                         </p>
                     </div>
-                    <div className="rounded-2xl border border-teal-200 bg-surface p-4">
-                        <span className="inline-block rounded-lg bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-800">
+                    <div className="bg-surface p-4 sm:p-5">
+                        <span className="inline-block rounded-md border border-border-subtle bg-surface-muted px-2.5 py-0.5 text-[11.5px] font-medium text-text-primary">
                             Karyawan
                         </span>
-                        <p className="mt-2 text-xs text-text-muted">
+                        <p className="mt-2 text-[13px] leading-relaxed text-text-secondary">
                             Kerjakan tugas, kemas paket, cek stok gudang.
                         </p>
                     </div>
                 </div>
 
                 {securitySummary && (
-                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5">
-                            <p className="text-[11px] font-semibold text-text-muted">
+                    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle lg:grid-cols-4">
+                        <div className="bg-surface p-4 sm:px-5">
+                            <p className="text-[12px] font-medium text-text-muted">
                                 Enkripsi Sandi
                             </p>
-                            <p className="mt-1 text-base font-bold text-text-primary">
+                            <p className="mt-1.5 text-[18px] font-semibold text-text-primary tabular-nums">
                                 Bcrypt Cost {securitySummary.bcrypt_rounds}
                             </p>
-                            <p className="mt-0.5 text-[11px] text-emerald-700">
+                            <p className="mt-1 text-[12px] text-success">
                                 Min. Admin {securitySummary.admin_min_password}{" "}
                                 kar + simbol
                             </p>
                         </div>
-                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5">
-                            <p className="text-[11px] font-semibold text-text-muted">
+                        <div className="bg-surface p-4 sm:px-5">
+                            <p className="text-[12px] font-medium text-text-muted">
                                 Akun Belum Ganti Sandi Awal
                             </p>
                             <p
-                                className={`mt-1 text-base font-bold ${
+                                className={`mt-1.5 text-[18px] font-semibold tabular-nums ${
                                     securitySummary.unrotated_count > 0
                                         ? "text-amber-700"
-                                        : "text-emerald-700"
+                                        : "text-success"
                                 }`}
                             >
                                 {securitySummary.unrotated_count} akun
                             </p>
-                            <p className="mt-0.5 text-[11px] text-text-muted">
+                            <p className="mt-1 text-[12px] text-text-muted tabular-nums">
                                 {securitySummary.aging_count} akun &gt; 90 hari
                             </p>
                         </div>
-                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5">
-                            <p className="text-[11px] font-semibold text-text-muted">
+                        <div className="bg-surface p-4 sm:px-5">
+                            <p className="text-[12px] font-medium text-text-muted">
                                 Gagal Login (24 Jam)
                             </p>
                             <p
-                                className={`mt-1 text-base font-bold ${
+                                className={`mt-1.5 text-[18px] font-semibold tabular-nums ${
                                     securitySummary.admin_failed_24h > 0
-                                        ? "text-rose-700"
+                                        ? "text-danger"
                                         : "text-text-primary"
                                 }`}
                             >
                                 {securitySummary.failed_logins_24h} percobaan
                             </p>
-                            <p className="mt-0.5 text-[11px] text-text-muted">
+                            <p className="mt-1 text-[12px] text-text-muted tabular-nums">
                                 Ke akun Admin: {securitySummary.admin_failed_24h}x
                             </p>
                         </div>
-                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5">
-                            <p className="text-[11px] font-semibold text-text-muted">
+                        <div className="bg-surface p-4 sm:px-5">
+                            <p className="text-[12px] font-medium text-text-muted">
                                 Proteksi Sesi dan Brute-Force
                             </p>
-                            <p className="mt-1 text-base font-bold text-text-primary">
+                            <p className="mt-1.5 text-[18px] font-semibold text-text-primary tabular-nums">
                                 Maks. 6x / 15m (Admin)
                             </p>
-                            <p className="mt-0.5 text-[11px] text-text-muted">
+                            <p className="mt-1 text-[12px] text-text-muted tabular-nums">
                                 Timeout {securitySummary.session_lifetime_minutes}{" "}
                                 mnt · Step-up aktif
                             </p>

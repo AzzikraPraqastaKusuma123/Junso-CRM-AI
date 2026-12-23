@@ -213,18 +213,18 @@ export function PageTourButton() {
                 aria-expanded={menuOpen}
                 aria-label="Panduan fitur halaman ini"
                 title="Panduan fitur halaman ini"
-                className="relative inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-text-muted transition-colors hover:bg-surface-muted hover:text-navy sm:border sm:border-border-subtle sm:px-2.5"
+                className="relative inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-[13.5px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-navy sm:h-9 sm:border sm:border-border-subtle sm:px-3"
             >
-                <Compass className="h-[18px] w-[18px]" />
+                <Compass className="h-4 w-4" />
                 <span className="hidden lg:inline">Panduan</span>
                 {!seen && (
-                    <span className="absolute top-1 right-1 h-2 w-2 animate-pulse rounded-full bg-amber-500 ring-2 ring-surface" />
+                    <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-accent ring-2 ring-surface" />
                 )}
             </button>
             {menuOpen && (
                 <div
                     role="menu"
-                    className="absolute right-0 z-50 mt-2 w-64 rounded-xl border border-border-subtle bg-surface p-1.5 shadow-lg"
+                    className="absolute right-0 z-50 mt-2 w-64 rounded-lg border border-border-subtle bg-surface p-1.5 shadow-lg"
                 >
                     <button
                         type="button"
@@ -436,7 +436,7 @@ function TourOverlay({ steps, onClose }: { steps: RunStep[]; onClose: () => void
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="junso-tour-title"
-                className="pointer-events-auto absolute rounded-2xl border border-border-subtle bg-surface p-4 shadow-2xl transition-[top,left,bottom] duration-200"
+                className="pointer-events-auto absolute rounded-[10px] border border-border-subtle bg-surface p-5 shadow-xl transition-[top,left,bottom] duration-150"
                 style={cardStyle}
             >
                 <div className="mb-2 flex items-center justify-between gap-2">
@@ -474,7 +474,7 @@ function TourOverlay({ steps, onClose }: { steps: RunStep[]; onClose: () => void
                         type="button"
                         onClick={() => go(-1)}
                         disabled={index === 0}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[13px] text-text-muted hover:bg-surface-muted disabled:opacity-40"
+                        className="inline-flex h-10 items-center gap-1 rounded-lg px-3 text-[13.5px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted disabled:opacity-40 sm:h-9"
                     >
                         <ChevronLeft className="h-4 w-4" /> Kembali
                     </button>
@@ -482,7 +482,7 @@ function TourOverlay({ steps, onClose }: { steps: RunStep[]; onClose: () => void
                         ref={nextRef}
                         type="button"
                         onClick={() => go(1)}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-navy px-3 text-[13px] font-medium text-white hover:bg-navy-hover"
+                        className="inline-flex h-10 items-center gap-1 rounded-lg bg-navy px-3.5 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover sm:h-9"
                     >
                         {isClick ? "Lewati langkah ini" : last ? "Selesai" : "Lanjut"}
                         {!last && !isClick && <ChevronRight className="h-4 w-4" />}

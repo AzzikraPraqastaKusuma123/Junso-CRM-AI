@@ -134,7 +134,7 @@ export default function SyncLogsIndex() {
                     <select
                         value={filters.status}
                         onChange={(e) => navigate({ status: e.target.value })}
-                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 font-semibold outline-none focus:border-navy sm:w-auto"
+                        className="h-10 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary outline-none transition-colors duration-150 focus:border-navy sm:h-9 sm:w-auto"
                     >
                         <option value="all">Semua Status</option>
                         <option value="success">Berhasil</option>
@@ -150,17 +150,17 @@ export default function SyncLogsIndex() {
                         className="flex flex-1 gap-2 sm:max-w-xs sm:ml-auto"
                     >
                         <div className="relative flex-1">
-                            <Search className="absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+                            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-text-muted" />
                             <input
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Cari topik, SKU, pesan..."
-                                className="w-full rounded-xl border border-border-subtle bg-surface py-1.5 pr-3 pl-8 text-xs outline-none focus:border-navy"
+                                className="h-10 w-full rounded-lg border border-border-subtle bg-surface pr-3 pl-9 text-[13.5px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-9 sm:text-[13px]"
                             />
                         </div>
                         <button
                             type="submit"
-                            className="rounded-xl border border-border-subtle px-3 py-1.5 font-semibold bg-surface text-text-primary shadow-xs hover:bg-surface-muted"
+                            className="inline-flex h-10 items-center justify-center rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-9"
                         >
                             Cari
                         </button>
@@ -168,9 +168,9 @@ export default function SyncLogsIndex() {
                 </div>
 
                 {/* Tabel Desktop */}
-                <div className="hidden overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-xs md:block">
-                    <table className="w-full text-left text-xs">
-                        <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11px] font-semibold text-text-muted">
+                <div className="hidden overflow-x-auto rounded-[10px] border border-border-subtle bg-surface md:block">
+                    <table className="w-full text-left text-[13px]">
+                        <thead className="border-b border-border-subtle bg-surface-muted/70 text-[12px] font-medium text-text-muted">
                             <tr>
                                 <th className="px-4 py-3">Waktu</th>
                                 <th className="px-4 py-3">Toko</th>

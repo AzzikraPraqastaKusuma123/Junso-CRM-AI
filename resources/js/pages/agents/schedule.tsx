@@ -217,7 +217,7 @@ export default function ScheduleAgent(props: Props) {
 
 function Connections({ connections, platforms, isAdmin, threads, publishHere }: Props) {
     return (
-        <div className="rounded-xl border border-border-subtle bg-surface px-3.5 py-3" data-tour="schedule-connections">
+        <div className="rounded-[10px] border border-border-subtle bg-surface px-4 py-3" data-tour="schedule-connections">
             <div className="flex flex-wrap items-center gap-2">
                 {platforms.map((p) => {
                     const c = connections[p.key];
@@ -225,8 +225,8 @@ function Connections({ connections, platforms, isAdmin, threads, publishHere }: 
                         <span
                             key={p.key}
                             title={c.note ?? undefined}
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] ${
-                                c.ready ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-border-subtle text-text-muted"
+                            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] font-medium ${
+                                c.ready ? "border-emerald-200 bg-emerald-50 text-success" : "border-border-subtle bg-surface-muted text-text-muted"
                             }`}
                         >
                             <span className={`h-2 w-2 rounded-full ${DOT[p.key]}`} />

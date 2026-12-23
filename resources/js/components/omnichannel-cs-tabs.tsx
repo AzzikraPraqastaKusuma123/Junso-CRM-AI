@@ -1,0 +1,569 @@
+import {
+    MessageCircle,
+    RefreshCw,
+    Send,
+    Sparkles,
+    Store,
+} from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { btn } from "@/components/ui";
+import { formatDateTime } from "@/lib/format";
+import { csrfHeaders } from "@/lib/instant-chat";
+
+type CsChannel = "tiktok" | "shopee" | "whatsapp";
+
+type BuyerConversation = {
+    conversation_id: string;
+    buyer_id: string;
+    buyer_name: string;
+    buyer_avatar?: string | null;
+    unread_count: number;
+    last_message: string;
+    updated_at: string | null;
+};
+
+type BuyerMessage = {
+    message_id: string;
+    sender_role: "SELLER" | "BUYER" | string;
+    sender_name: string;
+    content: string;
+    sent_at: string | null;
+};
+
+type WaQueueItem = {
+    order_id: number;
+    order_number: string;
+    channel_name: string;
+    status: string;
+    buyer_name: string;
+    phone: string;
+    airwaybill_number: string | null;
+    ordered_at: string | null;
+    suggested_message: string;
+};
+
+export function OmnichannelCsPanel({ channel }: { channel: CsChannel }) {
+    if (channel === "whatsapp") {
+        return <WaFollowupPanel />;
+    }
+
+    return <MarketplaceChatPanel channel={channel} />;
+}
+
+function MarketplaceChatPanel({ channel }: { channel: "tiktok" | "shopee" }) {
+    const label = channel === "tiktok" ? "TikTok Shop" : "Shopee";
+    const [loading, setLoading] = useState(false);
+    const [notice, setNotice] = useState<string | null>(null);
+    const [conversations, setConversations] = useState<BuyerConversation[]>([]);
+    const [active, setActive] = useState<BuyerConversation | null>(null);
+    const [messages, setMessages] = useState<BuyerMessage[]>([]);
+    const [loadingMsg, setLoadingMsg] = useState(false);
+    const [draft, setDraft] = useState("");
+    const [sending, setSending] = useState(false);
+    const [draftingAi, setDraftingAi] = useState(false);
+
+    const loadConversations = useCallback(async () => {
+        setLoading(true);
+        setNotice(null);
+        try {
+            const res = await fetch(`/cs/${channel}/conversations`, {
+                headers: { Accept: "application/json" },
+                credentials: "same-origin",
+            });
+            const data = await res.json();
+            const list: BuyerConversation[] = Array.isArray(data.conversations)
+                ? data.conversations
+                : [];
+            setConversations(list);
+            if (!data.ok && data.message) {
+                setNotice(String(data.message));
+            }
+            if (list.length > 0 && !active) {
+                setActive(list[0]);
+            }
+        } catch {
+            setNotice(`Gagal memuat daftar chat pembeli ${label}.`);
+        } finally {
+            setLoading(false);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [channel, label]);
+
+    useEffect(() => {
+        setActive(null);
+        setMessages([]);
+        setDraft("");
+        void loadConversations();
+    }, [channel, loadConversations]);
+
+    const loadMessages = useCallback(
+        async (conv: BuyerConversation) => {
+            setLoadingMsg(true);
+            try {
+                const res = await fetch(
+                    `/cs/${channel}/conversations/${encodeURIComponent(conv.conversation_id)}/messages`,
+                    {
+                        headers: { Accept: "application/json" },
+                        credentials: "same-origin",
+                    },
+                );
+                const data = await res.json();
+                setMessages(Array.isArray(data.messages) ? data.messages : []);
+                if (!data.ok && data.message) {
+                    setNotice(String(data.message));
+                }
+            } catch {
+                setNotice(`Gagal memuat isi chat pembeli ${label}.`);
+            } finally {
+                setLoadingMsg(false);
+            }
+        },
+        [channel, label],
+    );
+
+    useEffect(() => {
+        if (active) {
+            void loadMessages(active);
+        }
+    }, [active, loadMessages]);
+
+    const handleAiDraft = async () => {
+        if (!active || draftingAi) return;
+        setDraftingAi(true);
+        try {
+            const lastBuyerMsg = [...messages]
+                .reverse()
+                .find((m) => m.sender_role !== "SELLER");
+            const res = await fetch("/cs/ai-reply", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                    ...csrfHeaders(),
+                },
+                body: JSON.stringify({
+                    channel: label,
+                    buyer_name: active.buyer_name,
+                    last_message:
+                        lastBuyerMsg?.content || active.last_message || "",
+                }),
+            });
+            const data = await res.json();
+            if (data.ok && data.reply) {
+                setDraft(String(data.reply));
+            }
+        } finally {
+            setDraftingAi(false);
+        }
+    };
+
+    const handleSend = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!active || !draft.trim() || sending) return;
+        setSending(true);
+        setNotice(null);
+        try {
+            const url =
+                channel === "tiktok"
+                    ? `/cs/tiktok/conversations/${encodeURIComponent(active.conversation_id)}/reply`
+                    : "/cs/shopee/reply";
+            const payload =
+                channel === "tiktok"
+                    ? { content: draft.trim() }
+                    : { to_id: active.buyer_id, content: draft.trim() };
+
+            const res = await fetch(url, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                    ...csrfHeaders(),
+                },
+                body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (res.ok && data.ok) {
+                setDraft("");
+                await loadMessages(active);
+            } else {
+                setNotice(String(data.message || "Gagal mengirim balasan."));
+            }
+        } catch {
+            setNotice("Gagal menghubungi server saat mengirim balasan.");
+        } finally {
+            setSending(false);
+        }
+    };
+
+    return (
+        <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-text-primary">
+                    <Store className="h-4 w-4 text-navy" />
+                    <span>Inbox Pembeli {label}</span>
+                    <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-text-muted tabular-nums">
+                        {conversations.length} percakapan
+                    </span>
+                </div>
+                <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => void loadConversations()}
+                    className={btn.secondary}
+                >
+                    <RefreshCw
+                        className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+                    />
+                    Muat Ulang
+                </button>
+            </div>
+
+            {notice && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900">
+                    {notice}
+                </div>
+            )}
+
+            <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-border-subtle bg-surface lg:grid-cols-[20rem_minmax(0,1fr)]">
+                <div className="max-h-[34rem] divide-y divide-border-subtle overflow-y-auto border-b border-border-subtle lg:border-r lg:border-b-0">
+                    {conversations.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-text-muted">
+                            {loading
+                                ? `Memuat percakapan ${label}...`
+                                : `Belum ada percakapan pembeli ${label}.`}
+                        </div>
+                    ) : (
+                        conversations.map((conv) => (
+                            <button
+                                key={conv.conversation_id}
+                                type="button"
+                                onClick={() => setActive(conv)}
+                                className={`flex w-full items-start justify-between gap-2 px-3.5 py-3 text-left transition-colors ${
+                                    active?.conversation_id ===
+                                    conv.conversation_id
+                                        ? "bg-surface-muted"
+                                        : "hover:bg-surface-muted/50"
+                                }`}
+                            >
+                                <div className="min-w-0 flex-1">
+                                    <p className="truncate text-xs font-semibold text-text-primary">
+                                        {conv.buyer_name}
+                                    </p>
+                                    <p className="mt-0.5 truncate text-[11px] text-text-muted">
+                                        {conv.last_message || "Buka percakapan"}
+                                    </p>
+                                </div>
+                                {conv.unread_count > 0 && (
+                                    <span className="rounded-full bg-navy px-2 py-0.5 text-[10px] font-semibold text-white tabular-nums">
+                                        {conv.unread_count}
+                                    </span>
+                                )}
+                            </button>
+                        ))
+                    )}
+                </div>
+
+                <div className="flex min-h-[28rem] flex-col">
+                    {!active ? (
+                        <div className="flex flex-1 items-center justify-center p-8 text-xs text-text-muted">
+                            Pilih percakapan pembeli di sebelah kiri untuk
+                            melihat pesan dan membalas.
+                        </div>
+                    ) : (
+                        <>
+                            <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
+                                <div>
+                                    <p className="text-sm font-semibold text-text-primary">
+                                        {active.buyer_name}
+                                    </p>
+                                    <p className="text-[11px] text-text-muted">
+                                        Kanal {label}
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={draftingAi}
+                                    onClick={() => void handleAiDraft()}
+                                    className={btn.secondary}
+                                >
+                                    <Sparkles className="h-3.5 w-3.5" />
+                                    {draftingAi
+                                        ? "Menyusun..."
+                                        : "Bantu Tulis AI"}
+                                </button>
+                            </div>
+
+                            <div className="flex-1 space-y-2.5 overflow-y-auto p-4">
+                                {loadingMsg ? (
+                                    <p className="text-center text-xs text-text-muted">
+                                        Memuat pesan...
+                                    </p>
+                                ) : messages.length === 0 ? (
+                                    <p className="text-center text-xs text-text-muted">
+                                        Belum ada riwayat pesan pada percakapan
+                                        ini.
+                                    </p>
+                                ) : (
+                                    messages.map((m) => {
+                                        const isSeller =
+                                            m.sender_role === "SELLER";
+                                        return (
+                                            <div
+                                                key={m.message_id}
+                                                className={`flex ${isSeller ? "justify-end" : "justify-start"}`}
+                                            >
+                                                <div
+                                                    className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs ${
+                                                        isSeller
+                                                            ? "bg-navy text-white"
+                                                            : "border border-border-subtle bg-surface-muted text-text-primary"
+                                                    }`}
+                                                >
+                                                    <p className="whitespace-pre-wrap">
+                                                        {m.content}
+                                                    </p>
+                                                    {m.sent_at && (
+                                                        <p
+                                                            className={`mt-1 text-[10px] ${
+                                                                isSeller
+                                                                    ? "text-white/70"
+                                                                    : "text-text-muted"
+                                                            }`}
+                                                        >
+                                                            {formatDateTime(
+                                                                m.sent_at,
+                                                            )}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        );
+                                    })
+                                )}
+                            </div>
+
+                            <form
+                                onSubmit={handleSend}
+                                className="flex items-center gap-2 border-t border-border-subtle p-3"
+                            >
+                                <input
+                                    type="text"
+                                    value={draft}
+                                    onChange={(e) => setDraft(e.target.value)}
+                                    placeholder={`Tulis balasan untuk ${active.buyer_name}...`}
+                                    className="h-9 flex-1 rounded-xl border border-border-subtle bg-surface px-3 text-xs text-text-primary outline-none focus:border-navy"
+                                />
+                                <button
+                                    type="submit"
+                                    disabled={sending || !draft.trim()}
+                                    className={btn.primary}
+                                >
+                                    <Send className="h-3.5 w-3.5" />
+                                    {sending ? "Mengirim..." : "Kirim"}
+                                </button>
+                            </form>
+                        </>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function WaFollowupPanel() {
+    const [type, setType] = useState<"unpaid" | "shipped" | "completed">(
+        "unpaid",
+    );
+    const [loading, setLoading] = useState(false);
+    const [items, setItems] = useState<WaQueueItem[]>([]);
+    const [drafts, setDrafts] = useState<Record<number, string>>({});
+    const [sendingId, setSendingId] = useState<number | null>(null);
+    const [feedback, setFeedback] = useState<string | null>(null);
+
+    const loadQueue = useCallback(async (nextType: string) => {
+        setLoading(true);
+        try {
+            const res = await fetch(`/cs/whatsapp/queue?type=${nextType}`, {
+                headers: { Accept: "application/json" },
+                credentials: "same-origin",
+            });
+            const data = await res.json();
+            const list: WaQueueItem[] = Array.isArray(data.items)
+                ? data.items
+                : [];
+            setItems(list);
+            setDrafts((prev) => {
+                const next = { ...prev };
+                for (const item of list) {
+                    if (!next[item.order_id]) {
+                        next[item.order_id] = item.suggested_message;
+                    }
+                }
+                return next;
+            });
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        void loadQueue(type);
+    }, [type, loadQueue]);
+
+    const sendWa = async (item: WaQueueItem) => {
+        const message = (
+            drafts[item.order_id] ?? item.suggested_message
+        ).trim();
+        if (!message) return;
+        setSendingId(item.order_id);
+        setFeedback(null);
+        try {
+            const res = await fetch("/cs/whatsapp/send", {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                    ...csrfHeaders(),
+                },
+                body: JSON.stringify({ phone: item.phone, message }),
+            });
+            const data = await res.json();
+            setFeedback(
+                String(
+                    data.message ||
+                        (data.ok
+                            ? "Pesan WhatsApp terkirim."
+                            : "Gagal mengirim pesan WhatsApp."),
+                ),
+            );
+        } catch {
+            setFeedback("Gagal menghubungi server saat mengirim WhatsApp.");
+        } finally {
+            setSendingId(null);
+        }
+    };
+
+    return (
+        <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                    {(
+                        [
+                            { key: "unpaid", label: "Belum Dibayar" },
+                            { key: "shipped", label: "Sudah Dikirim (Resi)" },
+                            { key: "completed", label: "Selesai (Repeat Order)" },
+                        ] as const
+                    ).map((t) => (
+                        <button
+                            key={t.key}
+                            type="button"
+                            onClick={() => setType(t.key)}
+                            className={`h-8.5 rounded-xl border px-3 text-xs font-medium transition-colors ${
+                                type === t.key
+                                    ? "border-navy bg-navy text-white"
+                                    : "border-border-subtle bg-surface text-text-muted hover:text-text-primary"
+                            }`}
+                        >
+                            {t.label}
+                        </button>
+                    ))}
+                </div>
+                <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => void loadQueue(type)}
+                    className={btn.secondary}
+                >
+                    <RefreshCw
+                        className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+                    />
+                    Muat Ulang
+                </button>
+            </div>
+
+            {feedback && (
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2.5 text-xs text-navy">
+                    {feedback}
+                </div>
+            )}
+
+            {items.length === 0 ? (
+                <div className="rounded-2xl border border-border-subtle bg-surface p-8 text-center text-xs text-text-muted">
+                    {loading
+                        ? "Memuat antrean follow-up WhatsApp..."
+                        : "Belum ada pesanan dengan nomor WhatsApp pada kategori ini."}
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                    {items.map((item) => {
+                        const cleanDigits = item.phone.replace(/\D+/g, "");
+                        const waWebPhone = cleanDigits.startsWith("0")
+                            ? `62${cleanDigits.slice(1)}`
+                            : cleanDigits;
+                        const text =
+                            drafts[item.order_id] ?? item.suggested_message;
+                        return (
+                            <div
+                                key={item.order_id}
+                                className="rounded-2xl border border-border-subtle bg-surface p-4"
+                            >
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <div>
+                                        <p className="text-xs font-semibold text-text-primary">
+                                            {item.buyer_name}
+                                        </p>
+                                        <p className="mt-0.5 text-[11px] text-text-muted">
+                                            {item.order_number} ·{" "}
+                                            {item.channel_name} · {item.phone}
+                                        </p>
+                                    </div>
+                                    {item.airwaybill_number && (
+                                        <span className="rounded-md border border-border-subtle bg-surface-muted px-2 py-0.5 font-mono text-[10.5px] text-text-secondary">
+                                            {item.airwaybill_number}
+                                        </span>
+                                    )}
+                                </div>
+                                <textarea
+                                    rows={3}
+                                    value={text}
+                                    onChange={(e) =>
+                                        setDrafts((prev) => ({
+                                            ...prev,
+                                            [item.order_id]: e.target.value,
+                                        }))
+                                    }
+                                    className="mt-2.5 w-full rounded-xl border border-border-subtle bg-surface p-2.5 text-xs text-text-primary outline-none focus:border-navy"
+                                />
+                                <div className="mt-2.5 flex flex-wrap items-center justify-end gap-2">
+                                    <a
+                                        href={`https://wa.me/${waWebPhone}?text=${encodeURIComponent(text)}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className={btn.secondary}
+                                    >
+                                        <MessageCircle className="h-3.5 w-3.5" />
+                                        Buka WA Web
+                                    </a>
+                                    <button
+                                        type="button"
+                                        disabled={sendingId === item.order_id}
+                                        onClick={() => void sendWa(item)}
+                                        className={btn.primary}
+                                    >
+                                        <Send className="h-3.5 w-3.5" />
+                                        {sendingId === item.order_id
+                                            ? "Mengirim..."
+                                            : "Kirim via Gateway"}
+                                    </button>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+        </div>
+    );
+}

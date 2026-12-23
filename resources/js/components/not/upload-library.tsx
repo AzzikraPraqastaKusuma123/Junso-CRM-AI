@@ -260,7 +260,7 @@ export function UploadLibrary({ canUpload, onUse }: { canUpload: boolean; onUse:
             {useErrors.length > 0 && <p className="rounded-xl bg-red-50 px-3.5 py-2.5 text-[12.5px] text-red-800">{useErrors[0]}</p>}
 
             {canUpload && selected.length > 0 && (
-                <div className="sticky bottom-3 z-20 flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface/95 px-3 py-2.5 shadow-lg backdrop-blur sm:px-4">
+                <div className="sticky bottom-3 z-20 flex items-center justify-between gap-2 rounded-[10px] border border-border-subtle bg-surface px-3.5 py-2.5 shadow-md sm:px-4">
                     <p className="text-[13px] text-text-primary">
                         <b>{selected.length}</b> media dipilih
                     </p>

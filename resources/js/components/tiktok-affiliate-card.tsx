@@ -12,6 +12,7 @@ import {
     RefreshCw,
     RotateCcw,
     Search,
+    ShoppingBag,
     Store,
     Target,
     Upload,
@@ -22,7 +23,7 @@ import { TikTokAffiliatePlatformHub } from "@/components/tiktok-affiliate-platfo
 import type { PlatformTabKey } from "@/components/tiktok-affiliate-platform-hub";
 import { TikTokStoreSuite } from "@/components/tiktok-store-suite";
 import type { StoreSuiteTabKey } from "@/components/tiktok-store-suite";
-import { formatDateTime, formatRupiahCompact } from "@/lib/format";
+import { formatRupiahCompact } from "@/lib/format";
 
 export type TikTokAffiliateDashboardData = {
     connected: boolean;
@@ -187,6 +188,12 @@ export function TikTokAffiliateCard({
                     : null,
             icon: MessageSquare,
         },
+        {
+            key: "orders",
+            label: "Pesanan",
+            count: data.kpis.orders_30d,
+            icon: ShoppingBag,
+        },
     ];
 
     const suiteTabs: Array<{
@@ -201,32 +208,13 @@ export function TikTokAffiliateCard({
     ];
 
     return (
-        <section className="overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <section className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface">
             {/* Header tenang dan presisi */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-3.5 sm:px-6">
                 <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-[14.5px] font-semibold tracking-tight text-text-primary">
-                            TikTok Shop dan Affiliate
-                        </h2>
-                        <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
-                            <span
-                                className={`h-1.5 w-1.5 rounded-full ${
-                                    data.connected
-                                        ? "bg-emerald-500"
-                                        : "bg-amber-500"
-                                }`}
-                            />
-                            {data.connected
-                                ? (data.shop_name ?? "JUNSO STORE")
-                                : "Belum terhubung"}
-                        </span>
-                    </div>
-                    {data.last_synced_at && (
-                        <p className="mt-0.5 text-xs text-text-muted">
-                            Sinkron terakhir {formatDateTime(data.last_synced_at)}
-                        </p>
-                    )}
+                    <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-text-primary">
+                        TikTok Shop dan Affiliate
+                    </h2>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">

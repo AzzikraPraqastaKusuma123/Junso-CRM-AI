@@ -63,7 +63,8 @@ if (typeof window !== "undefined") {
 if (
     typeof window !== "undefined" &&
     "serviceWorker" in navigator &&
-    !window.location.pathname.startsWith("/f/")
+    !window.location.pathname.startsWith("/f/") &&
+    !window.location.pathname.startsWith("/klaim-poin")
 ) {
     window.addEventListener("load", () => {
         navigator.serviceWorker

@@ -40,22 +40,22 @@ export default function OwnerAudit() {
         <>
             <Head title="Audit Keamanan Tim (Owner)" />
 
-            <div className="space-y-3.5">
+            <div className="space-y-4 sm:space-y-6">
                 <PageHeader
                     title="Audit Login Tim"
                     actions={
                         <div className="flex items-center gap-2">
                             <Link
                                 href="/owner"
-                                className="rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-text-muted hover:text-text-primary"
+                                className="inline-flex h-11 items-center justify-center rounded-lg border border-border-subtle bg-surface px-3.5 text-[13.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-9"
                             >
                                 ← Beranda
                             </Link>
                             <Link
                                 href="/account/security"
-                                className="inline-flex justify-center items-center gap-1.5 rounded-lg bg-navy px-3.5 h-9 text-[13px] font-medium text-white"
+                                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover sm:h-9"
                             >
-                                <KeyRound className="h-3.5 w-3.5" />
+                                <KeyRound className="h-4 w-4" />
                                 Profil Saya
                             </Link>
                         </div>
@@ -183,15 +183,7 @@ export default function OwnerAudit() {
                     </div>
                 </SectionCard>
 
-                <SectionCard
-                    title="Riwayat Keamanan Login CAPTCHA"
-                    action={
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-navy">
-                            <ShieldCheck className="h-4 w-4" />
-                            Log Real-Time
-                        </span>
-                    }
-                >
+                <SectionCard title="Riwayat Keamanan Login CAPTCHA">
                     {auditLogs.length === 0 ? (
                         <p className="py-6 text-center text-xs text-text-muted">
                             Belum ada riwayat otentikasi.

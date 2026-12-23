@@ -104,13 +104,13 @@ export function NotOnboarding({ onClose }: { onClose: () => void }) {
 
     return (
         <div
-            className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/55 backdrop-blur-[2px] sm:items-center sm:p-4"
+            className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/45 sm:items-center sm:p-4"
             role="dialog"
             aria-modal="true"
             aria-labelledby="not-guide-title"
         >
             <div className="fixed inset-0" onClick={onClose} />
-            <div className="relative z-10 w-full max-w-md overflow-hidden rounded-t-3xl border border-border-subtle bg-surface shadow-2xl sm:rounded-2xl">
+            <div className="relative z-10 w-full max-w-md overflow-hidden rounded-t-[12px] border border-border-subtle bg-surface shadow-xl sm:rounded-[12px]">
                 <div className="flex items-center justify-between px-5 pt-4">
                     <span className="text-[11px] font-semibold tracking-wide text-text-muted uppercase">
                         Panduan NOT · {index + 1} dari {STEPS.length}

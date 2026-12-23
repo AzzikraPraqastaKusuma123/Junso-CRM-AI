@@ -98,7 +98,7 @@ function ReportCard({ report }: { report: Report }) {
     };
 
     return (
-        <article className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
+        <article className="rounded-[10px] border border-border-subtle bg-surface p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                     <p className="text-[13px] font-semibold text-text-primary">

@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import {
+    btn,
     PageHeader,
     RoleOnboardingChecklist,
     SectionCard,
@@ -217,25 +218,19 @@ export default function AdminDashboard() {
         <>
             <Head title="Beranda Administrator" />
 
-            <div className="space-y-5">
+            <div className="space-y-4 sm:space-y-6">
                 <RoleOnboardingChecklist role="administrator" />
                 <PageHeader
                     title="Kontrol Sistem"
                     description="Kesehatan API, koneksi toko, token marketplace, dan keamanan akses tim."
                     actions={
                         <>
-                            <Link
-                                href="/users"
-                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] transition-colors hover:bg-navy-hover"
-                            >
-                                <Users className="h-3.5 w-3.5" />
+                            <Link href="/users" className={btn.primary}>
+                                <Users className="h-4 w-4" />
                                 Akun Tim
                             </Link>
-                            <Link
-                                href="/settings"
-                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary transition-colors hover:border-navy/35 hover:bg-surface-muted/60"
-                            >
-                                <Settings className="h-3.5 w-3.5" />
+                            <Link href="/settings" className={btn.secondary}>
+                                <Settings className="h-4 w-4" />
                                 Setelan API
                             </Link>
                         </>
@@ -297,21 +292,21 @@ export default function AdminDashboard() {
                 {systemAlerts && (
                     <section
                         aria-label="Kesehatan API dan alert"
-                        className="rounded-xl border border-border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+                        className="rounded-[10px] border border-border-subtle bg-surface"
                     >
                         {systemAlerts.open_count === 0 ? (
-                            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
-                                <div className="flex min-w-0 items-center gap-2.5 text-[13px]">
-                                    <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+                            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+                                <div className="flex min-w-0 items-center gap-2.5 text-[13.5px]">
+                                    <span className="h-2 w-2 shrink-0 rounded-full bg-success" />
                                     <span className="font-medium text-text-primary">
                                         Semua koneksi API, webhook, dan token
                                         aktif sehat
                                     </span>
-                                    <span className="hidden text-xs text-text-muted sm:inline">
+                                    <span className="hidden text-[12.5px] text-text-muted sm:inline">
                                         · 0 alert terbuka
                                     </span>
                                 </div>
-                                <div className="flex shrink-0 items-center gap-2">
+                                <div className="flex shrink-0 items-center gap-2.5">
                                     <button
                                         type="button"
                                         onClick={() =>
@@ -321,14 +316,14 @@ export default function AdminDashboard() {
                                                 { preserveScroll: true },
                                             )
                                         }
-                                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-muted hover:text-text-primary"
+                                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary sm:h-8"
                                     >
                                         <RefreshCw className="h-3.5 w-3.5" />
                                         Cek Sekarang
                                     </button>
                                     <Link
                                         href="/admin/alerts"
-                                        className="text-xs font-medium text-navy hover:underline"
+                                        className="text-[13px] font-medium text-navy hover:underline"
                                     >
                                         Pusat Alert →
                                     </Link>
@@ -338,12 +333,12 @@ export default function AdminDashboard() {
                             <div className="p-4 sm:p-5">
                                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                                     <div className="flex items-center gap-2">
-                                        <span className="h-2 w-2 rounded-full bg-rose-500" />
-                                        <h2 className="text-[14px] font-semibold text-text-primary">
+                                        <span className="h-2 w-2 rounded-full bg-danger" />
+                                        <h2 className="text-[15px] font-semibold text-text-primary">
                                             Perlu perhatian ({systemAlerts.open_count} alert API)
                                         </h2>
                                     </div>
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex items-center gap-2.5">
                                         <button
                                             type="button"
                                             onClick={() =>
@@ -353,49 +348,49 @@ export default function AdminDashboard() {
                                                     { preserveScroll: true },
                                                 )
                                             }
-                                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-text-primary hover:bg-surface-muted"
+                                            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-8"
                                         >
-                                            <RefreshCw className="h-3 w-3" />
+                                            <RefreshCw className="h-3.5 w-3.5" />
                                             Cek Ulang
                                         </button>
                                         <Link
                                             href="/admin/alerts"
-                                            className="text-xs font-medium text-navy hover:underline"
+                                            className="text-[13px] font-medium text-navy hover:underline"
                                         >
                                             Pusat Alert →
                                         </Link>
                                     </div>
                                 </div>
-                                <div className="space-y-2">
+                                <div className="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle">
                                     {systemAlerts.alerts.map((item) => (
                                         <div
                                             key={item.id}
-                                            className={`flex flex-wrap items-start justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-xs ${
+                                            className={`flex flex-wrap items-start justify-between gap-3 px-4 py-3 text-[13px] ${
                                                 item.severity === "critical"
-                                                    ? "border-rose-200 bg-rose-50/60 text-rose-950"
-                                                    : "border-amber-200 bg-amber-50/60 text-amber-950"
+                                                    ? "bg-rose-50/70 text-rose-950"
+                                                    : "bg-[#FFFBEB] text-amber-950"
                                             }`}
                                         >
                                             <div className="min-w-0 flex-1">
                                                 <div className="flex flex-wrap items-center gap-2">
-                                                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                                                    <AlertTriangle className="h-4 w-4 shrink-0" />
                                                     <span className="font-semibold">
                                                         {item.title}
                                                     </span>
-                                                    <span className="rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-medium">
+                                                    <span className="rounded border border-border-subtle bg-surface px-1.5 py-0.5 text-[11px] font-medium text-text-secondary">
                                                         {item.channel_name}
                                                     </span>
                                                     {item.occurrences > 1 && (
-                                                        <span className="text-[10px] font-semibold">
+                                                        <span className="text-[11px] font-semibold tabular-nums">
                                                             ({item.occurrences}x)
                                                         </span>
                                                     )}
                                                 </div>
-                                                <p className="mt-0.5 text-[11px] opacity-90">
+                                                <p className="mt-1 text-[12.5px] opacity-90">
                                                     {item.message}
                                                 </p>
                                                 {item.action_hint && (
-                                                    <p className="mt-1 text-[11px] font-medium">
+                                                    <p className="mt-1 text-[12px] font-medium">
                                                         Saran: {item.action_hint}
                                                     </p>
                                                 )}
@@ -404,7 +399,7 @@ export default function AdminDashboard() {
                                                 {item.action_url && (
                                                     <Link
                                                         href={item.action_url}
-                                                        className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-navy shadow-xs hover:bg-surface-muted"
+                                                        className="inline-flex h-8 items-center rounded-lg border border-border-subtle bg-surface px-2.5 text-[12px] font-medium text-navy transition-colors duration-150 hover:bg-surface-muted"
                                                     >
                                                         Buka
                                                     </Link>
@@ -420,7 +415,7 @@ export default function AdminDashboard() {
                                                             },
                                                         )
                                                     }
-                                                    className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                                    className="inline-flex h-8 items-center rounded-lg bg-success px-2.5 text-[12px] font-medium text-white transition-colors duration-150 hover:opacity-90"
                                                 >
                                                     Selesai
                                                 </button>
@@ -467,7 +462,7 @@ export default function AdminDashboard() {
                 )}
 
                 {workspaceTab === "system" && (
-                    <div className="space-y-5">
+                    <div className="space-y-4 sm:space-y-6">
                         <DailyBriefingCard role="administrator" />
 
                         {webOverview && (
@@ -477,25 +472,25 @@ export default function AdminDashboard() {
                         action={
                             <Link
                                 href="/channels"
-                                className="text-xs font-semibold text-navy hover:underline"
+                                className="text-[13px] font-medium text-navy hover:underline"
                             >
                                 Uji dan Sinkron →
                             </Link>
                         }
                     >
-                        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-                            <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
-                                <p className="text-[11px] font-semibold text-text-muted">
+                        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border-subtle bg-border-subtle lg:grid-cols-4">
+                            <div className="bg-surface p-3.5 sm:p-4">
+                                <p className="text-[12px] font-medium text-text-muted">
                                     Produk dan Stok Web
                                 </p>
-                                <p className="tabular-nums mt-1 text-base font-semibold text-text-primary">
+                                <p className="mt-1 text-[16px] font-semibold text-text-primary tabular-nums">
                                     {webOverview.products} produk ·{" "}
                                     {webOverview.web_stock_total.toLocaleString(
                                         "id-ID",
                                     )}{" "}
                                     pcs
                                 </p>
-                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                <p className="mt-0.5 text-[12px] text-text-muted tabular-nums">
                                     Gudang CRM:{" "}
                                     {webOverview.warehouse_sellable_stock.toLocaleString(
                                         "id-ID",
@@ -503,37 +498,37 @@ export default function AdminDashboard() {
                                     pcs
                                 </p>
                             </div>
-                            <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
-                                <p className="text-[11px] font-semibold text-text-muted">
+                            <div className="bg-surface p-3.5 sm:p-4">
+                                <p className="text-[12px] font-medium text-text-muted">
                                     Pesanan Web
                                 </p>
-                                <p className="tabular-nums mt-1 text-base font-semibold text-text-primary">
+                                <p className="mt-1 text-[16px] font-semibold text-text-primary tabular-nums">
                                     {webOverview.orders_total} order
                                 </p>
-                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                <p className="mt-0.5 text-[12px] text-text-muted tabular-nums">
                                     {webOverview.orders_paid} selesai ·{" "}
                                     {webOverview.orders_cancelled} batal
                                 </p>
                             </div>
-                            <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
-                                <p className="text-[11px] font-semibold text-text-muted">
+                            <div className="bg-surface p-3.5 sm:p-4">
+                                <p className="text-[12px] font-medium text-text-muted">
                                     Unit Pesanan Web
                                 </p>
-                                <p className="tabular-nums mt-1 text-base font-semibold text-emerald-700">
+                                <p className="mt-1 text-[16px] font-semibold text-success tabular-nums">
                                     {webOverview.units_sold} pcs terjual
                                 </p>
-                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                <p className="mt-0.5 text-[12px] text-text-muted tabular-nums">
                                     Total {webOverview.units_total} pcs dipesan
                                 </p>
                             </div>
-                            <div className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3">
-                                <p className="text-[11px] font-semibold text-text-muted">
+                            <div className="bg-surface p-3.5 sm:p-4">
+                                <p className="text-[12px] font-medium text-text-muted">
                                     Pelanggan Web dan Member
                                 </p>
-                                <p className="tabular-nums mt-1 text-base font-semibold text-text-primary">
+                                <p className="mt-1 text-[16px] font-semibold text-text-primary tabular-nums">
                                     {webOverview.customers_count} akun
                                 </p>
-                                <p className="mt-0.5 text-[11px] text-text-muted">
+                                <p className="mt-0.5 text-[12px] text-text-muted tabular-nums">
                                     {webOverview.active_members} member ·{" "}
                                     {webOverview.points_total} poin
                                 </p>
@@ -548,29 +543,29 @@ export default function AdminDashboard() {
                     action={
                         <Link
                             href="/channels"
-                            className="text-xs font-semibold text-navy hover:underline"
+                            className="text-[13px] font-medium text-navy hover:underline"
                         >
                             Semua Toko →
                         </Link>
                     }
                 >
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-border-subtle bg-border-subtle sm:grid-cols-2 lg:grid-cols-3">
                         {channels.map((ch) => (
                             <div
                                 key={ch.id}
-                                className="flex flex-col justify-between rounded-xl border border-border-subtle bg-surface-muted/40 p-4"
+                                className="flex flex-col justify-between bg-surface p-4"
                             >
                                 <div>
                                     <div className="flex items-center justify-between gap-2">
-                                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-primary">
-                                            <Radio className="h-3.5 w-3.5 text-slate-700" />
+                                        <span className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-text-primary">
+                                            <Radio className="h-3.5 w-3.5 text-text-secondary" />
                                             {ch.name}
                                         </span>
                                         <span
-                                            className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                                            className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                                                 ch.is_configured
-                                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                                    : "border-amber-200 bg-amber-50 text-amber-800"
+                                                    ? "border-emerald-200 bg-emerald-50 text-success"
+                                                    : "border-amber-200 bg-[#FFFBEB] text-amber-800"
                                             }`}
                                         >
                                             {ch.is_configured
@@ -578,17 +573,17 @@ export default function AdminDashboard() {
                                                 : "Belum Terhubung"}
                                         </span>
                                     </div>
-                                    <p className="mt-2 text-[11px] text-text-muted">
+                                    <p className="mt-2 text-[12px] text-text-muted tabular-nums">
                                         Produk terhubung: {ch.listings_count} ·{" "}
                                         {ch.is_active ? "Aktif" : "Nonaktif"}
                                     </p>
-                                    <p className="mt-0.5 text-[11px] text-text-muted">
+                                    <p className="mt-0.5 text-[12px] text-text-muted">
                                         Terakhir sinkron:{" "}
                                         {formatDateTime(ch.last_synced_at)}
                                     </p>
                                 </div>
 
-                                <div className="mt-3 flex flex-wrap gap-2">
+                                <div className="mt-3.5 flex flex-wrap gap-2">
                                     <button
                                         type="button"
                                         onClick={() =>
@@ -596,13 +591,13 @@ export default function AdminDashboard() {
                                                 `/channels/${ch.id}/test`,
                                             )
                                         }
-                                        className="flex-1 rounded-xl bg-navy px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-navy-hover"
+                                        className="inline-flex h-9 flex-1 items-center justify-center rounded-lg bg-navy px-3 text-[12.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover sm:h-8"
                                     >
                                         Cek Koneksi
                                     </button>
                                     <Link
                                         href="/channels"
-                                        className="rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-[11px] font-semibold text-text-primary hover:border-slate-400"
+                                        className="inline-flex h-9 items-center justify-center rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-8"
                                     >
                                         Detail
                                     </Link>
@@ -611,9 +606,9 @@ export default function AdminDashboard() {
                         ))}
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-border-subtle bg-surface-muted/50 px-4 py-2.5 text-xs text-text-muted">
-                        <span className="inline-flex items-center gap-1 font-semibold text-text-primary">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                    <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-border-subtle bg-surface-muted/60 px-4 py-2.5 text-[12.5px] text-text-muted">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-text-primary">
+                            <CheckCircle2 className="h-3.5 w-3.5 text-success" />
                             Ringkasan setelan:
                         </span>
                         <span>Shopee ({systemConfig.shopee_env})</span>
@@ -634,33 +629,33 @@ export default function AdminDashboard() {
                         action={
                             <Link
                                 href="/admin/tokens"
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-navy hover:underline"
+                                className="inline-flex items-center gap-1.5 text-[13px] font-medium text-navy hover:underline"
                             >
                                 <KeyRound className="h-3.5 w-3.5" />
                                 Buka Monitor Token dan AI →
                             </Link>
                         }
                     >
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                        <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-border-subtle bg-border-subtle sm:grid-cols-2 xl:grid-cols-4">
                             {tokenMonitor.channel_tokens.map((tk) => (
                                 <div
                                     key={tk.id}
-                                    className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs"
+                                    className="bg-surface p-3.5 text-[13px] sm:p-4"
                                 >
                                     <div className="flex flex-wrap items-center justify-between gap-1.5">
                                         <span className="font-semibold text-text-primary">
                                             {tk.name}
                                         </span>
                                         <span
-                                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                            className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                                                 tk.status === "active"
-                                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                    ? "border-emerald-200 bg-emerald-50 text-success"
                                                     : tk.status ===
                                                         "expiring_soon"
-                                                      ? "border-amber-200 bg-amber-50 text-amber-800"
+                                                      ? "border-amber-200 bg-[#FFFBEB] text-amber-800"
                                                       : tk.status === "expired"
-                                                        ? "border-red-200 bg-red-50 text-red-700"
-                                                        : "border-border-subtle bg-surface text-text-muted"
+                                                        ? "border-rose-200 bg-rose-50 text-danger"
+                                                        : "border-border-subtle bg-surface-muted text-text-muted"
                                             }`}
                                         >
                                             {tk.status === "active"
@@ -672,11 +667,11 @@ export default function AdminDashboard() {
                                                     : "Belum Terhubung"}
                                         </span>
                                     </div>
-                                    <p className="mt-1.5 font-semibold text-text-primary tabular-nums">
+                                    <p className="mt-2 font-semibold text-text-primary tabular-nums">
                                         {tk.remaining_label}
                                     </p>
                                     {tk.expires_at && (
-                                        <p className="mt-0.5 text-[11px] text-text-muted">
+                                        <p className="mt-0.5 text-[12px] text-text-muted">
                                             {tk.code === "meta"
                                                 ? "Login ulang sebelum: "
                                                 : "Auto-perpanjang s/d: "}
@@ -685,17 +680,17 @@ export default function AdminDashboard() {
                                     )}
                                 </div>
                             ))}
-                            <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3 text-xs">
+                            <div className="bg-surface-muted/40 p-3.5 text-[13px] sm:p-4">
                                 <div className="flex items-center justify-between gap-2">
                                     <span className="font-semibold text-text-primary">
                                         Token AI ({tokenMonitor.ai_provider})
                                     </span>
                                     <span
-                                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                        className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                                             tokenMonitor.ai_api_key_set &&
                                             tokenMonitor.ai_provider !== "local"
-                                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                                : "border-amber-200 bg-amber-50 text-amber-800"
+                                                ? "border-emerald-200 bg-emerald-50 text-success"
+                                                : "border-amber-200 bg-[#FFFBEB] text-amber-800"
                                         }`}
                                     >
                                         {tokenMonitor.ai_api_key_set &&
@@ -704,13 +699,13 @@ export default function AdminDashboard() {
                                             : "Lokal"}
                                     </span>
                                 </div>
-                                <p className="mt-1.5 text-sm font-bold text-navy tabular-nums">
+                                <p className="mt-2 text-[15px] font-semibold text-navy tabular-nums">
                                     {tokenMonitor.ai_today.total_tokens.toLocaleString(
                                         "id-ID",
                                     )}{" "}
                                     token hari ini
                                 </p>
-                                <p className="mt-0.5 text-[11px] text-text-muted tabular-nums">
+                                <p className="mt-0.5 text-[12px] text-text-muted tabular-nums">
                                     30 hari:{" "}
                                     {tokenMonitor.ai_30d.total_tokens.toLocaleString(
                                         "id-ID",
@@ -724,13 +719,13 @@ export default function AdminDashboard() {
                 )}
 
                 {/* Riwayat Login dan Sinkronisasi */}
-                <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+                <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-2 lg:gap-6">
                     <SectionCard
                         title="Riwayat Login"
                         action={
                             <Link
                                 href="/users"
-                                className="text-xs font-semibold text-navy hover:underline"
+                                className="text-[13px] font-medium text-navy hover:underline"
                             >
                                 Semua →
                             </Link>
@@ -738,28 +733,28 @@ export default function AdminDashboard() {
                     >
                         <div className="divide-y divide-border-subtle">
                             {recentAuditLogs.length === 0 ? (
-                                <p className="py-6 text-center text-xs text-text-muted">
+                                <p className="py-6 text-center text-[13px] text-text-muted">
                                     Belum ada catatan login terbaru.
                                 </p>
                             ) : (
                                 recentAuditLogs.map((log) => (
                                     <div
                                         key={log.id}
-                                        className="flex items-center justify-between gap-2 py-2.5 text-xs"
+                                        className="flex items-center justify-between gap-2.5 py-3 text-[13px] first:pt-0 last:pb-0"
                                     >
                                         <div className="min-w-0">
-                                            <p className="truncate font-semibold text-text-primary">
+                                            <p className="truncate font-medium text-text-primary">
                                                 {log.email}{" "}
-                                                <span className="font-mono text-[11px] font-normal text-text-muted">
+                                                <span className="font-mono text-[11.5px] font-normal text-text-muted">
                                                     ({log.ip_address || "-"})
                                                 </span>
                                             </p>
-                                            <p className="truncate text-[11px] text-text-muted">
+                                            <p className="mt-0.5 truncate text-[12px] text-text-muted">
                                                 {log.note} ·{" "}
                                                 {formatDateTime(log.created_at)}
                                             </p>
                                         </div>
-                                        <span className="shrink-0 rounded-md border border-border-subtle bg-surface-muted px-2 py-0.5 text-[11px] font-semibold text-text-primary">
+                                        <span className="shrink-0 rounded-md border border-border-subtle bg-surface-muted px-2 py-0.5 text-[11.5px] font-medium text-text-primary">
                                             {humanEventLabel(log.event)}
                                         </span>
                                     </div>
@@ -773,7 +768,7 @@ export default function AdminDashboard() {
                         action={
                             <Link
                                 href="/sync-logs"
-                                className="text-xs font-semibold text-navy hover:underline"
+                                className="text-[13px] font-medium text-navy hover:underline"
                             >
                                 Semua →
                             </Link>
@@ -781,26 +776,26 @@ export default function AdminDashboard() {
                     >
                         <div className="divide-y divide-border-subtle">
                             {recentSyncLogs.length === 0 ? (
-                                <p className="py-6 text-center text-xs text-text-muted">
+                                <p className="py-6 text-center text-[13px] text-text-muted">
                                     Belum ada riwayat pengiriman data.
                                 </p>
                             ) : (
                                 recentSyncLogs.map((log) => (
                                     <div
                                         key={log.id}
-                                        className="flex items-center justify-between gap-2 py-2.5 text-xs"
+                                        className="flex items-center justify-between gap-2.5 py-3 text-[13px] first:pt-0 last:pb-0"
                                     >
                                         <div className="min-w-0">
-                                            <p className="truncate font-semibold text-text-primary">
+                                            <p className="truncate font-medium text-text-primary">
                                                 {log.channel_name} · {log.topic}
                                             </p>
-                                            <p className="truncate text-[11px] text-text-muted">
+                                            <p className="mt-0.5 truncate text-[12px] text-text-muted">
                                                 {log.message || log.direction} ·{" "}
                                                 {formatDateTime(log.created_at)}
                                             </p>
                                         </div>
                                         <span
-                                            className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(log.status)}`}
+                                            className={`shrink-0 rounded-md border px-2 py-0.5 text-[11.5px] font-medium ${statusBadgeClass(log.status)}`}
                                         >
                                             {log.status === "success"
                                                 ? "Sukses"

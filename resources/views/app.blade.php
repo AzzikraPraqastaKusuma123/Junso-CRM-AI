@@ -27,16 +27,16 @@
             #junso-loader {
                 position: fixed; inset: 0; z-index: 9999;
                 display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-                background: #F5F6F8; transition: opacity .25s ease, visibility .25s ease;
+                background: #F4F6FA; transition: opacity .18s ease, visibility .18s ease;
                 font-family: Inter, system-ui, sans-serif;
             }
-            #junso-loader.is-nav { background: rgba(245, 246, 248, .72); backdrop-filter: blur(2px); }
+            #junso-loader.is-nav { background: rgba(244, 246, 250, .82); }
             #junso-loader.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
             #junso-loader .jl-mark { width: 64px; height: 64px; overflow: visible; }
             #junso-loader .jl-ball { animation: jl-drop 1.1s cubic-bezier(.5, 0, .5, 1) infinite; transform-origin: 256px 300px; }
-            #junso-loader .jl-text { font-size: 12px; font-weight: 500; letter-spacing: .02em; color: #6B7280; }
-            #junso-loader .jl-bar { width: 72px; height: 3px; border-radius: 3px; background: #E3E6EF; overflow: hidden; }
-            #junso-loader .jl-bar::after { content: ""; display: block; width: 40%; height: 100%; border-radius: 3px; background: #2C3B7E; animation: jl-slide 1.1s ease-in-out infinite; }
+            #junso-loader .jl-text { font-size: 12px; font-weight: 500; letter-spacing: .01em; color: #526075; }
+            #junso-loader .jl-bar { width: 72px; height: 3px; border-radius: 3px; background: #E3E7EF; overflow: hidden; }
+            #junso-loader .jl-bar::after { content: ""; display: block; width: 40%; height: 100%; border-radius: 3px; background: #09103A; animation: jl-slide 1.1s ease-in-out infinite; }
             @keyframes jl-drop {
                 0% { transform: translateY(-190px); opacity: 0; }
                 15% { opacity: 1; }

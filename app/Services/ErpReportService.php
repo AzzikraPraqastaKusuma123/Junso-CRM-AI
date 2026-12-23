@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\UnifiedOrderStatus;
+use App\Models\AdSpendRecord;
 use App\Models\Channel;
 use App\Models\ErpExpense;
 use App\Models\MasterSku;
@@ -10,6 +11,7 @@ use App\Models\OmnichannelOrder;
 use App\Models\PurchaseOrder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Perhitungan Laba Rugi, HPP modal, kemasan, beban operasional, piutang/unpaid,
@@ -38,6 +40,17 @@ class ErpReportService
         ['value' => 'shipping_subsidy', 'label' => 'Subsidi Ongkir'],
         ['value' => 'operational', 'label' => 'Operasional dan Gaji Tim'],
         ['value' => 'other', 'label' => 'Pengeluaran Lainnya'],
+    ];
+
+    /**
+     * Platform di tabel ad_spend_records, kategori biaya yang setara, dan kanal penjualannya.
+     *
+     * @var array<string, array{category: string, channel: string|null}>
+     */
+    public const AD_PLATFORMS = [
+        'tiktok_ads' => ['category' => 'ads_tiktok', 'channel' => 'tiktok'],
+        'meta_ads' => ['category' => 'ads_meta', 'channel' => null],
+        'shopee_ads' => ['category' => 'ads_shopee', 'channel' => 'shopee'],
     ];
 
     /**
@@ -160,7 +173,41 @@ class ErpReportService
             });
 
         $filteredExpenses = (clone $expenseQuery)->get();
-        $expensesTotal = (int) $filteredExpenses->sum('amount');
+
+        // Biaya iklan dari data iklan TikTok Ads, Meta Ads dan Shopee Ads ikut mengurangi laba.
+        // Catatan manual kategori iklan yang sama pada tanggal yang sudah ada data iklannya
+        // tidak dihitung lagi, supaya biaya yang sama tidak terhitung dua kali.
+        $adSpendByCategory = [];
+        $adSpendDays = [];
+        $adSpendByChannelCode = [];
+        if (Schema::hasTable('ad_spend_records')) {
+            $adRecords = AdSpendRecord::query()
+                ->when($rangeStart !== null, function (Builder $q) use ($rangeStart): void {
+                    $q->whereDate('stat_date', '>=', $rangeStart->copy()->timezone(self::REPORT_TZ)->toDateString());
+                })
+                ->get(['platform', 'stat_date', 'spend']);
+
+            foreach ($adRecords as $record) {
+                $platform = self::AD_PLATFORMS[$record->platform] ?? null;
+                if ($platform === null) {
+                    continue;
+                }
+                $category = $platform['category'];
+                $spend = max(0, (int) $record->spend);
+                $adSpendByCategory[$category] = ($adSpendByCategory[$category] ?? 0) + $spend;
+                $adSpendDays[$category][$record->stat_date->toDateString()] = true;
+                if ($platform['channel'] !== null) {
+                    $adSpendByChannelCode[$platform['channel']] = ($adSpendByChannelCode[$platform['channel']] ?? 0) + $spend;
+                }
+            }
+
+            $filteredExpenses = $filteredExpenses
+                ->reject(fn (ErpExpense $exp): bool => isset($adSpendDays[$exp->category][$exp->expense_date->toDateString()]))
+                ->values();
+        }
+        $adSpendTotal = array_sum($adSpendByCategory);
+
+        $expensesTotal = (int) $filteredExpenses->sum('amount') + $adSpendTotal;
 
         foreach ($filteredExpenses as $exp) {
             if ($exp->channel_id !== null && isset($channelStats[$exp->channel_id])) {
@@ -169,6 +216,7 @@ class ErpReportService
         }
 
         foreach ($channelStats as &$chRow) {
+            $chRow['direct_expenses'] += $adSpendByChannelCode[$chRow['channel_code']] ?? 0;
             $chRow['net_profit'] = $chRow['net_payout'] - $chRow['cogs_total'] - $chRow['packaging_total'] - $chRow['direct_expenses'];
         }
         unset($chRow);
@@ -179,12 +227,19 @@ class ErpReportService
 
         $categoryLabels = collect(self::EXPENSE_CATEGORIES)->pluck('label', 'value')->all();
 
-        $expenseBreakdown = $filteredExpenses
+        $breakdownTotals = $filteredExpenses
             ->groupBy('category')
-            ->map(fn ($items, $cat): array => [
+            ->map(fn ($items): int => (int) $items->sum('amount'))
+            ->all();
+        foreach ($adSpendByCategory as $category => $spend) {
+            $breakdownTotals[$category] = ($breakdownTotals[$category] ?? 0) + $spend;
+        }
+
+        $expenseBreakdown = collect($breakdownTotals)
+            ->map(fn (int $total, $cat): array => [
                 'category' => (string) $cat,
                 'label' => $categoryLabels[(string) $cat] ?? (string) $cat,
-                'total' => (int) $items->sum('amount'),
+                'total' => $total,
             ])
             ->sortByDesc('total')
             ->values()
@@ -231,6 +286,7 @@ class ErpReportService
                 'packaging_total' => $packagingTotal,
                 'gross_profit' => $grossProfit,
                 'expenses_total' => $expensesTotal,
+                'ad_spend_total' => $adSpendTotal,
                 'net_profit' => $netProfit,
                 'net_margin_pct' => $netMarginPct,
                 'orders_count' => $orders->where('is_sample', false)->count(),

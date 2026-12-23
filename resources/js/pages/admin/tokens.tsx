@@ -352,11 +352,9 @@ export default function AdminTokensPage() {
                                         "/admin/tokens/diagnostics",
                                     )
                                 }
-                                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
+                                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-60 sm:h-9"
                             >
-                                <ShieldCheck
-                                    className={`h-3.5 w-3.5 ${busyKey === "diagnostics" ? "animate-pulse" : ""}`}
-                                />
+                                <ShieldCheck className="h-4 w-4" />
                                 {busyKey === "diagnostics"
                                     ? "Menguji Semua Jalur..."
                                     : "Uji Semua Jalur (1-Klik)"}
@@ -370,20 +368,18 @@ export default function AdminTokensPage() {
                                         "/admin/tokens/check-ai",
                                     )
                                 }
-                                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary hover:bg-surface-muted disabled:opacity-60"
+                                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted disabled:opacity-60 sm:h-9"
                             >
-                                <Sparkles
-                                    className={`h-3.5 w-3.5 ${busyKey === "check-ai" ? "animate-pulse" : ""}`}
-                                />
+                                <Sparkles className="h-4 w-4" />
                                 {busyKey === "check-ai"
                                     ? "Mengecek API AI..."
                                     : "Cek Token AI"}
                             </button>
                             <Link
                                 href="/settings"
-                                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
+                                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-9"
                             >
-                                <Settings className="h-3.5 w-3.5" />
+                                <Settings className="h-4 w-4" />
                                 Setelan API
                             </Link>
                         </>
@@ -433,7 +429,7 @@ export default function AdminTokensPage() {
                                                 </p>
                                             </div>
                                             <span
-                                                className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${pill.cls}`}
+                                                className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-medium ${pill.cls}`}
                                             >
                                                 {pill.label}
                                             </span>
@@ -573,10 +569,10 @@ export default function AdminTokensPage() {
                                     Konfigurasi Mesin AI Aktif
                                 </span>
                                 <span
-                                    className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                    className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                                         aiConfig.is_external_ai
-                                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                            : "border-amber-200 bg-amber-50 text-amber-800"
+                                            ? "border-emerald-200 bg-emerald-50 text-success"
+                                            : "border-amber-200 bg-[#FFFBEB] text-amber-800"
                                     }`}
                                 >
                                     {aiConfig.is_external_ai
@@ -807,17 +803,17 @@ export default function AdminTokensPage() {
                     )}
 
                     {/* Grafik Pemakaian Token Harian 14 Hari */}
-                    <div className="mt-4 rounded-xl border border-border-subtle bg-surface p-3.5">
+                    <div className="mt-4 rounded-[10px] border border-border-subtle bg-surface p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-xs font-semibold text-text-primary">
+                            <p className="text-[13.5px] font-semibold text-text-primary">
                                 Pemakaian Token AI Harian (14 Hari Terakhir)
                             </p>
-                            <p className="text-[11px] text-text-muted">
+                            <p className="text-[12px] text-text-muted">
                                 Sumber: metadata resmi respons API
                             </p>
                         </div>
                         <div className="mt-3 overflow-x-auto pb-1">
-                            <div className="grid min-w-[460px] grid-cols-14 items-end gap-1.5 pt-2">
+                            <div className="relative grid min-w-[460px] grid-cols-14 items-end gap-1.5 border-b border-border-subtle pt-2 pb-1">
                                 {aiUsage.daily.map((day) => {
                                     const pct = Math.max(
                                         day.total_tokens > 0 ? 8 : 2,
@@ -831,21 +827,21 @@ export default function AdminTokensPage() {
                                         <div
                                             key={day.date}
                                             title={`${day.label}: ${fmtNum(day.total_tokens)} token (${day.requests} panggilan)`}
-                                            className="flex flex-col items-center gap-1"
+                                            className="flex flex-col items-center gap-1.5"
                                         >
                                             <div className="flex h-24 w-full items-end justify-center">
                                                 <div
                                                     style={{
                                                         height: `${pct}%`,
                                                     }}
-                                                    className={`w-full max-w-6 rounded-t-md transition-all ${
+                                                    className={`w-full max-w-5 rounded-t-[4px] transition-all duration-150 ${
                                                         day.total_tokens > 0
                                                             ? "bg-navy"
                                                             : "bg-surface-muted"
                                                     }`}
                                                 />
                                             </div>
-                                            <span className="text-[10px] text-text-muted tabular-nums">
+                                            <span className="text-[11px] text-text-muted tabular-nums">
                                                 {day.label}
                                             </span>
                                         </div>

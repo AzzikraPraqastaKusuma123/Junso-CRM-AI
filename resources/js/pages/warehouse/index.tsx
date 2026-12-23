@@ -221,7 +221,7 @@ export default function WarehouseErpIndex() {
         <>
             <Head title="Gudang Maklon" />
 
-            <div className="space-y-3.5">
+            <div className="space-y-4 sm:space-y-6">
                 <PageHeader
                     title="Gudang Maklon"
                     description={
@@ -236,9 +236,9 @@ export default function WarehouseErpIndex() {
                                     type="button"
                                     disabled={busyId !== null}
                                     onClick={startOpname}
-                                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted disabled:opacity-60"
+                                    className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3.5 text-[13.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted disabled:opacity-60 sm:h-9"
                                 >
-                                    <ClipboardList className="h-3.5 w-3.5" />
+                                    <ClipboardList className="h-4 w-4" />
                                     {busyId === "create-opname"
                                         ? "Membuat..."
                                         : "Mulai Stock Opname"}
@@ -249,9 +249,9 @@ export default function WarehouseErpIndex() {
                                         setPoPreset(null);
                                         setShowCreatePo(true);
                                     }}
-                                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white hover:bg-navy-hover"
+                                    className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover sm:h-9"
                                 >
-                                    <Plus className="h-3.5 w-3.5" />
+                                    <Plus className="h-4 w-4" />
                                     Buat PO Maklon
                                 </button>
                             </>
@@ -260,61 +260,30 @@ export default function WarehouseErpIndex() {
                 />
 
                 {webOverview && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface px-4 py-3 text-xs shadow-xs">
-                        <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <span
-                                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-                                        webOverview.connection_ok !== false &&
-                                        (webOverview.failed_logs_24h ?? 0) === 0
-                                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                            : "border-amber-200 bg-amber-50 text-amber-800"
-                                    }`}
-                                >
-                                    {webOverview.connection_ok !== false
-                                        ? "Terhubung"
-                                        : "Perlu Sinkron"}{" "}
-                                    · {webOverview.failed_logs_24h ?? 0} Error
-                                </span>
-                                <span
-                                    title={webOverview.source_url}
-                                    className="font-semibold text-navy"
-                                >
-                                    Koneksi E-Commerce{" "}
-                                    {webOverview.connection_label ||
-                                        "Website junso.id"}{" "}
-                                    (Terpisah dari Gudang Fisik)
-                                </span>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-text-muted">
-                                <span className="tabular-nums text-text-primary">
-                                    Stok Web Aktif:{" "}
-                                    <strong>
-                                        {webOverview.web_stock_total.toLocaleString(
-                                            "id-ID",
-                                        )}{" "}
-                                        pcs
-                                    </strong>{" "}
-                                    ({webOverview.listings_count} SKU)
-                                </span>
-                                <span className="tabular-nums text-text-primary">
-                                    Stok Gudang Jual:{" "}
-                                    <strong className="text-navy">
-                                        {webOverview.warehouse_sellable_stock.toLocaleString(
-                                            "id-ID",
-                                        )}{" "}
-                                        pcs
-                                    </strong>
-                                </span>
-                                {webOverview.last_synced_at && (
-                                    <span>
-                                        Sinkron:{" "}
-                                        {formatDateTime(
-                                            webOverview.last_synced_at,
-                                        )}
-                                    </span>
-                                )}
-                            </div>
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-border-subtle bg-surface px-4 py-3.5 text-[13px] sm:px-5">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-text-muted">
+                            <span className="font-semibold text-text-primary">
+                                Website junso.id
+                            </span>
+                            <span className="tabular-nums text-text-primary">
+                                Stok Web Aktif:{" "}
+                                <strong>
+                                    {webOverview.web_stock_total.toLocaleString(
+                                        "id-ID",
+                                    )}{" "}
+                                    pcs
+                                </strong>{" "}
+                                ({webOverview.listings_count} SKU)
+                            </span>
+                            <span className="tabular-nums text-text-primary">
+                                Stok Gudang Jual:{" "}
+                                <strong className="text-navy">
+                                    {webOverview.warehouse_sellable_stock.toLocaleString(
+                                        "id-ID",
+                                    )}{" "}
+                                    pcs
+                                </strong>
+                            </span>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
@@ -323,7 +292,7 @@ export default function WarehouseErpIndex() {
                                     type="button"
                                     disabled={busyId !== null}
                                     onClick={() => runWebSync("push")}
-                                    className="inline-flex items-center gap-1.5 rounded-xl bg-navy px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
+                                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3 text-[12.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-60 sm:h-8"
                                 >
                                     <RefreshCw
                                         className={`h-3.5 w-3.5 ${busyId === "web-push" ? "animate-spin" : ""}`}

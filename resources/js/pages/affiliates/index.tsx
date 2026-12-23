@@ -628,22 +628,26 @@ export default function AffiliatesIndex() {
 
     return (
         <>
-            <Head title="Data dan Performa Affiliate Live" />
+            <Head title="Data dan Performa Affiliate" />
 
             <div className="space-y-4">
                 <PageHeader
                     title="Data dan Performa Affiliate"
-                    description={
-                        canViewFinancials
-                            ? "Terhubung otomatis ke Form Publik dan TikTok Shop Affiliate API — data pendaftar, order, GMV, dan komisi memperbarui sendiri secara live tanpa refresh."
-                            : "Data anggota affiliate dan performa penjualan TikTok Shop otomatis memperbarui sendiri secara live tanpa perlu refresh manual."
-                    }
                     actions={
                         <>
-                            <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-800">
-                                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-                                Live · {lastLiveClock}
-                            </span>
+                            {canManage && tiktokStatus.tiktok_connected && (
+                                <button
+                                    type="button"
+                                    onClick={handleVerifyAll}
+                                    disabled={verifyingAll}
+                                    className={btn.secondary}
+                                >
+                                    <ShieldCheck />
+                                    {verifyingAll
+                                        ? "Memverifikasi..."
+                                        : "Cek Followers"}
+                                </button>
+                            )}
                             {primaryForm && (
                                 <button
                                     type="button"
@@ -694,223 +698,7 @@ export default function AffiliatesIndex() {
                     }
                 />
 
-                {/* Status Koneksi TikTok Shop Affiliate API */}
-                <div
-                    className={`flex flex-col gap-3 rounded-2xl border px-4 py-3 text-xs ${
-                        tiktokStatus.analytics_connected &&
-                        !tiktokStatus.scope_missing
-                            ? "border-teal-200 bg-teal-50/60 text-teal-950"
-                            : tiktokStatus.analytics_connected
-                              ? "border-teal-200/80 bg-gradient-to-r from-teal-50/60 via-surface to-amber-50/50 text-text-primary"
-                              : tiktokStatus.scope_missing
-                                ? "border-amber-200 bg-amber-50/80 text-amber-950"
-                                : "border-border-subtle bg-surface text-text-muted"
-                    }`}
-                >
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="flex items-start gap-2.5">
-                            {tiktokStatus.analytics_connected ? (
-                                <Radio className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
-                            ) : tiktokStatus.scope_missing ? (
-                                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                            ) : (
-                                <Radio className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
-                            )}
-                            <div className="min-w-0 space-y-1.5">
-                                <p className="font-semibold text-text-primary">
-                                    {tiktokStatus.tiktok_connected
-                                        ? `Koneksi TikTok Shop Affiliate (${tiktokStatus.shop_name ?? "JUNSO STORE"})`
-                                        : "TikTok Shop Belum Tersambung"}
-                                    <InfoTip text="CRM menarik 3 lapis data asli dari TikTok Shop: (1) Video dan kreator affiliate dari Shop Analytics API, (2) Order dan komisi affiliate dari Scope 733764, dan (3) Followers dan GMV kreator dari Creator Marketplace API." />
-                                </p>
-
-                                {/* Status Transparan per Lapisan TikTok API */}
-                                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                                    <span
-                                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${
-                                            tiktokStatus.analytics_connected
-                                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                                                : "border-slate-200 bg-slate-100 text-slate-600"
-                                        }`}
-                                    >
-                                        <span
-                                            className={`h-1.5 w-1.5 rounded-full ${
-                                                tiktokStatus.analytics_connected
-                                                    ? "bg-emerald-500"
-                                                    : "bg-slate-400"
-                                            }`}
-                                        />
-                                        Video Kreator Affiliate:{" "}
-                                        {tiktokStatus.analytics_connected
-                                            ? `Terhubung Live (${analyticsCreatorsCount} kreator · ${analyticsVideosCount} video)`
-                                            : "Belum ada video kreator"}
-                                    </span>
-
-                                    <span
-                                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${
-                                            tiktokStatus.sync_status === "ok" &&
-                                            !tiktokStatus.scope_missing &&
-                                            tiktokStatus.tiktok_connected
-                                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                                                : "border-amber-300 bg-amber-50 text-amber-900"
-                                        }`}
-                                    >
-                                        <span
-                                            className={`h-1.5 w-1.5 rounded-full ${
-                                                tiktokStatus.sync_status ===
-                                                    "ok" &&
-                                                !tiktokStatus.scope_missing &&
-                                                tiktokStatus.tiktok_connected
-                                                    ? "bg-emerald-500"
-                                                    : "bg-amber-500"
-                                            }`}
-                                        />
-                                        Order dan Komisi:{" "}
-                                        {tiktokStatus.scope_missing
-                                            ? "Butuh OAuth Ulang"
-                                            : !tiktokStatus.tiktok_connected
-                                              ? "Terputus"
-                                              : tiktokStatus.sync_status ===
-                                                  "ok"
-                                                ? "Terhubung Live"
-                                                : tiktokStatus.sync_status ===
-                                                    "error"
-                                                  ? "Gagal / Cek Koneksi"
-                                                  : "Menunggu Sinkron"}
-                                    </span>
-
-                                    <span
-                                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold ${
-                                            tiktokStatus.marketplace_scope_missing
-                                                ? "border-amber-300 bg-amber-50 text-amber-900"
-                                                : !tiktokStatus.tiktok_connected
-                                                  ? "border-slate-200 bg-slate-100 text-slate-600"
-                                                  : tiktokStatus.marketplace_message ||
-                                                      tiktokStatus.marketplace_granted
-                                                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                                                    : "border-slate-200 bg-slate-50 text-slate-700"
-                                        }`}
-                                    >
-                                        <span
-                                            className={`h-1.5 w-1.5 rounded-full ${
-                                                tiktokStatus.marketplace_scope_missing
-                                                    ? "bg-amber-500"
-                                                    : tiktokStatus.marketplace_message ||
-                                                        tiktokStatus.marketplace_granted
-                                                      ? "bg-emerald-500"
-                                                      : "bg-slate-400"
-                                            }`}
-                                        />
-                                        Followers dan GMV (Creator Marketplace):{" "}
-                                        {tiktokStatus.marketplace_scope_missing
-                                            ? "Butuh OAuth Ulang"
-                                            : !tiktokStatus.tiktok_connected
-                                              ? "Terputus"
-                                              : tiktokStatus.marketplace_message ||
-                                                  tiktokStatus.marketplace_granted
-                                                ? "Aktif"
-                                                : "Belum Diuji"}
-                                    </span>
-                                </div>
-
-                                {(tiktokStatus.scope_missing ||
-                                    tiktokStatus.marketplace_scope_missing) && (
-                                    <p className="text-[11px] text-amber-900">
-                                        <strong>
-                                            Cara aktifkan Order/Komisi dan
-                                            Followers/GMV:
-                                        </strong>{" "}
-                                        (1) Klik{" "}
-                                        <strong>Publish changes</strong> di
-                                        TikTok Shop Partner Center agar izin
-                                        Scope <code>733764</code> dan{" "}
-                                        <code>
-                                            seller.creator_marketplace.read
-                                        </code>{" "}
-                                        aktif, lalu (2) masuk sebagai{" "}
-                                        <strong>Administrator</strong> → menu{" "}
-                                        <strong>Toko Online (/channels)</strong>{" "}
-                                        → klik{" "}
-                                        <strong>
-                                            Sambungkan Ulang Akun TikTok Shop
-                                        </strong>
-                                        .
-                                        {tiktokStatus.last_synced_at
-                                            ? ` · Sinkron terakhir: ${formatDateTime(tiktokStatus.last_synced_at)}`
-                                            : ""}
-                                    </p>
-                                )}
-
-                                {!tiktokStatus.scope_missing &&
-                                    !tiktokStatus.marketplace_scope_missing && (
-                                        <p className="text-[11px] opacity-85">
-                                            {tiktokStatus.sync_message}
-                                            {tiktokStatus.last_synced_at
-                                                ? ` · Sinkron TikTok terakhir: ${formatDateTime(tiktokStatus.last_synced_at)}`
-                                                : ""}
-                                        </p>
-                                    )}
-                            </div>
-                        </div>
-
-                        <div className="flex shrink-0 flex-wrap items-center gap-2">
-                            {isAdministrator &&
-                                (tiktokStatus.scope_missing ||
-                                    tiktokStatus.marketplace_scope_missing) && (
-                                    <Link
-                                        href="/channels"
-                                        className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-700"
-                                    >
-                                        <RefreshCw className="h-3.5 w-3.5" />
-                                        Sambungkan Ulang di Toko Online
-                                    </Link>
-                                )}
-                            {primaryForm && (
-                                <a
-                                    href={primaryForm.public_url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-white px-3 py-1.5 text-[11px] font-semibold text-navy hover:bg-surface-muted"
-                                >
-                                    <ExternalLink className="h-3.5 w-3.5" />
-                                    Buka Form Publik
-                                </a>
-                            )}
-                            {canManage && tiktokStatus.tiktok_connected && (
-                                <>
-                                    <button
-                                        type="button"
-                                        onClick={handleVerifyAll}
-                                        disabled={verifyingAll}
-                                        className="inline-flex items-center gap-1.5 rounded-lg border border-navy/25 bg-white px-3 py-1.5 text-[11px] font-semibold text-navy hover:bg-indigo-50 disabled:opacity-60"
-                                    >
-                                        <ShieldCheck
-                                            className={`h-3.5 w-3.5 ${verifyingAll ? "animate-pulse" : ""}`}
-                                        />
-                                        {verifyingAll
-                                            ? "Memverifikasi..."
-                                            : "Cek Followers dan Viewers"}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={handleSyncTikTok}
-                                        disabled={syncingTikTok}
-                                        className="inline-flex items-center gap-1.5 rounded-lg bg-navy px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
-                                    >
-                                        <RefreshCw
-                                            className={`h-3.5 w-3.5 ${syncingTikTok ? "animate-spin" : ""}`}
-                                        />
-                                        {syncingTikTok
-                                            ? "Menarik TikTok..."
-                                            : "Tarik Data TikTok"}
-                                    </button>
-                                </>
-                            )}
-                        </div>
-                    </div>
-                </div>
-
-                {/* Pusat Kendali Platform TikTok Affiliate (5 Tab: Open Collab, Target Collab, Sampel, Cari Kreator, Inbox DM) */}
+                {/* Pusat Kendali Platform TikTok Affiliate (6 Tab: Open Collab, Target Collab, Sampel, Cari Kreator, Inbox DM, Pesanan) */}
                 <TikTokAffiliatePlatformHub
                     canManage={canManage}
                     canViewFinancials={canViewFinancials}
@@ -925,12 +713,12 @@ export default function AffiliatesIndex() {
 
                 {/* Cek Cepat @username TikTok Affiliate (Followers, Viewers dan GMV) */}
                 {canManage && (
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs">
+                    <div className="rounded-[10px] border border-border-subtle bg-surface p-4">
                         <form
                             onSubmit={handleLookupCreator}
                             className="flex flex-col gap-2 sm:flex-row sm:items-center"
                         >
-                            <div className="flex min-w-0 flex-1 items-center gap-2">
+                            <div className="flex min-w-0 flex-1 items-center gap-2.5">
                                 <ShieldCheck className="h-4 w-4 shrink-0 text-navy" />
                                 <input
                                     type="text"
@@ -939,15 +727,15 @@ export default function AffiliatesIndex() {
                                         setLookupQuery(e.target.value)
                                     }
                                     placeholder="Cek cepat @username TikTok, misalnya @junsoofficial"
-                                    className="h-9 w-full rounded-xl border border-border-subtle bg-surface-muted/40 px-3 text-xs outline-none focus:border-navy focus:bg-surface"
+                                    className="h-11 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[13.5px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-9"
                                 />
                             </div>
                             <button
                                 type="submit"
                                 disabled={lookupBusy || !lookupQuery.trim()}
-                                className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-navy px-4 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
+                                className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-navy px-4 text-[13.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-60 sm:h-9"
                             >
-                                <Search className="h-3.5 w-3.5" />
+                                <Search className="h-4 w-4" />
                                 {lookupBusy
                                     ? "Mengecek TikTok..."
                                     : "Cek Akun TikTok"}
@@ -955,7 +743,7 @@ export default function AffiliatesIndex() {
                         </form>
 
                         {lookupResult && (
-                            <div className="mt-3 rounded-xl border border-border-subtle bg-surface-muted/40 p-3 text-xs">
+                            <div className="mt-3 rounded-lg border border-border-subtle bg-surface-muted/50 p-3.5 text-[13px]">
                                 <div className="flex flex-wrap items-start justify-between gap-2">
                                     <div className="flex items-center gap-2.5">
                                         {lookupResult.creator?.avatar_url ? (
@@ -971,7 +759,7 @@ export default function AffiliatesIndex() {
                                                 className="h-10 w-10 rounded-full border border-border-subtle object-cover"
                                             />
                                         ) : (
-                                            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-navy">
+                                            <span className="flex h-10 w-10 items-center justify-center rounded-full border border-border-subtle bg-surface text-xs font-semibold text-navy">
                                                 @
                                             </span>
                                         )}
@@ -1938,9 +1726,7 @@ export default function AffiliatesIndex() {
                                                                     className="rounded-lg border border-border-subtle p-1.5 text-teal-700 hover:border-teal-400 hover:bg-teal-50 disabled:opacity-50"
                                                                     title="Cek ulang akun, followers dan viewers TikTok"
                                                                 >
-                                                                    <ShieldCheck
-                                                                        className={`h-3.5 w-3.5 ${verifyingId === sub.id ? "animate-pulse" : ""}`}
-                                                                    />
+                                                                    <ShieldCheck className="h-3.5 w-3.5" />
                                                                 </button>
                                                             )}
                                                         <button
@@ -2176,9 +1962,7 @@ export default function AffiliatesIndex() {
                                                         title="Cek ulang akun, followers dan viewers TikTok"
                                                         aria-label="Verifikasi TikTok"
                                                     >
-                                                        <ShieldCheck
-                                                            className={`h-3.5 w-3.5 ${verifyingId === sub.id ? "animate-pulse" : ""}`}
-                                                        />
+                                                        <ShieldCheck className="h-3.5 w-3.5" />
                                                         Cek TikTok
                                                     </button>
                                                 )}

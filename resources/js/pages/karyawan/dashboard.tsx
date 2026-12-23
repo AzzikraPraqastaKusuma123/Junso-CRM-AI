@@ -26,6 +26,7 @@ import type { TikTokAffiliateDashboardData } from "@/components/tiktok-affiliate
 import { MetaCommandCard } from "@/components/meta-command-card";
 import type { MetaSuiteDashboardData } from "@/components/meta-command-card";
 import {
+    btn,
     PageHeader,
     RoleOnboardingChecklist,
     SectionCard,
@@ -194,7 +195,7 @@ export default function KaryawanDashboard() {
         <>
             <Head title="Kerja Hari Ini (Staf)" />
 
-            <div className="space-y-5">
+            <div className="space-y-4 sm:space-y-6">
                 <RoleOnboardingChecklist role="karyawan" />
                 <PageHeader
                     title={`Halo, ${(auth.user?.name ?? "").split(" ")[0] || "Tim"}`}
@@ -203,36 +204,33 @@ export default function KaryawanDashboard() {
                         <>
                             <Link
                                 href="/orders?open=manual"
-                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] transition-colors hover:bg-navy-hover"
+                                className={btn.primary}
                             >
                                 <Plus className="h-4 w-4" />
                                 Catat Pesanan
                             </Link>
                             <Link
                                 href="/orders?channel=offline_event"
-                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-muted"
+                                className={btn.secondary}
                             >
                                 <CalendarDays className="h-4 w-4" />
                                 Acara Offline
                             </Link>
                             <Link
                                 href="/orders?open=import"
-                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-muted"
+                                className={btn.secondary}
                             >
                                 <Upload className="h-4 w-4" />
                                 Impor Excel
                             </Link>
                             <Link
                                 href="/inventory?open=import"
-                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-muted"
+                                className={btn.secondary}
                             >
                                 <Package className="h-4 w-4" />
                                 Stok Gudang
                             </Link>
-                            <Link
-                                href="/tasks"
-                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary transition-colors hover:bg-surface-muted"
-                            >
+                            <Link href="/tasks" className={btn.secondary}>
                                 <ClipboardCheck className="h-4 w-4" />
                                 NOT
                             </Link>
@@ -322,21 +320,21 @@ export default function KaryawanDashboard() {
                 )}
 
                 {workspaceTab === "work" && (
-                    <div className="space-y-5">
+                    <div className="space-y-4 sm:space-y-6">
                         <DailyBriefingCard role="karyawan" />
                         <DataReminders />
 
                         {/* Ringkasan Jumlah Order dan Kemas Per Toko */}
                         {channelOpsSummary.length > 0 && (
-                            <div className="grid grid-cols-1 divide-y divide-border-subtle overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                            <div className="grid grid-cols-1 divide-y divide-border-subtle overflow-hidden rounded-[10px] border border-border-subtle bg-surface sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                                 {channelOpsSummary.map((ch) => (
                                     <Link
                                         key={ch.code}
                                         href={`/orders?channel=${ch.code}`}
-                                        className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-surface-muted/50"
+                                        className="flex items-center justify-between gap-3 px-4 py-3.5 transition-colors duration-150 hover:bg-surface-muted/60 sm:px-5"
                                     >
                                         <div className="min-w-0">
-                                            <p className="flex items-center gap-2 text-[13px] font-medium text-text-primary">
+                                            <p className="flex items-center gap-2 text-[14px] font-medium text-text-primary">
                                                 <span
                                                     className="h-2 w-2 shrink-0 rounded-full"
                                                     style={{
@@ -348,14 +346,14 @@ export default function KaryawanDashboard() {
                                                 />
                                                 {ch.label}
                                             </p>
-                                            <p className="mt-0.5 text-xs text-text-muted tabular-nums">
+                                            <p className="mt-0.5 text-[12px] text-text-muted tabular-nums">
                                                 {ch.orders_count} pesanan ·{" "}
                                                 {ch.units_count} pcs
                                             </p>
                                         </div>
                                         <div className="shrink-0 text-right">
                                             <p
-                                                className={`text-lg leading-none font-semibold tabular-nums ${ch.ready_count > 0 ? "text-amber-700" : "text-text-primary"}`}
+                                                className={`text-[20px] leading-none font-semibold tabular-nums ${ch.ready_count > 0 ? "text-amber-700" : "text-text-primary"}`}
                                             >
                                                 {ch.ready_count}
                                             </p>
@@ -368,55 +366,55 @@ export default function KaryawanDashboard() {
                             </div>
                         )}
 
-                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                        <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-12 lg:gap-6">
                     <SectionCard
                         title="Tugas dari Owner"
                         className="lg:col-span-6"
                         action={
                             <Link
                                 href="/tasks"
-                                className="text-xs font-semibold text-navy hover:underline"
+                                className="text-[13px] font-medium text-navy hover:underline"
                             >
                                 Semua →
                             </Link>
                         }
                     >
                         {myTasks.length === 0 ? (
-                            <p className="py-8 text-center text-xs text-text-muted">
+                            <p className="py-6 text-center text-[13px] text-text-muted">
                                 Belum ada tugas.
                             </p>
                         ) : (
-                            <div className="space-y-3">
+                            <div className="divide-y divide-border-subtle">
                                 {myTasks.map((t) => (
                                     <div
                                         key={t.id}
-                                        className="rounded-xl border border-border-subtle bg-surface-muted/40 p-3.5"
+                                        className="py-3.5 first:pt-0 last:pb-0"
                                     >
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div className="flex flex-wrap items-center gap-1.5">
-                                                <span className="rounded border border-border-subtle bg-surface px-2 py-0.5 text-[11px] font-semibold text-navy">
+                                                <span className="rounded-md border border-border-subtle bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-text-secondary">
                                                     {t.status_label}
                                                 </span>
                                                 {t.is_pinned_note && (
-                                                    <span className="rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-navy">
+                                                    <span className="rounded-md border border-navy/20 bg-navy/[0.06] px-2 py-0.5 text-[11px] font-medium text-navy">
                                                         Note Penting
                                                     </span>
                                                 )}
                                             </div>
-                                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-text-muted">
+                                            <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-text-muted tabular-nums">
                                                 {typeof t.proof_count ===
                                                     "number" &&
                                                     t.proof_count > 0 && (
-                                                        <span className="tabular-nums rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                                                        <span className="rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-success">
                                                             {t.proof_count}{" "}
                                                             bukti
                                                         </span>
                                                     )}
-                                                <MessageSquare className="h-3 w-3 text-navy" />
+                                                <MessageSquare className="h-3.5 w-3.5 text-text-muted" />
                                                 {t.messages_count}
                                             </span>
                                         </div>
-                                        <div className="mt-1.5 flex items-start gap-2.5">
+                                        <div className="mt-2 flex items-start gap-2.5">
                                             <RolePersonAvatar
                                                 variant="owner"
                                                 avatarUrl={t.creator_avatar_url}
@@ -425,15 +423,15 @@ export default function KaryawanDashboard() {
                                                 title={`Dari ${t.creator_name}`}
                                             />
                                             <div className="min-w-0 flex-1">
-                                                <p className="text-xs font-semibold text-text-primary">
+                                                <p className="text-[14px] font-medium text-text-primary">
                                                     {t.title}
                                                 </p>
                                                 {t.description && (
-                                                    <p className="mt-0.5 line-clamp-2 text-[11px] text-text-muted">
+                                                    <p className="mt-0.5 line-clamp-2 text-[13px] leading-relaxed text-text-secondary">
                                                         {t.description}
                                                     </p>
                                                 )}
-                                                <p className="mt-1 text-[11px] text-text-muted">
+                                                <p className="mt-1 text-[12px] text-text-muted">
                                                     {t.task_date}
                                                     {t.due_time
                                                         ? ` · Batas ${t.due_time} WIB`
@@ -456,7 +454,7 @@ export default function KaryawanDashboard() {
                                                                 },
                                                             )
                                                         }
-                                                        className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700"
+                                                        className="inline-flex h-9 items-center rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-navy transition-colors duration-150 hover:bg-surface-muted sm:h-8"
                                                     >
                                                         Kerjakan
                                                     </button>
@@ -473,7 +471,7 @@ export default function KaryawanDashboard() {
                                                                 },
                                                             )
                                                         }
-                                                        className="rounded-lg bg-navy px-3 py-1 text-[11px] font-semibold text-white"
+                                                        className="inline-flex h-9 items-center rounded-lg bg-navy px-3 text-[12.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover sm:h-8"
                                                     >
                                                         Selesai
                                                     </button>
@@ -485,14 +483,14 @@ export default function KaryawanDashboard() {
                                                 t.source_label && (
                                                     <Link
                                                         href={t.source_path}
-                                                        className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-navy"
+                                                        className="inline-flex h-9 items-center rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-navy transition-colors duration-150 hover:bg-surface-muted sm:h-8"
                                                     >
                                                         {t.source_label}
                                                     </Link>
                                                 )}
                                             <Link
                                                 href={`/tasks?task=${t.id}`}
-                                                className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-text-primary"
+                                                className="inline-flex h-9 items-center rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-8"
                                             >
                                                 Balas
                                             </Link>
@@ -509,14 +507,14 @@ export default function KaryawanDashboard() {
                         action={
                             <Link
                                 href="/orders"
-                                className="text-xs font-semibold text-navy hover:underline"
+                                className="text-[13px] font-medium text-navy hover:underline"
                             >
                                 Semua →
                             </Link>
                         }
                     >
                         {readyQueue.length === 0 ? (
-                            <p className="py-8 text-center text-xs text-text-muted">
+                            <p className="py-6 text-center text-[13px] text-text-muted">
                                 Semua paket siap kirim sudah diproses.
                             </p>
                         ) : (
@@ -524,28 +522,28 @@ export default function KaryawanDashboard() {
                                 {readyQueue.map((order) => (
                                     <div
                                         key={order.id}
-                                        className="flex flex-wrap items-center justify-between gap-3 py-3"
+                                        className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                                     >
                                         <div className="min-w-0">
                                             <div className="flex flex-wrap items-center gap-1.5">
                                                 <Link
                                                     href={`/orders/${order.id}`}
-                                                    className="font-mono text-xs font-semibold text-navy hover:underline"
+                                                    className="font-mono text-[13px] font-semibold text-navy hover:underline"
                                                 >
                                                     {order.order_number}
                                                 </Link>
                                                 <span
-                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${channelBadgeClass(order.channel_code)}`}
+                                                    className={`rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${channelBadgeClass(order.channel_code)}`}
                                                 >
                                                     {order.channel_name}
                                                 </span>
                                                 <span
-                                                    className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${statusBadgeClass(order.status_unified)}`}
+                                                    className={`rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${statusBadgeClass(order.status_unified)}`}
                                                 >
                                                     {order.status_label}
                                                 </span>
                                             </div>
-                                            <p className="mt-0.5 text-xs text-text-muted">
+                                            <p className="mt-1 text-[12.5px] text-text-muted">
                                                 {order.buyer_name} (
                                                 {order.shipping_city || "—"}) ·{" "}
                                                 {order.items_count} barang ·{" "}
@@ -566,7 +564,7 @@ export default function KaryawanDashboard() {
                                                         }
                                                         target="_blank"
                                                         rel="noreferrer"
-                                                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-[11px] font-semibold text-navy hover:bg-surface-muted"
+                                                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-navy transition-colors duration-150 hover:bg-surface-muted sm:h-8"
                                                     >
                                                         <ExternalLink className="h-3.5 w-3.5" />
                                                         Kirim di Web
@@ -574,7 +572,7 @@ export default function KaryawanDashboard() {
                                                 ) : (
                                                     <Link
                                                         href={`/orders/${order.id}`}
-                                                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-subtle px-3 py-1.5 text-[11px] font-semibold text-text-primary"
+                                                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-8"
                                                     >
                                                         Rincian
                                                     </Link>
@@ -591,7 +589,7 @@ export default function KaryawanDashboard() {
                                                             order.id,
                                                         )
                                                     }
-                                                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-navy px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-navy-hover disabled:opacity-60"
+                                                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-navy px-3 text-[12.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-60 sm:h-8"
                                                 >
                                                     <Truck className="h-3.5 w-3.5" />
                                                     {shippingOrderId ===
@@ -608,34 +606,34 @@ export default function KaryawanDashboard() {
                 </div>
 
                 <div
-                    className={`grid grid-cols-1 gap-3.5 ${salesSnapshot ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}
+                    className={`grid grid-cols-1 items-start gap-4 sm:gap-5 lg:gap-6 ${salesSnapshot ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}
                 >
                     <SectionCard
                         title="Stok Hampir Habis"
                         action={
                             <Link
                                 href="/inventory"
-                                className="text-xs font-semibold text-navy hover:underline"
+                                className="text-[13px] font-medium text-navy hover:underline"
                             >
                                 Stok Gudang →
                             </Link>
                         }
                     >
                         {lowStockItems.length === 0 ? (
-                            <p className="py-4 text-xs text-text-muted">
+                            <p className="py-4 text-[13px] text-text-muted">
                                 Semua stok aman.
                             </p>
                         ) : (
-                            <div className="space-y-2">
+                            <div className="divide-y divide-border-subtle">
                                 {lowStockItems.map((item) => (
                                     <div
                                         key={item.id}
-                                        className="flex items-center justify-between rounded-xl border border-border-subtle px-3 py-2 text-xs"
+                                        className="flex items-center justify-between gap-3 py-2.5 text-[13px] first:pt-0 last:pb-0"
                                     >
-                                        <span className="truncate pr-2 font-semibold">
+                                        <span className="truncate font-medium text-text-primary">
                                             {item.sku} — {item.name}
                                         </span>
-                                        <span className="shrink-0 tabular-nums font-semibold whitespace-nowrap text-rose-700">
+                                        <span className="shrink-0 font-semibold whitespace-nowrap text-danger tabular-nums">
                                             Sisa {item.effective_stock} pcs
                                         </span>
                                     </div>
@@ -655,20 +653,20 @@ export default function KaryawanDashboard() {
 
                     <SectionCard title="Sering Dikemas">
                         {topUnitMovers.length === 0 ? (
-                            <p className="py-4 text-xs text-text-muted">
+                            <p className="py-4 text-[13px] text-text-muted">
                                 Belum ada pergerakan barang keluar.
                             </p>
                         ) : (
-                            <div className="space-y-2">
+                            <div className="divide-y divide-border-subtle">
                                 {topUnitMovers.map((m) => (
                                     <div
                                         key={m.sku}
-                                        className="flex items-center justify-between rounded-lg bg-surface-muted/60 px-3 py-2 text-xs"
+                                        className="flex items-center justify-between gap-3 py-2.5 text-[13px] first:pt-0 last:pb-0"
                                     >
-                                        <span className="truncate pr-2 font-medium text-text-primary">
+                                        <span className="truncate font-medium text-text-primary">
                                             {m.product_name} ({m.sku})
                                         </span>
-                                        <span className="shrink-0 tabular-nums font-semibold whitespace-nowrap text-navy">
+                                        <span className="shrink-0 font-semibold whitespace-nowrap text-navy tabular-nums">
                                             {m.qty} pcs keluar
                                         </span>
                                     </div>
@@ -685,7 +683,7 @@ export default function KaryawanDashboard() {
                                 action={
                                     <Link
                                         href="/inventory"
-                                        className="text-xs font-medium text-navy hover:underline"
+                                        className="text-[13px] font-medium text-navy hover:underline"
                                     >
                                         Kelola Stok →
                                     </Link>
@@ -693,29 +691,29 @@ export default function KaryawanDashboard() {
                             >
                                 {webOpsOverview.products_breakdown.length >
                                     0 && (
-                                    <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                                    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border-subtle bg-border-subtle lg:grid-cols-4">
                                         {webOpsOverview.products_breakdown.map(
                                             (item) => (
                                                 <Link
                                                     key={item.id}
                                                     href={`/inventory?search=${encodeURIComponent(item.sku)}`}
-                                                    className="rounded-lg border border-border-subtle bg-surface-muted/35 p-3 transition-colors hover:border-navy/30 hover:bg-surface"
+                                                    className="bg-surface p-3.5 transition-colors duration-150 hover:bg-surface-muted/60"
                                                 >
                                                     <div className="flex items-center justify-between gap-1">
                                                         <span className="font-mono text-[11px] font-medium text-navy">
                                                             {item.sku}
                                                         </span>
-                                                        <span className="tabular-nums text-[11px] text-text-muted">
+                                                        <span className="text-[11px] text-text-muted tabular-nums">
                                                             Web:{" "}
                                                             {item.web_stock}
                                                         </span>
                                                     </div>
-                                                    <p className="mt-1 truncate text-xs font-semibold text-text-primary">
+                                                    <p className="mt-1 truncate text-[13px] font-medium text-text-primary">
                                                         {item.name}
                                                     </p>
-                                                    <p className="tabular-nums mt-0.5 text-[11px] text-text-muted">
+                                                    <p className="mt-0.5 text-[12px] text-text-muted tabular-nums">
                                                         Gudang:{" "}
-                                                        <strong className="text-text-primary">
+                                                        <strong className="font-semibold text-text-primary">
                                                             {
                                                                 item.warehouse_stock
                                                             }

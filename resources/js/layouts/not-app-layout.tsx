@@ -468,7 +468,7 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
                             <MoreVertical className="h-4 w-4" />
                         </button>
                         {menuOpen && (
-                            <div className="absolute top-full right-0 mt-1.5 w-56 overflow-hidden rounded-2xl border border-border-subtle bg-surface py-1 text-sm text-text-primary shadow-2xl">
+                            <div className="absolute top-full right-0 mt-1.5 w-56 overflow-hidden rounded-lg border border-border-subtle bg-surface py-1 text-sm text-text-primary shadow-xl">
                                 <Link
                                     href="/account/security"
                                     onClick={() => setMenuOpen(false)}

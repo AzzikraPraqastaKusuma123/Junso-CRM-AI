@@ -373,10 +373,10 @@ export function StatusBadge({
 }) {
     return (
         <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${TONE[tone]}`}
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11.5px] font-medium whitespace-nowrap ${TONE[tone]}`}
         >
             {pulse ? (
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
+                <span className="h-1.5 w-1.5 rounded-full bg-current" />
             ) : null}
             {label}
         </span>

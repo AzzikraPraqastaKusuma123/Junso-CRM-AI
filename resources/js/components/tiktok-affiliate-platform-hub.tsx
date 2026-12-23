@@ -1,23 +1,51 @@
 import {
     AlertTriangle,
+    BarChart3,
     Check,
+    CheckCheck,
     CheckCircle2,
     Copy,
     ExternalLink,
+    Film,
     Gift,
     Handshake,
+    Link2,
     Loader2,
     MessageSquare,
+    Package,
+    Pencil,
     Plus,
     RefreshCw,
     Search,
     Send,
+    ShoppingBag,
+    SlidersHorizontal,
+    Sparkles,
     Target,
     Trash2,
     UserPlus,
+    Users,
     X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+    AffiliateOrdersTab,
+    CreatorPerformancePanel,
+    OpenCreatorsPanel,
+    OpenSampleRulePanel,
+    SampleFulfillmentsPanel,
+    TargetDetailPanel,
+    TargetEditPanel,
+} from "@/components/tiktok-affiliate-panels";
+import type {
+    AffiliateOrderItem,
+    AffiliateOrdersSummary,
+    CreatorPerformanceProfile,
+    OpenCreatorContentItem,
+    OpenSampleRule,
+    SampleFulfillmentItem,
+    TargetCollabDetail,
+} from "@/components/tiktok-affiliate-panels";
 import { formatDateTime, formatRupiahCompact } from "@/lib/format";
 import { csrfHeaders } from "@/lib/instant-chat";
 
@@ -26,7 +54,8 @@ export type PlatformTabKey =
     | "target"
     | "samples"
     | "discover"
-    | "inbox";
+    | "inbox"
+    | "orders";
 
 type BootstrapData = {
     connected: boolean;
@@ -78,8 +107,10 @@ type TargetCollabItem = {
     end_time: string | null;
     message: string;
     has_free_sample: boolean;
+    is_sample_approval_exempt?: boolean;
     product_count: number;
     creator_count: number;
+    content_creator_count?: number;
     products: Array<{
         product_id: string;
         title: string;
@@ -185,6 +216,22 @@ const PLATFORM_TABS: Array<{
         shortLabel: "Inbox Chat",
         icon: MessageSquare,
     },
+    {
+        key: "orders",
+        label: "Pesanan Affiliate",
+        shortLabel: "Pesanan",
+        icon: ShoppingBag,
+    },
+];
+
+const TARGET_STATUS_FILTERS: Array<{
+    key: "ONGOING" | "EXPIRING" | "COMPLETED" | "CANCELING";
+    label: string;
+}> = [
+    { key: "ONGOING", label: "Aktif" },
+    { key: "EXPIRING", label: "Segera Berakhir" },
+    { key: "COMPLETED", label: "Selesai" },
+    { key: "CANCELING", label: "Dibatalkan" },
 ];
 
 const SAMPLE_FILTERS = [
@@ -195,6 +242,8 @@ const SAMPLE_FILTERS = [
     { key: "CONTENT_PENDING", label: "Menunggu Konten" },
     { key: "COMPLETED", label: "Selesai" },
     { key: "REJECTED", label: "Ditolak" },
+    { key: "OVERDUE_CANCELLED", label: "Lewat Batas" },
+    { key: "REJECT_CANCELLED", label: "Dibatalkan" },
 ];
 
 const SAMPLE_STATUS_BADGE: Record<string, string> = {
@@ -205,6 +254,8 @@ const SAMPLE_STATUS_BADGE: Record<string, string> = {
     CONTENT_PENDING: "border-purple-200 bg-purple-50 text-purple-800",
     COMPLETED: "border-emerald-200 bg-emerald-50 text-emerald-700",
     REJECTED: "border-rose-200 bg-rose-50 text-rose-700",
+    OVERDUE_CANCELLED: "border-slate-200 bg-slate-100 text-slate-600",
+    REJECT_CANCELLED: "border-rose-200 bg-rose-50 text-rose-700",
 };
 
 function todayIso(): string {
@@ -236,7 +287,8 @@ function readInitialPlatformTab(): {
         q === "target" ||
         q === "samples" ||
         q === "discover" ||
-        q === "inbox"
+        q === "inbox" ||
+        q === "orders"
     ) {
         return { tab: q, fromQuery: true };
     }
@@ -364,6 +416,125 @@ export function TikTokAffiliatePlatformHub({
     const [sendingMsg, setSendingMsg] = useState(false);
     const [newChatCreator, setNewChatCreator] = useState("");
     const [startingChat, setStartingChat] = useState(false);
+    const [inboxCardMode, setInboxCardMode] = useState<
+        null | "product" | "target"
+    >(null);
+    const [inboxSelectedProductId, setInboxSelectedProductId] = useState("");
+    const [inboxSelectedTargetId, setInboxSelectedTargetId] = useState("");
+    const [draftingAiReply, setDraftingAiReply] = useState(false);
+    const [markingRead, setMarkingRead] = useState(false);
+
+    // Tab 1 lanjutan: Aturan Sampel dan Kreator Open Collaboration
+    const [sampleRuleTarget, setSampleRuleTarget] = useState<{
+        product_id: string;
+        title: string;
+    } | null>(null);
+    const [sampleRuleData, setSampleRuleData] = useState<OpenSampleRule | null>(
+        null,
+    );
+    const [sampleRuleLoading, setSampleRuleLoading] = useState(false);
+    const [sampleRuleSaving, setSampleRuleSaving] = useState(false);
+    const [sampleRuleError, setSampleRuleError] = useState<string | null>(null);
+
+    const [openCreatorsTarget, setOpenCreatorsTarget] = useState<{
+        open_collaboration_id: string;
+        product_id: string;
+        title: string;
+    } | null>(null);
+    const [openCreatorsList, setOpenCreatorsList] = useState<
+        OpenCreatorContentItem[]
+    >([]);
+    const [openCreatorsTotal, setOpenCreatorsTotal] = useState(0);
+    const [openCreatorsLoading, setOpenCreatorsLoading] = useState(false);
+    const [openCreatorsError, setOpenCreatorsError] = useState<string | null>(
+        null,
+    );
+    const [removingOpenCreatorId, setRemovingOpenCreatorId] = useState<
+        string | null
+    >(null);
+
+    // Tab 2 lanjutan: Filter, Detail 50 Kreator, Link Undangan, Edit, dan Hapus Target Collaboration
+    const [targetStatus, setTargetStatus] = useState<
+        "ONGOING" | "EXPIRING" | "COMPLETED" | "CANCELING"
+    >("ONGOING");
+    const [targetKeyword, setTargetKeyword] = useState("");
+    const [targetFreeSampleOnly, setTargetFreeSampleOnly] = useState(false);
+    const [targetDetailOpen, setTargetDetailOpen] = useState(false);
+    const [targetDetail, setTargetDetail] = useState<TargetCollabDetail | null>(
+        null,
+    );
+    const [targetDetailLoading, setTargetDetailLoading] = useState(false);
+    const [targetDetailError, setTargetDetailError] = useState<string | null>(
+        null,
+    );
+    const [editingTarget, setEditingTarget] = useState<TargetCollabItem | null>(
+        null,
+    );
+    const [targetUpdating, setTargetUpdating] = useState(false);
+    const [confirmDeleteTargetId, setConfirmDeleteTargetId] = useState<
+        string | null
+    >(null);
+    const [deletingTargetId, setDeletingTargetId] = useState<string | null>(
+        null,
+    );
+    const [generatingLinkId, setGeneratingLinkId] = useState<string | null>(
+        null,
+    );
+
+    // Tab 3 lanjutan: Pemenuhan Konten Sampel
+    const [fulfillmentTarget, setFulfillmentTarget] = useState<{
+        application_id: string;
+        creator_username: string;
+        product_title: string;
+    } | null>(null);
+    const [fulfillmentItems, setFulfillmentItems] = useState<
+        SampleFulfillmentItem[]
+    >([]);
+    const [fulfillmentLoading, setFulfillmentLoading] = useState(false);
+    const [fulfillmentMessage, setFulfillmentMessage] = useState<string | null>(
+        null,
+    );
+    const [fulfillmentError, setFulfillmentError] = useState<string | null>(
+        null,
+    );
+
+    // Tab 4 lanjutan: Filter Demografi, Urutkan, Paginasi, dan Detail Performa Kreator
+    const [discoverGender, setDiscoverGender] = useState<"" | "MALE" | "FEMALE">(
+        "",
+    );
+    const [discoverAge, setDiscoverAge] = useState("");
+    const [discoverSortBy, setDiscoverSortBy] = useState<
+        "" | "FOLLOWERS" | "VIEWS" | "GMV"
+    >("");
+    const [discoverNextPageToken, setDiscoverNextPageToken] = useState<
+        string | null
+    >(null);
+    const [discoverSearchKey, setDiscoverSearchKey] = useState<string | null>(
+        null,
+    );
+    const [discoverLoadingMore, setDiscoverLoadingMore] = useState(false);
+    const [perfOpen, setPerfOpen] = useState(false);
+    const [perfProfile, setPerfProfile] =
+        useState<CreatorPerformanceProfile | null>(null);
+    const [perfLoading, setPerfLoading] = useState(false);
+    const [perfError, setPerfError] = useState<string | null>(null);
+
+    // Tab 6: Pesanan Affiliate
+    const [orderStatus, setOrderStatus] = useState("ALL");
+    const [orderSearch, setOrderSearch] = useState("");
+    const [orderItems, setOrderItems] = useState<AffiliateOrderItem[]>([]);
+    const [orderSummary, setOrderSummary] = useState<AffiliateOrdersSummary>({
+        total_orders: 0,
+        total_units: 0,
+        gmv: null,
+        commission: null,
+    });
+    const [ordersLastSyncedAt, setOrdersLastSyncedAt] = useState<string | null>(
+        null,
+    );
+    const [ordersLoading, setOrdersLoading] = useState(false);
+    const [ordersSyncing, setOrdersSyncing] = useState(false);
+    const [ordersError, setOrdersError] = useState<string | null>(null);
 
     const flash = useCallback((tone: "success" | "error", text: string) => {
         setBanner({ tone, text });
@@ -448,31 +619,43 @@ export function TikTokAffiliatePlatformHub({
         }
     }, []);
 
-    const loadTargetCollaborations = useCallback(async () => {
-        setTargetLoading(true);
-        setTargetError(null);
-        try {
-            const res = await fetch(
-                "/affiliates/tiktok-platform/target-collaborations",
-                { headers: { Accept: "application/json" } },
-            );
-            const data = await res.json();
-            if (data.ok) {
-                setTargetItems(Array.isArray(data.items) ? data.items : []);
-                setTargetMessage(data.message ?? null);
-            } else {
-                setTargetError(
-                    data.message ?? "Gagal memuat Target Collaboration TikTok.",
+    const loadTargetCollaborations = useCallback(
+        async (
+            status: "ONGOING" | "EXPIRING" | "COMPLETED" | "CANCELING" = "ONGOING",
+            keyword = "",
+            freeSampleOnly = false,
+        ) => {
+            setTargetLoading(true);
+            setTargetError(null);
+            try {
+                const params = new URLSearchParams({ status });
+                if (keyword.trim()) params.set("keyword", keyword.trim());
+                if (freeSampleOnly)
+                    params.set("free_sample", "WITH_FREE_SAMPLE");
+                const res = await fetch(
+                    `/affiliates/tiktok-platform/target-collaborations?${params.toString()}`,
+                    { headers: { Accept: "application/json" } },
                 );
+                const data = await res.json();
+                if (data.ok) {
+                    setTargetItems(Array.isArray(data.items) ? data.items : []);
+                    setTargetMessage(data.message ?? null);
+                } else {
+                    setTargetError(
+                        data.message ??
+                            "Gagal memuat Target Collaboration TikTok.",
+                    );
+                }
+            } catch {
+                setTargetError(
+                    "Koneksi ke server terputus saat memuat Target Collab.",
+                );
+            } finally {
+                setTargetLoading(false);
             }
-        } catch {
-            setTargetError(
-                "Koneksi ke server terputus saat memuat Target Collab.",
-            );
-        } finally {
-            setTargetLoading(false);
-        }
-    }, []);
+        },
+        [],
+    );
 
     const loadSampleApplications = useCallback(async (statusFilter: string) => {
         setSampleLoading(true);
@@ -501,23 +684,51 @@ export function TikTokAffiliatePlatformHub({
     }, []);
 
     const runDiscoverCreators = useCallback(
-        async (kw: string, minFol: string) => {
-            setDiscoverLoading(true);
+        async (
+            kw: string,
+            minFol: string,
+            opts?: {
+                gender?: string;
+                age?: string;
+                sortBy?: string;
+                pageToken?: string | null;
+                searchKey?: string | null;
+                append?: boolean;
+            },
+        ) => {
+            const isAppend = Boolean(opts?.append);
+            if (isAppend) {
+                setDiscoverLoadingMore(true);
+            } else {
+                setDiscoverLoading(true);
+                setDiscoverNextPageToken(null);
+                setDiscoverSearchKey(null);
+            }
             setDiscoverError(null);
             setDiscoverQueried(true);
             try {
                 const params = new URLSearchParams();
                 if (kw.trim()) params.set("keyword", kw.trim());
                 if (Number(minFol) > 0) params.set("min_followers", minFol);
+                if (opts?.gender) params.set("gender", opts.gender);
+                if (opts?.age) params.set("age_segment", opts.age);
+                if (opts?.sortBy) params.set("sort_by", opts.sortBy);
+                if (opts?.pageToken) params.set("page_token", opts.pageToken);
+                if (opts?.searchKey) params.set("search_key", opts.searchKey);
                 const res = await fetch(
                     `/affiliates/tiktok-platform/creators/discover?${params.toString()}`,
                     { headers: { Accept: "application/json" } },
                 );
                 const data = await res.json();
                 if (data.ok) {
-                    setDiscoverItems(
-                        Array.isArray(data.creators) ? data.creators : [],
+                    const rows = Array.isArray(data.creators)
+                        ? (data.creators as DiscoveredCreatorItem[])
+                        : [];
+                    setDiscoverItems((prev) =>
+                        isAppend ? [...prev, ...rows] : rows,
                     );
+                    setDiscoverNextPageToken(data.next_page_token ?? null);
+                    setDiscoverSearchKey(data.search_key ?? null);
                     setDiscoverMessage(data.message ?? null);
                 } else {
                     setDiscoverError(
@@ -531,6 +742,43 @@ export function TikTokAffiliatePlatformHub({
                 );
             } finally {
                 setDiscoverLoading(false);
+                setDiscoverLoadingMore(false);
+            }
+        },
+        [],
+    );
+
+    const loadAffiliateOrders = useCallback(
+        async (status = "ALL", search = "") => {
+            setOrdersLoading(true);
+            setOrdersError(null);
+            try {
+                const params = new URLSearchParams({ status });
+                if (search.trim()) params.set("search", search.trim());
+                const res = await fetch(
+                    `/affiliates/tiktok-platform/orders?${params.toString()}`,
+                    { headers: { Accept: "application/json" } },
+                );
+                const data = await res.json();
+                if (data.ok) {
+                    setOrderItems(
+                        Array.isArray(data.orders) ? data.orders : [],
+                    );
+                    if (data.summary) {
+                        setOrderSummary(data.summary);
+                    }
+                    setOrdersLastSyncedAt(data.last_synced_at ?? null);
+                } else {
+                    setOrdersError(
+                        data.message ?? "Gagal memuat pesanan affiliate.",
+                    );
+                }
+            } catch {
+                setOrdersError(
+                    "Koneksi ke server terputus saat memuat pesanan affiliate.",
+                );
+            } finally {
+                setOrdersLoading(false);
             }
         },
         [],
@@ -597,37 +845,110 @@ export function TikTokAffiliatePlatformHub({
         if (activeTab === "open") {
             void loadOpenCollaborations(openSearch);
         } else if (activeTab === "target") {
-            void loadTargetCollaborations();
+            void loadTargetCollaborations(
+                targetStatus,
+                targetKeyword,
+                targetFreeSampleOnly,
+            );
         } else if (activeTab === "samples") {
             void loadSampleApplications(sampleStatus);
         } else if (activeTab === "discover" && !discoverQueried) {
-            void runDiscoverCreators(discoverKeyword, discoverMinFollowers);
+            void runDiscoverCreators(discoverKeyword, discoverMinFollowers, {
+                gender: discoverGender,
+                age: discoverAge,
+                sortBy: discoverSortBy,
+            });
         } else if (activeTab === "inbox") {
             void loadConversations(inboxFilter);
+        } else if (activeTab === "orders") {
+            void loadAffiliateOrders(orderStatus, orderSearch);
         }
     }, [
         activeTab,
         tiktokConnected,
+        targetStatus,
+        targetFreeSampleOnly,
         sampleStatus,
         inboxFilter,
+        orderStatus,
         discoverQueried,
         discoverKeyword,
         discoverMinFollowers,
+        discoverGender,
+        discoverAge,
+        discoverSortBy,
         openSearch,
+        targetKeyword,
+        orderSearch,
         loadOpenCollaborations,
         loadTargetCollaborations,
         loadSampleApplications,
         runDiscoverCreators,
         loadConversations,
+        loadAffiliateOrders,
     ]);
+
+    const handleMarkConversationRead = useCallback(
+        async (conversationId: string, silent = false) => {
+            setMarkingRead(true);
+            try {
+                const res = await fetch(
+                    `/affiliates/tiktok-platform/conversations/${encodeURIComponent(conversationId)}/read`,
+                    {
+                        method: "POST",
+                        headers: {
+                            Accept: "application/json",
+                            ...csrfHeaders(),
+                        },
+                    },
+                );
+                const data = await res.json();
+                if (res.ok && data.ok) {
+                    setConversations((prev) =>
+                        prev.map((c) =>
+                            c.conversation_id === conversationId
+                                ? { ...c, unread_count: 0 }
+                                : c,
+                        ),
+                    );
+                    if (!silent) {
+                        flash("success", "Percakapan ditandai sudah dibaca.");
+                    }
+                } else if (!silent) {
+                    flash(
+                        "error",
+                        data.message ?? "Gagal menandai pesan sudah dibaca.",
+                    );
+                }
+            } catch {
+                if (!silent) {
+                    flash("error", "Koneksi terputus saat menandai dibaca.");
+                }
+            } finally {
+                setMarkingRead(false);
+            }
+        },
+        [flash],
+    );
+
+    const conversationsRef = useRef<ConversationItem[]>([]);
+    useEffect(() => {
+        conversationsRef.current = conversations;
+    }, [conversations]);
 
     useEffect(() => {
         if (activeTab === "inbox" && selectedConvId) {
             void loadMessages(selectedConvId);
+            const selected = conversationsRef.current.find(
+                (c) => c.conversation_id === selectedConvId,
+            );
+            if (selected && selected.unread_count > 0) {
+                void handleMarkConversationRead(selectedConvId, true);
+            }
         } else if (!selectedConvId) {
             setMessages([]);
         }
-    }, [activeTab, selectedConvId, loadMessages]);
+    }, [activeTab, selectedConvId, loadMessages, handleMarkConversationRead]);
 
     // Handlers
     const handleSaveOpenCollab = async (e: React.FormEvent) => {
@@ -772,7 +1093,11 @@ export function TikTokAffiliatePlatformHub({
                 setTargetSelectedCreators([]);
                 setTargetManualCreators("");
                 setTargetFormOpen(false);
-                void loadTargetCollaborations();
+                void loadTargetCollaborations(
+                    targetStatus,
+                    targetKeyword,
+                    targetFreeSampleOnly,
+                );
             } else {
                 flash(
                     "error",
@@ -962,16 +1287,554 @@ export function TikTokAffiliatePlatformHub({
         }
     };
 
+    const handleOpenSampleRule = async (item: OpenCollabItem) => {
+        setOpenCreatorsTarget(null);
+        setSampleRuleTarget({
+            product_id: item.product_id,
+            title: item.title,
+        });
+        setSampleRuleData(null);
+        setSampleRuleError(null);
+        setSampleRuleLoading(true);
+        try {
+            const res = await fetch(
+                `/affiliates/tiktok-platform/open-collaborations/sample-rules?product_ids=${encodeURIComponent(item.product_id)}`,
+                { headers: { Accept: "application/json" } },
+            );
+            const data = await res.json();
+            if (res.ok && data.ok) {
+                const map = (data.rules ?? {}) as Record<
+                    string,
+                    OpenSampleRule
+                >;
+                setSampleRuleData(map[item.product_id] ?? null);
+            } else {
+                setSampleRuleError(
+                    data.message ?? "Gagal memuat aturan sampel produk.",
+                );
+            }
+        } catch {
+            setSampleRuleError(
+                "Koneksi terputus saat memuat aturan sampel produk.",
+            );
+        } finally {
+            setSampleRuleLoading(false);
+        }
+    };
+
+    const handleSaveOpenSampleRule = async (payload: {
+        product_id: string;
+        sample_quota: number;
+        is_sample_time_unlimited: boolean;
+        min_follower_count: number;
+        min_avg_video_views: number;
+        predicted_fulfillment_rank: string;
+        refundable_enabled: boolean;
+        refundable_min_sales: number;
+    }) => {
+        setSampleRuleSaving(true);
+        try {
+            const res = await fetch(
+                "/affiliates/tiktok-platform/open-collaborations/sample-rules",
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Accept: "application/json",
+                        ...csrfHeaders(),
+                    },
+                    body: JSON.stringify(payload),
+                },
+            );
+            const data = await res.json();
+            if (res.ok && data.ok) {
+                flash(
+                    "success",
+                    data.message ?? "Aturan sampel Open Collaboration disimpan.",
+                );
+                setSampleRuleTarget(null);
+            } else {
+                flash(
+                    "error",
+                    data.message ?? "Gagal menyimpan aturan sampel produk.",
+                );
+            }
+        } catch {
+            flash("error", "Koneksi terputus saat menyimpan aturan sampel.");
+        } finally {
+            setSampleRuleSaving(false);
+        }
+    };
+
+    const handleOpenCreators = async (item: OpenCollabItem) => {
+        setSampleRuleTarget(null);
+        setOpenCreatorsTarget({
+            open_collaboration_id: item.open_collaboration_id,
+            product_id: item.product_id,
+            title: item.title,
+        });
+        setOpenCreatorsList([]);
+        setOpenCreatorsTotal(0);
+        setOpenCreatorsError(null);
+        setOpenCreatorsLoading(true);
+        try {
+            const res = await fetch(
+                `/affiliates/tiktok-platform/open-collaborations/creators?product_id=${encodeURIComponent(item.product_id)}`,
+                { headers: { Accept: "application/json" } },
+            );
+            const data = await res.json();
+            if (res.ok && data.ok) {
+                setOpenCreatorsList(
+                    Array.isArray(data.creators) ? data.creators : [],
+                );
+                setOpenCreatorsTotal(Number(data.total_count ?? 0));
+            } else {
+                setOpenCreatorsError(
+                    data.message ??
+                        "Gagal memuat kreator untuk produk Open Collab ini.",
+                );
+            }
+        } catch {
+            setOpenCreatorsError(
+                "Koneksi terputus saat memuat daftar kreator Open Collab.",
+            );
+        } finally {
+            setOpenCreatorsLoading(false);
+        }
+    };
+
+    const handleRemoveOpenCreator = async (
+        openCollaborationId: string,
+        creatorOpenId: string,
+        productId: string,
+    ) => {
+        setRemovingOpenCreatorId(creatorOpenId);
+        try {
+            const res = await fetch(
+                `/affiliates/tiktok-platform/open-collaborations/${encodeURIComponent(openCollaborationId)}/remove-creator`,
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Accept: "application/json",
+                        ...csrfHeaders(),
+                    },
+                    body: JSON.stringify({
+                        creator_open_id: creatorOpenId,
+                        product_id: productId,
+                    }),
+                },
+            );
+            const data = await res.json();
+            if (res.ok && data.ok) {
+                flash(
+                    "success",
+                    data.message ?? "Kreator berhasil dicabut dari produk.",
+                );
+                setOpenCreatorsList((prev) =>
+                    prev.filter((c) => c.creator_open_id !== creatorOpenId),
+                );
+                setOpenCreatorsTotal((n) => Math.max(0, n - 1));
+                void loadOpenCollaborations(openSearch);
+            } else {
+                flash(
+                    "error",
+                    data.message ??
+                        "Gagal mencabut kreator dari Open Collaboration.",
+                );
+            }
+        } catch {
+            flash("error", "Koneksi terputus saat mencabut kreator.");
+        } finally {
+            setRemovingOpenCreatorId(null);
+        }
+    };
+
+    const handleViewTargetDetail = async (collaborationId: string) => {
+        setEditingTarget(null);
+        setTargetDetailOpen(true);
+        setTargetDetail(null);
+        setTargetDetailError(null);
+        setTargetDetailLoading(true);
+        try {
+            const res = await fetch(
+                `/affiliates/tiktok-platform/target-collaborations/${encodeURIComponent(collaborationId)}`,
+                { headers: { Accept: "application/json" } },
+            );
+            const data = await res.json();
+            if (res.ok && data.ok && data.detail) {
+                setTargetDetail(data.detail as TargetCollabDetail);
+            } else {
+                setTargetDetailError(
+                    data.message ?? "Gagal memuat detail Target Collaboration.",
+                );
+            }
+        } catch {
+            setTargetDetailError(
+                "Koneksi terputus saat memuat detail kampanye.",
+            );
+        } finally {
+            setTargetDetailLoading(false);
+        }
+    };
+
+    const handleGenerateTargetLink = async (collaborationId: string) => {
+        setGeneratingLinkId(collaborationId);
+        try {
+            const res = await fetch(
+                `/affiliates/tiktok-platform/target-collaborations/${encodeURIComponent(collaborationId)}/link`,
+                {
+                    method: "POST",
+                    headers: {
+                        Accept: "application/json",
+                        ...csrfHeaders(),
+                    },
+                },
+            );
+            const data = await res.json();
+            if (res.ok && data.ok && data.link) {
+                setTargetCreatedLink(String(data.link));
+                try {
+                    await navigator.clipboard.writeText(String(data.link));
+                    setCopiedLink(true);
+                    setTimeout(() => setCopiedLink(false), 2000);
+                } catch {
+                    // Clipboard opsional jika browser membatasi.
+                }
+                flash(
+                    "success",
+                    "Link undangan resmi Target Collaboration siap dibagikan.",
+                );
+            } else {
+                flash(
+                    "error",
+                    data.message ?? "Gagal membuat link undangan kampanye.",
+                );
+            }
+        } catch {
+            flash("error", "Koneksi terputus saat membuat link undangan.");
+        } finally {
+            setGeneratingLinkId(null);
+        }
+    };
+
+    const handleUpdateTargetCollab = async (
+        collaborationId: string,
+        payload: {
+            name: string;
+            end_date?: string;
+            message: string;
+            has_free_sample: boolean;
+            is_sample_approval_exempt: boolean;
+            creators?: string[];
+        },
+    ) => {
+        setTargetUpdating(true);
+        try {
+            const res = await fetch(
+                `/affiliates/tiktok-platform/target-collaborations/${encodeURIComponent(collaborationId)}`,
+                {
+                    method: "PUT",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Accept: "application/json",
+                        ...csrfHeaders(),
+                    },
+                    body: JSON.stringify(payload),
+                },
+            );
+            const data = await res.json();
+            if (res.ok && data.ok) {
+                flash(
+                    "success",
+                    data.message ?? "Kampanye Target Collaboration diperbarui.",
+                );
+                setEditingTarget(null);
+                void loadTargetCollaborations(
+                    targetStatus,
+                    targetKeyword,
+                    targetFreeSampleOnly,
+                );
+            } else {
+                flash(
+                    "error",
+                    data.message ?? "Gagal memperbarui kampanye Target Collab.",
+                );
+            }
+        } catch {
+            flash("error", "Koneksi terputus saat memperbarui kampanye.");
+        } finally {
+            setTargetUpdating(false);
+        }
+    };
+
+    const handleDeleteTargetCollab = async (collaborationId: string) => {
+        setDeletingTargetId(collaborationId);
+        try {
+            const res = await fetch(
+                `/affiliates/tiktok-platform/target-collaborations/${encodeURIComponent(collaborationId)}`,
+                {
+                    method: "DELETE",
+                    headers: {
+                        Accept: "application/json",
+                        ...csrfHeaders(),
+                    },
+                },
+            );
+            const data = await res.json();
+            if (res.ok && data.ok) {
+                flash(
+                    "success",
+                    data.message ?? "Kampanye Target Collaboration dihapus.",
+                );
+                setConfirmDeleteTargetId(null);
+                if (targetDetail?.id === collaborationId) {
+                    setTargetDetailOpen(false);
+                    setTargetDetail(null);
+                }
+                void loadTargetCollaborations(
+                    targetStatus,
+                    targetKeyword,
+                    targetFreeSampleOnly,
+                );
+            } else {
+                flash(
+                    "error",
+                    data.message ?? "Gagal menghapus kampanye Target Collab.",
+                );
+            }
+        } catch {
+            flash("error", "Koneksi terputus saat menghapus kampanye.");
+        } finally {
+            setDeletingTargetId(null);
+        }
+    };
+
+    const handleCheckFulfillments = async (app: SampleApplicationItem) => {
+        setFulfillmentTarget({
+            application_id: app.application_id,
+            creator_username: app.creator_username,
+            product_title: app.product_title,
+        });
+        setFulfillmentItems([]);
+        setFulfillmentMessage(null);
+        setFulfillmentError(null);
+        setFulfillmentLoading(true);
+        try {
+            const res = await fetch(
+                `/affiliates/tiktok-platform/sample-applications/${encodeURIComponent(app.application_id)}/fulfillments`,
+                { headers: { Accept: "application/json" } },
+            );
+            const data = await res.json();
+            if (res.ok && data.ok) {
+                setFulfillmentItems(
+                    Array.isArray(data.fulfillments) ? data.fulfillments : [],
+                );
+                setFulfillmentMessage(data.message ?? null);
+            } else {
+                setFulfillmentError(
+                    data.message ?? "Gagal memeriksa pemenuhan konten sampel.",
+                );
+            }
+        } catch {
+            setFulfillmentError(
+                "Koneksi terputus saat memeriksa pemenuhan konten sampel.",
+            );
+        } finally {
+            setFulfillmentLoading(false);
+        }
+    };
+
+    const handleViewCreatorPerformance = async (
+        creator: DiscoveredCreatorItem,
+    ) => {
+        const cid = creator.creator_user_id || creator.creator_open_id;
+        if (!cid) return;
+        setPerfOpen(true);
+        setPerfProfile(null);
+        setPerfError(null);
+        setPerfLoading(true);
+        try {
+            const res = await fetch(
+                `/affiliates/tiktok-platform/creators/${encodeURIComponent(cid)}/performance`,
+                { headers: { Accept: "application/json" } },
+            );
+            const data = await res.json();
+            if (res.ok && data.ok && data.creator) {
+                setPerfProfile(data.creator as CreatorPerformanceProfile);
+            } else {
+                setPerfError(
+                    data.message ?? "Gagal memuat detail performa kreator.",
+                );
+            }
+        } catch {
+            setPerfError(
+                "Koneksi terputus saat memuat detail performa kreator.",
+            );
+        } finally {
+            setPerfLoading(false);
+        }
+    };
+
+    const handleSendRichCard = async (
+        cardType: "PRODUCT_CARD" | "TARGET_COLLABORATION_CARD",
+    ) => {
+        if (!selectedConvId) return;
+        const pid =
+            cardType === "PRODUCT_CARD" ? inboxSelectedProductId.trim() : "";
+        const tid =
+            cardType === "TARGET_COLLABORATION_CARD"
+                ? inboxSelectedTargetId.trim()
+                : "";
+        if (cardType === "PRODUCT_CARD" && !pid) {
+            flash("error", "Pilih produk JUNSO terlebih dahulu.");
+            return;
+        }
+        if (cardType === "TARGET_COLLABORATION_CARD" && !tid) {
+            flash(
+                "error",
+                "Pilih kampanye Target Collaboration terlebih dahulu.",
+            );
+            return;
+        }
+        setSendingMsg(true);
+        try {
+            const res = await fetch(
+                `/affiliates/tiktok-platform/conversations/${encodeURIComponent(selectedConvId)}/messages`,
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Accept: "application/json",
+                        ...csrfHeaders(),
+                    },
+                    body: JSON.stringify(
+                        cardType === "PRODUCT_CARD"
+                            ? { type: "PRODUCT_CARD", product_id: pid }
+                            : {
+                                  type: "TARGET_COLLABORATION_CARD",
+                                  target_collaboration_id: tid,
+                              },
+                    ),
+                },
+            );
+            const data = await res.json();
+            if (res.ok && data.ok) {
+                flash(
+                    "success",
+                    cardType === "PRODUCT_CARD"
+                        ? "Kartu Produk JUNSO berhasil dikirim ke kreator."
+                        : "Kartu Target Collaboration berhasil dikirim ke kreator.",
+                );
+                setInboxCardMode(null);
+                void loadMessages(selectedConvId);
+            } else {
+                flash("error", data.message ?? "Gagal mengirim kartu pesan.");
+            }
+        } catch {
+            flash("error", "Koneksi terputus saat mengirim kartu pesan.");
+        } finally {
+            setSendingMsg(false);
+        }
+    };
+
+    const handleDraftAiReply = async (goal: "reply" | "outreach") => {
+        if (!activeConversation) return;
+        setDraftingAiReply(true);
+        try {
+            const lastCreatorMsg = [...messages]
+                .reverse()
+                .find((m) => m.sender_role === "CREATOR");
+            const res = await fetch(
+                "/affiliates/tiktok-platform/inbox/ai-reply",
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Accept: "application/json",
+                        ...csrfHeaders(),
+                    },
+                    body: JSON.stringify({
+                        creator_name:
+                            activeConversation.creator_nickname ||
+                            activeConversation.creator_username,
+                        last_message: lastCreatorMsg?.content ?? "",
+                        goal,
+                    }),
+                },
+            );
+            const data = await res.json();
+            if (res.ok && data.ok && data.reply) {
+                setComposerText(String(data.reply));
+            } else {
+                flash("error", "Gagal menyiapkan draf balasan AI.");
+            }
+        } catch {
+            flash("error", "Koneksi terputus saat meminta Bantu Tulis AI.");
+        } finally {
+            setDraftingAiReply(false);
+        }
+    };
+
+    const handleSyncAffiliateOrders = async () => {
+        setOrdersSyncing(true);
+        try {
+            const res = await fetch(
+                "/affiliates/tiktok-platform/orders/sync",
+                {
+                    method: "POST",
+                    headers: {
+                        Accept: "application/json",
+                        ...csrfHeaders(),
+                    },
+                },
+            );
+            const data = await res.json();
+            if (res.ok && data.ok) {
+                flash(
+                    "success",
+                    data.message ??
+                        "Sinkronisasi pesanan affiliate TikTok selesai.",
+                );
+                void loadAffiliateOrders(orderStatus, orderSearch);
+            } else {
+                flash(
+                    "error",
+                    data.message ??
+                        "Gagal menyinkronkan pesanan affiliate TikTok.",
+                );
+            }
+        } catch {
+            flash(
+                "error",
+                "Koneksi terputus saat menyinkronkan pesanan affiliate.",
+            );
+        } finally {
+            setOrdersSyncing(false);
+        }
+    };
+
     const handleRefreshActive = () => {
         if (activeTab === "open") void loadOpenCollaborations(openSearch);
-        else if (activeTab === "target") void loadTargetCollaborations();
+        else if (activeTab === "target")
+            void loadTargetCollaborations(
+                targetStatus,
+                targetKeyword,
+                targetFreeSampleOnly,
+            );
         else if (activeTab === "samples")
             void loadSampleApplications(sampleStatus);
         else if (activeTab === "discover")
-            void runDiscoverCreators(discoverKeyword, discoverMinFollowers);
+            void runDiscoverCreators(discoverKeyword, discoverMinFollowers, {
+                gender: discoverGender,
+                age: discoverAge,
+                sortBy: discoverSortBy,
+            });
         else if (activeTab === "inbox") {
             void loadConversations(inboxFilter);
             if (selectedConvId) void loadMessages(selectedConvId);
+        } else if (activeTab === "orders") {
+            void loadAffiliateOrders(orderStatus, orderSearch);
         }
     };
 
@@ -993,82 +1856,19 @@ export function TikTokAffiliatePlatformHub({
             className={
                 embedded
                     ? "border-t border-border-subtle bg-surface"
-                    : "overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs"
+                    : "overflow-hidden rounded-[10px] border border-border-subtle bg-surface"
             }
         >
             {/* Header Executive (hanya saat standalone di /affiliates) */}
             {!embedded && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">
-                <div className="flex min-w-0 items-center gap-3">
-                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-navy text-white shadow-xs">
-                        <Handshake className="h-5 w-5" />
-                    </span>
-                    <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <h2 className="text-[15px] font-semibold tracking-tight text-text-primary">
-                                Pusat Kendali Platform TikTok Affiliate
-                            </h2>
-                            <span
-                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                                    tiktokConnected
-                                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                        : "border-amber-200 bg-amber-50 text-amber-800"
-                                }`}
-                            >
-                                <span
-                                    className={`h-1.5 w-1.5 rounded-full ${
-                                        tiktokConnected
-                                            ? "bg-emerald-500"
-                                            : "bg-amber-500"
-                                    }`}
-                                />
-                                {tiktokConnected
-                                    ? `${shopName ?? "JUNSO STORE"} · Live API`
-                                    : "Belum Terhubung"}
-                            </span>
-                        </div>
-                        <p className="mt-0.5 text-xs text-text-muted">
-                            Atur komisi Open Collab, buat undangan Target
-                            Collab, tinjau sampel gratis, cari kreator, dan
-                            balas Inbox DM langsung ke TikTok Shop Seller
-                            Center.
-                        </p>
-                    </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-4 sm:px-6">
+                <div className="min-w-0">
+                    <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-text-primary">
+                        Pusat Kendali Platform TikTok Affiliate
+                    </h2>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                    {scopes && (
-                        <div className="hidden items-center gap-1.5 xl:flex">
-                            {[
-                                {
-                                    label: "Kolaborasi",
-                                    ok:
-                                        scopes.collaboration_read &&
-                                        scopes.collaboration_write,
-                                },
-                                {
-                                    label: "Creator Marketplace",
-                                    ok: scopes.creator_marketplace,
-                                },
-                                {
-                                    label: "Inbox Chat",
-                                    ok: scopes.messages_write,
-                                },
-                            ].map((s) => (
-                                <span
-                                    key={s.label}
-                                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium ${
-                                        s.ok
-                                            ? "bg-emerald-50 text-emerald-700"
-                                            : "bg-slate-100 text-slate-500"
-                                    }`}
-                                >
-                                    <CheckCircle2 className="h-3 w-3" />
-                                    {s.label}
-                                </span>
-                            ))}
-                        </div>
-                    )}
                     <button
                         type="button"
                         onClick={handleRefreshActive}
@@ -1144,13 +1944,13 @@ export function TikTokAffiliatePlatformHub({
                 <div className="p-8 text-center">
                     <AlertTriangle className="mx-auto h-8 w-8 text-amber-500" />
                     <p className="mt-2 text-sm font-semibold text-text-primary">
-                        Akun TikTok Shop belum terhubung ke Live API
+                        Akun TikTok Shop belum aktif
                     </p>
                     <p className="mt-1 text-xs text-text-muted">
-                        Sambungkan akun TikTok Shop terlebih dahulu di menu Toko
-                        Online untuk mengaktifkan seluruh fitur Open Collab,
-                        Target Collab, Sampel, Pencarian Kreator, dan Inbox
-                        Chat.
+                        Atur akun TikTok Shop terlebih dahulu di menu Toko
+                        Online untuk menggunakan fitur Open Collab, Target
+                        Collab, Sampel, Pencarian Kreator, Inbox Chat, dan
+                        Pesanan Affiliate.
                     </p>
                 </div>
             ) : (
@@ -1385,11 +2185,9 @@ export function TikTokAffiliatePlatformHub({
                                                         Harga
                                                     </th>
                                                 )}
-                                                {canManage && (
-                                                    <th className="px-4 py-2.5 text-right">
-                                                        Aksi
-                                                    </th>
-                                                )}
+                                                <th className="px-4 py-2.5 text-right">
+                                                    Aksi
+                                                </th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-border-subtle">
@@ -1468,74 +2266,148 @@ export function TikTokAffiliatePlatformHub({
                                                                 : "-"}
                                                         </td>
                                                     )}
-                                                    {canManage && (
-                                                        <td className="px-4 py-3 text-right">
-                                                            <div className="inline-flex items-center gap-1.5">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => {
-                                                                        const hasInSelect =
-                                                                            productList.some(
-                                                                                (
-                                                                                    p,
-                                                                                ) =>
-                                                                                    p.product_id ===
+                                                    <td className="px-4 py-3 text-right">
+                                                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    void handleOpenSampleRule(
+                                                                        item,
+                                                                    )
+                                                                }
+                                                                className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2 py-1 text-[11px] font-medium text-text-primary hover:bg-surface-muted"
+                                                            >
+                                                                <SlidersHorizontal className="h-3 w-3" />
+                                                                Aturan Sampel
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    void handleOpenCreators(
+                                                                        item,
+                                                                    )
+                                                                }
+                                                                className="inline-flex items-center gap-1 rounded-lg border border-border-subtle px-2 py-1 text-[11px] font-medium text-text-primary hover:bg-surface-muted"
+                                                            >
+                                                                <Users className="h-3 w-3" />
+                                                                Kreator (
+                                                                {
+                                                                    item.creator_count
+                                                                }
+                                                                )
+                                                            </button>
+                                                            {canManage && (
+                                                                <>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            const hasInSelect =
+                                                                                productList.some(
+                                                                                    (
+                                                                                        p,
+                                                                                    ) =>
+                                                                                        p.product_id ===
+                                                                                        item.product_id,
+                                                                                );
+                                                                            if (
+                                                                                hasInSelect
+                                                                            ) {
+                                                                                setOpenProductId(
                                                                                     item.product_id,
+                                                                                );
+                                                                            } else {
+                                                                                setOpenProductId(
+                                                                                    "__manual__",
+                                                                                );
+                                                                                setOpenManualProductId(
+                                                                                    item.product_id,
+                                                                                );
+                                                                            }
+                                                                            setOpenCommission(
+                                                                                String(
+                                                                                    item.commission_percent,
+                                                                                ),
                                                                             );
-                                                                        if (
-                                                                            hasInSelect
-                                                                        ) {
-                                                                            setOpenProductId(
-                                                                                item.product_id,
+                                                                            setOpenRequireApproval(
+                                                                                item.require_approval,
                                                                             );
-                                                                        } else {
-                                                                            setOpenProductId(
-                                                                                "__manual__",
+                                                                            setOpenFormOpen(
+                                                                                true,
                                                                             );
-                                                                            setOpenManualProductId(
-                                                                                item.product_id,
-                                                                            );
+                                                                        }}
+                                                                        className="rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-medium text-navy hover:bg-indigo-50"
+                                                                    >
+                                                                        Ubah
+                                                                        Komisi
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={
+                                                                            openDeletingId ===
+                                                                            item.product_id
                                                                         }
-                                                                        setOpenCommission(
-                                                                            String(
-                                                                                item.commission_percent,
-                                                                            ),
-                                                                        );
-                                                                        setOpenRequireApproval(
-                                                                            item.require_approval,
-                                                                        );
-                                                                        setOpenFormOpen(
-                                                                            true,
-                                                                        );
-                                                                    }}
-                                                                    className="rounded-lg border border-border-subtle px-2.5 py-1 text-[11px] font-medium text-navy hover:bg-indigo-50"
-                                                                >
-                                                                    Ubah Komisi
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    disabled={
-                                                                        openDeletingId ===
-                                                                        item.product_id
-                                                                    }
-                                                                    onClick={() =>
-                                                                        void handleDeleteOpenCollab(
-                                                                            item.product_id,
-                                                                        )
-                                                                    }
-                                                                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-                                                                >
-                                                                    <Trash2 className="h-3 w-3" />
-                                                                    Hapus
-                                                                </button>
-                                                            </div>
-                                                        </td>
-                                                    )}
+                                                                        onClick={() =>
+                                                                            void handleDeleteOpenCollab(
+                                                                                item.product_id,
+                                                                            )
+                                                                        }
+                                                                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                                                                    >
+                                                                        <Trash2 className="h-3 w-3" />
+                                                                        Hapus
+                                                                    </button>
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                    </td>
                                                 </tr>
                                             ))}
                                         </tbody>
                                     </table>
                                 </div>
+                            )}
+
+                            {sampleRuleTarget && (
+                                <OpenSampleRulePanel
+                                    productId={sampleRuleTarget.product_id}
+                                    productTitle={sampleRuleTarget.title}
+                                    rule={sampleRuleData}
+                                    loading={sampleRuleLoading}
+                                    saving={sampleRuleSaving}
+                                    error={sampleRuleError}
+                                    canManage={canManage}
+                                    onSave={(payload) =>
+                                        void handleSaveOpenSampleRule(payload)
+                                    }
+                                    onClose={() => setSampleRuleTarget(null)}
+                                />
+                            )}
+
+                            {openCreatorsTarget && (
+                                <OpenCreatorsPanel
+                                    openCollaborationId={
+                                        openCreatorsTarget.open_collaboration_id
+                                    }
+                                    productId={openCreatorsTarget.product_id}
+                                    productTitle={openCreatorsTarget.title}
+                                    creators={openCreatorsList}
+                                    totalCount={openCreatorsTotal}
+                                    loading={openCreatorsLoading}
+                                    error={openCreatorsError}
+                                    removingCreatorId={removingOpenCreatorId}
+                                    canManage={canManage}
+                                    onChatCreator={(id) =>
+                                        void handleOpenChatWithCreator(id)
+                                    }
+                                    onRemoveCreator={(oid, cid, pid) =>
+                                        void handleRemoveOpenCreator(
+                                            oid,
+                                            cid,
+                                            pid,
+                                        )
+                                    }
+                                    onClose={() => setOpenCreatorsTarget(null)}
+                                />
                             )}
                         </div>
                     )}
@@ -1544,25 +2416,88 @@ export function TikTokAffiliatePlatformHub({
                     {activeTab === "target" && (
                         <div className="space-y-4">
                             <div className="flex flex-wrap items-center justify-between gap-2.5">
-                                <p className="text-xs text-text-muted">
-                                    Undang kreator terpilih dengan komisi
-                                    eksklusif dan opsi sampel gratis langsung
-                                    dari CRM JUNSO.
-                                </p>
-                                {canManage && (
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setTargetFormOpen((v) => !v)
-                                        }
-                                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-3.5 text-xs font-semibold text-white hover:bg-navy-hover"
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    {TARGET_STATUS_FILTERS.map((f) => (
+                                        <button
+                                            key={f.key}
+                                            type="button"
+                                            onClick={() =>
+                                                setTargetStatus(f.key)
+                                            }
+                                            className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                                                targetStatus === f.key
+                                                    ? "border-navy bg-navy text-white"
+                                                    : "border-border-subtle bg-surface text-text-secondary hover:bg-surface-muted hover:text-text-primary"
+                                            }`}
+                                        >
+                                            {f.label}
+                                        </button>
+                                    ))}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <form
+                                        onSubmit={(e) => {
+                                            e.preventDefault();
+                                            void loadTargetCollaborations(
+                                                targetStatus,
+                                                targetKeyword,
+                                                targetFreeSampleOnly,
+                                            );
+                                        }}
+                                        className="flex items-center gap-1.5"
                                     >
-                                        <Plus className="h-3.5 w-3.5" />
-                                        {targetFormOpen
-                                            ? "Tutup Form"
-                                            : "Buat Kampanye Target"}
-                                    </button>
-                                )}
+                                        <div className="relative">
+                                            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
+                                            <input
+                                                type="text"
+                                                value={targetKeyword}
+                                                onChange={(e) =>
+                                                    setTargetKeyword(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="Cari nama kampanye..."
+                                                className="h-8 w-44 rounded-lg border border-border-subtle bg-surface pr-2.5 pl-8 text-xs outline-none focus:border-navy"
+                                            />
+                                        </div>
+                                        <button
+                                            type="submit"
+                                            className="h-8 rounded-lg border border-border-subtle px-2.5 text-xs font-medium text-text-primary hover:bg-surface-muted"
+                                        >
+                                            Cari
+                                        </button>
+                                    </form>
+
+                                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs text-text-secondary">
+                                        <input
+                                            type="checkbox"
+                                            checked={targetFreeSampleOnly}
+                                            onChange={(e) =>
+                                                setTargetFreeSampleOnly(
+                                                    e.target.checked,
+                                                )
+                                            }
+                                            className="h-3.5 w-3.5 rounded border-border-subtle text-navy"
+                                        />
+                                        Sampel Gratis
+                                    </label>
+
+                                    {canManage && (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setTargetFormOpen((v) => !v)
+                                            }
+                                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-navy px-3 text-xs font-semibold text-white hover:bg-navy-hover"
+                                        >
+                                            <Plus className="h-3.5 w-3.5" />
+                                            {targetFormOpen
+                                                ? "Tutup Form"
+                                                : "Buat Kampanye Target"}
+                                        </button>
+                                    )}
+                                </div>
                             </div>
 
                             {targetCreatedLink && (
@@ -1931,6 +2866,42 @@ export function TikTokAffiliatePlatformHub({
                                 </form>
                             )}
 
+                            {targetDetailOpen && (
+                                <TargetDetailPanel
+                                    detail={targetDetail}
+                                    loading={targetDetailLoading}
+                                    error={targetDetailError}
+                                    generatingLink={
+                                        generatingLinkId !== null &&
+                                        generatingLinkId === targetDetail?.id
+                                    }
+                                    onGenerateLink={(id) =>
+                                        void handleGenerateTargetLink(id)
+                                    }
+                                    onChatCreator={(id) =>
+                                        void handleOpenChatWithCreator(id)
+                                    }
+                                    onClose={() => {
+                                        setTargetDetailOpen(false);
+                                        setTargetDetail(null);
+                                    }}
+                                />
+                            )}
+
+                            {canManage && editingTarget && (
+                                <TargetEditPanel
+                                    campaign={editingTarget}
+                                    saving={targetUpdating}
+                                    onSave={(id, payload) =>
+                                        void handleUpdateTargetCollab(
+                                            id,
+                                            payload,
+                                        )
+                                    }
+                                    onClose={() => setEditingTarget(null)}
+                                />
+                            )}
+
                             {targetError && (
                                 <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
                                     {targetError}
@@ -1955,65 +2926,172 @@ export function TikTokAffiliatePlatformHub({
                                     {targetItems.map((camp) => (
                                         <div
                                             key={camp.id}
-                                            className="rounded-xl border border-border-subtle bg-surface p-4"
+                                            className="flex flex-col justify-between gap-3 rounded-xl border border-border-subtle bg-surface p-4"
                                         >
-                                            <div className="flex items-start justify-between gap-2">
-                                                <div className="min-w-0">
-                                                    <h3 className="truncate text-sm font-semibold text-text-primary">
-                                                        {camp.name}
-                                                    </h3>
-                                                    <p className="mt-0.5 text-[11px] text-text-muted">
-                                                        ID {camp.id} ·{" "}
-                                                        {camp.product_count}{" "}
-                                                        produk ·{" "}
-                                                        {camp.creator_count}{" "}
-                                                        kreator
+                                            <div>
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <h3 className="truncate text-sm font-semibold text-text-primary">
+                                                            {camp.name}
+                                                        </h3>
+                                                        <p className="mt-0.5 text-[11px] text-text-muted tabular-nums">
+                                                            ID {camp.id} ·{" "}
+                                                            {camp.product_count}{" "}
+                                                            produk ·{" "}
+                                                            {camp.creator_count}{" "}
+                                                            kreator diundang
+                                                            {camp.has_free_sample
+                                                                ? " · Sampel Gratis"
+                                                                : ""}
+                                                        </p>
+                                                    </div>
+                                                    <span className="shrink-0 rounded-md border border-border-subtle bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-navy">
+                                                        {camp.status}
+                                                    </span>
+                                                </div>
+                                                {(camp.start_time ||
+                                                    camp.end_time) && (
+                                                    <p className="mt-2 text-[11px] text-text-muted">
+                                                        Periode:{" "}
+                                                        {camp.start_time
+                                                            ? formatDateTime(
+                                                                  camp.start_time,
+                                                              )
+                                                            : "-"}{" "}
+                                                        s/d{" "}
+                                                        {camp.end_time
+                                                            ? formatDateTime(
+                                                                  camp.end_time,
+                                                              )
+                                                            : "-"}
                                                     </p>
-                                                </div>
-                                                <span className="shrink-0 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[10px] font-semibold text-navy">
-                                                    {camp.status}
-                                                </span>
-                                            </div>
-                                            {(camp.start_time ||
-                                                camp.end_time) && (
-                                                <p className="mt-2 text-[11px] text-text-muted">
-                                                    Periode:{" "}
-                                                    {camp.start_time
-                                                        ? formatDateTime(
-                                                              camp.start_time,
-                                                          )
-                                                        : "-"}{" "}
-                                                    s/d{" "}
-                                                    {camp.end_time
-                                                        ? formatDateTime(
-                                                              camp.end_time,
-                                                          )
-                                                        : "-"}
-                                                </p>
-                                            )}
-                                            {camp.products.length > 0 && (
-                                                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                                                    {camp.products
-                                                        .slice(0, 4)
-                                                        .map((p) => (
-                                                            <span
-                                                                key={
-                                                                    p.product_id
-                                                                }
-                                                                className="rounded-md bg-surface-muted px-2 py-0.5 text-[11px] text-text-primary"
-                                                            >
-                                                                {p.title} (
-                                                                <strong className="text-navy">
-                                                                    {
-                                                                        p.commission_percent
+                                                )}
+                                                {camp.products.length > 0 && (
+                                                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                                                        {camp.products
+                                                            .slice(0, 4)
+                                                            .map((p) => (
+                                                                <span
+                                                                    key={
+                                                                        p.product_id
                                                                     }
-                                                                    %
-                                                                </strong>
-                                                                )
-                                                            </span>
-                                                        ))}
+                                                                    className="rounded-md bg-surface-muted px-2 py-0.5 text-[11px] text-text-primary"
+                                                                >
+                                                                    {p.title} (
+                                                                    <strong className="text-navy">
+                                                                        {
+                                                                            p.commission_percent
+                                                                        }
+                                                                        %
+                                                                    </strong>
+                                                                    )
+                                                                </span>
+                                                            ))}
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-border-subtle pt-3">
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            void handleViewTargetDetail(
+                                                                camp.id,
+                                                            )
+                                                        }
+                                                        className="inline-flex h-7 items-center gap-1 rounded-md border border-border-subtle px-2.5 text-[11px] font-medium text-text-primary hover:bg-surface-muted"
+                                                    >
+                                                        <Users className="h-3 w-3" />
+                                                        Detail dan Kreator
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        disabled={
+                                                            generatingLinkId ===
+                                                            camp.id
+                                                        }
+                                                        onClick={() =>
+                                                            void handleGenerateTargetLink(
+                                                                camp.id,
+                                                            )
+                                                        }
+                                                        className="inline-flex h-7 items-center gap-1 rounded-md border border-border-subtle px-2.5 text-[11px] font-medium text-navy hover:bg-surface-muted disabled:opacity-50"
+                                                    >
+                                                        {generatingLinkId ===
+                                                        camp.id ? (
+                                                            <Loader2 className="h-3 w-3 animate-spin" />
+                                                        ) : (
+                                                            <Link2 className="h-3 w-3" />
+                                                        )}
+                                                        Link Undangan
+                                                    </button>
                                                 </div>
-                                            )}
+
+                                                {canManage && (
+                                                    <div className="flex items-center gap-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setTargetDetailOpen(
+                                                                    false,
+                                                                );
+                                                                setEditingTarget(
+                                                                    camp,
+                                                                );
+                                                            }}
+                                                            className="inline-flex h-7 items-center gap-1 rounded-md border border-border-subtle px-2 text-[11px] font-medium text-text-primary hover:bg-surface-muted"
+                                                        >
+                                                            <Pencil className="h-3 w-3" />
+                                                            Edit
+                                                        </button>
+                                                        {confirmDeleteTargetId ===
+                                                        camp.id ? (
+                                                            <>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={
+                                                                        deletingTargetId ===
+                                                                        camp.id
+                                                                    }
+                                                                    onClick={() =>
+                                                                        void handleDeleteTargetCollab(
+                                                                            camp.id,
+                                                                        )
+                                                                    }
+                                                                    className="inline-flex h-7 items-center rounded-md bg-rose-600 px-2 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                                                                >
+                                                                    Ya, Hapus
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setConfirmDeleteTargetId(
+                                                                            null,
+                                                                        )
+                                                                    }
+                                                                    className="inline-flex h-7 items-center rounded-md border border-border-subtle px-1.5 text-[11px] text-text-muted"
+                                                                >
+                                                                    Batal
+                                                                </button>
+                                                            </>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    setConfirmDeleteTargetId(
+                                                                        camp.id,
+                                                                    )
+                                                                }
+                                                                className="inline-flex h-7 items-center gap-1 rounded-md border border-rose-200 px-2 text-[11px] font-medium text-rose-700 hover:bg-rose-50"
+                                                            >
+                                                                <Trash2 className="h-3 w-3" />
+                                                                Hapus
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
                                         </div>
                                     ))}
                                 </div>
@@ -2040,6 +3118,25 @@ export function TikTokAffiliatePlatformHub({
                                     </button>
                                 ))}
                             </div>
+
+                            {fulfillmentTarget && (
+                                <SampleFulfillmentsPanel
+                                    applicationId={
+                                        fulfillmentTarget.application_id
+                                    }
+                                    creatorUsername={
+                                        fulfillmentTarget.creator_username
+                                    }
+                                    productTitle={
+                                        fulfillmentTarget.product_title
+                                    }
+                                    items={fulfillmentItems}
+                                    loading={fulfillmentLoading}
+                                    message={fulfillmentMessage}
+                                    error={fulfillmentError}
+                                    onClose={() => setFulfillmentTarget(null)}
+                                />
+                            )}
 
                             {sampleError && (
                                 <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
@@ -2178,8 +3275,23 @@ export function TikTokAffiliatePlatformHub({
                                                                       app.applied_at,
                                                                   )
                                                                 : `ID ${app.application_id}`}
+                                                            {app.approve_deadline
+                                                                ? ` · Batas ${formatDateTime(app.approve_deadline)}`
+                                                                : ""}
                                                         </span>
-                                                        <div className="flex items-center gap-1.5">
+                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    void handleCheckFulfillments(
+                                                                        app,
+                                                                    )
+                                                                }
+                                                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle px-2.5 text-[11px] font-medium text-text-primary hover:bg-surface-muted"
+                                                            >
+                                                                <Film className="h-3 w-3" />
+                                                                Cek Pemenuhan
+                                                            </button>
                                                             {(app.creator_open_id ||
                                                                 app.creator_username !==
                                                                     "-") && (
@@ -2253,11 +3365,16 @@ export function TikTokAffiliatePlatformHub({
                                     void runDiscoverCreators(
                                         discoverKeyword,
                                         discoverMinFollowers,
+                                        {
+                                            gender: discoverGender,
+                                            age: discoverAge,
+                                            sortBy: discoverSortBy,
+                                        },
                                     );
                                 }}
                                 className="flex flex-wrap items-center gap-2"
                             >
-                                <div className="relative min-w-[220px] flex-1">
+                                <div className="relative min-w-[200px] flex-1">
                                     <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
                                     <input
                                         type="text"
@@ -2274,7 +3391,7 @@ export function TikTokAffiliatePlatformHub({
                                     onChange={(e) =>
                                         setDiscoverMinFollowers(e.target.value)
                                     }
-                                    className="h-9 rounded-xl border border-border-subtle bg-surface px-3 text-xs outline-none focus:border-navy"
+                                    className="h-9 rounded-xl border border-border-subtle bg-surface px-2.5 text-xs outline-none focus:border-navy"
                                 >
                                     <option value="0">Semua Followers</option>
                                     <option value="1000">1.000+ Followers</option>
@@ -2289,6 +3406,63 @@ export function TikTokAffiliatePlatformHub({
                                         100.000+ Followers
                                     </option>
                                 </select>
+                                <select
+                                    value={discoverGender}
+                                    onChange={(e) =>
+                                        setDiscoverGender(
+                                            e.target.value as
+                                                | ""
+                                                | "MALE"
+                                                | "FEMALE",
+                                        )
+                                    }
+                                    className="h-9 rounded-xl border border-border-subtle bg-surface px-2.5 text-xs outline-none focus:border-navy"
+                                >
+                                    <option value="">Semua Gender</option>
+                                    <option value="MALE">Audiens Pria</option>
+                                    <option value="FEMALE">
+                                        Audiens Wanita
+                                    </option>
+                                </select>
+                                <select
+                                    value={discoverAge}
+                                    onChange={(e) =>
+                                        setDiscoverAge(e.target.value)
+                                    }
+                                    className="h-9 rounded-xl border border-border-subtle bg-surface px-2.5 text-xs outline-none focus:border-navy"
+                                >
+                                    <option value="">Semua Usia</option>
+                                    <option value="18-24">Usia 18-24</option>
+                                    <option value="25-34">Usia 25-34</option>
+                                    <option value="35-44">Usia 35-44</option>
+                                    <option value="45-54">Usia 45-54</option>
+                                </select>
+                                <select
+                                    value={discoverSortBy}
+                                    onChange={(e) =>
+                                        setDiscoverSortBy(
+                                            e.target.value as
+                                                | ""
+                                                | "FOLLOWERS"
+                                                | "VIEWS"
+                                                | "GMV",
+                                        )
+                                    }
+                                    className="h-9 rounded-xl border border-border-subtle bg-surface px-2.5 text-xs outline-none focus:border-navy"
+                                >
+                                    <option value="">Urut: Relevan</option>
+                                    <option value="FOLLOWERS">
+                                        Urut: Followers
+                                    </option>
+                                    <option value="VIEWS">
+                                        Urut: Avg Views
+                                    </option>
+                                    {canViewFinancials && (
+                                        <option value="GMV">
+                                            Urut: GMV Tertinggi
+                                        </option>
+                                    )}
+                                </select>
                                 <button
                                     type="submit"
                                     disabled={discoverLoading}
@@ -2300,6 +3474,34 @@ export function TikTokAffiliatePlatformHub({
                                     Cari di TikTok
                                 </button>
                             </form>
+
+                            {perfOpen && (
+                                <CreatorPerformancePanel
+                                    profile={perfProfile}
+                                    loading={perfLoading}
+                                    error={perfError}
+                                    canViewFinancials={canViewFinancials}
+                                    canManage={canManage}
+                                    onInviteTarget={(token) => {
+                                        setTargetSelectedCreators((prev) =>
+                                            prev.includes(token)
+                                                ? prev
+                                                : [...prev, token],
+                                        );
+                                        setTargetFormOpen(true);
+                                        setPerfOpen(false);
+                                        switchTab("target");
+                                    }}
+                                    onChatCreator={(token) => {
+                                        setPerfOpen(false);
+                                        void handleOpenChatWithCreator(token);
+                                    }}
+                                    onClose={() => {
+                                        setPerfOpen(false);
+                                        setPerfProfile(null);
+                                    }}
+                                />
+                            )}
 
                             {discoverError && (
                                 <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
@@ -2433,6 +3635,21 @@ export function TikTokAffiliatePlatformHub({
                                             </div>
 
                                             <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-border-subtle pt-3">
+                                                {(creator.creator_user_id ||
+                                                    creator.creator_open_id) && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            void handleViewCreatorPerformance(
+                                                                creator,
+                                                            )
+                                                        }
+                                                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle px-2.5 text-[11px] font-medium text-text-primary hover:bg-surface-muted"
+                                                    >
+                                                        <BarChart3 className="h-3.5 w-3.5" />
+                                                        Detail Performa
+                                                    </button>
+                                                )}
                                                 <button
                                                     type="button"
                                                     disabled={
@@ -2497,6 +3714,37 @@ export function TikTokAffiliatePlatformHub({
                                             </div>
                                         </div>
                                     ))}
+                                </div>
+                            )}
+
+                            {discoverNextPageToken && !discoverLoading && (
+                                <div className="flex justify-center pt-1">
+                                    <button
+                                        type="button"
+                                        disabled={discoverLoadingMore}
+                                        onClick={() =>
+                                            void runDiscoverCreators(
+                                                discoverKeyword,
+                                                discoverMinFollowers,
+                                                {
+                                                    gender: discoverGender,
+                                                    age: discoverAge,
+                                                    sortBy: discoverSortBy,
+                                                    pageToken:
+                                                        discoverNextPageToken,
+                                                    searchKey:
+                                                        discoverSearchKey,
+                                                    append: true,
+                                                },
+                                            )
+                                        }
+                                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-4 text-xs font-medium text-text-primary hover:bg-surface-muted disabled:opacity-50"
+                                    >
+                                        {discoverLoadingMore && (
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin text-navy" />
+                                        )}
+                                        Muat Halaman Berikutnya
+                                    </button>
                                 </div>
                             )}
                         </div>
@@ -2651,18 +3899,34 @@ export function TikTokAffiliatePlatformHub({
                                                         }
                                                     </p>
                                                 </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        void loadMessages(
-                                                            activeConversation.conversation_id,
-                                                        )
-                                                    }
-                                                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle px-2.5 text-[11px] font-medium text-text-primary hover:bg-surface-muted"
-                                                >
-                                                    <RefreshCw className="h-3 w-3" />
-                                                    Segarkan
-                                                </button>
+                                                <div className="flex items-center gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        disabled={markingRead}
+                                                        onClick={() =>
+                                                            void handleMarkConversationRead(
+                                                                activeConversation.conversation_id,
+                                                                false,
+                                                            )
+                                                        }
+                                                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle px-2.5 text-[11px] font-medium text-text-primary hover:bg-surface-muted disabled:opacity-50"
+                                                    >
+                                                        <CheckCheck className="h-3.5 w-3.5" />
+                                                        Tandai Dibaca
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            void loadMessages(
+                                                                activeConversation.conversation_id,
+                                                            )
+                                                        }
+                                                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-subtle px-2.5 text-[11px] font-medium text-text-primary hover:bg-surface-muted"
+                                                    >
+                                                        <RefreshCw className="h-3 w-3" />
+                                                        Segarkan
+                                                    </button>
+                                                </div>
                                             </div>
 
                                             <div className="flex-1 space-y-2.5 overflow-y-auto bg-surface-muted/20 p-4">
@@ -2679,6 +3943,34 @@ export function TikTokAffiliatePlatformHub({
                                                     </p>
                                                 ) : (
                                                     messages.map((m) => {
+                                                        if (
+                                                            m.sender_role ===
+                                                            "SYSTEM"
+                                                        ) {
+                                                            return (
+                                                                <div
+                                                                    key={
+                                                                        m.message_id
+                                                                    }
+                                                                    className="flex justify-center"
+                                                                >
+                                                                    <div className="max-w-[85%] rounded-lg border border-border-subtle bg-surface-muted/70 px-3 py-1.5 text-center text-[11px] text-text-muted">
+                                                                        <span>
+                                                                            {
+                                                                                m.content
+                                                                            }
+                                                                        </span>
+                                                                        {m.sent_at && (
+                                                                            <span className="ml-2 text-[10px] opacity-75">
+                                                                                {formatDateTime(
+                                                                                    m.sent_at,
+                                                                                )}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            );
+                                                        }
                                                         const isSeller =
                                                             m.sender_role ===
                                                             "SELLER";
@@ -2721,37 +4013,252 @@ export function TikTokAffiliatePlatformHub({
                                                 )}
                                             </div>
 
-                                            <form
-                                                onSubmit={handleSendMessage}
-                                                className="flex items-center gap-2 border-t border-border-subtle p-3"
-                                            >
-                                                <input
-                                                    type="text"
-                                                    value={composerText}
-                                                    onChange={(e) =>
-                                                        setComposerText(
-                                                            e.target.value,
-                                                        )
-                                                    }
-                                                    placeholder="Tulis balasan untuk kreator TikTok..."
-                                                    className="h-9 flex-1 rounded-xl border border-border-subtle bg-surface-muted/40 px-3 text-xs outline-none focus:border-navy focus:bg-surface"
-                                                />
-                                                <button
-                                                    type="submit"
-                                                    disabled={
-                                                        sendingMsg ||
-                                                        !composerText.trim()
-                                                    }
-                                                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-4 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-50"
+                                            <div className="border-t border-border-subtle bg-surface">
+                                                {/* Toolbar Kartu Produk, Kartu Target Collab, dan Bantu Tulis AI */}
+                                                <div className="flex flex-wrap items-center gap-1.5 border-b border-border-subtle/70 bg-surface-muted/30 px-3 py-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const next =
+                                                                inboxCardMode ===
+                                                                "product"
+                                                                    ? null
+                                                                    : "product";
+                                                            setInboxCardMode(
+                                                                next,
+                                                            );
+                                                            if (
+                                                                next ===
+                                                                    "product" &&
+                                                                !inboxSelectedProductId &&
+                                                                productList.length >
+                                                                    0
+                                                            ) {
+                                                                setInboxSelectedProductId(
+                                                                    productList[0]
+                                                                        .product_id,
+                                                                );
+                                                            }
+                                                        }}
+                                                        className={`inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition-colors ${
+                                                            inboxCardMode ===
+                                                            "product"
+                                                                ? "border-navy bg-navy text-white"
+                                                                : "border-border-subtle bg-surface text-text-secondary hover:text-text-primary"
+                                                        }`}
+                                                    >
+                                                        <Package className="h-3 w-3" />
+                                                        Kirim Produk
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const next =
+                                                                inboxCardMode ===
+                                                                "target"
+                                                                    ? null
+                                                                    : "target";
+                                                            setInboxCardMode(
+                                                                next,
+                                                            );
+                                                            if (
+                                                                next ===
+                                                                    "target" &&
+                                                                targetItems.length ===
+                                                                    0
+                                                            ) {
+                                                                void loadTargetCollaborations(
+                                                                    "ONGOING",
+                                                                    "",
+                                                                    false,
+                                                                );
+                                                            }
+                                                        }}
+                                                        className={`inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition-colors ${
+                                                            inboxCardMode ===
+                                                            "target"
+                                                                ? "border-navy bg-navy text-white"
+                                                                : "border-border-subtle bg-surface text-text-secondary hover:text-text-primary"
+                                                        }`}
+                                                    >
+                                                        <Target className="h-3 w-3" />
+                                                        Kirim Target Collab
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        disabled={
+                                                            draftingAiReply
+                                                        }
+                                                        onClick={() =>
+                                                            void handleDraftAiReply(
+                                                                messages.some(
+                                                                    (m) =>
+                                                                        m.sender_role ===
+                                                                        "CREATOR",
+                                                                )
+                                                                    ? "reply"
+                                                                    : "outreach",
+                                                            )
+                                                        }
+                                                        className="inline-flex h-7 items-center gap-1 rounded-md border border-border-subtle bg-surface px-2.5 text-[11px] font-medium text-navy hover:bg-surface-muted disabled:opacity-50"
+                                                    >
+                                                        {draftingAiReply ? (
+                                                            <Loader2 className="h-3 w-3 animate-spin" />
+                                                        ) : (
+                                                            <Sparkles className="h-3 w-3" />
+                                                        )}
+                                                        Bantu Tulis AI
+                                                    </button>
+                                                </div>
+
+                                                {inboxCardMode ===
+                                                    "product" && (
+                                                    <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle/70 bg-surface-muted/40 px-3 py-2">
+                                                        <select
+                                                            value={
+                                                                inboxSelectedProductId
+                                                            }
+                                                            onChange={(e) =>
+                                                                setInboxSelectedProductId(
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            className="h-8 min-w-[200px] flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs outline-none focus:border-navy"
+                                                        >
+                                                            <option value="">
+                                                                -- Pilih produk
+                                                                JUNSO --
+                                                            </option>
+                                                            {productList.map(
+                                                                (p) => (
+                                                                    <option
+                                                                        key={
+                                                                            p.product_id
+                                                                        }
+                                                                        value={
+                                                                            p.product_id
+                                                                        }
+                                                                    >
+                                                                        {
+                                                                            p.title
+                                                                        }
+                                                                        {p.sku
+                                                                            ? ` (${p.sku})`
+                                                                            : ""}
+                                                                    </option>
+                                                                ),
+                                                            )}
+                                                        </select>
+                                                        <button
+                                                            type="button"
+                                                            disabled={
+                                                                sendingMsg ||
+                                                                !inboxSelectedProductId
+                                                            }
+                                                            onClick={() =>
+                                                                void handleSendRichCard(
+                                                                    "PRODUCT_CARD",
+                                                                )
+                                                            }
+                                                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-navy px-3 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-50"
+                                                        >
+                                                            <Send className="h-3 w-3" />
+                                                            Kirim Kartu
+                                                        </button>
+                                                    </div>
+                                                )}
+
+                                                {inboxCardMode === "target" && (
+                                                    <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle/70 bg-surface-muted/40 px-3 py-2">
+                                                        <select
+                                                            value={
+                                                                inboxSelectedTargetId
+                                                            }
+                                                            onChange={(e) =>
+                                                                setInboxSelectedTargetId(
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            className="h-8 min-w-[200px] flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs outline-none focus:border-navy"
+                                                        >
+                                                            <option value="">
+                                                                -- Pilih
+                                                                kampanye Target
+                                                                Collaboration --
+                                                            </option>
+                                                            {targetItems.map(
+                                                                (c) => (
+                                                                    <option
+                                                                        key={
+                                                                            c.id
+                                                                        }
+                                                                        value={
+                                                                            c.id
+                                                                        }
+                                                                    >
+                                                                        {c.name}{" "}
+                                                                        (
+                                                                        {
+                                                                            c.status
+                                                                        }
+                                                                        )
+                                                                    </option>
+                                                                ),
+                                                            )}
+                                                        </select>
+                                                        <button
+                                                            type="button"
+                                                            disabled={
+                                                                sendingMsg ||
+                                                                !inboxSelectedTargetId
+                                                            }
+                                                            onClick={() =>
+                                                                void handleSendRichCard(
+                                                                    "TARGET_COLLABORATION_CARD",
+                                                                )
+                                                            }
+                                                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-navy px-3 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-50"
+                                                        >
+                                                            <Send className="h-3 w-3" />
+                                                            Kirim Undangan
+                                                        </button>
+                                                    </div>
+                                                )}
+
+                                                <form
+                                                    onSubmit={handleSendMessage}
+                                                    className="flex items-center gap-2 p-3"
                                                 >
-                                                    {sendingMsg ? (
-                                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                    ) : (
-                                                        <Send className="h-3.5 w-3.5" />
-                                                    )}
-                                                    Kirim
-                                                </button>
-                                            </form>
+                                                    <input
+                                                        type="text"
+                                                        value={composerText}
+                                                        onChange={(e) =>
+                                                            setComposerText(
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                        placeholder="Tulis balasan untuk kreator TikTok..."
+                                                        className="h-9 flex-1 rounded-xl border border-border-subtle bg-surface-muted/40 px-3 text-xs outline-none focus:border-navy focus:bg-surface"
+                                                    />
+                                                    <button
+                                                        type="submit"
+                                                        disabled={
+                                                            sendingMsg ||
+                                                            !composerText.trim()
+                                                        }
+                                                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-4 text-xs font-semibold text-white hover:bg-navy-hover disabled:opacity-50"
+                                                    >
+                                                        {sendingMsg ? (
+                                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                        ) : (
+                                                            <Send className="h-3.5 w-3.5" />
+                                                        )}
+                                                        Kirim
+                                                    </button>
+                                                </form>
+                                            </div>
                                         </>
                                     ) : (
                                         <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
@@ -2770,6 +4277,33 @@ export function TikTokAffiliatePlatformHub({
                                 </div>
                             </div>
                         </div>
+                    )}
+
+                    {/* ================= TAB 6: PESANAN AFFILIATE ================= */}
+                    {activeTab === "orders" && (
+                        <AffiliateOrdersTab
+                            orders={orderItems}
+                            summary={orderSummary}
+                            lastSyncedAt={ordersLastSyncedAt}
+                            statusFilter={orderStatus}
+                            searchQuery={orderSearch}
+                            loading={ordersLoading}
+                            syncing={ordersSyncing}
+                            error={ordersError}
+                            canViewFinancials={canViewFinancials}
+                            onChangeStatus={(st) => setOrderStatus(st)}
+                            onChangeSearch={(q) => setOrderSearch(q)}
+                            onSubmitSearch={() =>
+                                void loadAffiliateOrders(
+                                    orderStatus,
+                                    orderSearch,
+                                )
+                            }
+                            onSyncOrders={() => void handleSyncAffiliateOrders()}
+                            onChatCreator={(handle) =>
+                                void handleOpenChatWithCreator(handle)
+                            }
+                        />
                     )}
                 </div>
             )}

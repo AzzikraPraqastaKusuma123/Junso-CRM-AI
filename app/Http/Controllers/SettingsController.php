@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\ChannelCode;
 use App\Models\Channel;
+use App\Services\AccurateApiService;
 use App\Services\ApiConnectionMonitorService;
 use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
@@ -29,6 +30,7 @@ class SettingsController extends Controller
         ShopeeContentLiveService $shopeeMedia,
         MetaConnectionService $meta,
         ThreadsConnectionService $threads,
+        AccurateApiService $accurateApi,
     ): Response {
         $display = $settings->forDisplay();
         $tiktokChannel = Channel::query()->where('code', ChannelCode::TikTok->value)->first();
@@ -46,6 +48,7 @@ class SettingsController extends Controller
             'threadsConnection' => $threads->status(),
             'shopeeVideo' => $shopeeMedia->videoStatus(),
             'shopeeLive' => $shopeeMedia->liveStatus(),
+            'accurateApi' => $accurateApi->status(),
             'marketplaceWarehouse' => [
                 'tiktok' => [
                     'shop_connected' => $tiktokChannel !== null && (string) $tiktokChannel->access_token !== '' && (string) $tiktokChannel->external_shop_id !== '',
@@ -67,6 +70,7 @@ class SettingsController extends Controller
             'callbackUrls' => [
                 'shopee' => url('/channels/shopee/callback'),
                 'tiktok' => url('/channels/tiktok/callback'),
+                'accurate' => url('/auth/accurate/callback'),
             ],
             'webhookUrls' => [
                 'junso' => url('/webhooks/junso'),
@@ -134,6 +138,13 @@ class SettingsController extends Controller
             'wa_group_reply_mode' => ['nullable', 'in:mention_or_question,all'],
             'wa_group_trigger_word' => ['nullable', 'string', 'max:40'],
             'wa_group_webhook_secret' => ['nullable', 'string', 'max:255'],
+            'tiktok_ads_advertiser_id' => ['nullable', 'string', 'max:80'],
+            'tiktok_ads_access_token' => ['nullable', 'string', 'max:500'],
+            'accurate_client_id' => ['nullable', 'string', 'max:120'],
+            'accurate_client_secret' => ['nullable', 'string', 'max:255'],
+            'accurate_host' => ['nullable', 'url', 'max:255'],
+            'accurate_db_id' => ['nullable', 'string', 'max:80'],
+            'accurate_db_name' => ['nullable', 'string', 'max:120'],
             'clear_secrets' => ['nullable', 'array'],
             'clear_secrets.*' => ['string', 'in:'.implode(',', CrmSettingsService::SECRET_KEYS)],
         ]);

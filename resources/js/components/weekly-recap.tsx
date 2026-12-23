@@ -154,7 +154,7 @@ export function WeeklyRecapModal({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 sm:items-center sm:p-4"
             onClick={onClose}
         >
             <div
@@ -162,7 +162,7 @@ export function WeeklyRecapModal({
                 aria-modal="true"
                 aria-label="Laporan Mingguan NOT"
                 onClick={(e) => e.stopPropagation()}
-                className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl border border-border-subtle bg-surface shadow-2xl sm:rounded-2xl"
+                className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-[12px] border border-border-subtle bg-surface shadow-xl sm:rounded-[12px]"
             >
                 <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-5 py-4">
                     <div className="min-w-0">

@@ -100,13 +100,13 @@ class TikTokRealtimeAndAdminAlertTest extends TestCase
                 ],
             ]),
             // Sub-endpoint rincian produk per ruang Live dipanggil otomatis ketika payload utama tidak memuat products.
-            'https://open-api.tiktokglobalshop.com/analytics/202509/shop_lives/product_performance*' => Http::response([
+            'https://open-api.tiktokglobalshop.com/analytics/202512/shop/*/products_performance*' => Http::response([
                 'code' => 0,
                 'message' => 'Success',
                 'data' => [
                     'products' => [[
                         'seller_sku' => 'JUNSOSS',
-                        'units_sold' => 32,
+                        'sales' => ['items_sold' => 32],
                     ]],
                 ],
             ]),

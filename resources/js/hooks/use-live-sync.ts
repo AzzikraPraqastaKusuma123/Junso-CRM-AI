@@ -105,6 +105,8 @@ function triggerBackgroundApiRefresh(): void {
                 'X-XSRF-TOKEN': readXsrfToken(),
             },
             credentials: 'same-origin',
+        }).catch(() => {
+            // Jaringan putus sesaat: abaikan, sinkron berikutnya akan mencoba lagi.
         });
     } catch {
         // Abaikan jika penyimpanan lokal atau jaringan dibatasi.

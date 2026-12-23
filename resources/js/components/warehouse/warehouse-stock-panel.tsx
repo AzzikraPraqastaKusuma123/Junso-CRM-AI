@@ -212,12 +212,12 @@ export function WarehouseStockPanel({
     }, [data.rows, search, groupFilter]);
 
     return (
-        <div className="space-y-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50/70 px-3.5 py-2.5 text-xs text-teal-950">
+        <div className="space-y-4 sm:space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border-subtle bg-surface px-4 py-3 text-[13px] text-text-secondary">
                 <div className="flex items-center gap-2">
-                    <ShieldCheck className="h-4 w-4 shrink-0 text-teal-700" />
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-navy" />
                     <span>
-                        <strong>
+                        <strong className="font-semibold text-text-primary">
                             Stok {data.warehouses.length} Gudang Internal
                         </strong>{" "}
                         dikelola terpisah dari stok toko online (Website, TikTok
@@ -226,29 +226,29 @@ export function WarehouseStockPanel({
                 </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle sm:grid-cols-2 lg:grid-cols-3">
                 {data.warehouses.map((w) => (
                     <div
                         key={w.id}
-                        className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs"
+                        className="bg-surface p-4 sm:p-5"
                     >
-                        <div className="flex items-center gap-2 text-navy">
+                        <div className="flex items-center gap-2 text-text-primary">
                             <WarehouseIcon code={w.code} />
-                            <p className="text-sm font-semibold">{w.name}</p>
+                            <p className="text-[14px] font-semibold">{w.name}</p>
                         </div>
-                        <p className="mt-2 text-2xl font-bold tabular-nums text-text-primary">
+                        <p className="mt-2 text-[24px] leading-none font-semibold tracking-[-0.02em] text-text-primary tabular-nums sm:text-[28px]">
                             {qtyFmt(w.total_qty)}{" "}
-                            <span className="text-sm font-medium text-text-muted">
+                            <span className="text-[13px] font-medium text-text-muted">
                                 pcs
                             </span>
                         </p>
                         {w.total_value !== null && (
-                            <p className="text-xs tabular-nums text-text-muted">
+                            <p className="mt-1.5 text-[12.5px] text-text-muted tabular-nums">
                                 Nilai {formatRupiah(w.total_value)}
                             </p>
                         )}
                         {w.description && (
-                            <p className="mt-1.5 text-[11px] leading-relaxed text-text-muted">
+                            <p className="mt-1.5 text-[12px] leading-relaxed text-text-muted">
                                 {w.description}
                             </p>
                         )}
@@ -275,9 +275,9 @@ export function WarehouseStockPanel({
                                     <button
                                         type="button"
                                         onClick={() => setMode("new_item")}
-                                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
+                                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-9"
                                     >
-                                        <PackagePlus className="h-3.5 w-3.5 shrink-0 text-navy" />
+                                        <PackagePlus className="h-4 w-4 shrink-0 text-text-secondary" />
                                         <span className="truncate">
                                             Input barang baru
                                         </span>
@@ -285,9 +285,9 @@ export function WarehouseStockPanel({
                                     <button
                                         type="button"
                                         onClick={() => setMode("opening")}
-                                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
+                                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-9"
                                     >
-                                        <CalendarPlus className="h-3.5 w-3.5 shrink-0 text-indigo-700" />
+                                        <CalendarPlus className="h-4 w-4 shrink-0 text-text-secondary" />
                                         <span className="truncate">
                                             Persediaan awal
                                         </span>
@@ -295,9 +295,9 @@ export function WarehouseStockPanel({
                                     <button
                                         type="button"
                                         onClick={() => setMode("import")}
-                                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
+                                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-9"
                                     >
-                                        <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-teal-700" />
+                                        <FileSpreadsheet className="h-4 w-4 shrink-0 text-text-secondary" />
                                         <span className="truncate">
                                             Impor Excel
                                         </span>
@@ -305,9 +305,9 @@ export function WarehouseStockPanel({
                                     <button
                                         type="button"
                                         onClick={() => setMode("input")}
-                                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs hover:bg-surface-muted"
+                                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-9"
                                     >
-                                        <ClipboardPen className="h-3.5 w-3.5 shrink-0" />
+                                        <ClipboardPen className="h-4 w-4 shrink-0 text-text-secondary" />
                                         <span className="truncate">
                                             Input stok gudang
                                         </span>
@@ -318,9 +318,9 @@ export function WarehouseStockPanel({
                                 <button
                                     type="button"
                                     onClick={() => setMode("transfer")}
-                                    className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-navy px-3 text-[13px] font-medium text-white hover:bg-navy-hover ${canInput ? "col-span-2 sm:col-auto" : "col-span-2 sm:col-auto"}`}
+                                    className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-navy px-3.5 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover sm:h-9 ${canInput ? "col-span-2 sm:col-auto" : "col-span-2 sm:col-auto"}`}
                                 >
-                                    <ArrowRightLeft className="h-3.5 w-3.5 shrink-0" />
+                                    <ArrowRightLeft className="h-4 w-4 shrink-0" />
                                     Pindah stok
                                 </button>
                             )}
@@ -329,15 +329,15 @@ export function WarehouseStockPanel({
                 }
             >
                 {valuationReport && (
-                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-muted/40 p-2">
-                        <div className="flex flex-wrap gap-1.5">
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-muted p-1">
+                        <div className="flex flex-wrap gap-1">
                             <button
                                 type="button"
                                 onClick={() => setViewMode("matrix")}
-                                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                                className={`rounded-md px-3 py-1.5 text-[12.5px] font-medium transition-colors duration-150 ${
                                     viewMode === "matrix"
-                                        ? "bg-navy text-white shadow-xs"
-                                        : "text-text-muted hover:text-text-primary"
+                                        ? "bg-navy text-white"
+                                        : "text-text-secondary hover:text-text-primary"
                                 }`}
                             >
                                 Stok per Gudang ({data.warehouses.length})
@@ -345,10 +345,10 @@ export function WarehouseStockPanel({
                             <button
                                 type="button"
                                 onClick={() => setViewMode("valuation")}
-                                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                                className={`rounded-md px-3 py-1.5 text-[12.5px] font-medium transition-colors duration-150 ${
                                     viewMode === "valuation"
-                                        ? "bg-navy text-white shadow-xs"
-                                        : "text-text-muted hover:text-text-primary"
+                                        ? "bg-navy text-white"
+                                        : "text-text-secondary hover:text-text-primary"
                                 }`}
                             >
                                 Nilai Persediaan (Awal · Masuk · Keluar · Akhir)

@@ -270,11 +270,11 @@ function ModalShell({
     wide?: boolean;
 }) {
     return (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-[1px] sm:items-center sm:p-4">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 sm:items-center sm:p-4">
             <div
                 role="dialog"
                 aria-modal="true"
-                className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-border-subtle bg-surface shadow-2xl sm:rounded-2xl ${
+                className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[12px] border border-border-subtle bg-surface shadow-xl sm:rounded-[12px] ${
                     wide ? "max-w-3xl" : "max-w-xl"
                 }`}
             >

@@ -296,31 +296,6 @@ export default function AdminRunLogs() {
                     description="Log runtime server, error Laravel, scheduler, dan proses berjalan."
                     actions={
                         <div className="flex flex-wrap items-center gap-2">
-                            <span
-                                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold ${
-                                    liveError
-                                        ? "border-amber-200 bg-amber-50 text-amber-800"
-                                        : liveEnabled
-                                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                          : "border-border-subtle bg-surface-muted text-text-muted"
-                                }`}
-                            >
-                                <span
-                                    className={`h-2 w-2 rounded-full ${
-                                        liveError
-                                            ? "bg-amber-500"
-                                            : liveEnabled
-                                              ? "animate-pulse bg-emerald-500"
-                                              : "bg-slate-400"
-                                    }`}
-                                />
-                                {liveError
-                                    ? "Menyambung ulang..."
-                                    : liveEnabled
-                                      ? "Live · Auto 5 detik"
-                                      : "Live Dijeda"}
-                            </span>
-
                             <button
                                 type="button"
                                 onClick={() => setLiveEnabled((v) => !v)}
@@ -383,17 +358,17 @@ export default function AdminRunLogs() {
                 />
 
                 {/* Kartu Status Runtime Server, Database, Scheduler & Log */}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-2xs">
+                <div className="grid grid-cols-1 gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle sm:grid-cols-2 xl:grid-cols-4">
+                    <div className="bg-surface p-4 sm:px-5">
                         <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-semibold tracking-wide text-text-muted uppercase">
+                            <span className="text-[12px] font-medium text-text-muted">
                                 Server & Database
                             </span>
                             <span
-                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium tabular-nums ${
                                     rt.db_ok
-                                        ? "bg-emerald-50 text-emerald-700"
-                                        : "bg-rose-50 text-rose-700"
+                                        ? "border-emerald-200 bg-emerald-50 text-success"
+                                        : "border-rose-200 bg-rose-50 text-danger"
                                 }`}
                             >
                                 <Database className="h-3 w-3" />
@@ -402,28 +377,28 @@ export default function AdminRunLogs() {
                                     : "Putus"}
                             </span>
                         </div>
-                        <p className="mt-2 text-sm font-bold text-text-primary">
+                        <p className="mt-2 text-[14.5px] font-semibold text-text-primary tabular-nums">
                             PHP {rt.php_version} · Laravel {rt.laravel_version}
                         </p>
-                        <p className="mt-1 text-xs text-text-muted">
+                        <p className="mt-1 text-[12px] text-text-muted">
                             Mode:{" "}
-                            <span className="font-semibold text-text-primary uppercase">
+                            <span className="font-medium text-text-primary uppercase">
                                 {rt.app_env}
                             </span>{" "}
                             · DB {rt.db_driver.toUpperCase()}
                         </p>
                     </div>
 
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-2xs">
+                    <div className="bg-surface p-4 sm:px-5">
                         <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-semibold tracking-wide text-text-muted uppercase">
+                            <span className="text-[12px] font-medium text-text-muted">
                                 Scheduler Background
                             </span>
                             <span
-                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                                     rt.scheduler_healthy
-                                        ? "bg-emerald-50 text-emerald-700"
-                                        : "bg-amber-50 text-amber-800"
+                                        ? "border-emerald-200 bg-emerald-50 text-success"
+                                        : "border-amber-200 bg-[#FFFBEB] text-amber-800"
                                 }`}
                             >
                                 {rt.scheduler_healthy ? (
@@ -436,19 +411,19 @@ export default function AdminRunLogs() {
                                     : "Perlu Cron"}
                             </span>
                         </div>
-                        <p className="mt-2 text-sm font-bold text-text-primary">
+                        <p className="mt-2 text-[14.5px] font-semibold text-text-primary">
                             {rt.scheduler_age_minutes !== null
                                 ? rt.scheduler_age_minutes === 0
                                     ? "Berjalan < 1 menit lalu"
                                     : `Detak ${rt.scheduler_age_minutes} menit lalu`
                                 : "Belum ada detak cron"}
                         </p>
-                        <p className="mt-1 text-xs text-text-muted tabular-nums">
+                        <p className="mt-1 text-[12px] text-text-muted tabular-nums">
                             Antrean: {rt.queued_jobs_count} · Gagal:{" "}
                             <span
                                 className={
                                     rt.failed_jobs_count > 0
-                                        ? "font-semibold text-rose-600"
+                                        ? "font-semibold text-danger"
                                         : ""
                                 }
                             >
@@ -457,23 +432,23 @@ export default function AdminRunLogs() {
                         </p>
                     </div>
 
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-2xs">
+                    <div className="bg-surface p-4 sm:px-5">
                         <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-semibold tracking-wide text-text-muted uppercase">
+                            <span className="text-[12px] font-medium text-text-muted">
                                 Error & Peringatan
                             </span>
                             {data.summary.errors > 0 ? (
-                                <AlertCircle className="h-4 w-4 text-rose-600" />
+                                <AlertCircle className="h-4 w-4 text-danger" />
                             ) : (
-                                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                                <CheckCircle2 className="h-4 w-4 text-success" />
                             )}
                         </div>
-                        <p className="mt-2 text-sm font-bold text-text-primary tabular-nums">
+                        <p className="mt-2 text-[14.5px] font-semibold text-text-primary tabular-nums">
                             <span
                                 className={
                                     data.summary.errors > 0
-                                        ? "text-rose-700"
-                                        : "text-emerald-700"
+                                        ? "text-danger"
+                                        : "text-success"
                                 }
                             >
                                 {data.summary.errors} error
@@ -483,24 +458,24 @@ export default function AdminRunLogs() {
                                 {data.summary.warnings} warning
                             </span>
                         </p>
-                        <p className="mt-1 text-xs text-text-muted tabular-nums">
+                        <p className="mt-1 text-[12px] text-text-muted tabular-nums">
                             {data.summary.infos} info · {data.summary.total}{" "}
                             baris di {data.file_meta.tail_kb} KB terakhir
                         </p>
                     </div>
 
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-2xs">
+                    <div className="bg-surface p-4 sm:px-5">
                         <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-semibold tracking-wide text-text-muted uppercase">
+                            <span className="text-[12px] font-medium text-text-muted">
                                 File Log & Resource
                             </span>
-                            <HardDrive className="h-4 w-4 text-navy" />
+                            <HardDrive className="h-4 w-4 text-text-secondary" />
                         </div>
-                        <p className="mt-2 truncate text-sm font-bold text-text-primary tabular-nums">
+                        <p className="mt-2 truncate text-[14.5px] font-semibold text-text-primary tabular-nums">
                             {data.selected_file} (
                             {formatFileSize(data.file_meta.size_bytes)})
                         </p>
-                        <p className="mt-1 text-xs text-text-muted tabular-nums">
+                        <p className="mt-1 text-[12px] text-text-muted tabular-nums">
                             RAM {rt.memory_usage_mb} MB / {rt.memory_limit}
                             {rt.disk_free_gb !== null
                                 ? ` · Disk sisa ${rt.disk_free_gb} GB`

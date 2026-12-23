@@ -766,38 +766,13 @@ export function MetaCommandCard({
     };
 
     return (
-        <section className="overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <section className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface">
             {/* Header tenang dan presisi */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-3.5 sm:px-6">
                 <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                        <h2 className="text-[14.5px] font-semibold tracking-tight text-text-primary">
-                            Meta Business (Instagram, Facebook, Threads, dan
-                            Ads)
-                        </h2>
-                        <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
-                            <span
-                                className={`h-1.5 w-1.5 rounded-full ${
-                                    data.meta_connected
-                                        ? "bg-emerald-500"
-                                        : "bg-amber-500"
-                                }`}
-                            />
-                            {data.meta_connected
-                                ? `${data.ig_username ? `@${data.ig_username}` : (data.page_name ?? "Terhubung")}`
-                                : "Belum terhubung"}
-                        </span>
-                        {data.threads_connected && (
-                            <span className="text-xs text-text-muted">
-                                · Threads @{data.threads_username ?? "aktif"}
-                            </span>
-                        )}
-                        {data.capi_enabled && (
-                            <span className="text-xs text-emerald-700">
-                                · Pixel CAPI aktif
-                            </span>
-                        )}
-                    </div>
+                    <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-text-primary">
+                        Meta Business (Instagram, Facebook, Threads, dan Ads)
+                    </h2>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">

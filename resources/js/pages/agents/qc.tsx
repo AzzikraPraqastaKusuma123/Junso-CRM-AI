@@ -23,6 +23,7 @@ import {
     label,
     wib,
 } from "@/components/agents/agent-shell";
+import { ReturnInspectionPanel } from "@/components/return-inspection-panel";
 import { PageHeader, SectionCard, btn } from "@/components/ui";
 import { csrfHeaders } from "@/lib/instant-chat";
 import type { SharedProps } from "@/types";
@@ -327,6 +328,11 @@ export default function QcAgent(props: Props) {
                         </ul>
                     )}
                 </SectionCard>
+
+                <ReturnInspectionPanel
+                    products={props.products}
+                    onMutated={() => router.reload({ only: ["complaints"] })}
+                />
 
                 <Complaints {...props} complaints={complaints} />
 
@@ -894,7 +900,7 @@ function Settings({ team, recipients, leadMinutes, cutoffTime, defaultCheckerId 
                                 key={u.id}
                                 type="button"
                                 onClick={() => toggle(u.id)}
-                                className={`rounded-full border px-2.5 py-1 text-[12px] ${on ? "border-navy bg-navy text-white" : "border-border-subtle text-text-muted"}`}
+                                className={`rounded-md border px-2.5 py-1 text-[12px] font-medium transition-colors duration-150 ${on ? "border-navy bg-navy text-white" : "border-border-subtle bg-surface text-text-secondary hover:bg-surface-muted"}`}
                             >
                                 {u.name}
                             </button>

@@ -57,7 +57,7 @@ export default function AdminAlertsPage() {
         <>
             <Head title="Alert Sistem dan Kesehatan API" />
 
-            <div className="space-y-3.5">
+            <div className="space-y-4 sm:space-y-6">
                 <PageHeader
                     title="Alert Sistem dan Kesehatan API"
                     description="Peringatan saat API, webhook, push stok, atau token bermasalah."
@@ -106,48 +106,48 @@ export default function AdminAlertsPage() {
                 />
 
                 {/* 4 Ringkasan Alert */}
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4">
-                        <p className="text-xs text-text-muted">Alert Aktif</p>
+                <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle lg:grid-cols-4">
+                    <div className="bg-surface p-4 sm:px-5 sm:py-4">
+                        <p className="text-[12px] font-medium text-text-muted">Alert Aktif</p>
                         <p
-                            className={`mt-1 text-2xl font-semibold tabular-nums ${stats.open > 0 ? "text-rose-700" : "text-emerald-700"}`}
+                            className={`mt-1.5 text-[24px] leading-none font-semibold tracking-[-0.02em] tabular-nums sm:text-[28px] ${stats.open > 0 ? "text-danger" : "text-success"}`}
                         >
                             {stats.open}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-text-muted">
+                        <p className="mt-1.5 text-[12px] text-text-muted">
                             {stats.open === 0
                                 ? "Semua koneksi sehat"
                                 : "Perlu dicek Administrator"}
                         </p>
                     </div>
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4">
-                        <p className="text-xs text-text-muted">
+                    <div className="bg-surface p-4 sm:px-5 sm:py-4">
+                        <p className="text-[12px] font-medium text-text-muted">
                             Tingkat Kritis
                         </p>
-                        <p className="mt-1 text-2xl font-semibold text-rose-700 tabular-nums">
+                        <p className="mt-1.5 text-[24px] leading-none font-semibold tracking-[-0.02em] text-danger tabular-nums sm:text-[28px]">
                             {stats.critical}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-text-muted">
+                        <p className="mt-1.5 text-[12px] text-text-muted">
                             Token mati / sinkron gagal / webhook ditolak
                         </p>
                     </div>
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4">
-                        <p className="text-xs text-text-muted">Peringatan</p>
-                        <p className="mt-1 text-2xl font-semibold text-amber-700 tabular-nums">
+                    <div className="bg-surface p-4 sm:px-5 sm:py-4">
+                        <p className="text-[12px] font-medium text-text-muted">Peringatan</p>
+                        <p className="mt-1.5 text-[24px] leading-none font-semibold tracking-[-0.02em] text-amber-700 tabular-nums sm:text-[28px]">
                             {stats.warning}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-text-muted">
+                        <p className="mt-1.5 text-[12px] text-text-muted">
                             Token segera habis / scope analitik
                         </p>
                     </div>
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4">
-                        <p className="text-xs text-text-muted">
+                    <div className="bg-surface p-4 sm:px-5 sm:py-4">
+                        <p className="text-[12px] font-medium text-text-muted">
                             Selesai (7 hari)
                         </p>
-                        <p className="mt-1 text-2xl font-semibold text-emerald-700 tabular-nums">
+                        <p className="mt-1.5 text-[24px] leading-none font-semibold tracking-[-0.02em] text-success tabular-nums sm:text-[28px]">
                             {stats.resolved_7d}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-text-muted">
+                        <p className="mt-1.5 text-[12px] text-text-muted">
                             Pulih otomatis dan ditangani
                         </p>
                     </div>

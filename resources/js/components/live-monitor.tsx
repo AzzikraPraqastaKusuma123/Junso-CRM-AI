@@ -252,62 +252,11 @@ export function useLiveMonitor(initial: LiveMonitorData) {
 }
 
 /**
- * Status sambungan otomatis TikTok. Semua angka LIVE dan konten masuk sendiri dari
- * TikTok Shop; banner ini memberi tahu bila belum tersambung atau sinkron gagal.
+ * Sinkronisasi TikTok berjalan otomatis di latar belakang tanpa strip status API di UI.
  */
 export function TikTokSyncBanner({ data }: { data: LiveMonitorData }) {
-    const { auth } = usePage<SharedProps>().props;
-    const isAdmin = auth.user?.role === "administrator";
-
-    if (!data.connected || !data.auto_sync || data.sync_failed) {
-        const title = !data.connected
-            ? "Belum tersambung ke TikTok Shop"
-            : data.sync_failed
-              ? "Sinkron TikTok terakhir gagal"
-              : "Sinkron otomatis TikTok belum dinyalakan";
-        const hint = !data.connected
-            ? "Setelah tersambung, LIVE, view, pesanan, dan konten masuk sendiri ke sini tanpa perlu diisi."
-            : data.sync_failed
-              ? "Data terakhir tetap ditampilkan. Sistem mencoba lagi otomatis setiap 2 menit."
-              : 'Nyalakan "Sinkron otomatis Live dan Video" di Setelan API agar data masuk sendiri.';
-        return (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-amber-100 bg-amber-50/70 px-4 py-2.5">
-                <Plug className="h-4 w-4 shrink-0 text-amber-700" />
-                <div className="min-w-0 flex-1">
-                    <p className="text-[13px] font-medium text-amber-900">
-                        {title}
-                    </p>
-                    <p className="text-[11px] text-amber-800">
-                        {hint}
-                        {!isAdmin && " Hubungi Administrator."}
-                    </p>
-                </div>
-                {isAdmin && (
-                    <Link
-                        href={
-                            data.connected && !data.sync_failed
-                                ? "/settings"
-                                : "/channels"
-                        }
-                        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-navy px-2.5 text-xs font-medium text-white hover:bg-navy-hover"
-                    >
-                        {data.connected && !data.sync_failed
-                            ? "Buka Setelan API"
-                            : "Buka Toko Online"}
-                        <ChevronRight className="h-3 w-3" />
-                    </Link>
-                )}
-            </div>
-        );
-    }
-
-    return (
-        <p className="flex items-center gap-1.5 border-b border-border-subtle px-4 py-2 text-[11px] text-text-muted">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            Tersambung ke TikTok Shop · sinkron otomatis tiap 2 menit
-            {data.last_sync && ` · terakhir ${minutesAgo(data.last_sync)}`}
-        </p>
-    );
+    void data;
+    return null;
 }
 
 /** Kartu dashboard: hanya menampilkan data (kontrol LIVE ada di halaman LIVE dan Konten). */
@@ -328,18 +277,15 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
         ) || isLive;
 
     return (
-        <section className="overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-5 py-3.5">
+        <section className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-5 py-3.5 sm:px-6">
                 <div className="min-w-0">
-                    <h2 className="flex items-center gap-2 text-[14.5px] font-semibold tracking-tight text-text-primary">
-                        <span
-                            className={`h-2 w-2 rounded-full ${isLive ? "bg-rose-500" : "bg-slate-400"}`}
-                        />
+                    <h2 className="flex items-center gap-2 text-[16px] font-semibold tracking-[-0.015em] text-text-primary">
+                        {isLive && (
+                            <span className="h-2 w-2 rounded-full bg-accent" />
+                        )}
                         LIVE dan Konten
                     </h2>
-                    <p className="mt-0.5 text-xs text-text-muted">
-                        Pemantauan sesi LIVE dan performa video TikTok Shop
-                    </p>
                 </div>
                 <div className="flex items-center gap-2">
                     <Link
@@ -580,20 +526,20 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                                         aria-label={`${d.label}: ${fmt(v)} ${metricInfo.unit}`}
                                     >
                                         <div
-                                            className={`w-full max-w-7 rounded-t ${
+                                            className={`w-full max-w-7 rounded-t-[3px] transition-opacity duration-150 ${
                                                 isToday
-                                                    ? "bg-rose-500"
-                                                    : "bg-navy/80"
-                                            } ${hover === i ? "opacity-100" : hover !== null ? "opacity-50" : ""}`}
+                                                    ? "bg-accent"
+                                                    : "bg-navy/85"
+                                            } ${hover === i ? "opacity-100" : hover !== null ? "opacity-45" : ""}`}
                                             style={{ height: `${h}%` }}
                                         />
                                     </div>
                                 );
                             })}
                         </div>
-                        <div className="mt-1 flex justify-between text-[10px] text-text-muted">
+                        <div className="mt-1.5 flex justify-between text-[11px] text-text-muted tabular-nums">
                             <span>{data.daily[0]?.label}</span>
-                            <span className="text-rose-600">Hari ini</span>
+                            <span className="font-medium text-accent">Hari ini</span>
                         </div>
                     </div>
                 )}
@@ -1110,8 +1056,8 @@ export function LiveNowPanel({
     return (
         <div className="border-b border-rose-100 bg-rose-50/50 px-4 py-3">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                <span className="inline-flex items-center gap-1.5 rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-bold tracking-wide text-white">
-                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
+                <span className="inline-flex items-center gap-1.5 rounded-md bg-accent px-2 py-0.5 text-[11px] font-semibold tracking-wide text-white">
+                    <span className="h-1.5 w-1.5 rounded-full bg-white" />
                     SEDANG LIVE
                 </span>
                 <span className="text-sm font-semibold text-text-primary">
@@ -1243,7 +1189,7 @@ export function ViewerChart({ points }: { points: LiveNowRow["timeline"] }) {
                 <path
                     d={path}
                     fill="none"
-                    className="stroke-rose-600"
+                    className="stroke-navy"
                     strokeWidth="2"
                     vectorEffect="non-scaling-stroke"
                     strokeLinejoin="round"

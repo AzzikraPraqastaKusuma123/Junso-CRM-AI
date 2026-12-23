@@ -13,6 +13,7 @@ import {
     X,
 } from "lucide-react";
 import { useState } from "react";
+import { BlendedRoasPanel } from "@/components/blended-roas-panel";
 import {
     btn,
     InfoTip,
@@ -145,7 +146,7 @@ export default function FinanceErpIndex() {
     } = usePage<FinanceProps>().props;
 
     const [activeTab, setActiveTab] = useState<
-        "overview" | "cogs" | "expenses"
+        "overview" | "cogs" | "expenses" | "roas"
     >("overview");
     const [showExpenseModal, setShowExpenseModal] = useState(false);
     const [showImportBankModal, setShowImportBankModal] = useState(false);
@@ -221,7 +222,7 @@ export default function FinanceErpIndex() {
         <>
             <Head title="Keuangan" />
 
-            <div className="space-y-3.5">
+            <div className="space-y-4 sm:space-y-6">
                 <PageHeader
                     title="Laporan Keuangan"
                     description="Laba bersih riil setelah biaya kanal, HPP, kemasan, dan iklan."
@@ -300,11 +301,12 @@ export default function FinanceErpIndex() {
                         { key: "overview", label: "Laba per kanal" },
                         { key: "cogs", label: "HPP produk" },
                         { key: "expenses", label: "Biaya operasional" },
+                        { key: "roas", label: "Blended ROAS dan TikTok Ads" },
                     ]}
                 />
 
                 {kpis.orders_count === 0 && period !== "all" && (
-                    <div className="flex flex-col gap-3 rounded-xl border border-border-subtle bg-surface px-4 py-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-col gap-3 rounded-[10px] border border-border-subtle bg-surface px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-start gap-2.5 text-[13px]">
                             <Info className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" />
                             <p className="text-text-primary">
@@ -546,16 +548,6 @@ export default function FinanceErpIndex() {
                                                 {ch.units_sold} pcs
                                             </span>
                                         </div>
-                                        <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-text-muted">
-                                            <span
-                                                className={`h-1.5 w-1.5 shrink-0 rounded-full ${ch.connected ? "bg-emerald-500" : "bg-slate-300"}`}
-                                            />
-                                            {!ch.connected
-                                                ? "Belum terhubung, belum ada data"
-                                                : ch.last_paid_at
-                                                  ? `Terhubung · pesanan lunas terakhir ${formatDay(ch.last_paid_at)}`
-                                                  : "Terhubung · belum ada pesanan lunas"}
-                                        </p>
                                         {ch.channel_code === "tiktok" &&
                                             tiktokReconciliation &&
                                             tiktokReconciliation.total_paid_orders >
@@ -986,6 +978,8 @@ export default function FinanceErpIndex() {
                         </SectionCard>
                     </div>
                 )}
+
+                {activeTab === "roas" && <BlendedRoasPanel />}
 
                 {showExpenseModal && (
                     <AddExpenseModal

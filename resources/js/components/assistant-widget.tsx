@@ -687,31 +687,29 @@ export function AssistantWidget({
             {!open && (
                 <button
                     type="button"
+                    data-floating-assistant="1"
                     onClick={() => setOpen(true)}
                     aria-label="Buka asisten"
                     title="Asisten Junso · Ctrl + J"
-                    className={`group fixed z-40 items-center justify-center rounded-full bg-gradient-to-br from-[#1b2d7a] via-[#101c55] to-[#070d2e] p-[3px] text-white shadow-[0_12px_30px_-6px_rgb(9_16_58/0.55),0_0_0_1px_rgba(255,255,255,0.22)] transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.03] hover:shadow-[0_18px_36px_-6px_rgb(9_16_58/0.65),0_0_0_2px_rgba(245,184,65,0.55)] active:scale-95 ${
+                    className={`group fixed z-40 items-center justify-center rounded-full bg-navy p-[2px] text-white shadow-lg ring-1 ring-white/20 transition-colors duration-150 hover:bg-navy-hover ${
                         currentUrl.startsWith("/tasks") ||
                         currentUrl.startsWith("/update-tim")
-                            ? "hidden md:right-4 md:bottom-4 md:inline-flex md:h-11 md:w-11"
-                            : `right-3 bottom-[5.5rem] inline-flex h-12 w-12 md:right-6 md:bottom-6 md:h-[56px] md:w-[56px] ${
+                            ? "hidden md:right-5 md:bottom-5 md:inline-flex md:h-11 md:w-11"
+                            : `right-4 bottom-[5.25rem] inline-flex h-12 w-12 md:right-6 md:bottom-6 md:h-12 md:w-12 ${
                                   fabTucked
                                       ? "max-md:pointer-events-none max-md:translate-y-6 max-md:opacity-0"
                                       : ""
                               }`
                     }`}
                 >
-                    <span className="relative flex h-full w-full items-center justify-center rounded-full ring-1 ring-white/25">
+                    <span className="relative flex h-full w-full items-center justify-center rounded-full">
                         <AssistantAvatar
                             url={avatarUrl}
                             size={0}
                             className="h-full w-full"
                         />
                         {(!briefingSeen || unreadAdmin) && (
-                            <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5">
-                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-80" />
-                                <span className="relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-[#09103a] bg-amber-400 shadow-xs" />
-                            </span>
+                            <span className="absolute -top-0.5 -right-0.5 inline-flex h-3 w-3 rounded-full border-2 border-navy bg-accent" />
                         )}
                     </span>
                 </button>
@@ -722,7 +720,7 @@ export function AssistantWidget({
                 <div
                     aria-hidden
                     onClick={() => setOpen(false)}
-                    className="fixed inset-0 z-[55] hidden bg-slate-950/25 backdrop-blur-[2px] transition-opacity md:block"
+                    className="fixed inset-0 z-[55] hidden bg-slate-950/30 transition-opacity md:block"
                 />
             )}
 
@@ -730,10 +728,10 @@ export function AssistantWidget({
                 <div
                     role="dialog"
                     aria-label={assistantName}
-                    className={`animate-fade-up fixed z-[60] flex flex-col bg-surface transition-[width,height] duration-200 ${
+                    className={`animate-fade-up fixed z-[60] flex flex-col bg-surface transition-[width,height] duration-150 ${
                         expanded
                             ? "inset-0 h-[100dvh] w-screen rounded-none border-0 shadow-none"
-                            : "inset-0 h-[100dvh] w-full md:top-3 md:right-3 md:bottom-3 md:left-auto md:h-auto md:w-[560px] lg:w-[620px] md:overflow-hidden md:rounded-2xl md:border md:border-border-subtle/90 md:shadow-xl"
+                            : "inset-0 h-[100dvh] w-full md:top-3 md:right-3 md:bottom-3 md:left-auto md:h-auto md:w-[560px] lg:w-[620px] md:overflow-hidden md:rounded-[12px] md:border md:border-border-subtle md:shadow-xl"
                     }`}
                 >
                     {/* Header Executive Navy */}
@@ -758,7 +756,7 @@ export function AssistantWidget({
                                 <p className="mt-0.5 truncate text-[11.5px] text-white/75">
                                     {aiEnabled
                                         ? "Analisis dan strategi bisnis"
-                                        : "Laporan data real-time"}
+                                        : "Asisten data JUNSO"}
                                 </p>
                             </div>
                         </div>
@@ -855,7 +853,7 @@ export function AssistantWidget({
                                             {formatShortDate(item.date)}
                                         </button>
                                     ))}
-                                    <span className="ml-1 hidden shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70 sm:inline-flex">
+                                    <span className="ml-1 hidden shrink-0 rounded border border-border-subtle bg-surface px-2 py-0.5 text-[11px] font-medium text-text-muted sm:inline-flex">
                                         Otomatis tiap{" "}
                                         {briefing.schedule_time || "07:00"} WIB
                                     </span>
@@ -883,7 +881,7 @@ export function AssistantWidget({
                     {/* Isi percakapan */}
                     <div
                         ref={scrollRef}
-                        className="flex-1 space-y-4 overflow-y-auto bg-gradient-to-b from-surface-muted/50 via-surface to-surface px-3.5 py-4 sm:px-6 sm:py-5"
+                        className="flex-1 space-y-4 overflow-y-auto bg-surface px-4 py-4 sm:px-6 sm:py-5"
                     >
                         {messages.length === 0 ? (
                             <div

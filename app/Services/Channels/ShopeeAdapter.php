@@ -611,11 +611,19 @@ class ShopeeAdapter implements MarketplaceChannelInterface
                     if (! is_array($row)) {
                         continue;
                     }
+                    $firstItem = is_array($row['item'][0] ?? null) ? $row['item'][0] : [];
+                    $returnSn = (string) ($row['return_sn'] ?? '');
+                    $orderSn = (string) ($row['order_sn'] ?? '');
                     $returns[] = [
-                        'return_sn' => (string) ($row['return_sn'] ?? ''),
-                        'order_sn' => (string) ($row['order_sn'] ?? ''),
+                        'return_sn' => $returnSn,
+                        'return_id' => $returnSn,
+                        'order_sn' => $orderSn,
+                        'order_number' => $orderSn !== '' ? $orderSn : $returnSn,
                         'status' => (string) ($row['status'] ?? ''),
-                        'reason' => (string) ($row['reason'] ?? ''),
+                        'reason' => (string) ($row['reason'] ?? $row['text_reason'] ?? ''),
+                        'sku' => (string) ($firstItem['model_sku'] ?? $firstItem['item_sku'] ?? ''),
+                        'product_name' => (string) ($firstItem['name'] ?? 'Produk Shopee'),
+                        'qty' => max(1, (int) ($firstItem['amount'] ?? 1)),
                         'refund_amount' => (int) round((float) ($row['refund_amount'] ?? 0)),
                         'create_time' => isset($row['create_time']) ? Carbon::createFromTimestamp((int) $row['create_time'])->toIso8601String() : null,
                     ];
@@ -1087,6 +1095,245 @@ class ShopeeAdapter implements MarketplaceChannelInterface
         if (! empty($res['error'])) {
             throw new \RuntimeException("Shopee {$endpoint}: ".(string) ($res['message'] ?? $res['error']));
         }
+    }
+
+    /**
+     * Daftar percakapan CS pembeli Shopee (`GET /api/v2/sellerchat/get_conversation_list`).
+     *
+     * @return array{ok: bool, message: string, conversations: list<array<string, mixed>>}
+     */
+    public function fetchBuyerConversations(Channel $channel, int $pageSize = 25): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'message' => 'Akun Shopee belum aktif.', 'conversations' => []];
+        }
+
+        try {
+            $res = $this->callShopApi($channel, 'GET', '/api/v2/sellerchat/get_conversation_list', [
+                'direction' => 'latest',
+                'type' => 'all',
+                'page_size' => max(1, min(25, $pageSize)),
+            ]);
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => $e->getMessage(), 'conversations' => []];
+        }
+
+        if (! empty($res['error'])) {
+            return ['ok' => false, 'message' => (string) ($res['message'] ?? $res['error']), 'conversations' => []];
+        }
+
+        $items = [];
+        foreach ((array) ($res['response']['conversations'] ?? []) as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $id = trim((string) ($row['conversation_id'] ?? ''));
+            if ($id === '') {
+                continue;
+            }
+            $ts = $row['last_message_timestamp'] ?? null;
+            $items[] = [
+                'conversation_id' => $id,
+                'to_id' => (string) ($row['to_id'] ?? ''),
+                'buyer_name' => trim((string) ($row['to_name'] ?? 'Pembeli Shopee')),
+                'buyer_avatar' => (string) ($row['to_avatar'] ?? '') ?: null,
+                'unread_count' => max(0, (int) ($row['unread_count'] ?? 0)),
+                'last_message' => trim((string) ($row['latest_message_content']['text'] ?? $row['snippet'] ?? '')),
+                'last_message_at' => is_numeric($ts) && (int) $ts > 0 ? Carbon::createFromTimestamp((int) ((int) $ts > 2000000000 ? round((int) $ts / 1000) : $ts))->toIso8601String() : null,
+            ];
+        }
+
+        return ['ok' => true, 'message' => 'OK', 'conversations' => $items];
+    }
+
+    /**
+     * Daftar pesan percakapan pembeli Shopee (`GET /api/v2/sellerchat/get_message`).
+     *
+     * @return array{ok: bool, message: string, messages: list<array<string, mixed>>}
+     */
+    public function fetchBuyerMessages(Channel $channel, string $conversationId, int $pageSize = 25): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'message' => 'Akun Shopee belum aktif.', 'messages' => []];
+        }
+
+        try {
+            $res = $this->callShopApi($channel, 'GET', '/api/v2/sellerchat/get_message', [
+                'conversation_id' => trim($conversationId),
+                'page_size' => max(1, min(25, $pageSize)),
+            ]);
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => $e->getMessage(), 'messages' => []];
+        }
+
+        if (! empty($res['error'])) {
+            return ['ok' => false, 'message' => (string) ($res['message'] ?? $res['error']), 'messages' => []];
+        }
+
+        $shopId = (string) $channel->external_shop_id;
+        $messages = [];
+        foreach ((array) ($res['response']['messages'] ?? []) as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $fromShop = (string) ($row['from_shop_id'] ?? '') === $shopId || (string) ($row['source_content']['from_role'] ?? '') === 'seller';
+            $ts = $row['created_timestamp'] ?? null;
+            $messages[] = [
+                'message_id' => (string) ($row['message_id'] ?? uniqid('shcs_', true)),
+                'sender_role' => $fromShop ? 'SELLER' : 'BUYER',
+                'sender_name' => $fromShop ? ($channel->shop_name ?: 'JUNSO Shopee') : 'Pembeli Shopee',
+                'content' => trim((string) ($row['content']['text'] ?? $row['message_type'] ?? '')),
+                'sent_at' => is_numeric($ts) && (int) $ts > 0 ? Carbon::createFromTimestamp((int) $ts)->toIso8601String() : null,
+            ];
+        }
+        usort($messages, static fn (array $a, array $b): int => strcmp((string) ($a['sent_at'] ?? ''), (string) ($b['sent_at'] ?? '')));
+
+        return ['ok' => true, 'message' => 'OK', 'messages' => $messages];
+    }
+
+    /**
+     * Kirim pesan CS ke pembeli Shopee (`POST /api/v2/sellerchat/send_message`).
+     *
+     * @return array{ok: bool, message_id: string|null, message: string}
+     */
+    public function sendBuyerMessage(Channel $channel, string $toId, string $content): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'message_id' => null, 'message' => 'Akun Shopee belum aktif.'];
+        }
+
+        try {
+            $res = $this->callShopApi($channel, 'POST', '/api/v2/sellerchat/send_message', [], [
+                'to_id' => is_numeric($toId) ? (int) $toId : $toId,
+                'message_type' => 'text',
+                'content' => ['text' => trim($content)],
+            ]);
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message_id' => null, 'message' => $e->getMessage()];
+        }
+
+        if (empty($res['error'])) {
+            return [
+                'ok' => true,
+                'message_id' => (string) ($res['response']['message_id'] ?? ''),
+                'message' => 'Balasan berhasil dikirim ke pembeli Shopee.',
+            ];
+        }
+
+        return ['ok' => false, 'message_id' => null, 'message' => (string) ($res['message'] ?? $res['error'])];
+    }
+
+    /**
+     * Detail produk Shopee (`GET /api/v2/product/get_item_base_info`).
+     *
+     * @return array{ok: bool, message: string, product: array<string, mixed>|null}
+     */
+    public function fetchProductDetail(Channel $channel, string $itemId): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'message' => 'Akun Shopee belum aktif.', 'product' => null];
+        }
+
+        try {
+            $res = $this->callShopApi($channel, 'GET', '/api/v2/product/get_item_base_info', [
+                'item_id_list' => trim($itemId),
+            ]);
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => $e->getMessage(), 'product' => null];
+        }
+
+        if (! empty($res['error'])) {
+            return ['ok' => false, 'message' => (string) ($res['message'] ?? $res['error']), 'product' => null];
+        }
+
+        $row = $res['response']['item_list'][0] ?? null;
+        if (! is_array($row)) {
+            return ['ok' => false, 'message' => 'Produk Shopee tidak ditemukan.', 'product' => null];
+        }
+
+        return [
+            'ok' => true,
+            'message' => 'OK',
+            'product' => [
+                'item_id' => (string) ($row['item_id'] ?? $itemId),
+                'item_name' => (string) ($row['item_name'] ?? ''),
+                'description' => (string) ($row['description'] ?? ''),
+                'item_sku' => (string) ($row['item_sku'] ?? ''),
+                'item_status' => (string) ($row['item_status'] ?? 'NORMAL'),
+                'image_url' => (string) ($row['image']['image_url_list'][0] ?? '') ?: null,
+            ],
+        ];
+    }
+
+    /**
+     * Perbarui judul dan deskripsi produk Shopee (`POST /api/v2/product/update_item`).
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function updateProductInfo(Channel $channel, string $itemId, string $itemName, string $description): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'message' => 'Akun Shopee belum aktif.'];
+        }
+
+        try {
+            $res = $this->callShopApi($channel, 'POST', '/api/v2/product/update_item', [], [
+                'item_id' => is_numeric($itemId) ? (int) $itemId : $itemId,
+                'item_name' => trim($itemName),
+                'description' => trim($description),
+            ]);
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => $e->getMessage()];
+        }
+
+        if (empty($res['error'])) {
+            return ['ok' => true, 'message' => 'Judul dan deskripsi produk Shopee berhasil diperbarui.'];
+        }
+
+        return ['ok' => false, 'message' => (string) ($res['message'] ?? $res['error'])];
+    }
+
+    /**
+     * Daftar kampanye Shopee Affiliate Marketing Solution (AMS).
+     *
+     * @return array{ok: bool, message: string, campaigns: list<array<string, mixed>>}
+     */
+    public function fetchAffiliateCampaigns(Channel $channel): array
+    {
+        if (! $this->isConfigured($channel)) {
+            return ['ok' => false, 'message' => 'Akun Shopee belum aktif.', 'campaigns' => []];
+        }
+
+        try {
+            $res = $this->callShopApi($channel, 'GET', '/api/v2/ams/get_open_campaign_added_product', [
+                'page_size' => 50,
+            ]);
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => $e->getMessage(), 'campaigns' => []];
+        }
+
+        if (! empty($res['error'])) {
+            return ['ok' => false, 'message' => (string) ($res['message'] ?? $res['error']), 'campaigns' => []];
+        }
+
+        $campaigns = [];
+        foreach ((array) ($res['response']['list'] ?? $res['response']['campaigns'] ?? []) as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $rate = round((float) ($row['commission_rate'] ?? 0), 2);
+            $campaigns[] = [
+                'campaign_id' => (string) ($row['campaign_id'] ?? $row['item_id'] ?? ''),
+                'item_id' => (string) ($row['item_id'] ?? ''),
+                'title' => (string) ($row['item_name'] ?? $row['campaign_name'] ?? 'Produk Shopee AMS'),
+                'commission_percent' => $rate,
+                'commission_rate' => $rate,
+                'orders' => max(0, (int) ($row['order_count'] ?? $row['orders'] ?? 0)),
+                'status' => strtoupper((string) ($row['status'] ?? 'ACTIVE')),
+            ];
+        }
+
+        return ['ok' => true, 'message' => count($campaigns).' kampanye Shopee AMS ditemukan.', 'campaigns' => $campaigns];
     }
 
     private function baseUrl(): string

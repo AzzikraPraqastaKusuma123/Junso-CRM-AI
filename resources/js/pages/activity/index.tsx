@@ -58,10 +58,10 @@ const KIND_BADGE: Record<ActivityLogKind, { label: string; className: string }> 
     };
 
 const selectClass =
-    "h-9 rounded-xl border border-border-subtle bg-surface px-3 text-xs text-text-primary outline-none focus:border-navy";
+    "h-10 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-9";
 
 const cardClass =
-    "min-w-0 rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs sm:p-5";
+    "min-w-0 rounded-[10px] border border-border-subtle bg-surface p-4 sm:p-5 lg:p-6";
 
 const EMPTY_FILTERS: ActivityLogFilters = {
     q: "",
@@ -117,7 +117,7 @@ export default function ActivityLogPage() {
         <>
             <Head title="Riwayat Aktivitas" />
 
-            <div className="space-y-3.5">
+            <div className="space-y-4 sm:space-y-6">
                 <PageHeader
                     title="Riwayat Aktivitas"
                     description="Siapa menambah, mengedit, dan menghapus data."

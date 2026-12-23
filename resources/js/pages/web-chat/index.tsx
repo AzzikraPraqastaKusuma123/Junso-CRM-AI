@@ -15,8 +15,9 @@ import {
     UserCheck,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { OmnichannelCsPanel } from "@/components/omnichannel-cs-tabs";
 import { SidePanel } from "@/components/side-panel";
-import { PageHeader } from "@/components/ui";
+import { PageHeader, Tabs } from "@/components/ui";
 import { formatDateTime, formatRupiah } from "@/lib/format";
 import type { SharedProps } from "@/types";
 
@@ -143,6 +144,19 @@ export default function WebChatIndex() {
         Boolean(props.activeSession),
     );
     const [infoDrawerOpen, setInfoDrawerOpen] = useState(false);
+    const [csChannel, setCsChannel] = useState<
+        "website" | "tiktok" | "shopee" | "whatsapp"
+    >(() => {
+        if (typeof window !== "undefined") {
+            const ch = new URLSearchParams(window.location.search).get(
+                "channel",
+            );
+            if (ch === "tiktok" || ch === "shopee" || ch === "whatsapp") {
+                return ch;
+            }
+        }
+        return "website";
+    });
     const bottomRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
@@ -259,14 +273,31 @@ export default function WebChatIndex() {
 
     return (
         <>
-            <Head title="Chat Website junso.id" />
+            <Head title="Inbox CS Pembeli" />
 
-            <div className="space-y-3.5">
-                <PageHeader
-                    title="Chat Website junso.id"
-                    description="Pantau percakapan Asisten JUNSO dan balas pengunjung yang perlu bantuan admin."
+            <div className="space-y-4 sm:space-y-5">
+                <PageHeader title="Inbox CS Pembeli" />
+
+                <Tabs
+                    label="Kanal CS Pembeli"
+                    value={csChannel}
+                    onChange={setCsChannel}
+                    tabs={[
+                        {
+                            key: "website",
+                            label: "Chat Website junso.id",
+                            count: counts.all,
+                        },
+                        { key: "tiktok", label: "CS TikTok Shop" },
+                        { key: "shopee", label: "CS Shopee" },
+                        { key: "whatsapp", label: "Follow-up WA" },
+                    ]}
                 />
 
+                {csChannel !== "website" ? (
+                    <OmnichannelCsPanel channel={csChannel} />
+                ) : (
+                    <>
                 {/* Filter bar */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -292,10 +323,10 @@ export default function WebChatIndex() {
                                 key={tab.key}
                                 type="button"
                                 onClick={() => changeFilter(tab.key)}
-                                className={`h-8.5 rounded-xl border px-3 text-xs font-medium transition-colors ${
+                                className={`inline-flex h-9 items-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors duration-150 sm:h-8 ${
                                     filter === tab.key
                                         ? "border-navy bg-navy text-white"
-                                        : "border-border-subtle bg-surface text-text-muted hover:text-text-primary"
+                                        : "border-border-subtle bg-surface text-text-secondary hover:bg-surface-muted hover:text-text-primary"
                                 }`}
                             >
                                 {tab.label}
@@ -304,18 +335,18 @@ export default function WebChatIndex() {
                     </div>
 
                     <div className="relative w-full sm:w-64">
-                        <Search className="pointer-events-none absolute top-2.5 left-3 h-3.5 w-3.5 text-text-muted" />
+                        <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-text-muted" />
                         <input
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             placeholder="Cari nama, nomor WA, pesan..."
-                            className="h-9 w-full rounded-xl border border-border-subtle bg-surface pr-3 pl-8 text-xs outline-none focus:border-navy"
+                            className="h-10 w-full rounded-lg border border-border-subtle bg-surface pr-3 pl-9 text-[13.5px] text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:ring-2 focus:ring-navy/10 sm:h-9 sm:text-[13px]"
                         />
                     </div>
                 </div>
 
                 {/* Layout 3 Kolom — di HP/Tablet berganti antara daftar & ruang chat */}
-                <div className="grid h-[calc(100dvh-14rem)] min-h-[480px] grid-cols-1 overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs lg:grid-cols-12">
+                <div className="grid h-[calc(100dvh-14rem)] min-h-[480px] grid-cols-1 overflow-hidden rounded-[10px] border border-border-subtle bg-surface lg:grid-cols-12">
                     {/* Kolom Kiri: Daftar Sesi */}
                     <div
                         className={`min-h-0 flex-col border-b border-border-subtle lg:col-span-4 lg:flex lg:border-r lg:border-b-0 xl:col-span-3 ${
@@ -758,6 +789,8 @@ export default function WebChatIndex() {
                         )}
                     </div>
                 </div>
+                    </>
+                )}
             </div>
 
             {/* Panel Info Pengunjung untuk layar Laptop / Tablet / HP (< xl) */}

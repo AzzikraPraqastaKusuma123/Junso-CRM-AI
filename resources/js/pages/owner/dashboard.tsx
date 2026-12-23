@@ -25,7 +25,7 @@ import { TikTokAffiliateCard } from "@/components/tiktok-affiliate-card";
 import type { TikTokAffiliateDashboardData } from "@/components/tiktok-affiliate-card";
 import { MetaCommandCard } from "@/components/meta-command-card";
 import type { MetaSuiteDashboardData } from "@/components/meta-command-card";
-import { RoleOnboardingChecklist } from "@/components/ui";
+import { btn, RoleOnboardingChecklist } from "@/components/ui";
 import {
     channelColorHex,
     formatDateTime,
@@ -373,27 +373,20 @@ export default function OwnerDashboard() {
         }
     };
 
-    const firstName = (auth.user?.name ?? "").split(" ")[0];
-
     return (
         <>
             <Head title="Ringkasan" />
 
-            <div className="space-y-5">
+            <div className="space-y-4 sm:space-y-6">
                 <RoleOnboardingChecklist role="owner" />
                 {/* Header */}
-                <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+                <div className="junso-page-header flex flex-col gap-3 pb-1 xl:flex-row xl:items-end xl:justify-between">
                     <div>
-                        <h1 className="text-[22px] font-semibold tracking-tight text-text-primary">
+                        <h1 className="text-[22px] leading-[1.22] font-semibold tracking-[-0.02em] text-text-primary sm:text-[26px]">
                             Ringkasan
                         </h1>
-                        <p className="mt-1 text-[13px] text-text-muted">
-                            {firstName ? `Halo ${firstName}. ` : ""}
-                            Performa penjualan semua toko,{" "}
-                            {PERIOD_PHRASE[period]}.
-                        </p>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="junso-page-actions flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                         <Segmented
                             options={PERIOD_OPTIONS}
                             value={period}
@@ -404,14 +397,14 @@ export default function OwnerDashboard() {
                         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
                             <a
                                 href={`/reports/export?mode=${granularity}&period=${period}`}
-                                className={`${btnSecondary} justify-center`}
+                                className={btn.secondary}
                             >
                                 <Download className="h-4 w-4" />
                                 Ekspor
                             </a>
                             <Link
                                 href={`/reports/executive-print?period=${period}`}
-                                className={`${btnSecondary} justify-center`}
+                                className={btn.secondary}
                             >
                                 <Printer className="h-4 w-4" />
                                 Cetak PDF
@@ -517,14 +510,14 @@ export default function OwnerDashboard() {
                 )}
 
                 {workspaceTab === "overview" && (
-                    <div className="space-y-5">
+                    <div className="space-y-4 sm:space-y-6">
                         <DailyBriefingCard role="owner" />
                         <DataReminders />
 
                         {/* Tren + kanal */}
-                <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-3">
+                <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-12 lg:gap-6">
                     <Panel
-                        className="xl:col-span-2"
+                        className="lg:col-span-8"
                         title="Tren penjualan"
                         description={
                             chartType === "line"
@@ -560,6 +553,7 @@ export default function OwnerDashboard() {
                     </Panel>
 
                     <Panel
+                        className="lg:col-span-4"
                         title="Penjualan per toko"
                         description={`Porsi penjualan kotor, ${PERIOD_PHRASE[period]}`}
                         action={<PanelLink href="/orders">Pesanan</PanelLink>}
@@ -569,9 +563,6 @@ export default function OwnerDashboard() {
                                 const share = Math.round(
                                     (ch.gross_amount / channelTotal) * 100,
                                 );
-                                const connected =
-                                    ch.code === "web_junso" ||
-                                    ch.is_api_configured;
 
                                 return (
                                     <li key={ch.id}>
@@ -589,11 +580,6 @@ export default function OwnerDashboard() {
                                                 <span className="truncate text-[13px] font-medium text-text-primary">
                                                     {ch.name}
                                                 </span>
-                                                {!connected && (
-                                                    <span className="shrink-0 text-[11px] text-text-muted">
-                                                        · belum terhubung
-                                                    </span>
-                                                )}
                                             </div>
                                             <span className="shrink-0 text-[13px] font-semibold text-text-primary tabular-nums">
                                                 {formatRupiahCompact(
@@ -627,31 +613,9 @@ export default function OwnerDashboard() {
 
                         {webOverview && (
                             <div className="mt-5 border-t border-border-subtle pt-4">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <p
-                                        title={webOverview.source_url}
-                                        className="text-xs font-medium text-text-muted"
-                                    >
-                                        {webOverview.connection_label ||
-                                            "Website junso.id"}
-                                    </p>
-                                    <span
-                                        className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-                                            webOverview.connection_ok !==
-                                                false &&
-                                            (webOverview.failed_logs_24h ??
-                                                0) === 0
-                                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                                : "border-amber-200 bg-amber-50 text-amber-800"
-                                        }`}
-                                    >
-                                        {webOverview.connection_ok !== false
-                                            ? "Terhubung"
-                                            : "Perlu Sinkron"}{" "}
-                                        · {webOverview.failed_logs_24h ?? 0}{" "}
-                                        Error
-                                    </span>
-                                </div>
+                                <p className="text-xs font-medium text-text-muted">
+                                    Website junso.id
+                                </p>
                                 <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
                                     <Stat
                                         label="Produk"
@@ -670,26 +634,15 @@ export default function OwnerDashboard() {
                                         value={`${webOverview.warehouse_sellable_stock.toLocaleString("id-ID")} pcs`}
                                     />
                                 </dl>
-                                <div className="mt-3 flex items-center justify-between gap-2 text-xs text-text-muted">
-                                    <span>
-                                        Sinkron terakhir{" "}
-                                        {formatDateTime(
-                                            webOverview.last_synced_at,
-                                        )}
-                                    </span>
-                                    <span className="font-semibold text-emerald-700">
-                                        Auto-sinkron aktif
-                                    </span>
-                                </div>
                             </div>
                         )}
                     </Panel>
                 </div>
 
                 {/* Pesanan terbaru + stok */}
-                <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-3">
+                <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-12 lg:gap-6">
                     <Panel
-                        className="xl:col-span-2"
+                        className="lg:col-span-8"
                         title="Pesanan terbaru"
                         action={
                             <PanelLink href="/orders">Semua pesanan</PanelLink>
@@ -835,7 +788,7 @@ export default function OwnerDashboard() {
                         )}
                     </Panel>
 
-                    <div className="space-y-5">
+                    <div className="space-y-4 sm:space-y-5 lg:col-span-4 lg:space-y-6">
                         <Panel
                             title="Stok di bawah minimum"
                             action={
@@ -899,8 +852,8 @@ export default function OwnerDashboard() {
                         >
                             {salesSnapshot &&
                                 salesSnapshot.stock_risks.length > 0 && (
-                                    <div className="mb-3 space-y-1 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2">
-                                        <p className="text-[11px] font-semibold text-amber-800">
+                                    <div className="mb-3.5 space-y-1.5 rounded-lg border border-amber-200 bg-[#FFFBEB] px-3.5 py-2.5">
+                                        <p className="text-[12px] font-medium text-amber-900">
                                             Perkiraan stok habis menurut laju 7
                                             hari
                                         </p>
@@ -956,7 +909,7 @@ export default function OwnerDashboard() {
                 </div>
 
                 {/* Keuangan, pelanggan, tim */}
-                <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
+                <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-3 lg:gap-6">
                     {erpOverview && (
                         <Panel
                             title="Laba rugi"
@@ -1060,9 +1013,9 @@ export default function OwnerDashboard() {
                                                 {seg.count}
                                             </span>
                                         </div>
-                                        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-muted">
+                                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-muted">
                                             <div
-                                                className="h-full rounded-full bg-indigo-400"
+                                                className="h-full rounded-full bg-navy/80"
                                                 style={{
                                                     width: `${Math.round((seg.count / rfmTotal) * 100)}%`,
                                                 }}
@@ -1119,9 +1072,9 @@ export default function OwnerDashboard() {
                 </div>
 
                 {/* Rekap + catatan analisis */}
-                <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-3">
+                <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-12 lg:gap-6">
                     <Panel
-                        className="xl:col-span-2"
+                        className="lg:col-span-8"
                         title="Rekap penjualan"
                         description={`Per periode ${GRANULARITY_OPTIONS.find((g) => g.key === granularity)?.label.toLowerCase()}, terbaru di atas`}
                         action={
@@ -1219,6 +1172,7 @@ export default function OwnerDashboard() {
                     </Panel>
 
                     <Panel
+                        className="lg:col-span-4"
                         title="Catatan analisis"
                         description={
                             summary.provider === "local"
@@ -1230,7 +1184,7 @@ export default function OwnerDashboard() {
                                 type="button"
                                 onClick={refreshSummary}
                                 disabled={loadingSummary}
-                                className="inline-flex items-center gap-1 text-[13px] font-medium text-navy hover:underline disabled:opacity-50"
+                                className="inline-flex items-center gap-1.5 text-[13px] font-medium text-navy transition-colors duration-150 hover:underline disabled:opacity-50"
                             >
                                 <RefreshCw
                                     className={`h-3.5 w-3.5 ${loadingSummary ? "animate-spin" : ""}`}
@@ -1239,36 +1193,38 @@ export default function OwnerDashboard() {
                             </button>
                         }
                     >
-                        <p className="text-[13px] leading-relaxed font-medium text-text-primary">
-                            {summary.headline}
-                        </p>
-                        {summary.highlights.length > 0 && (
-                            <ul className="mt-3 space-y-2 text-[13px] leading-relaxed text-text-muted">
-                                {summary.highlights.map((h, i) => (
-                                    <li key={i} className="flex gap-2">
-                                        <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-text-muted" />
-                                        {h}
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                        {summary.action_items.length > 0 && (
-                            <div className="mt-4 border-t border-border-subtle pt-3">
-                                <p className="text-xs font-medium text-text-muted">
-                                    Langkah yang disarankan
-                                </p>
-                                <ol className="mt-2 space-y-1.5 text-[13px] text-text-primary">
-                                    {summary.action_items.map((a, i) => (
-                                        <li key={i} className="flex gap-2">
-                                            <span className="text-text-muted tabular-nums">
-                                                {i + 1}.
-                                            </span>
-                                            {a}
+                        <div className="junso-prose">
+                            <p className="text-[14px] leading-relaxed font-medium text-text-primary">
+                                {summary.headline}
+                            </p>
+                            {summary.highlights.length > 0 && (
+                                <ul className="mt-3 space-y-2 text-[13.5px] leading-relaxed text-text-secondary">
+                                    {summary.highlights.map((h, i) => (
+                                        <li key={i} className="flex gap-2.5">
+                                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-navy/50" />
+                                            <span>{h}</span>
                                         </li>
                                     ))}
-                                </ol>
-                            </div>
-                        )}
+                                </ul>
+                            )}
+                            {summary.action_items.length > 0 && (
+                                <div className="mt-4 border-t border-border-subtle pt-3.5">
+                                    <p className="text-[12px] font-medium text-text-muted">
+                                        Langkah yang disarankan
+                                    </p>
+                                    <ol className="mt-2 space-y-1.5 text-[13.5px] leading-relaxed text-text-primary">
+                                        {summary.action_items.map((a, i) => (
+                                            <li key={i} className="flex gap-2">
+                                                <span className="font-medium text-text-muted tabular-nums">
+                                                    {i + 1}.
+                                                </span>
+                                                <span>{a}</span>
+                                            </li>
+                                        ))}
+                                    </ol>
+                                </div>
+                            )}
+                        </div>
                     </Panel>
                 </div>
                     </div>
@@ -1281,9 +1237,6 @@ export default function OwnerDashboard() {
 /* ------------------------------------------------------------------ */
 /* Komponen kecil halaman ini                                          */
 /* ------------------------------------------------------------------ */
-
-const btnSecondary =
-    "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium whitespace-nowrap text-text-primary shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors hover:border-navy/30 hover:bg-surface-muted/60";
 
 function Segmented<T extends string>({
     options,
@@ -1305,9 +1258,9 @@ function Segmented<T extends string>({
         <div
             role="radiogroup"
             aria-label={label}
-            className={`no-scrollbar max-w-full overflow-x-auto rounded-lg border border-border-subtle bg-surface-muted/70 p-0.5 ${
-                size === "sm" ? "h-8" : "h-9"
-            } ${stretch ? "flex w-full *:shrink-0 sm:inline-flex sm:w-auto sm:*:flex-none" : "inline-flex *:shrink-0"}`}
+            className={`no-scrollbar max-w-full overflow-x-auto rounded-lg border border-border-subtle bg-surface-muted p-0.5 ${
+                size === "sm" ? "h-9 sm:h-8" : "h-10 sm:h-9"
+            } ${stretch ? "flex w-full *:flex-1 *:shrink-0 sm:inline-flex sm:w-auto sm:*:flex-none" : "inline-flex *:shrink-0"}`}
         >
             {options.map((opt) => {
                 const active = opt.key === value;
@@ -1318,12 +1271,12 @@ function Segmented<T extends string>({
                         role="radio"
                         aria-checked={active}
                         onClick={() => onChange(opt.key)}
-                        className={`rounded-md px-2.5 font-medium whitespace-nowrap transition-colors ${
-                            size === "sm" ? "text-xs" : "text-[13px]"
+                        className={`rounded-[6px] px-2.5 font-medium whitespace-nowrap transition-colors duration-150 ${
+                            size === "sm" ? "text-[12px]" : "text-[13px]"
                         } ${
                             active
-                                ? "bg-surface text-text-primary shadow-xs ring-1 ring-border-subtle"
-                                : "text-text-muted hover:text-text-primary"
+                                ? "border border-border-subtle bg-surface text-text-primary"
+                                : "border border-transparent text-text-muted hover:text-text-primary"
                         }`}
                     >
                         {opt.label}
@@ -1351,22 +1304,24 @@ function Panel({
 }) {
     return (
         <section
-            className={`min-w-0 rounded-xl border border-border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)] ${className}`}
+            className={`min-w-0 rounded-[10px] border border-border-subtle bg-surface ${className}`}
         >
-            <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-4.5 pb-3.5">
+            <header className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 pb-3 sm:px-5 sm:pt-5 sm:pb-3.5 lg:px-6">
                 <div className="min-w-0">
-                    <h2 className="text-[15px] font-semibold tracking-tight text-text-primary">
+                    <h2 className="text-[16px] leading-snug font-semibold tracking-[-0.015em] text-text-primary">
                         {title}
                     </h2>
                     {description && (
-                        <p className="mt-0.5 text-xs text-text-muted">
+                        <p className="mt-0.5 text-[12.5px] text-text-muted">
                             {description}
                         </p>
                     )}
                 </div>
                 {action && <div className="shrink-0">{action}</div>}
             </header>
-            <div className={flush ? "pb-1" : "px-5 pb-5"}>{children}</div>
+            <div className={flush ? "pb-1" : "px-4 pb-4 sm:px-5 sm:pb-5 lg:px-6 lg:pb-6"}>
+                {children}
+            </div>
         </section>
     );
 }

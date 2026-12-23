@@ -4,12 +4,20 @@ use App\Http\Controllers\AccessController;
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\RecordHistoryController;
 use App\Http\Controllers\WebsiteAdminController;
+use App\Http\Controllers\AccurateApiController;
 use App\Http\Controllers\AccurateController;
 use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AdminRunLogController;
 use App\Http\Controllers\AdminTokenMonitorController;
 use App\Http\Controllers\AffiliateHubController;
 use App\Http\Controllers\AffiliateTrackingLinkController;
+use App\Http\Controllers\FulfillmentPackingController;
+use App\Http\Controllers\OmnichannelCsController;
+use App\Http\Controllers\RetentionLoyaltyController;
+use App\Http\Controllers\ReturnInspectionController;
+use App\Http\Controllers\SalesTargetController;
+use App\Http\Controllers\ShopeeStoreSuiteController;
+use App\Http\Controllers\TikTokAdsController;
 use App\Http\Controllers\TikTokAffiliatePlatformController;
 use App\Http\Controllers\TikTokStoreSuiteController;
 use App\Http\Controllers\AiMarketingController;
@@ -85,6 +93,14 @@ Route::get('/t/{code}', [AffiliateTrackingLinkController::class, 'redirect'])
     ->where('code', '[A-Za-z0-9_-]{3,40}')
     ->middleware('throttle:120,1')
     ->name('public.affiliate-links.redirect');
+
+// Halaman publik klaim poin Skin Club dan voucher repeat order lintas kanal (Shopee, TikTok Shop, Website).
+Route::get('/klaim-poin', [RetentionLoyaltyController::class, 'publicClaimForm'])
+    ->middleware('throttle:60,1')
+    ->name('public.loyalty-claim.form');
+Route::post('/klaim-poin', [RetentionLoyaltyController::class, 'submitPublicClaim'])
+    ->middleware('throttle:10,1')
+    ->name('public.loyalty-claim.submit');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -341,6 +357,10 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/inventory/push-all-web', [InventoryController::class, 'pushAllWeb'])->middleware('permission:stock.manage')->name('inventory.push-all-web');
 
         Route::get('/finance', [FinanceErpController::class, 'index'])->name('finance.index');
+        Route::get('/finance/blended-roas', [TikTokAdsController::class, 'summary'])->name('finance.blended-roas');
+        Route::post('/finance/tiktok-ads/sync', [TikTokAdsController::class, 'sync'])->middleware('throttle:10,1')->name('finance.tiktok-ads.sync');
+        Route::post('/finance/meta-ads/sync', [TikTokAdsController::class, 'syncMeta'])->middleware('throttle:10,1')->name('finance.meta-ads.sync');
+        Route::post('/finance/tiktok-ads/manual', [TikTokAdsController::class, 'storeManual'])->middleware('throttle:30,1')->name('finance.tiktok-ads.manual');
         Route::middleware('permission:finance.manage')->group(function (): void {
             Route::post('/finance/expenses', [FinanceErpController::class, 'storeExpense'])->name('finance.expenses.store');
             Route::post('/finance/import-accurate', [FinanceErpController::class, 'importAccurateBank'])->name('finance.accurate.import');
@@ -424,16 +444,30 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             ->name('affiliates.tiktok-platform.live-counts');
         Route::get('/affiliates/tiktok-platform/open-collaborations', [TikTokAffiliatePlatformController::class, 'openCollaborations'])
             ->name('affiliates.tiktok-platform.open.index');
+        Route::get('/affiliates/tiktok-platform/open-collaborations/sample-rules', [TikTokAffiliatePlatformController::class, 'openSampleRules'])
+            ->name('affiliates.tiktok-platform.open.sample-rules.index');
+        Route::get('/affiliates/tiktok-platform/open-collaborations/creators', [TikTokAffiliatePlatformController::class, 'openCreatorContent'])
+            ->name('affiliates.tiktok-platform.open.creators');
         Route::get('/affiliates/tiktok-platform/target-collaborations', [TikTokAffiliatePlatformController::class, 'targetCollaborations'])
             ->name('affiliates.tiktok-platform.target.index');
+        Route::get('/affiliates/tiktok-platform/target-collaborations/{collaborationId}', [TikTokAffiliatePlatformController::class, 'targetCollaborationDetail'])
+            ->name('affiliates.tiktok-platform.target.show');
+        Route::post('/affiliates/tiktok-platform/target-collaborations/{collaborationId}/link', [TikTokAffiliatePlatformController::class, 'generateTargetLink'])
+            ->middleware('throttle:30,1')
+            ->name('affiliates.tiktok-platform.target.link');
         Route::get('/affiliates/tiktok-platform/sample-applications', [TikTokAffiliatePlatformController::class, 'sampleApplications'])
             ->name('affiliates.tiktok-platform.samples.index');
+        Route::get('/affiliates/tiktok-platform/sample-applications/{applicationId}/fulfillments', [TikTokAffiliatePlatformController::class, 'sampleFulfillments'])
+            ->name('affiliates.tiktok-platform.samples.fulfillments');
         Route::post('/affiliates/tiktok-platform/sample-applications/{applicationId}/review', [TikTokAffiliatePlatformController::class, 'reviewSampleApplication'])
             ->middleware('throttle:30,1')
             ->name('affiliates.tiktok-platform.samples.review');
         Route::get('/affiliates/tiktok-platform/creators/discover', [TikTokAffiliatePlatformController::class, 'discoverCreators'])
             ->middleware('throttle:30,1')
             ->name('affiliates.tiktok-platform.creators.discover');
+        Route::get('/affiliates/tiktok-platform/creators/{creatorUserId}/performance', [TikTokAffiliatePlatformController::class, 'creatorPerformance'])
+            ->middleware('throttle:30,1')
+            ->name('affiliates.tiktok-platform.creators.performance');
         Route::post('/affiliates/tiktok-platform/creators/import', [TikTokAffiliatePlatformController::class, 'importDiscoveredCreator'])
             ->middleware('throttle:30,1')
             ->name('affiliates.tiktok-platform.creators.import');
@@ -447,6 +481,17 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/affiliates/tiktok-platform/conversations/{conversationId}/messages', [TikTokAffiliatePlatformController::class, 'sendMessage'])
             ->middleware('throttle:30,1')
             ->name('affiliates.tiktok-platform.inbox.send');
+        Route::post('/affiliates/tiktok-platform/conversations/{conversationId}/read', [TikTokAffiliatePlatformController::class, 'markConversationRead'])
+            ->middleware('throttle:60,1')
+            ->name('affiliates.tiktok-platform.inbox.read');
+        Route::post('/affiliates/tiktok-platform/inbox/ai-reply', [TikTokAffiliatePlatformController::class, 'draftAiInboxReply'])
+            ->middleware('throttle:20,1')
+            ->name('affiliates.tiktok-platform.inbox.ai-reply');
+        Route::get('/affiliates/tiktok-platform/orders', [TikTokAffiliatePlatformController::class, 'affiliateOrders'])
+            ->name('affiliates.tiktok-platform.orders.index');
+        Route::post('/affiliates/tiktok-platform/orders/sync', [TikTokAffiliatePlatformController::class, 'syncAffiliateOrders'])
+            ->middleware('throttle:15,1')
+            ->name('affiliates.tiktok-platform.orders.sync');
 
         // 4 Fitur Lanjutan TikTok Shop (Editor Produk + AI, Analitik Toko/Produk + Diagnosis AI, Retur -> QC, Pantauan Konten Kreator).
         Route::get('/tiktok-suite/products/{productId}', [TikTokStoreSuiteController::class, 'productDetail'])
@@ -469,6 +514,43 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/tiktok-suite/creator-content/remind', [TikTokStoreSuiteController::class, 'remindPendingSamples'])
             ->middleware('throttle:15,1')
             ->name('tiktok-suite.creator-content.remind');
+
+        // Inbox Chat Pembeli Omnichannel (CS TikTok Shop, CS Shopee, Follow-up WA 1-on-1, dan Bantu Tulis AI CS).
+        Route::prefix('/cs')->name('cs.')->group(function (): void {
+            Route::get('/tiktok/conversations', [OmnichannelCsController::class, 'tiktokConversations'])->name('tiktok.conversations');
+            Route::get('/tiktok/conversations/{conversationId}/messages', [OmnichannelCsController::class, 'tiktokMessages'])->name('tiktok.messages');
+            Route::post('/tiktok/conversations/{conversationId}/reply', [OmnichannelCsController::class, 'tiktokReply'])->middleware('throttle:30,1')->name('tiktok.reply');
+            Route::get('/shopee/conversations', [OmnichannelCsController::class, 'shopeeConversations'])->name('shopee.conversations');
+            Route::get('/shopee/conversations/{conversationId}/messages', [OmnichannelCsController::class, 'shopeeMessages'])->name('shopee.messages');
+            Route::post('/shopee/reply', [OmnichannelCsController::class, 'shopeeReply'])->middleware('throttle:30,1')->name('shopee.reply');
+            Route::get('/whatsapp/queue', [OmnichannelCsController::class, 'waQueue'])->name('whatsapp.queue');
+            Route::post('/whatsapp/send', [OmnichannelCsController::class, 'waSend'])->middleware('throttle:30,1')->name('whatsapp.send');
+            Route::post('/ai-reply', [OmnichannelCsController::class, 'aiReply'])->middleware('throttle:20,1')->name('ai-reply');
+        });
+
+        // Retur Fisik Gudang (Inspeksi Restock vs Write-Off HPP) dan Sinkron Retur Shopee ke QC.
+        Route::prefix('/qc/returns')->name('qc.returns.')->group(function (): void {
+            Route::get('/', [ReturnInspectionController::class, 'index'])->name('index');
+            Route::post('/sync-shopee', [ReturnInspectionController::class, 'syncShopee'])->middleware('throttle:15,1')->name('sync-shopee');
+            Route::post('/', [ReturnInspectionController::class, 'store'])->middleware('throttle:30,1')->name('store');
+            Route::post('/{inspection}/decide', [ReturnInspectionController::class, 'decide'])->middleware('throttle:30,1')->name('decide');
+        });
+
+        // Shopee Store Suite (Editor Produk + AI, Analisis Performa Produk + Diagnosis AI, dan Shopee Affiliate AMS).
+        Route::prefix('/shopee-suite')->name('shopee-suite.')->group(function (): void {
+            Route::get('/listings', [ShopeeStoreSuiteController::class, 'listings'])->name('listings');
+            Route::get('/products/{itemId}', [ShopeeStoreSuiteController::class, 'productDetail'])->name('products.show');
+            Route::post('/products/ai-copy', [ShopeeStoreSuiteController::class, 'aiCopy'])->middleware('throttle:20,1')->name('products.ai-copy');
+            Route::get('/analytics', [ShopeeStoreSuiteController::class, 'analytics'])->name('analytics');
+            Route::post('/analytics/diagnose', [ShopeeStoreSuiteController::class, 'diagnose'])->middleware('throttle:15,1')->name('analytics.diagnose');
+            Route::get('/affiliate', [ShopeeStoreSuiteController::class, 'affiliate'])->name('affiliate');
+        });
+
+        // Target Penjualan Bulanan, KPI Tim, dan Komisi Host LIVE (angka Rupiah disaring ketat khusus Owner di service).
+        Route::get('/sales-targets', [SalesTargetController::class, 'index'])->name('sales-targets.index');
+
+        // Ringkasan Automasi Retensi Pelanggan dan Klaim Poin Lintas Kanal.
+        Route::get('/customers/retention', [RetentionLoyaltyController::class, 'overview'])->name('customers.retention.overview');
 
         Route::middleware('permission:products.edit')->group(function (): void {
             Route::post('/inventory/skus', [InventoryController::class, 'storeSku'])->name('inventory.skus.store');
@@ -519,19 +601,59 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::post('/affiliates/tracking-links/{trackingLink}/tiktok-link', [AffiliateTrackingLinkController::class, 'regenerateTikTokLink'])->middleware('throttle:20,1')->name('affiliates.tracking-links.tiktok-link');
         Route::delete('/affiliates/tracking-links/{trackingLink}', [AffiliateTrackingLinkController::class, 'destroy'])->name('affiliates.tracking-links.destroy');
 
-        // Pengaturan Komisi Open Collaboration dan Kampanye Target Collaboration (khusus Owner & Administrator).
+        // Pengaturan Komisi Open Collaboration, Aturan Sampel, dan Kampanye Target Collaboration (khusus Owner & Administrator).
         Route::post('/affiliates/tiktok-platform/open-collaborations', [TikTokAffiliatePlatformController::class, 'saveOpenCollaboration'])
             ->middleware('throttle:30,1')
             ->name('affiliates.tiktok-platform.open.save');
+        Route::post('/affiliates/tiktok-platform/open-collaborations/sample-rules', [TikTokAffiliatePlatformController::class, 'saveOpenSampleRule'])
+            ->middleware('throttle:30,1')
+            ->name('affiliates.tiktok-platform.open.sample-rules.save');
+        Route::post('/affiliates/tiktok-platform/open-collaborations/{openCollaborationId}/remove-creator', [TikTokAffiliatePlatformController::class, 'removeOpenCreator'])
+            ->middleware('throttle:30,1')
+            ->name('affiliates.tiktok-platform.open.remove-creator');
         Route::delete('/affiliates/tiktok-platform/open-collaborations/{productId}', [TikTokAffiliatePlatformController::class, 'deleteOpenCollaboration'])
             ->middleware('throttle:30,1')
             ->name('affiliates.tiktok-platform.open.destroy');
         Route::post('/affiliates/tiktok-platform/target-collaborations', [TikTokAffiliatePlatformController::class, 'createTargetCollaboration'])
             ->middleware('throttle:20,1')
             ->name('affiliates.tiktok-platform.target.store');
+        Route::put('/affiliates/tiktok-platform/target-collaborations/{collaborationId}', [TikTokAffiliatePlatformController::class, 'updateTargetCollaboration'])
+            ->middleware('throttle:20,1')
+            ->name('affiliates.tiktok-platform.target.update');
+        Route::delete('/affiliates/tiktok-platform/target-collaborations/{collaborationId}', [TikTokAffiliatePlatformController::class, 'deleteTargetCollaboration'])
+            ->middleware('throttle:20,1')
+            ->name('affiliates.tiktok-platform.target.destroy');
         Route::post('/tiktok-suite/products/{productId}', [TikTokStoreSuiteController::class, 'saveProductContent'])
             ->middleware('throttle:20,1')
             ->name('tiktok-suite.products.update');
+
+        // Simpan pembaruan judul dan deskripsi produk Shopee langsung ke Shopee Open API.
+        Route::post('/shopee-suite/products/{itemId}', [ShopeeStoreSuiteController::class, 'updateProduct'])
+            ->middleware('throttle:20,1')
+            ->name('shopee-suite.products.update');
+
+        // Kelola target penjualan, KPI tim, dan aturan komisi Host LIVE.
+        Route::post('/sales-targets', [SalesTargetController::class, 'store'])
+            ->middleware('throttle:30,1')
+            ->name('sales-targets.store');
+        Route::delete('/sales-targets/{salesTarget}', [SalesTargetController::class, 'destroy'])
+            ->middleware('throttle:30,1')
+            ->name('sales-targets.destroy');
+
+        // Kelola kampanye automasi retensi pelanggan (RFM win-back dan repeat order).
+        Route::prefix('/customers/retention/campaigns')->name('customers.retention.campaigns.')->group(function (): void {
+            Route::post('/', [RetentionLoyaltyController::class, 'storeCampaign'])->middleware('throttle:20,1')->name('store');
+            Route::patch('/{campaign}/toggle', [RetentionLoyaltyController::class, 'toggleCampaign'])->middleware('throttle:30,1')->name('toggle');
+            Route::post('/{campaign}/run', [RetentionLoyaltyController::class, 'runCampaign'])->middleware('throttle:10,1')->name('run');
+            Route::delete('/{campaign}', [RetentionLoyaltyController::class, 'destroyCampaign'])->middleware('throttle:20,1')->name('destroy');
+        });
+
+        // Integrasi API OAuth2 Accurate Online langsung (otorisasi, tarik saldo kas/bank, dorong faktur harian).
+        Route::get('/accurate/api/status', [AccurateApiController::class, 'status'])->name('accurate.api.status');
+        Route::get('/auth/accurate/redirect', [AccurateApiController::class, 'redirect'])->name('accurate.api.redirect');
+        Route::get('/auth/accurate/callback', [AccurateApiController::class, 'callback'])->name('accurate.api.callback');
+        Route::post('/accurate/api/cash-bank', [AccurateApiController::class, 'pullCashBank'])->middleware('throttle:15,1')->name('accurate.api.cash-bank');
+        Route::post('/accurate/api/push-invoices', [AccurateApiController::class, 'pushInvoices'])->middleware('throttle:10,1')->name('accurate.api.push-invoices');
     });
 
     // Modul Tugas Harian & Operasional Lapangan bersama Owner & Karyawan (diblokir untuk Administrator).
@@ -579,6 +701,9 @@ Route::middleware(['auth', 'role'])->group(function (): void {
 
         Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
         Route::get('/orders/packing-slip', [OrderController::class, 'packingSlip'])->name('orders.packing-slip');
+        Route::get('/orders/shipping-labels', [FulfillmentPackingController::class, 'shippingLabels'])->name('orders.shipping-labels');
+        Route::get('/orders/packing-scan/lookup', [FulfillmentPackingController::class, 'lookupScan'])->middleware('throttle:60,1')->name('orders.packing-scan.lookup');
+        Route::post('/orders/{order}/packing-scan/verify', [FulfillmentPackingController::class, 'verifyScan'])->middleware('throttle:60,1')->name('orders.packing-scan.verify');
         Route::get('/orders/template-csv', [OrderController::class, 'exportOrderTemplate'])->name('orders.template-csv');
         Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
         Route::middleware('permission:orders.manage')->group(function (): void {
