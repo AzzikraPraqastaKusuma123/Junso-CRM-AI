@@ -5050,6 +5050,9 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
     /** Kode bisnis TikTok untuk "terlalu banyak permintaan". */
     private const RATE_LIMIT_CODE = 36009002;
 
+    /** Kode bisnis TikTok untuk gangguan internal sementara di server TikTok. */
+    private const INTERNAL_ERROR_CODE = 36009003;
+
     /** Kode TikTok untuk access token kedaluwarsa (perlu refresh otomatis). */
     private const EXPIRED_TOKEN_CODE = 105002;
 
@@ -5057,8 +5060,9 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
     {
         $this->autoRefreshToken($channel);
 
-        // Auto-refresh token 1x bila TikTok mengembalikan code 105002 (Expired credentials)
-        // dan coba lagi untuk rate limit (HTTP 429 / kode 36009002).
+        // Auto-refresh token 1x bila TikTok mengembalikan code 105002 (Expired credentials),
+        // dan coba lagi untuk rate limit (HTTP 429 / 36009002) atau error internal sementara (36009003 / 5xx pada GET).
+        $isSafeRead = strtoupper($method) === 'GET';
         $attempts = 0;
         $tokenRefreshed = false;
         while (true) {
@@ -5091,9 +5095,13 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
             }
 
             $rateLimited = $httpStatus === 429 || $bizCode === self::RATE_LIMIT_CODE;
+            $transientServerError = $isSafeRead && (
+                $bizCode === self::INTERNAL_ERROR_CODE
+                || ($httpStatus >= 500 && $httpStatus <= 504)
+            );
             unset($result['_http_status']);
 
-            if (! $rateLimited || $attempts >= 2) {
+            if ((! $rateLimited && ! $transientServerError) || $attempts >= 2) {
                 return $result;
             }
 
@@ -5139,7 +5147,7 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
 
         $method = strtoupper($method);
 
-        $req = Http::connectTimeout(8)->timeout(15)->withHeaders([
+        $req = Http::connectTimeout(10)->timeout(20)->withHeaders([
             'x-tts-access-token' => (string) $channel->access_token,
             'Content-Type' => 'application/json',
         ]);

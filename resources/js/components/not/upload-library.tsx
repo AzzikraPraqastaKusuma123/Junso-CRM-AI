@@ -319,8 +319,8 @@ export function LibraryPicker({
 
     return (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="lib-title" onClick={() => !busy && onClose()}>
-            <div className="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-t-2xl bg-[#F3F5F8] shadow-2xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
-                <div className="flex items-center justify-between gap-2 rounded-t-2xl border-b border-border-subtle bg-surface px-4 py-3 sm:px-5">
+            <div className="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-t-[12px] border border-border-subtle bg-[#F3F5F8] shadow-lg sm:rounded-[12px]" onClick={(e) => e.stopPropagation()}>
+                <div className="flex items-center justify-between gap-2 rounded-t-[12px] border-b border-border-subtle bg-surface px-4 py-3 sm:px-5">
                     <div>
                         <h3 id="lib-title" className="text-[16px] font-semibold text-text-primary">
                             Pilih dari Media Library

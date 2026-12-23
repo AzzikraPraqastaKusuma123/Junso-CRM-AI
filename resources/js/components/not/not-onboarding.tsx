@@ -126,7 +126,7 @@ export function NotOnboarding({ onClose }: { onClose: () => void }) {
                 </div>
 
                 <div className="px-5 pt-3 pb-5">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-navy text-white">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-[10px] bg-navy text-white">
                         <Icon className="h-5 w-5" />
                     </span>
                     <h2

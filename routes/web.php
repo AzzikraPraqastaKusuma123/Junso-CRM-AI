@@ -399,6 +399,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/web-chat', [WebChatController::class, 'index'])->name('web-chat.index');
         Route::get('/web-chat/live', [WebChatController::class, 'live'])->middleware('throttle:120,1')->name('web-chat.live');
         Route::post('/web-chat/{session}/reply', [WebChatController::class, 'reply'])->middleware('throttle:60,1')->name('web-chat.reply');
+        Route::post('/web-chat/{session}/draft-ai', [WebChatController::class, 'draftAi'])->middleware('throttle:20,1')->name('web-chat.draft-ai');
         Route::post('/web-chat/{session}/takeover', [WebChatController::class, 'takeover'])->middleware('throttle:30,1')->name('web-chat.takeover');
         Route::post('/web-chat/{session}/resume-bot', [WebChatController::class, 'resumeBot'])->middleware('throttle:30,1')->name('web-chat.resume-bot');
         Route::post('/web-chat/{session}/close', [WebChatController::class, 'close'])->middleware('throttle:30,1')->name('web-chat.close');
@@ -708,6 +709,7 @@ Route::middleware(['auth', 'role'])->group(function (): void {
         Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
         Route::middleware('permission:orders.manage')->group(function (): void {
             Route::post('/orders/sync-all', [OrderController::class, 'syncAll'])->name('orders.sync-all');
+            Route::post('/orders/bulk-ship', [OrderController::class, 'bulkShip'])->middleware('throttle:20,1')->name('orders.bulk-ship');
             Route::post('/orders/{order}/ship', [OrderController::class, 'ship'])->name('orders.ship');
             Route::post('/orders/manual', [OrderController::class, 'storeManual'])->name('orders.manual.store');
             Route::put('/orders/{order}', [OrderController::class, 'update'])->name('orders.update');

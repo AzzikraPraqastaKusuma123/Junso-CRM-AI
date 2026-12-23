@@ -334,7 +334,7 @@ export default function FinanceErpIndex() {
                 )}
 
                 {kpis.missing_cogs_skus > 0 && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
                         <div className="flex items-center gap-2">
                             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
                             <span>
@@ -358,7 +358,7 @@ export default function FinanceErpIndex() {
 
                 {/* 5 Kartu KPI Utama */}
                 <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4">
+                    <div className="rounded-[10px] border border-border-subtle bg-surface p-4">
                         <p className="text-[11px] font-medium text-text-muted">
                             Omzet Bruto ({kpis.orders_count} order)
                         </p>
@@ -370,7 +370,7 @@ export default function FinanceErpIndex() {
                         </p>
                     </div>
 
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4">
+                    <div className="rounded-[10px] border border-border-subtle bg-surface p-4">
                         <p className="text-[11px] font-medium text-text-muted">
                             Net Payout Kanal
                             <InfoTip text="Dana bersih yang cair ke rekening toko setelah dipotong komisi dan biaya admin marketplace. Klik Rekonsiliasi TikTok untuk angka asli dari statement TikTok." />
@@ -383,7 +383,7 @@ export default function FinanceErpIndex() {
                         </p>
                     </div>
 
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4">
+                    <div className="rounded-[10px] border border-border-subtle bg-surface p-4">
                         <p className="text-[11px] font-medium text-text-muted">
                             HPP Modal + Kemasan
                             <InfoTip text="Harga Pokok Penjualan, yaitu modal maklon atau produk, ditambah biaya box, bubble wrap, dan kartu packing per unit terjual." />
@@ -398,7 +398,7 @@ export default function FinanceErpIndex() {
                         </p>
                     </div>
 
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4">
+                    <div className="rounded-[10px] border border-border-subtle bg-surface p-4">
                         <p className="text-xs font-medium text-text-muted">
                             Biaya Operasional
                         </p>
@@ -410,7 +410,7 @@ export default function FinanceErpIndex() {
                         </p>
                     </div>
 
-                    <div className="col-span-2 rounded-2xl border border-navy bg-navy p-4 text-white xl:col-span-1">
+                    <div className="col-span-2 rounded-[10px] border border-navy bg-navy p-4 text-white xl:col-span-1">
                         <div className="flex items-center justify-between text-[11px] text-white/80">
                             <span>Laba Bersih Riil</span>
                             <TrendingUp className="h-3.5 w-3.5" />
@@ -426,7 +426,7 @@ export default function FinanceErpIndex() {
 
                 {/* Strip Penjualan Lunas/Belum Lunas dan Pembelian PO (selaras Dashboard Accurate) */}
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
+                    <div className="rounded-[10px] border border-border-subtle bg-surface p-4 shadow-xs">
                         <div className="flex items-center justify-between text-xs font-semibold text-text-primary">
                             <span>Penjualan</span>
                             <span className="text-[11px] font-medium text-text-muted">
@@ -478,7 +478,7 @@ export default function FinanceErpIndex() {
                         </div>
                     </div>
 
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
+                    <div className="rounded-[10px] border border-border-subtle bg-surface p-4 shadow-xs">
                         <div className="flex items-center justify-between text-xs font-semibold text-text-primary">
                             <span>Pembelian Gudang Maklon</span>
                             <span className="text-[11px] font-medium text-text-muted">
@@ -535,7 +535,7 @@ export default function FinanceErpIndex() {
                                 {channelProfitability.map((ch) => (
                                     <div
                                         key={ch.channel_id}
-                                        className="rounded-2xl border border-border-subtle bg-surface-muted/40 p-4"
+                                        className="rounded-[10px] border border-border-subtle bg-surface-muted/40 p-4"
                                     >
                                         <div className="flex items-center justify-between gap-2">
                                             <span
@@ -1064,10 +1064,15 @@ function AddExpenseModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Catat Biaya dan Iklan"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+        >
             <form
                 onSubmit={submit}
-                className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg sm:p-6"
             >
                 <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-3">
                     <div className="flex items-center gap-2">
@@ -1098,7 +1103,7 @@ function AddExpenseModal({
                             onChange={(e) =>
                                 form.setData("expense_date", e.target.value)
                             }
-                            className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                     <div>
@@ -1111,7 +1116,7 @@ function AddExpenseModal({
                                 form.setData("voucher_no", e.target.value)
                             }
                             placeholder="JV.2026.12.00014"
-                            className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle px-3 py-2 font-mono text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                     <div className="sm:col-span-2">
@@ -1126,7 +1131,7 @@ function AddExpenseModal({
                             onChange={(e) =>
                                 form.setData("amount", Number(e.target.value))
                             }
-                            className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                 </div>
@@ -1142,7 +1147,7 @@ function AddExpenseModal({
                                 form.setData("bank_name", e.target.value)
                             }
                             placeholder="Pettycash Lisa / BCA"
-                            className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                     <div>
@@ -1155,7 +1160,7 @@ function AddExpenseModal({
                                 form.setData("transaction_no", e.target.value)
                             }
                             placeholder="1101010102.2026.12..."
-                            className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle px-3 py-2 font-mono text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                 </div>
@@ -1170,7 +1175,7 @@ function AddExpenseModal({
                             onChange={(e) =>
                                 form.setData("category", e.target.value)
                             }
-                            className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         >
                             {categories.map((c) => (
                                 <option key={c.value} value={c.value}>
@@ -1188,7 +1193,7 @@ function AddExpenseModal({
                             onChange={(e) =>
                                 form.setData("channel_id", e.target.value)
                             }
-                            className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         >
                             <option value="">Semua Toko</option>
                             {channels.map((ch) => (
@@ -1209,7 +1214,7 @@ function AddExpenseModal({
                         value={form.data.title}
                         onChange={(e) => form.setData("title", e.target.value)}
                         placeholder="Contoh: TikTok Ads Paket Acne Care"
-                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                        className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     />
                 </div>
 
@@ -1221,7 +1226,7 @@ function AddExpenseModal({
                         value={form.data.note}
                         onChange={(e) => form.setData("note", e.target.value)}
                         placeholder="No. invoice / keterangan singkat"
-                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                        className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     />
                 </div>
 
@@ -1261,10 +1266,15 @@ function ImportAccurateBankModal({ onClose }: { onClose: () => void }) {
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Impor Mutasi Bank"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+        >
             <form
                 onSubmit={submit}
-                className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg sm:p-6"
             >
                 <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
                     <div>
@@ -1305,7 +1315,7 @@ function ImportAccurateBankModal({ onClose }: { onClose: () => void }) {
                                 e.target.files?.[0] ?? null,
                             )
                         }
-                        className="w-full rounded-xl border border-border-subtle bg-surface-muted/40 px-3 py-2 text-xs"
+                        className="w-full rounded-lg border border-border-subtle bg-surface-muted/40 px-3 py-2 text-[14px] sm:text-[13px]"
                     />
                     {form.errors.csv_file && (
                         <p className="mt-1 text-xs font-medium text-danger">

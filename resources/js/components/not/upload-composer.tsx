@@ -1865,7 +1865,7 @@ export function UploadComposer({
 
             {confirm && (
                 <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="cc-confirm-title">
-                    <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-surface shadow-2xl sm:rounded-2xl">
+                    <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-[12px] border border-border-subtle bg-surface shadow-lg sm:rounded-[12px]">
                         <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
                             <h3 id="cc-confirm-title" className="text-[16px] font-semibold text-text-primary">
                                 {!approver ? "Kirim untuk disetujui?" : confirm === "now" ? "Posting sekarang?" : confirm === "schedule" ? "Jadwalkan konten ini?" : "Simpan sebagai draf?"}

@@ -21,7 +21,7 @@ use App\Services\Channels\TikTokShopAdapter;
 class TikTokFinanceSyncService
 {
     /** Kode error TikTok yang berarti izin/scope Finance belum diberikan. */
-    private const SCOPE_ERROR_CODES = [105002, 105005, 36009004, 403];
+    private const SCOPE_ERROR_CODES = [105005, 36009004, 403];
 
     public function __construct(
         private readonly TikTokShopAdapter $tiktok,
@@ -63,6 +63,8 @@ class TikTokFinanceSyncService
 
             return $result;
         }
+
+        $this->tiktok->ensureFreshToken($channel);
 
         // Perkiraan resmi untuk pesanan yang belum cair (satu panggilan per halaman).
         $unsettled = $this->tiktok->fetchUnsettledOrderTransactions($channel, $since->copy()->subDay());
@@ -179,11 +181,19 @@ class TikTokFinanceSyncService
     private function isScopeError(int|string $code, string $message): bool
     {
         $lower = strtolower($message);
+        $isExpired = str_contains($lower, 'expired credentials')
+            || str_contains($lower, 'token has expired')
+            || str_contains($lower, 'access token is invalid');
+
+        if ($isExpired) {
+            return false;
+        }
 
         return in_array((int) $code, self::SCOPE_ERROR_CODES, true)
             || str_contains($lower, 'permission')
             || str_contains($lower, 'scope')
-            || str_contains($lower, 'forbidden');
+            || str_contains($lower, 'forbidden')
+            || str_contains($lower, 'not authorized');
     }
 
     /**

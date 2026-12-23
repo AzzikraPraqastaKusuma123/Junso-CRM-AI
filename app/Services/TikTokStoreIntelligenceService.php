@@ -13,6 +13,7 @@ use App\Models\QcComplaint;
 use App\Models\SyncLog;
 use App\Models\TikTokAffiliateOrder;
 use App\Models\User;
+use App\Services\Assistant\JunsoMarketingBrain;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\Not\NotGroupService;
 use Illuminate\Support\Carbon;
@@ -92,8 +93,9 @@ class TikTokStoreIntelligenceService
         $focus = trim((string) ($input['focus_notes'] ?? ''));
 
         $prompt = implode("\n", [
-            'Kamu adalah senior copywriter e-commerce TikTok Shop Indonesia untuk brand grooming dan skincare pria JUNSO.',
-            'Buat ulang judul SEO TikTok Shop yang persuasif (maksimal 115 karakter, tidak spam huruf kapital, patuh aturan TikTok Shop tanpa klaim medis berlebihan) serta deskripsi produk HTML bersih (hanya tag <p>, <ul>, <li>, <strong>) dalam Bahasa Indonesia.',
+            JunsoMarketingBrain::platformCore('tiktok_copy', false),
+            '',
+            'Buat ulang judul SEO TikTok Shop yang persuasif (maksimal 115 karakter, tidak spam huruf kapital, patuh aturan TikTok Shop & PerBPOM) serta deskripsi produk HTML bersih (hanya tag <p>, <ul>, <li>, <strong>) dalam Bahasa Indonesia.',
             'Balas JSON murni dengan kunci:',
             '- seo_title (string)',
             '- description_html (string HTML lengkap: Ringkasan Manfaat, Keunggulan Utama, Cara Pemakaian, Isi Paket dan Info Keamanan)',
@@ -351,14 +353,14 @@ class TikTokStoreIntelligenceService
         $topProducts = array_slice($overview['products'], 0, 8);
 
         $prompt = implode("\n", [
-            'Kamu adalah Konsultan Growth TikTok Shop Indonesia untuk brand skincare pria JUNSO.',
+            JunsoMarketingBrain::platformCore('tiktok_analytics', $canViewFinancials),
+            '',
             'Analisis metrik performa toko dan produk TikTok Shop di bawah ini dalam Bahasa Indonesia yang langsung bisa dieksekusi tim.',
-            $canViewFinancials ? '' : 'PENTING: Jangan sebutkan angka Rupiah/GMV karena laporan ini dibaca tim non-keuangan.',
             'Balas JSON murni dengan kunci:',
-            '- headline (string 1 kalimat tajam)',
-            '- strengths (array 2-3 hal yang sudah bagus)',
-            '- bottlenecks (array 2-3 hambatan utama, misalnya CTR rendah atau trafik video kurang)',
-            '- action_plan (array 4 langkah konkret minggu ini)',
+            '- headline (string 1 kalimat keputusan utama yang tajam)',
+            '- strengths (array 2-3 bukti angka yang sudah bagus)',
+            '- bottlenecks (array 2-3 hambatan utama di funnel, misalnya CTR rendah atau trafik video kurang)',
+            '- action_plan (array 3-4 langkah prioritas konkret minggu ini lengkap PIC peran dan tolok ukur)',
             '',
             json_encode([
                 'periode_hari' => $overview['days'],

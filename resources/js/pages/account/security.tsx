@@ -206,7 +206,7 @@ export default function AccountSecurity() {
                                             e.target.value,
                                         )
                                     }
-                                    className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-sm outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-sm outline-none focus:border-navy"
                                 />
                                 {profileForm.errors.name && (
                                     <p className="mt-1 text-xs text-danger">
@@ -360,7 +360,7 @@ export default function AccountSecurity() {
                                             e.target.value,
                                         )
                                     }
-                                    className="w-full rounded-xl border border-border-subtle px-3.5 py-2.5 text-sm outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle px-3.5 py-2.5 text-sm outline-none focus:border-navy"
                                 />
                                 {form.errors.current_password && (
                                     <p className="mt-1 text-xs text-danger">
@@ -408,7 +408,7 @@ export default function AccountSecurity() {
                                                 ? "Min. 12 huruf besar/kecil + angka + simbol"
                                                 : "Min. 8 huruf + angka"
                                         }
-                                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2.5 text-sm outline-none focus:border-navy"
+                                        className="w-full rounded-lg border border-border-subtle px-3.5 py-2.5 text-sm outline-none focus:border-navy"
                                     />
                                     {form.data.password.length > 0 && (() => {
                                         const st = evaluatePasswordStrength(
@@ -476,7 +476,7 @@ export default function AccountSecurity() {
                                                 e.target.value,
                                             )
                                         }
-                                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2.5 text-sm outline-none focus:border-navy"
+                                        className="w-full rounded-lg border border-border-subtle px-3.5 py-2.5 text-sm outline-none focus:border-navy"
                                     />
                                 </div>
                             </div>

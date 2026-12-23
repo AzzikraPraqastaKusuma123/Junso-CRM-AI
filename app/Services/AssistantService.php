@@ -17,7 +17,9 @@ use App\Models\SyncLog;
 use App\Models\User;
 use App\Services\Assistant\ActionService;
 use App\Services\Assistant\AssistantAnalyticsToolkit;
+use App\Services\Assistant\AssistantIntelligenceService;
 use App\Services\Assistant\BriefingService;
+use App\Services\Assistant\UnifiedPlatformHubService;
 use App\Services\Assistant\Concerns\HandlesCommands;
 use App\Services\Assistant\DataCatalog;
 use App\Services\Assistant\FileService;
@@ -126,7 +128,7 @@ class AssistantService
             $intent = (string) $context['intent'];
         }
 
-        if ($product['match'] !== null && ! in_array($intent, ['live', 'content', 'customers', 'tasks', 'orders'], true)) {
+        if ($product['match'] !== null && ! in_array($intent, ['tiered_promo', 'all_platforms_hub', 'meta_hub', 'marketplace_suite', 'agents_hub', 'anomaly', 'simulate', 'winning_formula', 'meeting_pack', 'live', 'content', 'customers', 'tasks', 'orders'], true)) {
             $res = $this->productAnswer($product['match'], $period, $owner, $intent === 'stock');
 
             return $this->finish($res, ['intent' => 'product', 'product_id' => $product['match']->id]);
@@ -141,6 +143,15 @@ class AssistantService
         }
 
         $res = match ($intent) {
+            'tiered_promo' => $this->tieredPromoAnswer($user, $product['match']),
+            'all_platforms_hub' => $this->allPlatformsHubAnswer($user, $period),
+            'meta_hub' => $this->metaHubAnswer($user, $period),
+            'marketplace_suite' => $this->marketplaceSuiteAnswer($user, $period),
+            'agents_hub' => $this->agentsHubAnswer($user),
+            'anomaly' => $this->anomalyAnswer($user),
+            'simulate' => $this->simulateAnswer($user, $message, $product['match']),
+            'winning_formula' => $this->winningFormulaAnswer($user, $period),
+            'meeting_pack' => $this->meetingPackAnswer($user),
             'help' => $this->helpAnswer($user, $page),
             'finance' => ! $owner ? $this->noRupiahAnswer()
                 : ($this->has($text, '\bproduk\b') ? $this->topProductsAnswer($period, true, 'profit') : $this->financeAnswer($period)),
@@ -183,6 +194,15 @@ class AssistantService
     private function detectIntent(string $t): ?string
     {
         $rules = [
+            'tiered_promo' => '\b(beli 2 gratis 1|beli 3 gratis 2|promo bertingkat|promo 2 1|promo 3 2|2 gratis 1|3 gratis 2)\b',
+            'all_platforms_hub' => '\b(semua platform|seluruh platform|lintas platform|ekosistem|semua ai|hub platform|gabungan platform)\b',
+            'meta_hub' => '\b(meta|meta ads|instagram|facebook|threads|capi)\b',
+            'marketplace_suite' => '\b(tiktok shop vs shopee|tiktok vs shopee|shopee vs tiktok|funnel seller center|suite tiktok|suite shopee)\b',
+            'agents_hub' => '\b(agen ai|tim ai marketing|asisten konten|qc dan komplain|analisis marketplace|brief konten)\b',
+            'anomaly' => '\b(anomali|radar|kebocoran|bocor|dead stock|stok mati|terhambat|lonjakan batal|retur naik|margin tipis)\b',
+            'simulate' => '\b(simulasi|what if|what-if|kalau diskon|kalo diskon|jika diskon|diskon aman|target omzet|target bulanan|kejar target)\b',
+            'winning_formula' => '\b(formula menang|jam emas|jam beli|performa host|host terbaik|hook terbaik|pilar terbaik|korelasi live|korelasi konten)\b',
+            'meeting_pack' => '\b(bahan rapat|paket rapat|rapat mingguan|notulen mingguan)\b',
             'help' => '\b(halo|hai|hi|hello|bantuan|help|bisa apa|menu|panduan|cara pakai)\b',
             'slow' => '\b(kurang laku|tidak laku|ga laku|gak laku|nggak laku|belum laku|lambat|slow moving|jarang terjual)\b',
             'finance' => '\b(laba|profit|untung|rugi|margin|hpp|modal|keuangan|pendapatan|biaya|iklan|roas|net payout|uang bersih|omzet|omset|revenue)\b',
@@ -1238,6 +1258,181 @@ class AssistantService
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    private function tieredPromoAnswer(User $user, ?MasterSku $matchedSku): array
+    {
+        $res = app(UnifiedPlatformHubService::class)->tieredPromoSimulation($user, $matchedSku?->sku);
+
+        return [
+            'reply' => $res['reply'],
+            'blocks' => $res['blocks'] ?? [],
+            'suggestions' => $res['suggestions'] ?? [],
+            'link' => $user->userRole() === UserRole::Owner ? ['label' => 'Buka Keuangan dan Laba', 'href' => '/finance'] : null,
+        ];
+    }
+
+    /**
+     * @param  array{start: Carbon, end: Carbon, label: string, explicit: bool, all: bool}  $period
+     * @return array<string, mixed>
+     */
+    private function allPlatformsHubAnswer(User $user, array $period): array
+    {
+        $days = $period['explicit'] ? max(7, min(90, (int) $period['start']->diffInDays($period['end']))) : 30;
+        $res = app(UnifiedPlatformHubService::class)->allPlatformsHub($user, $days);
+
+        return [
+            'reply' => $res['reply'],
+            'blocks' => $res['blocks'],
+            'suggestions' => $res['suggestions'],
+            'link' => ['label' => 'Buka Analitik Penjualan', 'href' => '/sales-analytics'],
+        ];
+    }
+
+    /**
+     * @param  array{start: Carbon, end: Carbon, label: string, explicit: bool, all: bool}  $period
+     * @return array<string, mixed>
+     */
+    private function metaHubAnswer(User $user, array $period): array
+    {
+        $days = $period['explicit'] ? max(7, min(90, (int) $period['start']->diffInDays($period['end']))) : 30;
+        $res = app(UnifiedPlatformHubService::class)->metaPlatformAnalysis($user, $days);
+
+        return [
+            'reply' => $res['reply'],
+            'blocks' => $res['blocks'],
+            'suggestions' => $res['suggestions'],
+            'link' => ['label' => 'Buka Beranda Meta', 'href' => $user->userRole() === UserRole::Owner ? '/owner' : '/staff'],
+        ];
+    }
+
+    /**
+     * @param  array{start: Carbon, end: Carbon, label: string, explicit: bool, all: bool}  $period
+     * @return array<string, mixed>
+     */
+    private function marketplaceSuiteAnswer(User $user, array $period): array
+    {
+        $days = $period['explicit'] ? max(7, min(90, (int) $period['start']->diffInDays($period['end']))) : 30;
+        $res = app(UnifiedPlatformHubService::class)->tiktokShopeeSuiteAnalysis($user, $days);
+
+        return [
+            'reply' => $res['reply'],
+            'blocks' => $res['blocks'],
+            'suggestions' => $res['suggestions'],
+            'link' => ['label' => 'Buka Analisis Marketplace', 'href' => '/agents/marketplace'],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function agentsHubAnswer(User $user): array
+    {
+        $res = app(UnifiedPlatformHubService::class)->agentsAndMarketingAiSummary($user);
+
+        return [
+            'reply' => $res['reply'],
+            'blocks' => $res['blocks'],
+            'suggestions' => $res['suggestions'],
+            'link' => ['label' => 'Buka Tim AI Marketing', 'href' => '/ai-marketing'],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function anomalyAnswer(User $user): array
+    {
+        $res = app(AssistantIntelligenceService::class)->detectAnomalies($user);
+
+        return [
+            'reply' => $res['reply'],
+            'blocks' => $res['blocks'],
+            'suggestions' => $res['suggestions'],
+            'link' => ['label' => 'Buka Pesanan', 'href' => '/orders'],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function simulateAnswer(User $user, string $message, ?MasterSku $matchedSku): array
+    {
+        $isTargetMode = (bool) preg_match('/\b(target omzet|target bulanan|kejar target)\b/i', $message);
+        $discountPct = null;
+        $affiliatePct = null;
+        $targetRev = null;
+
+        if (preg_match('/diskon\s*(\d{1,2}(?:[.,]\d)?)\s*%?/i', $message, $m)) {
+            $discountPct = (float) str_replace(',', '.', $m[1]);
+        } elseif (! $isTargetMode && preg_match('/(\d{1,2}(?:[.,]\d)?)\s*%/i', $message, $m)) {
+            $discountPct = (float) str_replace(',', '.', $m[1]);
+        }
+
+        if (preg_match('/(?:komisi|affiliate|afiliasi)\s*(\d{1,2}(?:[.,]\d)?)\s*%?/i', $message, $m)) {
+            $affiliatePct = (float) str_replace(',', '.', $m[1]);
+        }
+
+        if (preg_match('/(?:rp\.?\s*)?(\d+(?:[.,]\d+)?)\s*(miliar|milyar|juta|jt)\b/i', $message, $m)) {
+            $num = (float) str_replace(',', '.', $m[1]);
+            $unit = strtolower($m[2]);
+            $targetRev = (int) round($num * (in_array($unit, ['miliar', 'milyar'], true) ? 1_000_000_000 : 1_000_000));
+            $isTargetMode = true;
+        } elseif ($isTargetMode && preg_match('/\b(\d{7,12})\b/', str_replace('.', '', $message), $m)) {
+            $targetRev = (int) $m[1];
+        }
+
+        $res = app(AssistantIntelligenceService::class)->simulatePromoOrTarget($user, [
+            'mode' => $isTargetMode ? 'target' : 'promo',
+            'sku_query' => $matchedSku?->sku,
+            'discount_pct' => $discountPct,
+            'affiliate_pct' => $affiliatePct,
+            'target_revenue' => $targetRev,
+        ]);
+
+        return [
+            'reply' => $res['reply'],
+            'blocks' => $res['blocks'] ?? [],
+            'suggestions' => $res['suggestions'] ?? [],
+            'link' => $user->userRole() === UserRole::Owner
+                ? ['label' => 'Buka Keuangan dan Laba', 'href' => '/finance']
+                : null,
+        ];
+    }
+
+    /**
+     * @param  array{start: Carbon, end: Carbon, label: string, explicit: bool, all: bool}  $period
+     * @return array<string, mixed>
+     */
+    private function winningFormulaAnswer(User $user, array $period): array
+    {
+        $days = $period['explicit'] ? max(7, min(90, (int) $period['start']->diffInDays($period['end']))) : 30;
+        $res = app(AssistantIntelligenceService::class)->winningFormula($user, $days);
+
+        return [
+            'reply' => $res['reply'],
+            'blocks' => $res['blocks'],
+            'suggestions' => $res['suggestions'],
+            'link' => ['label' => 'Buka LIVE dan Konten', 'href' => '/live'],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function meetingPackAnswer(User $user): array
+    {
+        $res = app(AssistantIntelligenceService::class)->weeklyExecutivePack($user);
+
+        return [
+            'reply' => $res['reply'],
+            'blocks' => $res['blocks'],
+            'suggestions' => $res['suggestions'],
+            'link' => ['label' => 'Buka Analitik Penjualan', 'href' => '/sales-analytics'],
+        ];
+    }
+
+    /**
      * @return list<string>
      */
     public function pageSuggestions(?string $page, bool $owner): array
@@ -1246,30 +1441,101 @@ class AssistantService
 
         return match (true) {
             str_starts_with($path, '/inventory'), str_starts_with($path, '/warehouse') => $owner
-                ? ['Analisis stok kritis, proyeksi habis dan strategi restok', 'Produk terlaris dan slow mover 30 hari', 'Evaluasi modal stok dan saran PO ke depan']
-                : ['Stok produk promo yang menipis', 'Produk lambat yang butuh dorongan konten', 'Strategi marketing produk terlaris hari ini'],
+                ? ['Cek radar anomali stok kritis, dead stock, dan margin tipis', 'Buatkan draft PO restock untuk semua SKU kritis', 'Simulasi diskon 15% produk terlaris sebelum promo']
+                : ['Cek radar anomali stok kritis dan dead stock', 'Buatkan draft PO restock untuk SKU kritis', 'Produk lambat yang butuh dorongan konten dan LIVE'],
             str_starts_with($path, '/orders') => $owner
-                ? ['Analisis pesanan, tren kanal dan proyeksi 7 hari', 'Pesanan siap kirim dan hambatan operasional', 'Strategi naikkan rata-rata order dan repeat']
-                : ['Pesanan siap kirim hari ini', 'Produk paling sering dipesan untuk materi konten', 'Strategi marketing dari tren pesanan terbaru'],
-            str_starts_with($path, '/customers') => $owner
-                ? ['Analisis segmen RFM, proyeksi retensi dan strategi win-back', 'Performa member Skin Club aktif', 'Strategi naikkan repeat order 30 hari ke depan']
+                ? ['Cek radar anomali lonjakan batal dan paket terhambat >3 hari', 'Analisis pesanan siap kirim dan tren kanal 7 hari', 'Buatkan paket bahan rapat mingguan dalam Word']
+                : ['Cek radar anomali paket terhambat >3 hari dan batal', 'Pesanan siap kirim hari ini', 'Produk paling sering dipesan untuk materi konten'],
+            str_starts_with($path, '/customers'), str_starts_with($path, '/web-chat') => $owner
+                ? ['Analisis segmen RFM, pelanggan At Risk, dan strategi win-back', 'Performa member Skin Club aktif', 'Simulasi target omzet bulan ini']
                 : ['Strategi campaign retensi dan repeat-order pelanggan', 'Ide pesan follow-up member Skin Club', 'Pola minat pelanggan untuk ide konten'],
-            str_starts_with($path, '/finance') => ['Analisis laba rugi, margin dan proyeksi bulan ini', 'Perbandingan profitabilitas per kanal', 'Strategi tingkatkan margin dan efisiensi biaya'],
+            str_starts_with($path, '/finance') => [
+                'Simulasi promo bertingkat Beli 2 Gratis 1 vs Beli 3 Gratis 2',
+                'Simulasi target omzet bulanan Rp 100 juta',
+                'Cek radar anomali kebocoran margin di bawah standar',
+                'Buatkan paket bahan rapat mingguan dalam Word',
+            ],
             str_starts_with($path, '/sales-analytics') => $owner
-                ? ['Evaluasi penjualan 30 hari, proyeksi dan strategi bisnis', 'Analisis jam LIVE terbaik dan konversi', 'Strategi skala konten organik dan TikTok Shop']
-                : ['Evaluasi performa marketing, LIVE dan konten 30 hari', 'Jam LIVE terbaik dan strategi naikkan konversi', 'Ide konten untuk produk yang perlu didorong'],
+                ? ['Bandingkan seluruh platform (Website, TikTok, Shopee, Meta) beserta diagram', 'Analisis formula menang jam beli WIB, host LIVE, dan pilar konten', 'Bandingkan TikTok Shop vs Shopee dan funnel Seller Center']
+                : ['Bandingkan seluruh platform (Website, TikTok, Shopee, Meta) beserta diagram', 'Analisis formula menang jam beli WIB, host LIVE, dan pilar konten', 'Bandingkan TikTok Shop vs Shopee dan funnel Seller Center'],
+            str_starts_with($path, '/agents'), str_starts_with($path, '/ai-marketing') => $owner
+                ? ['Ringkas hasil semua Agen AI SOP dan Tim AI Marketing beserta diagram', 'Bandingkan TikTok Shop vs Shopee dan funnel Seller Center', 'Cek radar anomali operasional hari ini']
+                : ['Ringkas hasil semua Agen AI SOP dan Tim AI Marketing beserta diagram', 'Bandingkan TikTok Shop vs Shopee dan funnel Seller Center', 'Analisis formula menang konten dan LIVE'],
             str_starts_with($path, '/live') => $owner
-                ? ['Analisis LIVE dan video organik beserta strategi skala', 'Jam LIVE terbaik dan proyeksi konversi ke depan', 'Status koneksi konten dan LIVE']
-                : ['Analisis performa LIVE dan video organik', 'Strategi hook, CTA dan jam tayang LIVE terbaik', 'Rencana konten dan LIVE 7 hari ke depan'],
+                ? ['Analisis formula menang jam emas WIB, host, dan hook konten', 'Cek video viral yang masih 0 order di radar anomali', 'Simulasi promo diskon 15% untuk sesi LIVE']
+                : ['Analisis formula menang jam emas WIB, host, dan hook konten', 'Cek video viral yang masih 0 order di radar anomali', 'Rencana konten dan LIVE 7 hari ke depan'],
             str_starts_with($path, '/affiliates') => $owner
-                ? ['Evaluasi kreator affiliate, GMV dan strategi ekspansi', 'Performa tracking link dan konversi', 'Rencana aktivasi affiliate 30 hari ke depan']
-                : ['Evaluasi kreator affiliate dan klik tracking link', 'Strategi dorong kreator bikin konten dan LIVE', 'Rencana campaign affiliate minggu ini'],
+                ? ['Evaluasi kreator affiliate, GMV, dan strategi ekspansi', 'Simulasi diskon 10% + komisi affiliate 10% produk terlaris', 'Buatkan paket bahan rapat mingguan dalam Word']
+                : ['Evaluasi kreator affiliate dan klik tracking link', 'Cek dead stock yang cocok jadi sampel affiliate', 'Rencana campaign affiliate minggu ini'],
             str_starts_with($path, '/tasks') => $owner
-                ? ['Ringkasan tugas tim dan delegasi prioritas', 'Evaluasi bisnis dan strategi fokus hari ini', 'Pesanan siap kirim']
-                : ['Tugas saya dan prioritas marketing hari ini', 'Strategi konten dan LIVE hari ini', 'Pesanan siap kirim'],
+                ? ['Buatkan paket bahan rapat mingguan dalam Word', 'Cek radar anomali operasional untuk didelegasikan ke NOT', 'Ringkasan tugas tim yang belum selesai']
+                : ['Tugas saya dan prioritas kerja hari ini', 'Cek radar anomali paket terhambat dan stok kritis', 'Analisis formula menang konten dan LIVE hari ini'],
+            str_starts_with($path, '/settings') => $owner
+                ? ['Status koneksi semua API marketplace dan website', 'Atur standar target omzet Rp 100 juta dan margin minimal 25%', 'Cek radar anomali operasional hari ini']
+                : ['Status koneksi semua API marketplace dan website', 'Cek radar anomali operasional hari ini', 'Pesanan siap kirim hari ini'],
             default => $owner
-                ? ['Evaluasi bisnis, proyeksi dan strategi ke depan', 'Perbandingan performa dan profit per kanal', 'Stok kritis dan proyeksi restok', 'Strategi skala LIVE, konten dan affiliate']
-                : ['Strategi marketing, konten dan LIVE hari ini', 'Analisis jam LIVE terbaik dan konversi konten', 'Produk laris vs slow mover untuk ide campaign', 'Ringkasan affiliate dan prioritas paket siap kirim'],
+                ? ['Bandingkan seluruh platform (Website, TikTok, Shopee, Meta) beserta diagram', 'Cek radar anomali dan kebocoran margin hari ini', 'Simulasi promo bertingkat Beli 2 Gratis 1 vs Beli 3 Gratis 2', 'Buatkan paket bahan rapat mingguan dalam Word']
+                : ['Bandingkan seluruh platform (Website, TikTok, Shopee, Meta) beserta diagram', 'Cek radar anomali operasional hari ini', 'Analisis formula menang jam LIVE dan konten', 'Buatkan paket bahan rapat mingguan dalam Word'],
+        };
+    }
+
+    /**
+     * Saran sadar halaman khusus Administrator (hanya sistem, API, keamanan, dan token).
+     *
+     * @return list<string>
+     */
+    public function adminPageSuggestions(?string $page): array
+    {
+        $path = '/'.ltrim((string) parse_url((string) $page, PHP_URL_PATH), '/');
+
+        return match (true) {
+            str_starts_with($path, '/settings'), str_starts_with($path, '/sync-logs') => [
+                'Status koneksi dan antisipasi gangguan semua API',
+                'Ringkas log sinkronisasi gagal 24 jam terakhir',
+                'Cek jadwal sinkronisasi dan notifikasi harian',
+            ],
+            str_starts_with($path, '/admin/ai-usage') => [
+                'Analisis pemakaian token AI dan proyeksi kuota bulan ini',
+                'Status koneksi Gemini API dan fallback asisten',
+                'Audit laporan kendala asisten dari pengguna',
+            ],
+            str_starts_with($path, '/users'), str_starts_with($path, '/admin') => [
+                'Audit keamanan, login gagal 24 jam, dan akun aktif',
+                'Status koneksi semua API marketplace dan website',
+                'Analisis pemakaian token AI dan kuota',
+            ],
+            default => [
+                'Status koneksi dan antisipasi gangguan API',
+                'Analisis pemakaian token AI dan proyeksi kuota',
+                'Audit keamanan dan login gagal 24 jam',
+                'Cek jadwal notifikasi harian',
+            ],
+        };
+    }
+
+    /** Label singkat halaman aktif untuk header saran sadar-halaman di widget asisten. */
+    public function pageLabel(?string $page): string
+    {
+        $path = '/'.ltrim((string) parse_url((string) $page, PHP_URL_PATH), '/');
+
+        return match (true) {
+            $path === '/' || $path === '/dashboard' => 'Beranda',
+            str_starts_with($path, '/tasks') => 'NOT dan Tugas',
+            str_starts_with($path, '/orders') => 'Pesanan',
+            str_starts_with($path, '/inventory') => 'Stok dan Toko',
+            str_starts_with($path, '/warehouse') => 'Gudang ERP',
+            str_starts_with($path, '/finance') => 'Keuangan dan Laba',
+            str_starts_with($path, '/sales-analytics') => 'Analitik Penjualan',
+            str_starts_with($path, '/live') => 'LIVE dan Konten',
+            str_starts_with($path, '/affiliates') => 'Affiliate',
+            str_starts_with($path, '/customers') => 'Pelanggan',
+            str_starts_with($path, '/web-chat') => 'Chat Website',
+            str_starts_with($path, '/agents') => 'Agen AI SOP',
+            str_starts_with($path, '/ai-marketing') => 'Tim AI Marketing',
+            str_starts_with($path, '/settings') => 'Pengaturan API',
+            str_starts_with($path, '/sync-logs') => 'Log Sinkron',
+            str_starts_with($path, '/admin') => 'Panel Admin',
+            default => 'Halaman Aktif',
         };
     }
 

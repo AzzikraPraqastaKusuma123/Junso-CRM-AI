@@ -96,7 +96,7 @@ export default function PackingSlipPage() {
 
             <main className="mx-auto my-4 max-w-4xl space-y-4 px-3 sm:px-4 print:my-0 print:max-w-none print:px-0">
                 {/* Pick List Rekap Pengambilan Gudang */}
-                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs print:rounded-none print:border-slate-300 print:shadow-none">
+                <section className="rounded-[10px] border border-slate-200 bg-white p-5 shadow-xs print:rounded-none print:border-slate-300 print:shadow-none">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
                         <div className="flex items-center gap-2">
                             <PackageCheck className="h-5 w-5 text-navy" />
@@ -164,7 +164,7 @@ export default function PackingSlipPage() {
                     {orders.map((ord) => (
                         <article
                             key={ord.id}
-                            className="slip-card rounded-2xl border border-slate-300 bg-white p-4 text-xs shadow-xs print:rounded-lg print:shadow-none"
+                            className="slip-card rounded-[10px] border border-slate-300 bg-white p-4 text-xs shadow-xs print:rounded-lg print:shadow-none"
                         >
                             <div className="flex items-start justify-between gap-2 border-b border-dashed border-slate-300 pb-2.5">
                                 <div>

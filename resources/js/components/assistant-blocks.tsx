@@ -32,7 +32,17 @@ export type ActionStatus =
 export type ActionBlock = {
     type: "action";
     id: string;
-    kind: "send_note" | "review_task" | "report_admin";
+    kind:
+        | "send_note"
+        | "review_task"
+        | "report_admin"
+        | "request_access"
+        | "create_restock_po"
+        | "push_marketplace_stock"
+        | "save_business_targets"
+        | "web_accept_payment"
+        | "wa_group_reply"
+        | "wa_group_announcement";
     title: string;
     fields: Array<{ label: string; value: string }>;
     files: Array<{ id: string; name: string }>;
@@ -44,6 +54,7 @@ export type ActionBlock = {
 export type Block =
     | {
           type: "stats";
+          title?: string;
           items: Array<{
               label: string;
               value: string;
@@ -67,6 +78,11 @@ export type Block =
           title?: string;
           unit?: string;
           points: Array<{ label: string; value: number }>;
+      }
+    | {
+          type: "funnel";
+          title?: string;
+          steps: Array<{ label: string; value: number; unit?: string }>;
       }
     | {
           type: "table";
@@ -580,12 +596,17 @@ export function AssistantBlockView({
         case "line":
             return <AssistantLineChart block={block} wide={wide} />;
 
+        case "funnel":
+            return <AssistantFunnelChart block={block} />;
+
         case "table": {
             const platformDot = (label: string): string | null => {
                 const l = label.toLowerCase();
                 if (l.includes("junso")) return "#09103a";
                 if (l.includes("shopee")) return "#ee4d2d";
                 if (l.includes("tiktok")) return "#111827";
+                if (l.includes("meta") || l.includes("instagram"))
+                    return "#c8102e";
                 if (l.includes("affiliate")) return "#c8102e";
                 if (l.includes("offline") || l.includes("event"))
                     return "#64748b";
@@ -597,7 +618,7 @@ export function AssistantBlockView({
             return (
                 <BlockShell
                     title={block.title}
-                    badge={`${block.rows.length} ${isLiveTable ? "sesi" : "platform"}`}
+                    badge={`${block.rows.length} ${isLiveTable ? "sesi" : "baris"}`}
                 >
                     <div className="-mx-4 -my-1 overflow-x-auto px-4">
                         <table className="w-full text-[13px] tabular-nums">
@@ -730,6 +751,95 @@ export function AssistantBlockView({
             );
         }
     }
+}
+
+function AssistantFunnelChart({
+    block,
+}: {
+    block: Extract<Block, { type: "funnel" }>;
+}) {
+    const steps = block.steps ?? [];
+    if (steps.length === 0) return null;
+
+    const firstVal = Math.max(1, steps[0].value);
+    const lastVal = steps[steps.length - 1].value;
+    const endToEndPct =
+        steps[0].value > 0
+            ? Math.round((lastVal / steps[0].value) * 1000) / 10
+            : null;
+    const stepColors = ["#09103A", "#1A2563", "#334155", "#15803D"];
+
+    return (
+        <BlockShell
+            title={block.title ?? "Diagram Corong (Funnel)"}
+            badge={
+                endToEndPct !== null
+                    ? `Konversi total ${endToEndPct.toLocaleString("id-ID")}%`
+                    : `${steps.length} tahap`
+            }
+        >
+            <ol className="space-y-3">
+                {steps.map((step, idx) => {
+                    const widthPct = Math.max(
+                        step.value === 0 ? 0 : 6,
+                        Math.min(100, (step.value / firstVal) * 100),
+                    );
+                    const prevVal = idx > 0 ? steps[idx - 1].value : null;
+                    const stepRate =
+                        prevVal !== null && prevVal > 0
+                            ? Math.round((step.value / prevVal) * 1000) / 10
+                            : null;
+                    const isHeavyDrop = stepRate !== null && stepRate < 60;
+                    const barColor =
+                        stepColors[idx] ??
+                        stepColors[stepColors.length - 1];
+
+                    return (
+                        <li key={`${step.label}-${idx}`}>
+                            <div className="flex flex-wrap items-baseline justify-between gap-2 text-[13px]">
+                                <div className="flex min-w-0 items-center gap-2">
+                                    <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-border-subtle bg-surface-muted text-[11px] font-semibold text-navy tabular-nums">
+                                        {idx + 1}
+                                    </span>
+                                    <span className="truncate font-medium text-text-primary">
+                                        {step.label}
+                                    </span>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-2 tabular-nums">
+                                    <span className="font-semibold text-text-primary">
+                                        {formatValue(step.value, step.unit)}
+                                    </span>
+                                    {stepRate !== null && (
+                                        <span
+                                            className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${
+                                                isHeavyDrop
+                                                    ? "bg-rose-50 text-danger"
+                                                    : "bg-surface-muted text-text-secondary"
+                                            }`}
+                                        >
+                                            {stepRate.toLocaleString("id-ID")}%
+                                            dari tahap lalu
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-muted">
+                                <div
+                                    className="h-full rounded-full transition-all duration-300"
+                                    style={{
+                                        width: `${widthPct}%`,
+                                        backgroundColor: isHeavyDrop
+                                            ? "#C8102E"
+                                            : barColor,
+                                    }}
+                                />
+                            </div>
+                        </li>
+                    );
+                })}
+            </ol>
+        </BlockShell>
+    );
 }
 
 function AssistantBarChart({

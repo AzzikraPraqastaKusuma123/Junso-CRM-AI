@@ -320,7 +320,7 @@ export function CheckoutPanel({
 }
 
 const fieldClass =
-    "h-9 w-full rounded-lg border border-border-subtle bg-surface px-2.5 text-xs outline-none focus:border-navy";
+    "h-9 w-full rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy";
 
 type ItemRow = { master_sku_id: number; qty: number; unit_price: number };
 
@@ -410,10 +410,15 @@ function CreateCheckoutModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Buat checkout COD"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+        >
             <form
                 onSubmit={submit}
-                className="max-h-[90dvh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                className="max-h-[90dvh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg sm:p-6"
             >
                 <div className="flex items-center justify-between border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">

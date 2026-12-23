@@ -164,7 +164,7 @@ export default function ActivityLogPage() {
                                         ? "Cari nama data atau nama orang"
                                         : "Cari nama orang, modul, atau uraian"
                                 }
-                                className="h-9 w-full rounded-xl border border-border-subtle bg-surface pr-3 pl-8 text-xs text-text-primary outline-none focus:border-navy"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface pr-3 pl-8 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy"
                             />
                         </form>
 

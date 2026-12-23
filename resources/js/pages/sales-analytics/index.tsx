@@ -12,10 +12,12 @@ import {
     Pencil,
     Radio,
     Search,
+    Sparkles,
     Trash2,
     Video,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { openAssistantPanel } from "@/components/assistant-blocks";
 import {
     confirmDelete,
     ContentPostModal,
@@ -371,6 +373,19 @@ export default function SalesAnalyticsIndex(props: Props) {
                         <>
                             <button
                                 type="button"
+                                onClick={() =>
+                                    openAssistantPanel({
+                                        expand: true,
+                                        prompt: "Bandingkan seluruh platform (Website, TikTok, Shopee, Meta) beserta diagram dan formula menang konten serta LIVE",
+                                    })
+                                }
+                                className={btn.secondary}
+                            >
+                                <Sparkles />
+                                Bedah di Asisten AI
+                            </button>
+                            <button
+                                type="button"
                                 onClick={() => setLiveModal("new")}
                                 className={btn.secondary}
                             >
@@ -576,7 +591,7 @@ export default function SalesAnalyticsIndex(props: Props) {
 
 function KpiGrid({ children }: { children: React.ReactNode }) {
     return (
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border-subtle bg-border-subtle shadow-xs lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[10px] border border-border-subtle bg-border-subtle shadow-xs lg:grid-cols-4">
             {children}
         </div>
     );
@@ -838,7 +853,7 @@ function ProductTab({
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Cari SKU / produk"
-                                className="w-44 rounded-xl border border-border-subtle py-1.5 pr-3 pl-8 text-xs outline-none focus:border-navy"
+                                className="w-44 rounded-lg border border-border-subtle py-1.5 pr-3 pl-8 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                     </div>
@@ -1845,7 +1860,7 @@ function ContentTable({
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Cari judul video…"
-                    className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs outline-none focus:border-navy sm:w-56"
+                    className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy sm:w-56"
                 />
             </div>
 

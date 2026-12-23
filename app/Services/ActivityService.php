@@ -36,6 +36,7 @@ class ActivityService
         'inventory.storefront.promotions.push' => ['Promo', '/inventory?tab=toko', 'Mengirim promo ke toko online'],
         'inventory.storefront.promotions.end' => ['Promo', '/inventory?tab=toko', 'Mengakhiri promo toko online'],
         'orders.ship' => ['Pesanan', '/orders', 'Memproses pengiriman pesanan'],
+        'orders.bulk-ship' => ['Pesanan', '/orders', 'Memproses kirim pesanan massal'],
         'orders.sync-all' => ['Pesanan', '/orders', 'Menyinkronkan pesanan'],
         'orders.manual.store' => ['Pesanan', '/orders', 'Menambah pesanan manual'],
         'orders.import-csv' => ['Pesanan', '/orders', 'Mengimpor pesanan dari CSV'],

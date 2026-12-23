@@ -182,7 +182,7 @@ export function RecipientPicker({
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             placeholder="Cari nama..."
-                            className="h-8 w-full rounded-lg border border-border-subtle bg-surface-muted/60 pr-2 pl-7 text-xs outline-none focus:border-navy focus:bg-surface"
+                            className="h-8 w-full rounded-lg border border-border-subtle bg-surface-muted/60 pr-2 pl-7 text-[14px] sm:text-[13px] outline-none focus:border-navy focus:bg-surface"
                         />
                     </div>
                 )}

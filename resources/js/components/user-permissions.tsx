@@ -118,7 +118,7 @@ export function AccessRequestsCard({
                                                 })
                                             }
                                             placeholder="Catatan (opsional)"
-                                            className="h-8 w-full rounded-lg border border-border-subtle bg-surface px-2 text-xs outline-none focus:border-navy sm:w-44"
+                                            className="h-8 w-full rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] outline-none focus:border-navy sm:w-44"
                                         />
                                         <button
                                             type="button"

@@ -51,7 +51,7 @@ export function HostRecap({ data, financial }: { data: HostRecapData; financial:
     };
 
     return (
-        <section className="space-y-3 rounded-2xl border border-border-subtle bg-surface p-3 shadow-xs sm:p-4">
+        <section className="space-y-3 rounded-[10px] border border-border-subtle bg-surface p-3 shadow-xs sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                     <h2 className="text-sm font-semibold text-text-primary">Rekap per host LIVE</h2>

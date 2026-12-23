@@ -307,7 +307,7 @@ export default function WarehouseErpIndex() {
                 )}
 
                 {expiringCount > 0 && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
                         <div className="flex items-center gap-2">
                             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
                             <span>
@@ -497,7 +497,7 @@ export default function WarehouseErpIndex() {
                                 {purchaseOrders.map((po) => (
                                     <div
                                         key={po.id}
-                                        className="rounded-2xl border border-border-subtle bg-surface-muted/40 p-4 text-xs"
+                                        className="rounded-[10px] border border-border-subtle bg-surface-muted/40 p-4 text-xs"
                                     >
                                         <div className="flex flex-wrap items-start justify-between gap-2">
                                             <div>
@@ -639,7 +639,7 @@ export default function WarehouseErpIndex() {
                                 {stockBatches.map((b) => (
                                     <div
                                         key={b.id}
-                                        className="rounded-2xl border border-border-subtle bg-surface-muted/40 p-4 text-xs"
+                                        className="rounded-[10px] border border-border-subtle bg-surface-muted/40 p-4 text-xs"
                                     >
                                         <div className="flex items-center justify-between gap-2">
                                             <span className="font-mono font-semibold text-navy">
@@ -691,7 +691,7 @@ export default function WarehouseErpIndex() {
                                 {stockOpnames.map((op) => (
                                     <div
                                         key={op.id}
-                                        className="rounded-2xl border border-border-subtle bg-surface-muted/40 p-4 text-xs"
+                                        className="rounded-[10px] border border-border-subtle bg-surface-muted/40 p-4 text-xs"
                                     >
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div>
@@ -900,10 +900,15 @@ function CreatePoModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Buat Purchase Order"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+        >
             <form
                 onSubmit={submit}
-                className="max-h-[90dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                className="max-h-[90dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg sm:p-6"
             >
                 <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">
@@ -930,7 +935,7 @@ function CreatePoModal({
                             onChange={(e) =>
                                 form.setData("supplier_name", e.target.value)
                             }
-                            className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                     <div>
@@ -943,7 +948,7 @@ function CreatePoModal({
                             onChange={(e) =>
                                 form.setData("expected_date", e.target.value)
                             }
-                            className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                 </div>
@@ -978,7 +983,7 @@ function CreatePoModal({
                                     };
                                     form.setData("items", next);
                                 }}
-                                className="col-span-12 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs sm:col-span-6"
+                                className="col-span-12 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-[14px] sm:text-[13px] sm:col-span-6"
                             >
                                 {skuOptions.map((opt) => (
                                     <option key={opt.id} value={opt.id}>
@@ -999,7 +1004,7 @@ function CreatePoModal({
                                     form.setData("items", next);
                                 }}
                                 placeholder="Qty"
-                                className="col-span-5 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs sm:col-span-3"
+                                className="col-span-5 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-[14px] sm:text-[13px] sm:col-span-3"
                             />
                             <input
                                 type="number"
@@ -1014,7 +1019,7 @@ function CreatePoModal({
                                     form.setData("items", next);
                                 }}
                                 placeholder="HPP/pcs"
-                                className="col-span-7 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs sm:col-span-3"
+                                className="col-span-7 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-[14px] sm:text-[13px] sm:col-span-3"
                             />
                         </div>
                     ))}
@@ -1028,7 +1033,7 @@ function CreatePoModal({
                         value={form.data.note}
                         onChange={(e) => form.setData("note", e.target.value)}
                         placeholder="Catatan batch / QC untuk gudang"
-                        className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                        className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     />
                 </div>
 
@@ -1075,10 +1080,15 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Terima Purchase Order"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+        >
             <form
                 onSubmit={submit}
-                className="max-h-[90dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                className="max-h-[90dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg sm:p-6"
             >
                 <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
                     <div>
@@ -1131,7 +1141,7 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
                                             };
                                             form.setData("items", next);
                                         }}
-                                        className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
+                                        className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[14px] sm:text-[13px]"
                                     />
                                 </div>
                                 <div>
@@ -1149,7 +1159,7 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
                                             form.setData("items", next);
                                         }}
                                         placeholder="Opsional (otomatis)"
-                                        className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
+                                        className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[14px] sm:text-[13px]"
                                     />
                                 </div>
                                 <div>
@@ -1167,7 +1177,7 @@ function ReceivePoModal({ po, onClose }: { po: PoRow; onClose: () => void }) {
                                             };
                                             form.setData("items", next);
                                         }}
-                                        className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
+                                        className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[14px] sm:text-[13px]"
                                     />
                                 </div>
                             </div>
@@ -1225,10 +1235,15 @@ function CountOpnameModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Hitung Fisik Stok Opname"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+        >
             <form
                 onSubmit={submit}
-                className="max-h-[90dvh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                className="max-h-[90dvh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg sm:p-6"
             >
                 <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
                     <div>
@@ -1293,7 +1308,7 @@ function CountOpnameModal({
                                             };
                                             form.setData("items", next);
                                         }}
-                                        className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
+                                        className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[14px] sm:text-[13px]"
                                     />
                                 </div>
                                 <div className="sm:col-span-4">
@@ -1308,7 +1323,7 @@ function CountOpnameModal({
                                             form.setData("items", next);
                                         }}
                                         placeholder="Alasan selisih, bila ada"
-                                        className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs"
+                                        className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[14px] sm:text-[13px]"
                                     />
                                 </div>
                             </div>

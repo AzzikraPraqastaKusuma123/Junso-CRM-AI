@@ -58,8 +58,8 @@ class ProfessionalSuiteTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('admin/tokens')
-                ->where('diagnostics.summary.total', 7)
-                ->has('diagnostics.checks', 7)
+                ->where('diagnostics.summary.total', 12)
+                ->has('diagnostics.checks', 12)
             );
     }
 

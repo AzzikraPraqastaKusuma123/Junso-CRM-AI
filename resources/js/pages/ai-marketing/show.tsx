@@ -178,7 +178,7 @@ function WorkingState({
     isVideo?: boolean;
 }) {
     return (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-navy/30 bg-navy/[0.02] px-4 py-10 text-center">
+        <div className="flex flex-col items-center gap-3 rounded-[10px] border border-dashed border-navy/30 bg-navy/[0.02] px-4 py-10 text-center">
             <span className="relative">
                 <AgentAvatar agent={agent} size="lg" />
                 <Loader2 className="absolute -right-1.5 -bottom-1.5 h-5 w-5 animate-spin rounded-full bg-surface text-navy" />
@@ -241,7 +241,7 @@ function ReviewCard({ job }: { job: JobDetail }) {
     return (
         <section
             id="tindakan"
-            className="scroll-mt-4 rounded-2xl border border-amber-300 bg-amber-50/50 p-4 shadow-xs sm:p-5"
+            className="scroll-mt-4 rounded-[10px] border border-amber-300 bg-amber-50/50 p-4 shadow-xs sm:p-5"
         >
             <div className="flex items-center gap-2">
                 <CircleAlert className="h-4 w-4 text-amber-700" />
@@ -296,7 +296,7 @@ function ReviewCard({ job }: { job: JobDetail }) {
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Contoh: hapus klaim tentang jerawat, buka video dengan pertanyaan."
-                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-sm outline-none focus:border-navy"
+                className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm outline-none focus:border-navy"
             />
             {error ? (
                 <p className="mt-1.5 rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
@@ -360,7 +360,7 @@ function DeliveryCard({
         latestDone(job.steps, "ari")?.output?.klaim_perlu_cek_dipakai ?? [];
 
     return (
-        <section className="rounded-2xl border border-emerald-300 bg-emerald-50/50 p-4 shadow-xs sm:p-5">
+        <section className="rounded-[10px] border border-emerald-300 bg-emerald-50/50 p-4 shadow-xs sm:p-5">
             <div className="flex items-center gap-2">
                 <ClipboardList className="h-4 w-4 text-emerald-700" />
                 <h2 className="text-[15px] font-semibold text-text-primary">
@@ -941,7 +941,7 @@ export default function AiMarketingShow() {
                                 isVideo={job.mode === "video"}
                             />
                         ) : (
-                            <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border-subtle px-4 py-8 text-center">
+                            <div className="flex flex-col items-center gap-2 rounded-[10px] border border-dashed border-border-subtle px-4 py-8 text-center">
                                 <AgentAvatar agent={tab} />
                                 <p className="max-w-sm text-xs text-text-muted">
                                     {emptyText(tab)}

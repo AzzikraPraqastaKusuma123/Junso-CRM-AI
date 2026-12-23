@@ -742,7 +742,7 @@ export function ConversionEvaluationCard({
     data: KpiConversionSummary;
 }) {
     return (
-        <section className="space-y-3 rounded-2xl border border-rose-200/80 bg-surface p-4 shadow-xs">
+        <section className="space-y-3 rounded-[10px] border border-rose-200/80 bg-surface p-4 shadow-xs">
             <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                     <p className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wide text-rose-800 uppercase">

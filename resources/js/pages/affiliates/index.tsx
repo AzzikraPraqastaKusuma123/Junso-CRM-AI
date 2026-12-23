@@ -922,7 +922,7 @@ export default function AffiliatesIndex() {
                 <div
                     className={`grid grid-cols-2 gap-2.5 ${canViewFinancials ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}
                 >
-                    <div className="rounded-2xl border border-teal-200/80 bg-teal-50/40 p-3.5 shadow-xs">
+                    <div className="rounded-[10px] border border-teal-200/80 bg-teal-50/40 p-3.5 shadow-xs">
                         <p className="text-[11px] font-semibold text-teal-900">
                             Kreator Terdeteksi TikTok API
                         </p>
@@ -937,7 +937,7 @@ export default function AffiliatesIndex() {
                         </p>
                     </div>
 
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs">
+                    <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
                         <p className="text-[11px] font-semibold text-text-muted">
                             Anggota Affiliate Terdaftar
                         </p>
@@ -951,7 +951,7 @@ export default function AffiliatesIndex() {
                         </p>
                     </div>
 
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs">
+                    <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
                         <p className="text-[11px] font-semibold text-text-muted">
                             Order Affiliate TikTok
                         </p>
@@ -972,7 +972,7 @@ export default function AffiliatesIndex() {
 
                     {canViewFinancials ? (
                         <>
-                            <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs">
+                            <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
                                 <p className="text-[11px] font-semibold text-text-muted">
                                     GMV Affiliate TikTok
                                 </p>
@@ -985,7 +985,7 @@ export default function AffiliatesIndex() {
                                     Penjualan sah dari kreator
                                 </p>
                             </div>
-                            <div className="col-span-2 rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs lg:col-span-1">
+                            <div className="col-span-2 rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs lg:col-span-1">
                                 <p className="text-[11px] font-semibold text-text-muted">
                                     Komisi Affiliate
                                 </p>
@@ -1011,7 +1011,7 @@ export default function AffiliatesIndex() {
                             </div>
                         </>
                     ) : (
-                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs">
+                        <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
                             <p className="text-[11px] font-semibold text-text-muted">
                                 Tercocokkan dan Form Aktif
                             </p>
@@ -1269,7 +1269,7 @@ export default function AffiliatesIndex() {
                 )}
 
                 {/* Filter Bar */}
-                <div className="flex flex-col gap-2.5 rounded-2xl border border-border-subtle bg-surface p-3 shadow-xs lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-col gap-2.5 rounded-[10px] border border-border-subtle bg-surface p-3 shadow-xs lg:flex-row lg:items-center lg:justify-between">
                     <div className="no-scrollbar scroll-fade -mx-1 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:[mask-image:none]">
                         <button
                             type="button"
@@ -1304,7 +1304,7 @@ export default function AffiliatesIndex() {
                             onChange={(e) =>
                                 navigate({ verify: e.target.value })
                             }
-                            className="rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs outline-none focus:border-navy"
+                            className="rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         >
                             <option value="all">Semua Verifikasi Akun</option>
                             <option value="verified">
@@ -1326,7 +1326,7 @@ export default function AffiliatesIndex() {
                                             : null,
                                     })
                                 }
-                                className="rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs outline-none focus:border-navy"
+                                className="rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             >
                                 <option value="">Semua Formulir</option>
                                 {forms.map((f) => (
@@ -1350,7 +1350,7 @@ export default function AffiliatesIndex() {
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                     placeholder="Cari nama, No. Pendaftaran (AFF-…), WA, TikTok..."
-                                    className="w-full rounded-xl border border-border-subtle py-1.5 pr-3 pl-8 text-xs outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle py-1.5 pr-3 pl-8 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 />
                             </div>
                             <button
@@ -1364,7 +1364,7 @@ export default function AffiliatesIndex() {
                 </div>
 
                 {/* Tabel Anggota Affiliate Terhubung TikTok (Desktop) */}
-                <div className="hidden overflow-x-auto rounded-2xl border border-border-subtle bg-surface shadow-xs md:block">
+                <div className="hidden overflow-x-auto rounded-[10px] border border-border-subtle bg-surface shadow-xs md:block">
                     <table className="w-full text-left text-xs">
                         <thead className="border-b border-border-subtle bg-surface-muted/70 text-[11px] font-semibold text-text-muted">
                             <tr>
@@ -1773,7 +1773,7 @@ export default function AffiliatesIndex() {
                 {/* Kartu Responsif Mobile */}
                 <div className="space-y-2.5 md:hidden">
                     {submissions.data.length === 0 ? (
-                        <div className="rounded-2xl border border-border-subtle bg-surface p-6 text-center text-xs text-text-muted">
+                        <div className="rounded-[10px] border border-border-subtle bg-surface p-6 text-center text-xs text-text-muted">
                             <UserPlus className="mx-auto mb-2 h-7 w-7 opacity-40" />
                             <p className="font-semibold text-text-primary">
                                 Belum ada data akun affiliate masuk
@@ -1787,7 +1787,7 @@ export default function AffiliatesIndex() {
                         submissions.data.map((sub) => (
                             <div
                                 key={sub.id}
-                                className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs"
+                                className="rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs"
                             >
                                 <div className="flex items-start justify-between gap-2">
                                     <div>
@@ -2469,8 +2469,13 @@ function EditAffiliateModal({
         )?.[1];
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4">
-            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-2xl">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Edit Data Akun Affiliate"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4"
+        >
+            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg">
                 <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
                     <div>
                         <h2 className="text-base font-bold text-text-primary">
@@ -2513,7 +2518,7 @@ function EditAffiliateModal({
                                     form.setData("full_name", e.target.value)
                                 }
                                 required
-                                className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="mt-1 w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <div>
@@ -2528,7 +2533,7 @@ function EditAffiliateModal({
                                 onChange={(e) =>
                                     form.setData("age", e.target.value)
                                 }
-                                className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="mt-1 w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                     </div>
@@ -2543,7 +2548,7 @@ function EditAffiliateModal({
                                 onChange={(e) =>
                                     form.setData("whatsapp", e.target.value)
                                 }
-                                className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="mt-1 w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <div>
@@ -2555,7 +2560,7 @@ function EditAffiliateModal({
                                 onChange={(e) =>
                                     form.setData("status", e.target.value)
                                 }
-                                className="mt-1 w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="mt-1 w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             >
                                 <option value="baru">Baru Masuk</option>
                                 <option value="aktif">Aktif</option>
@@ -2578,7 +2583,7 @@ function EditAffiliateModal({
                                         e.target.value,
                                     )
                                 }
-                                className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="mt-1 w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <div>
@@ -2593,7 +2598,7 @@ function EditAffiliateModal({
                                         e.target.value,
                                     )
                                 }
-                                className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="mt-1 w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                     </div>
@@ -2792,7 +2797,7 @@ function EditAffiliateModal({
                                 form.setData("internal_notes", e.target.value)
                             }
                             placeholder="Catatan bahan konten, performa, atau reward affiliate..."
-                            className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            className="mt-1 w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
 

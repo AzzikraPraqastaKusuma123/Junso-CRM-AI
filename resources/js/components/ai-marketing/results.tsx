@@ -117,7 +117,7 @@ export function RakaResult({ step, cleo }: { step: Step; cleo: Step | null }) {
             <Summary text={step.output?.ringkasan} />
 
             {video ? (
-                <section className="space-y-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/35 p-4">
+                <section className="space-y-3 rounded-[10px] border border-indigo-200/80 bg-indigo-50/35 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                             <span className="inline-flex items-center gap-1 rounded-lg bg-navy px-2 py-0.5 text-[11px] font-semibold text-white">
@@ -309,7 +309,7 @@ export function RakaResult({ step, cleo }: { step: Step; cleo: Step | null }) {
                     return (
                         <article
                             key={idea.id}
-                            className={`space-y-2.5 rounded-2xl border p-3.5 ${
+                            className={`space-y-2.5 rounded-[10px] border p-3.5 ${
                                 verdict === "dibuang"
                                     ? "border-rose-200 bg-rose-50/40"
                                     : "border-border-subtle bg-surface"
@@ -419,7 +419,7 @@ export function CleoResult({ step, raka }: { step: Step; raka: Step | null }) {
                 {groups.map((id) => (
                     <section
                         key={id}
-                        className="rounded-2xl border border-border-subtle bg-surface"
+                        className="rounded-[10px] border border-border-subtle bg-surface"
                     >
                         <header className="flex items-center gap-2 border-b border-border-subtle px-3.5 py-2">
                             <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-bold text-sky-800">
@@ -474,7 +474,7 @@ export function CleoResult({ step, raka }: { step: Step; raka: Step | null }) {
             ) : null}
 
             {step.sources.length > 0 || out.riset ? (
-                <div className="rounded-2xl border border-border-subtle p-3">
+                <div className="rounded-[10px] border border-border-subtle p-3">
                     <button
                         type="button"
                         onClick={() => setShowResearch((v) => !v)}
@@ -538,7 +538,7 @@ function ScriptCard({ konten, claims }: { konten: Konten; claims: Claim[] }) {
     ].join("\n");
 
     return (
-        <article className="overflow-hidden rounded-2xl border border-border-subtle bg-surface">
+        <article className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface">
             <header className="flex flex-wrap items-start justify-between gap-2 border-b border-border-subtle bg-violet-50/50 px-3.5 py-2.5">
                 <div className="min-w-0">
                     <p className="flex items-center gap-1.5 text-[11px] font-semibold text-violet-800">
@@ -699,7 +699,7 @@ export function TaraResult({ step }: { step: Step }) {
 
     return (
         <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-border-subtle p-4">
+            <div className="flex flex-wrap items-center gap-4 rounded-[10px] border border-border-subtle p-4">
                 <div className="text-center">
                     <p
                         className={`text-4xl font-bold tabular-nums ${passed ? "text-emerald-600" : "text-amber-600"}`}
@@ -736,7 +736,7 @@ export function TaraResult({ step }: { step: Step }) {
             {(out.per_konten ?? []).map((r) => (
                 <section
                     key={r.ide_id}
-                    className="space-y-2 rounded-2xl border border-border-subtle p-3.5"
+                    className="space-y-2 rounded-[10px] border border-border-subtle p-3.5"
                 >
                     <div className="flex items-center justify-between gap-2">
                         <p className="text-[13px] font-semibold text-text-primary">
@@ -861,7 +861,7 @@ export function AriResult({ step }: { step: Step }) {
                     {sorted.map((f, i) => (
                         <li
                             key={i}
-                            className="rounded-2xl border border-border-subtle p-3"
+                            className="rounded-[10px] border border-border-subtle p-3"
                         >
                             <div className="flex flex-wrap items-center gap-1.5">
                                 <span
@@ -903,7 +903,7 @@ export function AriResult({ step }: { step: Step }) {
 
 export function EmptyResult({ text }: { text: string }) {
     return (
-        <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border-subtle px-4 py-8 text-center">
+        <div className="flex flex-col items-center gap-2 rounded-[10px] border border-dashed border-border-subtle px-4 py-8 text-center">
             <Lightbulb className="h-6 w-6 text-text-muted" />
             <p className="max-w-sm text-xs text-text-muted">{text}</p>
         </div>

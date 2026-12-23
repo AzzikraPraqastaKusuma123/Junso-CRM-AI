@@ -347,7 +347,7 @@ function MultiChipToggle({
 }
 
 const inputCls =
-    "w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs text-text-primary outline-none focus:border-navy sm:text-[13px]";
+    "w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-xs text-text-primary outline-none focus:border-navy sm:text-[13px]";
 const labelCls =
     "mb-1 block text-[11px] font-semibold tracking-wide text-text-muted uppercase";
 const QUICK_POST_TIMES = ["08:00", "12:00", "15:00", "19:00", "21:00"];
@@ -857,7 +857,7 @@ function ImportExcelModal({ onClose }: { onClose: () => void }) {
                         type="file"
                         accept=".xlsx,.csv,.txt"
                         onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                        className="mt-3 block w-full text-xs text-text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-navy-hover"
+                        className="mt-3 block w-full text-[14px] sm:text-[13px] text-text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-1.5 file:text-[14px] sm:text-[13px] file:font-semibold file:text-white hover:file:bg-navy-hover"
                     />
                 </div>
 
@@ -1448,7 +1448,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                                     }
                                 }}
                                 placeholder="Cari konten, hook, creator..."
-                                className="h-8 w-full rounded-lg border border-border-subtle bg-surface pr-2.5 pl-8 text-xs outline-none focus:border-navy"
+                                className="h-8 w-full rounded-lg border border-border-subtle bg-surface pr-2.5 pl-8 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <button
@@ -1467,7 +1467,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                             applyFilter({ cp_month: val });
                         }}
                         aria-label="Filter bulan"
-                        className={`h-8 rounded-lg border border-border-subtle bg-surface px-2 text-xs font-medium text-text-primary outline-none focus:border-navy ${notApp ? "min-w-0 basis-[calc(50%-0.25rem)] grow md:basis-auto md:grow-0" : "min-w-[130px] flex-1 sm:flex-none"}`}
+                        className={`h-8 rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] font-medium text-text-primary outline-none focus:border-navy ${notApp ? "min-w-0 basis-[calc(50%-0.25rem)] grow md:basis-auto md:grow-0" : "min-w-[130px] flex-1 sm:flex-none"}`}
                     >
                         <option value="all">
                             Semua Bulan ({data.summary.total})
@@ -1484,7 +1484,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                             applyFilter({ cp_creator: e.target.value })
                         }
                         aria-label="Filter creator"
-                        className={`h-8 rounded-lg border border-border-subtle bg-surface px-2 text-xs font-medium text-text-primary outline-none focus:border-navy ${notApp ? "min-w-0 basis-[calc(50%-0.25rem)] grow md:basis-auto md:grow-0" : ""}`}
+                        className={`h-8 rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] font-medium text-text-primary outline-none focus:border-navy ${notApp ? "min-w-0 basis-[calc(50%-0.25rem)] grow md:basis-auto md:grow-0" : ""}`}
                     >
                         <option value="all">Semua Creator</option>
                         {data.options.creators.map((c) => (
@@ -1499,7 +1499,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                             applyFilter({ cp_status: e.target.value })
                         }
                         aria-label="Filter status"
-                        className={`h-8 rounded-lg border border-border-subtle bg-surface px-2 text-xs font-medium text-text-primary outline-none focus:border-navy ${notApp ? "min-w-0 basis-[calc(50%-0.25rem)] grow md:basis-auto md:grow-0" : ""}`}
+                        className={`h-8 rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] font-medium text-text-primary outline-none focus:border-navy ${notApp ? "min-w-0 basis-[calc(50%-0.25rem)] grow md:basis-auto md:grow-0" : ""}`}
                     >
                         <option value="all">Semua Status</option>
                         {data.options.statuses.map((s) => (
@@ -1514,7 +1514,7 @@ export function ContentPlannerBoard({ data }: { data: ContentPlannerPayload }) {
                             applyFilter({ cp_approval: e.target.value })
                         }
                         aria-label="Filter approval"
-                        className={`h-8 rounded-lg border border-border-subtle bg-surface px-2 text-xs font-medium text-text-primary outline-none focus:border-navy ${notApp ? "min-w-0 basis-[calc(50%-0.25rem)] grow md:basis-auto md:grow-0" : ""}`}
+                        className={`h-8 rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] font-medium text-text-primary outline-none focus:border-navy ${notApp ? "min-w-0 basis-[calc(50%-0.25rem)] grow md:basis-auto md:grow-0" : ""}`}
                     >
                         <option value="all">Semua Approval</option>
                         <option value="PENDING">Menunggu Approval</option>

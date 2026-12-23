@@ -304,7 +304,7 @@ export function RetentionLoyaltyPanel({ canManage }: { canManage: boolean }) {
                                         }))
                                     }
                                     placeholder="Pengingat Restock 30 Hari"
-                                    className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                    className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                                 />
                             </div>
                             <div>
@@ -319,7 +319,7 @@ export function RetentionLoyaltyPanel({ canManage }: { canManage: boolean }) {
                                             trigger_type: e.target.value,
                                         }))
                                     }
-                                    className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                    className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                                 >
                                     <option value="repurchase_30d">
                                         Repeat Order 30 Hari
@@ -348,7 +348,7 @@ export function RetentionLoyaltyPanel({ canManage }: { canManage: boolean }) {
                                                     Number(e.target.value) || 0,
                                             }))
                                         }
-                                        className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                        className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                                     />
                                 </div>
                                 <div>
@@ -367,7 +367,7 @@ export function RetentionLoyaltyPanel({ canManage }: { canManage: boolean }) {
                                                     60,
                                             }))
                                         }
-                                        className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                        className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                                     />
                                 </div>
                             </div>
@@ -385,7 +385,7 @@ export function RetentionLoyaltyPanel({ canManage }: { canManage: boolean }) {
                                                 voucher_code: e.target.value,
                                             }))
                                         }
-                                        className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                        className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                                     />
                                 </div>
                                 <div>
@@ -401,7 +401,7 @@ export function RetentionLoyaltyPanel({ canManage }: { canManage: boolean }) {
                                                 discount_label: e.target.value,
                                             }))
                                         }
-                                        className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                        className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                                     />
                                 </div>
                             </div>
@@ -420,7 +420,7 @@ export function RetentionLoyaltyPanel({ canManage }: { canManage: boolean }) {
                                             message_template: e.target.value,
                                         }))
                                     }
-                                    className="w-full rounded-xl border border-border-subtle bg-surface p-2.5 text-xs"
+                                    className="w-full rounded-lg border border-border-subtle bg-surface p-2.5 text-[14px] sm:text-[13px]"
                                 />
                             </div>
                             <div className="flex justify-end gap-2 sm:col-span-2">

@@ -1557,7 +1557,7 @@ function ProductForm({
                             type="file"
                             multiple
                             accept="image/png,image/jpeg,image/webp"
-                            className="mt-2 text-xs"
+                            className="mt-2 text-[14px] sm:text-[13px]"
                             onChange={(e) => {
                                 const picked = Array.from(e.target.files ?? []);
                                 form.setData("images", [...form.data.images, ...picked].slice(0, MAX_PRODUCT_IMAGES));
@@ -1718,7 +1718,7 @@ function ImagePicker({
                             onFile(e.target.files?.[0] ?? null);
                             onRemove(false);
                         }}
-                        className="text-xs"
+                        className="text-[14px] sm:text-[13px]"
                     />
                     {(currentUrl || file) && (
                         <label className="flex items-center gap-1.5 text-xs text-text-muted">

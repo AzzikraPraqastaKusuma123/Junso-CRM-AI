@@ -408,7 +408,7 @@ export default function ChannelsIndex() {
                 </div>
 
                 {callbackUrls && (
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4 text-xs">
+                    <div className="rounded-[10px] border border-border-subtle bg-surface p-4 text-xs">
                         <p className="font-semibold text-text-primary">
                             Redirect URL OAuth Marketplace (Untuk Shopee Open
                             Platform dan TikTok Partner Portal)
@@ -476,10 +476,15 @@ function EditChannelModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Pengaturan ${channel.name}`}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+        >
             <form
                 onSubmit={submit}
-                className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg sm:p-6"
             >
                 <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-3">
                     <h2 className="text-base font-semibold text-text-primary">
@@ -504,7 +509,7 @@ function EditChannelModal({
                         onChange={(e) =>
                             form.setData("shop_name", e.target.value)
                         }
-                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                        className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     />
                 </div>
 
@@ -517,7 +522,7 @@ function EditChannelModal({
                         onChange={(e) =>
                             form.setData("external_shop_id", e.target.value)
                         }
-                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                        className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     />
                 </div>
 
@@ -536,7 +541,7 @@ function EditChannelModal({
                                     ? "Token sudah tersimpan aman"
                                     : "Tempel access token"
                             }
-                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                 )}
@@ -552,7 +557,7 @@ function EditChannelModal({
                                 form.setData("shop_cipher", e.target.value)
                             }
                             placeholder="Opsional untuk API TikTok Shop"
-                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                 )}

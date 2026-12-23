@@ -234,7 +234,7 @@ export default function AccurateIndex() {
                 ) : null}
 
                 {!hasData ? (
-                    <section className="rounded-2xl border border-dashed border-border-subtle bg-surface p-6 text-center">
+                    <section className="rounded-[10px] border border-dashed border-border-subtle bg-surface p-6 text-center">
                         <FileSpreadsheet className="mx-auto h-8 w-8 text-text-muted" />
                         <p className="mt-2 text-sm font-semibold text-text-primary">
                             Belum ada data Accurate di periode ini
@@ -607,7 +607,7 @@ function ImportAccuratePanel({ onClose }: { onClose: () => void }) {
                                 e.target.files?.[0] ?? null,
                             )
                         }
-                        className="block w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
+                        className="block w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-navy file:px-3 file:py-1.5 file:text-[14px] sm:text-[13px] file:font-semibold file:text-white"
                     />
                     <span className="mt-1 block text-[11px] text-text-muted">
                         Unggah file mentah hasil ekspor Accurate, tanpa diedit.

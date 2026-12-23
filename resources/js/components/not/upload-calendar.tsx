@@ -732,7 +732,7 @@ function EventDrawer({ event: e, canEdit, onClose, onManage }: { event: CalEvent
     return (
         <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/40" role="dialog" aria-modal="true" aria-labelledby="cal-drawer-title" onClick={onClose}>
             <aside
-                className="flex h-full w-full max-w-md flex-col bg-surface shadow-2xl max-sm:mt-auto max-sm:h-auto max-sm:max-h-[88vh] max-sm:rounded-t-2xl"
+                className="flex h-full w-full max-w-md flex-col border-l border-border-subtle bg-surface shadow-lg max-sm:mt-auto max-sm:h-auto max-sm:max-h-[88vh] max-sm:rounded-t-[12px] max-sm:border-t max-sm:border-l-0"
                 onClick={(ev) => ev.stopPropagation()}
             >
                 <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-5 py-4">

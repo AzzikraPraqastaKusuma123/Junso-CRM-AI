@@ -313,7 +313,7 @@ export function AffiliateTrackingLinksSection({
                     {canManage && showCreate && (
                         <form
                             onSubmit={submitCreate}
-                            className="space-y-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/35 p-4"
+                            className="space-y-3 rounded-[10px] border border-indigo-200/80 bg-indigo-50/35 p-4"
                         >
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                                 <div>
@@ -327,7 +327,7 @@ export function AffiliateTrackingLinksSection({
                                         onChange={(e) =>
                                             handlePickMember(e.target.value)
                                         }
-                                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                                        className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     >
                                         <option value="">
                                             — Umum / Kampanye —
@@ -352,7 +352,7 @@ export function AffiliateTrackingLinksSection({
                                         onChange={(e) =>
                                             handlePickSku(e.target.value)
                                         }
-                                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                                        className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     >
                                         <option value="">
                                             — Bebas / URL Manual —
@@ -377,7 +377,7 @@ export function AffiliateTrackingLinksSection({
                                         onChange={(e) =>
                                             handleChannelChange(e.target.value)
                                         }
-                                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                                        className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     >
                                         {data.channels.map((ch) => (
                                             <option
@@ -405,7 +405,7 @@ export function AffiliateTrackingLinksSection({
                                             )
                                         }
                                         placeholder="Contoh: Promo Flash Sale Sepatu Junso — @rina_style"
-                                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                                        className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     />
                                     {form.errors.title && (
                                         <p className="mt-1 text-[11px] text-rose-600">
@@ -432,7 +432,7 @@ export function AffiliateTrackingLinksSection({
                                                 )
                                             }
                                             placeholder="otomatis"
-                                            className="w-full px-2.5 py-2 font-mono text-xs outline-none"
+                                            className="w-full px-2.5 py-2 font-mono text-[14px] sm:text-[13px] outline-none"
                                         />
                                     </div>
                                     {form.errors.code && (
@@ -457,7 +457,7 @@ export function AffiliateTrackingLinksSection({
                                             )
                                         }
                                         placeholder="https://shop.tiktok.com/... atau https://junso.id/..."
-                                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                                        className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     />
                                     {form.errors.destination_url && (
                                         <p className="mt-1 text-[11px] text-rose-600">
@@ -480,7 +480,7 @@ export function AffiliateTrackingLinksSection({
                                             )
                                         }
                                         placeholder="Otomatis dari produk TikTok"
-                                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                                        className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 font-mono text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     />
                                 </div>
                             </div>
@@ -526,7 +526,7 @@ export function AffiliateTrackingLinksSection({
                                                     )
                                                 }
                                                 placeholder="ID Target Collaboration"
-                                                className="mt-2 w-full rounded-xl border border-teal-200 bg-surface px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                                                className="mt-2 w-full rounded-lg border border-teal-200 bg-surface px-3 py-2 font-mono text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                             />
                                         )}
                                         {form.errors

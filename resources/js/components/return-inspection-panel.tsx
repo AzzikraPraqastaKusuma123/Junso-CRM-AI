@@ -286,7 +286,7 @@ export function ReturnInspectionPanel({
                                         channel_code: e.target.value,
                                     }))
                                 }
-                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-2.5 text-xs"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px]"
                             >
                                 <option value="tiktok">TikTok Shop</option>
                                 <option value="shopee">Shopee</option>
@@ -313,7 +313,7 @@ export function ReturnInspectionPanel({
                                     }))
                                 }
                                 placeholder="Contoh: TT-2026122301"
-                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-2.5 text-xs"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px]"
                             />
                         </div>
                         <div>
@@ -358,7 +358,7 @@ export function ReturnInspectionPanel({
                                         product_name: e.target.value,
                                     }))
                                 }
-                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-2.5 text-xs"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px]"
                             />
                         </div>
                         <div>
@@ -375,7 +375,7 @@ export function ReturnInspectionPanel({
                                         qty: Number(e.target.value) || 1,
                                     }))
                                 }
-                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-2.5 text-xs"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px]"
                             />
                         </div>
                         <div>
@@ -392,7 +392,7 @@ export function ReturnInspectionPanel({
                                     }))
                                 }
                                 placeholder="Segel utuh / dus penyok..."
-                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-2.5 text-xs"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px]"
                             />
                         </div>
                         <div className="flex justify-end gap-2 sm:col-span-2 lg:col-span-3">

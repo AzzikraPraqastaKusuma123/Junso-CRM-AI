@@ -330,7 +330,7 @@ export function ShopeeStoreSuite({
                                         onChange={(e) =>
                                             setSelectedItemId(e.target.value)
                                         }
-                                        className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                        className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                                     >
                                         {listings.map((l) => (
                                             <option
@@ -355,7 +355,7 @@ export function ShopeeStoreSuite({
                                                 setAiNotes(e.target.value)
                                             }
                                             placeholder="Fokus manfaat, target kulit, promo..."
-                                            className="h-9 flex-1 rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                            className="h-9 flex-1 rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                                         />
                                         <button
                                             type="button"
@@ -389,7 +389,7 @@ export function ShopeeStoreSuite({
                                     onChange={(e) =>
                                         setItemTitle(e.target.value)
                                     }
-                                    className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                    className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                                 />
                             </div>
 
@@ -404,7 +404,7 @@ export function ShopeeStoreSuite({
                                     onChange={(e) =>
                                         setItemDescription(e.target.value)
                                     }
-                                    className="w-full rounded-xl border border-border-subtle bg-surface p-3 text-xs leading-relaxed"
+                                    className="w-full rounded-lg border border-border-subtle bg-surface p-3 text-[14px] sm:text-[13px] leading-relaxed"
                                 />
                             </div>
 
@@ -437,7 +437,7 @@ export function ShopeeStoreSuite({
                                 onChange={(e) =>
                                     setDays(Number(e.target.value))
                                 }
-                                className="h-8.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs"
+                                className="h-8.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px]"
                             >
                                 <option value={7}>7 Hari</option>
                                 <option value={30}>30 Hari</option>

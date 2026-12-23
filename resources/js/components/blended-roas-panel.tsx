@@ -163,7 +163,7 @@ export function BlendedRoasPanel() {
                     <select
                         value={days}
                         onChange={(e) => setDays(Number(e.target.value))}
-                        className="h-9 rounded-xl border border-border-subtle bg-surface px-3 text-xs font-medium"
+                        className="h-9 rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] font-medium"
                     >
                         <option value={7}>7 Hari Terakhir</option>
                         <option value={30}>30 Hari Terakhir</option>
@@ -233,7 +233,7 @@ export function BlendedRoasPanel() {
                                         platform: e.target.value,
                                     }))
                                 }
-                                className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                             >
                                 <option value="tiktok_ads">
                                     TikTok Ads / GMV Max
@@ -257,7 +257,7 @@ export function BlendedRoasPanel() {
                                     }))
                                 }
                                 placeholder="GMV Max Facewash Desember"
-                                className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                             />
                         </div>
                         <div>
@@ -274,7 +274,7 @@ export function BlendedRoasPanel() {
                                         stat_date: e.target.value,
                                     }))
                                 }
-                                className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                             />
                         </div>
                         <div>
@@ -292,7 +292,7 @@ export function BlendedRoasPanel() {
                                         spend: e.target.value,
                                     }))
                                 }
-                                className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                             />
                         </div>
                         <div>
@@ -309,7 +309,7 @@ export function BlendedRoasPanel() {
                                         attributed_gmv: e.target.value,
                                     }))
                                 }
-                                className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                             />
                         </div>
                         <div>
@@ -326,7 +326,7 @@ export function BlendedRoasPanel() {
                                         conversions: e.target.value,
                                     }))
                                 }
-                                className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                             />
                         </div>
                         <div className="flex justify-end gap-2 sm:col-span-2 lg:col-span-3">

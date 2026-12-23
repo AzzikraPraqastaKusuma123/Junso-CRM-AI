@@ -226,7 +226,7 @@ function MarketplaceChatPanel({ channel }: { channel: "tiktok" | "shopee" }) {
                 </div>
             )}
 
-            <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-border-subtle bg-surface lg:grid-cols-[20rem_minmax(0,1fr)]">
+            <div className="grid grid-cols-1 overflow-hidden rounded-[10px] border border-border-subtle bg-surface lg:grid-cols-[20rem_minmax(0,1fr)]">
                 <div className="max-h-[34rem] divide-y divide-border-subtle overflow-y-auto border-b border-border-subtle lg:border-r lg:border-b-0">
                     {conversations.length === 0 ? (
                         <div className="p-6 text-center text-xs text-text-muted">
@@ -315,7 +315,7 @@ function MarketplaceChatPanel({ channel }: { channel: "tiktok" | "shopee" }) {
                                                 className={`flex ${isSeller ? "justify-end" : "justify-start"}`}
                                             >
                                                 <div
-                                                    className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs ${
+                                                    className={`max-w-[82%] rounded-[12px] px-3.5 py-2.5 text-xs ${
                                                         isSeller
                                                             ? "bg-navy text-white"
                                                             : "border border-border-subtle bg-surface-muted text-text-primary"
@@ -353,7 +353,7 @@ function MarketplaceChatPanel({ channel }: { channel: "tiktok" | "shopee" }) {
                                     value={draft}
                                     onChange={(e) => setDraft(e.target.value)}
                                     placeholder={`Tulis balasan untuk ${active.buyer_name}...`}
-                                    className="h-9 flex-1 rounded-xl border border-border-subtle bg-surface px-3 text-xs text-text-primary outline-none focus:border-navy"
+                                    className="h-9 flex-1 rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy"
                                 />
                                 <button
                                     type="submit"
@@ -491,7 +491,7 @@ function WaFollowupPanel() {
             )}
 
             {items.length === 0 ? (
-                <div className="rounded-2xl border border-border-subtle bg-surface p-8 text-center text-xs text-text-muted">
+                <div className="rounded-[10px] border border-border-subtle bg-surface p-8 text-center text-xs text-text-muted">
                     {loading
                         ? "Memuat antrean follow-up WhatsApp..."
                         : "Belum ada pesanan dengan nomor WhatsApp pada kategori ini."}
@@ -508,7 +508,7 @@ function WaFollowupPanel() {
                         return (
                             <div
                                 key={item.order_id}
-                                className="rounded-2xl border border-border-subtle bg-surface p-4"
+                                className="rounded-[10px] border border-border-subtle bg-surface p-4"
                             >
                                 <div className="flex flex-wrap items-start justify-between gap-2">
                                     <div>
@@ -535,7 +535,7 @@ function WaFollowupPanel() {
                                             [item.order_id]: e.target.value,
                                         }))
                                     }
-                                    className="mt-2.5 w-full rounded-xl border border-border-subtle bg-surface p-2.5 text-xs text-text-primary outline-none focus:border-navy"
+                                    className="mt-2.5 w-full rounded-lg border border-border-subtle bg-surface p-2.5 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy"
                                 />
                                 <div className="mt-2.5 flex flex-wrap items-center justify-end gap-2">
                                     <a

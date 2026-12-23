@@ -240,7 +240,7 @@ export default function TasksIndex() {
         ? "min-h-0 flex-1"
         : "h-[calc(100dvh-10.5rem)] min-h-[420px] md:h-auto md:min-h-0 md:flex-1";
     const boardFrameClass = notApp
-        ? "rounded-none border-0 bg-surface lg:rounded-2xl lg:border lg:border-border-subtle lg:shadow-xs"
+        ? "rounded-none border-0 bg-surface lg:rounded-[10px] lg:border lg:border-border-subtle lg:shadow-xs"
         : "bg-surface";
     const isNotesView = filters.view === "notes";
     const [guideOpen, openGuide, closeGuide] = useNotOnboarding();
@@ -255,7 +255,7 @@ export default function TasksIndex() {
     const isOwner = canAssign;
     const accentBg = "bg-navy hover:bg-navy-hover";
     const bubbleMine = "bg-navy text-white";
-    const activeRowClass = "bg-indigo-50/75 border-l-[3px] border-l-navy";
+    const activeRowClass = "bg-navy/[0.06] border-l-[3px] border-l-navy";
 
     const allConversations = useMemo(
         () => (globalRoom ? [globalRoom, ...tasks] : tasks),
@@ -1529,7 +1529,7 @@ export default function TasksIndex() {
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1.5 py-1.5 text-xs">
-                        <span className="hidden items-center gap-1.5 rounded-full border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-[11.5px] text-text-muted tabular-nums xl:inline-flex">
+                        <span className="hidden h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface-muted/60 px-2.5 text-[12px] text-text-muted tabular-nums xl:inline-flex">
                             <span className="h-1.5 w-1.5 rounded-full bg-navy" />
                             <span>
                                 <strong className="font-semibold text-text-primary">
@@ -1539,15 +1539,15 @@ export default function TasksIndex() {
                                 </strong>{" "}
                                 aktif
                             </span>
-                            <span className="text-slate-300">·</span>
+                            <span className="text-border-subtle">·</span>
                             <span>
                                 <strong className="font-semibold text-text-primary">
                                     {stats.submitted}
                                 </strong>{" "}
                                 cek
                             </span>
-                            <span className="text-slate-300">·</span>
-                            <span className="text-emerald-700">
+                            <span className="text-border-subtle">·</span>
+                            <span className="text-success">
                                 <strong className="font-semibold">
                                     {stats.completed}
                                 </strong>{" "}
@@ -1752,8 +1752,8 @@ export default function TasksIndex() {
                                 <div
                                     className={
                                         notApp
-                                            ? "no-scrollbar flex items-center gap-1.5 overflow-x-auto sm:grid sm:grid-cols-3 sm:gap-1 sm:overflow-visible sm:rounded-xl sm:bg-surface-muted/80 sm:p-1"
-                                            : "grid grid-cols-3 gap-1 rounded-xl bg-surface-muted/80 p-1"
+                                            ? "no-scrollbar flex items-center gap-1.5 overflow-x-auto sm:grid sm:grid-cols-3 sm:gap-1 sm:overflow-visible sm:rounded-lg sm:border sm:border-border-subtle sm:bg-surface-muted sm:p-0.5"
+                                            : "grid grid-cols-3 gap-0.5 rounded-lg border border-border-subtle bg-surface-muted p-0.5"
                                     }
                                 >
                                     {(
@@ -1792,22 +1792,22 @@ export default function TasksIndex() {
                                             key={tab.key}
                                             type="button"
                                             onClick={tab.go}
-                                            className={`inline-flex h-8 shrink-0 items-center justify-center gap-1 px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                                            className={`inline-flex h-8 shrink-0 items-center justify-center gap-1.5 px-2.5 text-[12.5px] font-medium whitespace-nowrap transition-colors duration-150 ${
                                                 notApp
-                                                    ? "rounded-full sm:rounded-lg"
-                                                    : "rounded-lg"
+                                                    ? "rounded-lg sm:rounded-[6px]"
+                                                    : "rounded-[6px]"
                                             } ${
                                                 tab.active
-                                                    ? `${accentBg} text-white shadow-2xs`
+                                                    ? `${accentBg} text-white`
                                                     : notApp
-                                                      ? "bg-surface-muted text-text-muted hover:text-text-primary sm:bg-transparent sm:hover:bg-surface/75"
-                                                      : "text-text-secondary hover:bg-surface/75 hover:text-text-primary"
+                                                      ? "bg-surface-muted text-text-secondary hover:text-text-primary sm:bg-transparent sm:hover:bg-surface"
+                                                      : "text-text-secondary hover:bg-surface/80 hover:text-text-primary"
                                             }`}
                                         >
                                             <span>{tab.label}</span>
                                             {tab.count > 0 && (
                                                 <span
-                                                    className={`rounded-full px-1.5 py-px text-[10px] font-semibold tabular-nums ${
+                                                    className={`rounded px-1.5 py-px text-[11px] font-medium tabular-nums ${
                                                         tab.active
                                                             ? "bg-white/15 text-white"
                                                             : "bg-surface text-text-muted"
@@ -1829,24 +1829,24 @@ export default function TasksIndex() {
                                                 date: "all",
                                             })
                                         }
-                                        className={`inline-flex h-8 shrink-0 items-center justify-center gap-1 px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                                        className={`inline-flex h-8 shrink-0 items-center justify-center gap-1.5 px-2.5 text-[12.5px] font-medium whitespace-nowrap transition-colors duration-150 ${
                                             notApp
-                                                ? "rounded-full sm:rounded-lg"
-                                                : "rounded-lg"
+                                                ? "rounded-lg sm:rounded-[6px]"
+                                                : "rounded-[6px]"
                                         } ${
                                             isNotesView
-                                                ? "bg-amber-500 text-white shadow-2xs"
-                                                : "bg-amber-50/90 text-amber-900 hover:bg-amber-100/90"
+                                                ? "bg-navy text-white"
+                                                : "text-text-secondary hover:bg-surface/80 hover:text-text-primary"
                                         }`}
                                     >
                                         <StickyNote className="h-3.5 w-3.5 shrink-0" />
                                         <span>Note</span>
                                         {notesCount > 0 && (
                                             <span
-                                                className={`rounded-full px-1.5 py-px text-[10px] font-semibold tabular-nums ${
+                                                className={`rounded px-1.5 py-px text-[11px] font-medium tabular-nums ${
                                                     isNotesView
-                                                        ? "bg-white/20 text-white"
-                                                        : "bg-amber-200/70 text-amber-950"
+                                                        ? "bg-white/15 text-white"
+                                                        : "border border-amber-200 bg-[#FFFBEB] text-amber-800"
                                                 }`}
                                             >
                                                 {notesCount}
@@ -1978,7 +1978,7 @@ export default function TasksIndex() {
                                                             e.target.value,
                                                     })
                                                 }
-                                                className="h-8 w-full rounded-lg border border-border-subtle bg-surface px-2 text-xs text-text-primary outline-none focus:border-navy"
+                                                className="h-8 w-full rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy"
                                             >
                                                 <option value="all">
                                                     Semua label
@@ -2004,7 +2004,7 @@ export default function TasksIndex() {
                                                         status: e.target.value,
                                                     })
                                                 }
-                                                className="h-8 w-full rounded-lg border border-border-subtle bg-surface px-2 text-xs text-text-primary outline-none focus:border-navy"
+                                                className="h-8 w-full rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy"
                                             >
                                                 <option value="all">
                                                     Semua status
@@ -2032,7 +2032,7 @@ export default function TasksIndex() {
                                                                 e.target.value,
                                                         })
                                                     }
-                                                    className="h-8 w-full rounded-lg border border-border-subtle bg-surface px-2 text-xs text-text-primary outline-none focus:border-navy"
+                                                    className="h-8 w-full rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy"
                                                 >
                                                     <option value="all">
                                                         Semua staf
@@ -2746,7 +2746,7 @@ export default function TasksIndex() {
                             }`}
                         >
                             {draggingFile && (
-                                <div className="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-navy bg-indigo-50/90 text-center">
+                                <div className="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center rounded-[10px] border-2 border-dashed border-navy bg-indigo-50/90 text-center">
                                     <Paperclip className="mb-2 h-7 w-7 text-navy" />
                                     <p className="text-sm font-semibold text-navy">
                                         Lepaskan file di sini
@@ -2947,7 +2947,7 @@ export default function TasksIndex() {
                                                                     ? `Admin (Staf IT), Owner, dan Karyawan${roomMemberSuffix}`
                                                                     : activeTask.room_avatar_type ===
                                                                         "daily_assistant"
-                                                                      ? `Asisten Junso${roomMemberSuffix}`
+                                                                      ? `Asisten Otomatis${roomMemberSuffix}`
                                                                       : activeTask.is_assistant_room
                                                                         ? `Asisten Otomatis${roomMemberSuffix}`
                                                                         : `Grup Tim${roomMemberSuffix}`
@@ -3356,7 +3356,7 @@ export default function TasksIndex() {
                                                 </div>
 
                                                 {/* Kartu Instruksi Awal */}
-                                                <div className="mx-auto max-w-xl rounded-2xl border border-indigo-200/70 bg-surface p-3.5 shadow-2xs">
+                                                <div className="mx-auto max-w-xl rounded-[10px] border border-indigo-200/70 bg-surface p-3.5 shadow-2xs">
                                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                                         <span className="inline-flex items-center gap-2 text-[11px] font-semibold text-navy">
                                                             <RolePersonAvatar
@@ -3407,7 +3407,7 @@ export default function TasksIndex() {
                                         {activeMessages.length === 0 ? (
                                             activeTask.room_avatar_type ===
                                             "tech_support" ? (
-                                                <div className="mx-auto my-8 flex max-w-md flex-col items-center rounded-2xl border border-slate-200/80 bg-surface px-6 py-6 text-center shadow-2xs">
+                                                <div className="mx-auto my-8 flex max-w-md flex-col items-center rounded-[10px] border border-slate-200/80 bg-surface px-6 py-6 text-center shadow-2xs">
                                                     <GroupRoomAvatar
                                                         type="tech_support"
                                                         size={48}
@@ -3550,7 +3550,7 @@ export default function TasksIndex() {
                                                         <Fragment key={msg.id}>
                                                             {dateDividerNode}
                                                             <div className="flex justify-center">
-                                                            <div className="max-w-md rounded-2xl border border-emerald-200/80 bg-emerald-50/95 px-3.5 py-2.5 text-center text-xs text-emerald-950 shadow-2xs">
+                                                            <div className="max-w-md rounded-[10px] border border-emerald-200/80 bg-emerald-50/95 px-3.5 py-2.5 text-center text-xs text-emerald-950 shadow-2xs">
                                                                 <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-emerald-800">
                                                                     <RolePersonAvatar
                                                                         variant={
@@ -3636,7 +3636,7 @@ export default function TasksIndex() {
                                                                 );
                                                             }
                                                         }}
-                                                        className={`group flex scroll-mt-24 items-end gap-2 rounded-2xl transition-colors ${
+                                                        className={`group flex scroll-mt-24 items-end gap-2 rounded-[10px] transition-colors ${
                                                             msg.is_mine
                                                                 ? "justify-end"
                                                                 : "justify-start"
@@ -4835,12 +4835,52 @@ export default function TasksIndex() {
                                             </div>
                                         )}
 
+                                    {activeTask.is_assistant_room && (
+                                        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-border-subtle bg-surface-muted/40 px-3 py-2">
+                                            <span className="shrink-0 text-[11px] font-medium text-text-muted">
+                                                Perintah cepat:
+                                            </span>
+                                            {[
+                                                {
+                                                    label: "Ringkasan Hari Ini",
+                                                    cmd: "/ringkasan",
+                                                },
+                                                {
+                                                    label: "Cek Stok",
+                                                    cmd: "/cekstok ",
+                                                },
+                                                {
+                                                    label: "Stok Kritis",
+                                                    cmd: "/restock",
+                                                },
+                                                {
+                                                    label: "Antrean Paket",
+                                                    cmd: "/paket",
+                                                },
+                                            ].map((chip) => (
+                                                <button
+                                                    key={chip.cmd}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setCurrentDraft(
+                                                            chip.cmd,
+                                                        );
+                                                        chatInputRef.current?.focus();
+                                                    }}
+                                                    className="inline-flex h-7 shrink-0 items-center rounded-md border border-border-subtle bg-surface px-2.5 text-[11.5px] font-medium text-text-primary transition-colors duration-150 hover:border-navy/40 hover:bg-surface-muted hover:text-navy"
+                                                >
+                                                    {chip.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+
                                     <form
                                         onSubmit={sendChatMessage}
                                         className={
                                             notApp
-                                                ? "flex flex-row items-end gap-1.5 border-t border-border-subtle/80 bg-surface px-2.5 pt-2 pb-[max(env(safe-area-inset-bottom),0.55rem)] sm:gap-2 sm:p-3"
-                                                : "flex flex-col gap-2 border-t border-slate-200/90 bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3 md:pr-18"
+                                                ? "flex flex-row items-end gap-1.5 border-t border-border-subtle bg-surface px-2.5 pt-2 pb-[max(env(safe-area-inset-bottom),0.55rem)] sm:gap-2 sm:p-3"
+                                                : "flex flex-col gap-2 border-t border-border-subtle bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3 md:pr-20"
                                         }
                                     >
                                         <input
@@ -4873,11 +4913,11 @@ export default function TasksIndex() {
                                                 aria-label="Kamera Live"
                                                 className={
                                                     notApp
-                                                        ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-muted/80 text-navy transition active:scale-95 hover:bg-indigo-50 sm:h-[38px] sm:w-auto sm:gap-1 sm:rounded-xl sm:border sm:border-border-subtle sm:bg-surface sm:px-2.5 sm:text-[11px] sm:font-semibold"
-                                                        : "inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
+                                                        ? "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-navy transition-colors duration-150 hover:bg-navy/10 sm:h-9 sm:w-auto sm:gap-1.5 sm:border sm:border-border-subtle sm:bg-surface sm:px-3 sm:text-[12.5px] sm:font-medium"
+                                                        : "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary"
                                                 }
                                             >
-                                                <Camera className={notApp ? "h-[18px] w-[18px] sm:h-3.5 sm:w-3.5" : "h-3.5 w-3.5"} />
+                                                <Camera className={notApp ? "h-[18px] w-[18px] sm:h-4 sm:w-4" : "h-4 w-4"} />
                                                 <span className={notApp ? "hidden sm:inline" : ""}>
                                                     Kamera
                                                 </span>
@@ -4892,11 +4932,11 @@ export default function TasksIndex() {
                                                 aria-label="Lampirkan File"
                                                 className={
                                                     notApp
-                                                        ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-muted/80 text-text-primary transition active:scale-95 hover:text-navy sm:h-[38px] sm:w-auto sm:gap-1 sm:rounded-xl sm:border sm:border-border-subtle sm:px-2.5 sm:text-[11px] sm:font-semibold"
-                                                        : "inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
+                                                        ? "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-text-primary transition-colors duration-150 hover:text-navy sm:h-9 sm:w-auto sm:gap-1.5 sm:border sm:border-border-subtle sm:bg-surface sm:px-3 sm:text-[12.5px] sm:font-medium"
+                                                        : "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary"
                                                 }
                                             >
-                                                <Paperclip className={notApp ? "h-[18px] w-[18px] sm:h-3.5 sm:w-3.5" : "h-3.5 w-3.5"} />
+                                                <Paperclip className={notApp ? "h-[18px] w-[18px] sm:h-4 sm:w-4" : "h-4 w-4"} />
                                                 <span className={notApp ? "hidden sm:inline" : ""}>
                                                     File
                                                 </span>
@@ -4944,19 +4984,19 @@ export default function TasksIndex() {
                                                 }
                                                 className={`${
                                                     notApp
-                                                        ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 sm:h-[38px] sm:w-auto sm:gap-1 sm:rounded-xl sm:border sm:px-2.5 sm:text-[11px] sm:font-semibold"
-                                                        : "inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold sm:h-[38px]"
+                                                        ? "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 sm:h-9 sm:w-auto sm:gap-1.5 sm:border sm:px-3 sm:text-[12.5px] sm:font-medium"
+                                                        : "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-medium transition-colors duration-150"
                                                 } ${
                                                     isDailyNoteChecked ||
                                                     (activeTask.is_system_room &&
                                                         permScope !== "none")
-                                                        ? "border-amber-400 bg-amber-100 text-amber-900 ring-1 ring-amber-300 sm:bg-amber-50 sm:ring-0"
+                                                        ? "border-amber-300 bg-[#FFFBEB] text-amber-900"
                                                         : notApp
-                                                          ? "bg-surface-muted/80 text-text-muted hover:text-text-primary sm:border-border-subtle"
-                                                          : "border-border-subtle bg-surface-muted/60 text-text-muted hover:text-text-primary"
+                                                          ? "bg-surface-muted text-text-secondary hover:text-text-primary sm:border-border-subtle sm:bg-surface"
+                                                          : "border-border-subtle bg-surface text-text-secondary hover:bg-surface-muted hover:text-text-primary"
                                                 }`}
                                             >
-                                                <StickyNote className={notApp ? "h-[18px] w-[18px] sm:h-3.5 sm:w-3.5" : "h-3.5 w-3.5"} />
+                                                <StickyNote className={notApp ? "h-[18px] w-[18px] sm:h-4 sm:w-4" : "h-4 w-4"} />
                                                 <span className={notApp ? "hidden sm:inline" : ""}>
                                                     {activeTask.is_system_room
                                                         ? "NOT"
@@ -4998,17 +5038,21 @@ export default function TasksIndex() {
                                                 }}
                                                 placeholder={
                                                     notApp
-                                                        ? "Tulis pesan..."
-                                                        : activeTask.is_system_room
-                                                        ? "Tulis update terbaru untuk Owner, Admin, dan Karyawan..."
-                                                        : isDailyNoteChecked
-                                                          ? "Tulis catatan penting, akan tersimpan di Note..."
-                                                          : "Ketik pesan, tempel link video, atau seret file..."
+                                                        ? activeTask.is_assistant_room
+                                                            ? "Ketik /cekstok, /ringkasan, /restock, /paket..."
+                                                            : "Tulis pesan..."
+                                                        : activeTask.is_assistant_room
+                                                          ? "Ketik perintah cepat (/cekstok, /ringkasan, /restock, /paket) atau pesan..."
+                                                          : activeTask.is_system_room
+                                                            ? "Tulis update terbaru untuk Owner, Admin, dan Karyawan..."
+                                                            : isDailyNoteChecked
+                                                              ? "Tulis catatan penting, akan tersimpan di Note..."
+                                                              : "Ketik pesan, tempel link video, atau seret file..."
                                                 }
-                                                className={`max-h-28 min-w-0 flex-1 resize-none border border-border-subtle bg-surface-muted/70 px-3.5 py-2 text-text-primary outline-none transition focus:border-navy focus:bg-surface ${
+                                                className={`max-h-28 min-w-0 flex-1 resize-none border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:bg-surface ${
                                                     notApp
-                                                        ? "min-h-[40px] rounded-[22px] text-[15px] leading-5 sm:min-h-[38px] sm:rounded-2xl sm:text-base"
-                                                        : "min-h-[38px] rounded-2xl text-xs"
+                                                        ? "min-h-[40px] rounded-lg text-[15px] leading-5 sm:min-h-[36px] sm:text-[14px]"
+                                                        : "min-h-[36px] rounded-lg text-[13.5px] leading-5"
                                                 }`}
                                             />
 
@@ -5019,13 +5063,13 @@ export default function TasksIndex() {
                                                     currentFiles.length === 0
                                                 }
                                                 aria-label="Kirim pesan"
-                                                className={`inline-flex shrink-0 items-center justify-center font-semibold text-white transition active:scale-95 disabled:opacity-45 ${
+                                                className={`inline-flex shrink-0 items-center justify-center font-medium text-white transition-colors duration-150 disabled:opacity-45 ${
                                                     notApp
-                                                        ? "h-10 w-10 rounded-full shadow-xs sm:h-[38px] sm:w-auto sm:gap-1.5 sm:rounded-2xl sm:px-4 sm:text-xs"
-                                                        : "h-[38px] gap-1.5 rounded-2xl px-3.5 text-xs sm:px-4"
+                                                        ? "h-10 w-10 rounded-lg sm:h-9 sm:w-auto sm:gap-1.5 sm:px-4 sm:text-[13px]"
+                                                        : "h-9 gap-1.5 rounded-lg px-4 text-[13px]"
                                                 } ${accentBg}`}
                                             >
-                                                <Send className={notApp ? "h-4 w-4 sm:h-3.5 sm:w-3.5" : "h-3.5 w-3.5"} />
+                                                <Send className="h-4 w-4" />
                                                 <span className={notApp ? "hidden sm:inline" : ""}>
                                                     Kirim
                                                 </span>
@@ -5168,7 +5212,7 @@ export default function TasksIndex() {
                         src={lightbox.url}
                         alt={lightbox.name}
                         onClick={(e) => e.stopPropagation()}
-                        className="max-h-[82vh] max-w-full rounded-xl object-contain shadow-2xl"
+                        className="max-h-[82vh] max-w-full rounded-xl object-contain shadow-lg"
                     />
                 </div>
             )}
@@ -5525,7 +5569,7 @@ function CreateTaskModal({
                                     ? "Contoh: Packing order Shopee + kirim foto bukti resi..."
                                     : "Contoh: Update packing selesai, kendala stok, atau koordinasi tim..."
                             }
-                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2.5 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle px-3.5 py-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                         {noteError && (
                             <p className="mt-1 text-[11px] text-danger">
@@ -5582,7 +5626,7 @@ function CreateTaskModal({
                                 onChange={(e) =>
                                     form.setData("category", e.target.value)
                                 }
-                                className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             >
                                 {categories.map((cat) => (
                                     <option key={cat.value} value={cat.value}>
@@ -5791,7 +5835,7 @@ function CreateTaskModal({
                                             )
                                         }
                                         placeholder="Contoh: Cek stok gudang sore ini"
-                                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs outline-none focus:border-navy"
+                                        className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     />
                                 </div>
                                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -5807,7 +5851,7 @@ function CreateTaskModal({
                                                     e.target.value,
                                                 )
                                             }
-                                            className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                            className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         >
                                             {categories.map((cat) => (
                                                 <option
@@ -5855,7 +5899,7 @@ function CreateTaskModal({
                                                     e.target.value,
                                                 )
                                             }
-                                            className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                            className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                         {form.errors.end_date && (
                                             <p className="mt-1 text-[11px] text-rose-600">
@@ -5876,7 +5920,7 @@ function CreateTaskModal({
                                                     e.target.value,
                                                 )
                                             }
-                                            className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                            className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                     </div>
                                     <div>
@@ -5892,7 +5936,7 @@ function CreateTaskModal({
                                                     e.target.value,
                                                 )
                                             }
-                                            className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                            className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                     </div>
                                 </div>

@@ -2755,6 +2755,21 @@ class DailyTaskController extends Controller
         }
 
         $createdIds = array_map(fn(DailyTaskMessage $m): int => $m->id, $createdMessages);
+
+        // Perintah cepat interaktif di ruang Asisten Junso (/cekstok, /ringkasan, /restock, /paket, /bantuan).
+        if ($messageBody !== '' && str_starts_with(trim($messageBody), '/')) {
+            try {
+                $botReply = app(\App\Services\Not\NotAssistantCommandService::class)
+                    ->handleIfCommand($dailyTask, $user, $messageBody);
+                if ($botReply !== null) {
+                    $createdIds[] = $botReply->id;
+                    $lastMsgId = $botReply->id;
+                }
+            } catch (Throwable) {
+                // Jangan gagalkan pengiriman pesan pengguna jika perintah cepat gagal diproses.
+            }
+        }
+
         $sendKey = $this->messageSendKey($request, $user, $dailyTask);
         if ($sendKey !== null) {
             Cache::put($sendKey, $createdIds, now()->addDay());

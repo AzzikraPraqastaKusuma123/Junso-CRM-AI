@@ -118,7 +118,7 @@ function CameraScanner({ onClose, onResult }: { onClose: () => void; onResult: (
 
     return (
         <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 sm:items-center" role="dialog" aria-modal="true" aria-label="Scan resi">
-            <div className="w-full max-w-md overflow-hidden rounded-t-2xl bg-surface shadow-xl sm:rounded-2xl">
+            <div className="w-full max-w-md overflow-hidden rounded-t-[12px] border border-border-subtle bg-surface shadow-lg sm:rounded-[12px]">
                 <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
                     <p className="text-sm font-semibold text-text-primary">Scan resi</p>
                     <button type="button" onClick={onClose} className="rounded-lg p-1 text-text-muted hover:bg-surface-muted" aria-label="Tutup">

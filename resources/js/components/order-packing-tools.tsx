@@ -166,8 +166,13 @@ export function PackingScanModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4">
-            <div className="w-full max-w-2xl rounded-2xl border border-border-subtle bg-surface shadow-xl">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Scan Packing Barcode dan Resi"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4"
+        >
+            <div className="w-full max-w-2xl rounded-[12px] border border-border-subtle bg-surface shadow-lg">
                 <div className="flex items-center justify-between border-b border-border-subtle px-5 py-3.5">
                     <div className="flex items-center gap-2">
                         <ScanBarcode className="h-4 w-4 text-navy" />
@@ -196,7 +201,7 @@ export function PackingScanModal({
                             value={scanCode}
                             onChange={(e) => setScanCode(e.target.value)}
                             placeholder="Scan atau ketik nomor resi / nomor pesanan..."
-                            className="h-9 flex-1 rounded-xl border border-border-subtle bg-surface px-3 text-xs text-text-primary outline-none focus:border-navy"
+                            className="h-9 flex-1 rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy"
                         />
                         <button
                             type="submit"
@@ -254,7 +259,7 @@ export function PackingScanModal({
                                         setSkuInput(e.target.value)
                                     }
                                     placeholder="Scan barcode produk atau ketik kode SKU lalu tekan Enter..."
-                                    className="h-9 flex-1 rounded-xl border border-border-subtle bg-surface px-3 text-xs text-text-primary outline-none focus:border-navy"
+                                    className="h-9 flex-1 rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy"
                                 />
                                 <button type="submit" className={btn.secondary}>
                                     Tambah Scan

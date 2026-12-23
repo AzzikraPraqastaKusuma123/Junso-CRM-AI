@@ -26,6 +26,7 @@ import type { WorkspaceTabItem } from "@/components/dashboard-chrome";
 import { LiveMonitorCard } from "@/components/live-monitor";
 import type { LiveMonitorData } from "@/components/live-monitor";
 import { TikTokAffiliateCard } from "@/components/tiktok-affiliate-card";
+import { AndroidAppReleaseCard } from "@/components/android-app-release-card";
 import type { TikTokAffiliateDashboardData } from "@/components/tiktok-affiliate-card";
 import { MetaCommandCard } from "@/components/meta-command-card";
 import type { MetaSuiteDashboardData } from "@/components/meta-command-card";
@@ -808,6 +809,9 @@ export default function AdminDashboard() {
                             )}
                         </div>
                     </SectionCard>
+                </div>
+                <div className="mt-4">
+                    <AndroidAppReleaseCard />
                 </div>
                     </div>
                 )}

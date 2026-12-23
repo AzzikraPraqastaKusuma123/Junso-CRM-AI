@@ -544,7 +544,7 @@ export function AssigneePicker({
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             placeholder="Cari nama atau email karyawan..."
-                            className="w-full rounded-lg border border-border-subtle bg-surface-muted/40 py-1.5 pr-7 pl-8 text-xs text-text-primary outline-none focus:border-navy focus:bg-surface"
+                            className="w-full rounded-lg border border-border-subtle bg-surface-muted/40 py-1.5 pr-7 pl-8 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy focus:bg-surface"
                         />
                         {search && (
                             <button
@@ -989,7 +989,7 @@ export function OwnerQuickNoteModal({
             <div className="fixed inset-0" onClick={onClose} />
             <div className="relative z-10 max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-[12px] border border-border-subtle bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-[12px] sm:p-6">
                 {dragOver && (
-                    <div className="pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-navy bg-surface/95 text-center">
+                    <div className="pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-2 rounded-[10px] border-2 border-dashed border-navy bg-surface/95 text-center">
                         <Paperclip className="h-6 w-6 text-navy" />
                         <p className="text-sm font-semibold text-navy">
                             Lepas file di sini
@@ -1076,7 +1076,7 @@ export function OwnerQuickNoteModal({
                                     ? "Contoh: Cek order Shopee dan foto paket sebelum jam 3 sore..."
                                     : "Contoh: Laporan stok, koordinasi packing, atau pertanyaan ke Owner dan tim..."
                             }
-                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2.5 text-xs text-text-primary outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle px-3.5 py-2.5 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy"
                         />
                         {noteError && (
                             <p className="mt-1 text-[11px] text-rose-600">
@@ -1285,7 +1285,7 @@ export function OwnerQuickNoteModal({
                                                 )
                                             }
                                             placeholder="Otomatis dari baris pertama note"
-                                            className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs outline-none focus:border-navy"
+                                            className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                     </div>
                                 )}
@@ -1302,7 +1302,7 @@ export function OwnerQuickNoteModal({
                                                     e.target.value,
                                                 )
                                             }
-                                            className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                            className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         >
                                             {TASK_CATEGORIES.map((c) => (
                                                 <option
@@ -1327,7 +1327,7 @@ export function OwnerQuickNoteModal({
                                                     e.target.value,
                                                 )
                                             }
-                                            className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                            className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                     </div>
                                     <div>
@@ -1343,7 +1343,7 @@ export function OwnerQuickNoteModal({
                                                     e.target.value,
                                                 )
                                             }
-                                            className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                            className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                     </div>
                                 </div>
@@ -1964,7 +1964,7 @@ export function PinnedNotesBanner({
     return (
         <section
             aria-label="Catatan Tim"
-            className="mb-3.5 overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs"
+            className="mb-3.5 overflow-hidden rounded-[10px] border border-border-subtle bg-surface shadow-xs"
         >
             <div
                 className={`flex items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5 ${

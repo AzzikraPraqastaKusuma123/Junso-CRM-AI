@@ -468,7 +468,7 @@ export function ActivityToast({
     return (
         <div
             role="status"
-            className={`animate-fade-up w-full rounded-2xl border p-3.5 shadow-xl ${
+            className={`animate-fade-up w-full rounded-[10px] border p-3.5 shadow-xl ${
                 stacked
                     ? ""
                     : "fixed top-16 right-3 z-[65] w-[min(380px,calc(100vw-1.5rem))]"

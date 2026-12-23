@@ -90,7 +90,7 @@ const rupiah = (n: number) =>
     }).format(n);
 
 const inputCls =
-    "w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-sm outline-none focus:border-navy";
+    "w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm outline-none focus:border-navy";
 const labelCls = "mb-1 block text-xs font-semibold text-text-primary";
 
 /**
@@ -269,7 +269,7 @@ export function EventSalePanel({
                             90 hari kalau mencatat acara yang sudah lewat.
                         </p>
                     </div>
-                    <section className="space-y-2.5 rounded-2xl border border-border-subtle bg-surface-muted/40 p-3">
+                    <section className="space-y-2.5 rounded-[10px] border border-border-subtle bg-surface-muted/40 p-3">
                         <div className="flex items-center justify-between gap-2">
                             <h3 className="text-xs font-semibold text-text-primary">
                                 Produk terjual

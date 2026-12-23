@@ -47,49 +47,66 @@ class OrderController extends Controller
                 });
             });
 
+        $stuckCutoff = now()->subDays(3);
+        $stuckScope = fn ($q) => $q
+            ->where('status_unified', UnifiedOrderStatus::Shipped->value)
+            ->whereRaw('COALESCE(shipped_at, ordered_at) <= ?', [$stuckCutoff]);
+
         $orders = (clone $baseQuery)
             ->with(['channel:id,code,name', 'items'])
-            ->when($status !== 'all', fn ($q) => $q->where('status_unified', $status))
+            ->when($status === 'stuck_shipped', $stuckScope)
+            ->when($status !== 'all' && $status !== 'stuck_shipped', fn ($q) => $q->where('status_unified', $status))
             ->latest('ordered_at')
             ->paginate(20)
             ->withQueryString()
-            ->through(fn (OmnichannelOrder $order): array => [
-                'id' => $order->id,
-                'order_number' => $order->order_number,
-                'channel_code' => $order->channel?->code->value,
-                'channel_name' => $order->channel?->name,
-                'status_unified' => $order->status_unified->value,
-                'status_label' => $order->status_unified->label(),
-                'status_raw' => $order->status_raw,
-                'buyer_name' => $order->buyer_name,
-                'shipping_city' => $order->shipping_city,
-                'items_count' => $order->items->sum('qty'),
-                'items' => $order->items->map(fn (OmnichannelOrderItem $item): array => [
-                    'id' => $item->id,
-                    'master_sku_id' => $item->master_sku_id,
-                    'sku' => $item->sku,
-                    'product_name' => $item->product_name,
-                    'variant_name' => $item->variant_name,
-                    'qty' => $item->qty,
-                ])->values()->all(),
-                'gross_amount' => $canViewFinancials ? $order->gross_amount : null,
-                'discount_amount' => $canViewFinancials ? $order->discount_amount : null,
-                'platform_fee' => $canViewFinancials ? $order->platform_fee : null,
-                'net_payout' => $canViewFinancials ? $order->net_payout : null,
-                'shipping_provider' => $order->shipping_provider,
-                'airwaybill_number' => $order->airwaybill_number,
-                'buyer_phone' => $order->buyer_phone,
-                'event_name' => is_array($order->raw_payload) ? ($order->raw_payload['event_name'] ?? null) : null,
-                'payment_method' => is_array($order->raw_payload) ? ($order->raw_payload['payment_method'] ?? $order->shipping_service) : $order->shipping_service,
-                'notes' => is_array($order->raw_payload) ? ($order->raw_payload['notes'] ?? null) : null,
-                'can_edit' => (is_array($order->raw_payload) ? ($order->raw_payload['source'] ?? '') : '') !== 'stock_checkout'
-                    && ($order->channel?->code === ChannelCode::OfflineEvent
-                    || in_array(is_array($order->raw_payload) ? ($order->raw_payload['source'] ?? '') : '', ['manual_entry', 'accurate_faktur', 'csv_import'], true)),
-                'web_order_url' => $order->channel?->code === ChannelCode::WebJunso && $webBaseUrl !== ''
-                    ? $webBaseUrl.'/admin/orders/'.$order->external_order_id
-                    : null,
-                'ordered_at' => $order->ordered_at->toIso8601String(),
-            ]);
+            ->through(function (OmnichannelOrder $order) use ($canViewFinancials, $webBaseUrl, $stuckCutoff): array {
+                $shippedRef = $order->shipped_at ?? $order->ordered_at;
+                $isStuck = $order->status_unified === UnifiedOrderStatus::Shipped
+                    && $shippedRef !== null
+                    && $shippedRef->lte($stuckCutoff);
+
+                return [
+                    'id' => $order->id,
+                    'order_number' => $order->order_number,
+                    'channel_code' => $order->channel?->code->value,
+                    'channel_name' => $order->channel?->name,
+                    'status_unified' => $order->status_unified->value,
+                    'status_label' => $order->status_unified->label(),
+                    'status_raw' => $order->status_raw,
+                    'is_stuck' => $isStuck,
+                    'shipped_days' => $isStuck && $shippedRef !== null ? max(3, (int) $shippedRef->diffInDays(now())) : null,
+                    'buyer_name' => $order->buyer_name,
+                    'shipping_city' => $order->shipping_city,
+                    'items_count' => $order->items->sum('qty'),
+                    'items' => $order->items->map(fn (OmnichannelOrderItem $item): array => [
+                        'id' => $item->id,
+                        'master_sku_id' => $item->master_sku_id,
+                        'sku' => $item->sku,
+                        'product_name' => $item->product_name,
+                        'variant_name' => $item->variant_name,
+                        'qty' => $item->qty,
+                    ])->values()->all(),
+                    'gross_amount' => $canViewFinancials ? $order->gross_amount : null,
+                    'discount_amount' => $canViewFinancials ? $order->discount_amount : null,
+                    'platform_fee' => $canViewFinancials ? $order->platform_fee : null,
+                    'net_payout' => $canViewFinancials ? $order->net_payout : null,
+                    'shipping_provider' => $order->shipping_provider,
+                    'airwaybill_number' => $order->airwaybill_number,
+                    'buyer_phone' => $order->buyer_phone,
+                    'event_name' => is_array($order->raw_payload) ? ($order->raw_payload['event_name'] ?? null) : null,
+                    'payment_method' => is_array($order->raw_payload) ? ($order->raw_payload['payment_method'] ?? $order->shipping_service) : $order->shipping_service,
+                    'notes' => is_array($order->raw_payload) ? ($order->raw_payload['notes'] ?? null) : null,
+                    'can_edit' => (is_array($order->raw_payload) ? ($order->raw_payload['source'] ?? '') : '') !== 'stock_checkout'
+                        && ($order->channel?->code === ChannelCode::OfflineEvent
+                        || in_array(is_array($order->raw_payload) ? ($order->raw_payload['source'] ?? '') : '', ['manual_entry', 'accurate_faktur', 'csv_import'], true)),
+                    'web_order_url' => $order->channel?->code === ChannelCode::WebJunso && $webBaseUrl !== ''
+                        ? $webBaseUrl.'/admin/orders/'.$order->external_order_id
+                        : null,
+                    'ordered_at' => $order->ordered_at->toIso8601String(),
+                ];
+            });
+
+        $stuckShipmentsCount = (clone $baseQuery)->where($stuckScope)->count();
 
         $statusCounts = (clone $baseQuery)
             ->selectRaw('status_unified, count(*) as total')
@@ -172,6 +189,7 @@ class OrderController extends Controller
             ], ChannelCode::cases()),
             'channelSummary' => $channelSummary,
             'sellableSkus' => $sellableSkus,
+            'stuckShipmentsCount' => $stuckShipmentsCount,
             'statuses' => array_map(fn (UnifiedOrderStatus $s): array => [
                 'value' => $s->value,
                 'label' => $s->label(),
@@ -344,6 +362,54 @@ class OrderController extends Controller
         $res = $sync->shipOrder($order);
 
         return back()->with($res['ok'] ? 'success' : 'error', $res['message']);
+    }
+
+    /** Proses kirim dan buat resi massal untuk beberapa pesanan siap kemas sekaligus. */
+    public function bulkShip(Request $request, OmnichannelSyncService $sync): RedirectResponse
+    {
+        $validated = $request->validate([
+            'order_ids' => ['required', 'array', 'min:1', 'max:50'],
+            'order_ids.*' => ['integer', 'distinct', 'exists:omnichannel_orders,id'],
+        ], [
+            'order_ids.required' => 'Pilih minimal 1 pesanan terlebih dahulu.',
+        ]);
+
+        $orders = OmnichannelOrder::query()
+            ->with('channel')
+            ->whereIn('id', $validated['order_ids'])
+            ->get();
+
+        $shipped = 0;
+        $skipped = 0;
+        $errors = [];
+
+        foreach ($orders as $order) {
+            if (! in_array($order->status_unified, [UnifiedOrderStatus::ReadyToShip, UnifiedOrderStatus::Processing], true)) {
+                $skipped++;
+
+                continue;
+            }
+            $res = $sync->shipOrder($order);
+            if ($res['ok']) {
+                $shipped++;
+            } else {
+                $errors[] = "{$order->order_number}: {$res['message']}";
+            }
+        }
+
+        if ($shipped === 0 && $errors !== []) {
+            return back()->with('error', 'Proses kirim massal gagal: '.implode(' | ', array_slice($errors, 0, 3)));
+        }
+
+        $parts = ["{$shipped} pesanan berhasil diproses kirim"];
+        if ($skipped > 0) {
+            $parts[] = "{$skipped} dilewati (bukan status Siap Dikemas)";
+        }
+        if ($errors !== []) {
+            $parts[] = count($errors).' gagal ('.implode('; ', array_slice($errors, 0, 2)).')';
+        }
+
+        return back()->with($shipped > 0 ? 'success' : 'error', implode(', ', $parts).'.');
     }
 
     public function syncAll(OmnichannelSyncService $sync): RedirectResponse

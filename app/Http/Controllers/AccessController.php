@@ -86,7 +86,10 @@ class AccessController extends Controller
 
     public function feed(Request $request): JsonResponse
     {
-        return response()->json($this->activity->feedFor($request->user()));
+        // Aplikasi Android meminta lebih banyak kabar sekaligus karena hanya mengecek tiap beberapa menit.
+        $limit = max(1, min(50, $request->integer('limit', 15)));
+
+        return response()->json($this->activity->feedFor($request->user(), $limit));
     }
 
     public function markRead(Request $request): JsonResponse

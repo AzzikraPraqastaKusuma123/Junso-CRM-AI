@@ -8,6 +8,7 @@ use App\Enums\UserRole;
 use App\Models\AssistantFile;
 use App\Models\DailyTask;
 use App\Models\User;
+use App\Services\Assistant\AssistantIntelligenceService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -56,7 +57,41 @@ trait HandlesCommands
         }
 
         if ($user->userRole() === UserRole::Administrator) {
+            if ($this->has($t, '\b(dorong|push|sinkronkan)\b') && $this->has($t, '\bstok\b')) {
+                return $this->pushStockProposal($user, $message, $t);
+            }
+
             return null;
+        }
+
+        // Paket Bahan Rapat Mingguan 1-Klik (+ otomatis .docx)
+        if ($this->has($t, '\b(bahan rapat|paket rapat|rapat mingguan|executive pack|notulen mingguan)\b')) {
+            $pack = app(AssistantIntelligenceService::class)->weeklyExecutivePack($user);
+
+            return $this->finish([
+                'reply' => $pack['reply'],
+                'blocks' => $pack['blocks'],
+                'suggestions' => $pack['suggestions'],
+                'link' => ['label' => 'Buka Analitik Penjualan', 'href' => '/sales-analytics'],
+            ], ['intent' => 'meeting_pack', 'file_ids' => [$pack['file_id']]]);
+        }
+
+        // Usulan simpan Target & Standar Bisnis JUNSO (khusus Owner, menunggu ACC)
+        if ($this->has($t, '\b(simpan|atur|setel|tetapkan|ubah)\b')
+            && $this->has($t, '\b(target omzet|target bulanan|margin minimal|standar margin|safety stock|batas aman stok|rasio iklan|standar bisnis)\b')) {
+            return $this->businessTargetsProposal($user, $message, $t);
+        }
+
+        // Usulan buat draft PO restock di Gudang ERP (menunggu ACC)
+        if ($this->has($t, '\b(buat|buatkan|siapkan|usulkan|order)\b')
+            && $this->has($t, '\b(po|purchase order|restock po|po restock|po gudang)\b')) {
+            return $this->restockPoProposal($user, $message, $t);
+        }
+
+        // Usulan dorong stok SKU ke marketplace (menunggu ACC)
+        if ($this->has($t, '\b(dorong|push|sinkronkan)\b')
+            && $this->has($t, '\bstok\b')) {
+            return $this->pushStockProposal($user, $message, $t);
         }
 
         $employees = $this->actions->findEmployees($message);
@@ -155,6 +190,127 @@ trait HandlesCommands
             'suggestions' => ['Tugas saya hari ini', 'Pesanan siap kirim'],
             'link' => ['label' => 'Buka NOT', 'href' => '/tasks'],
         ], []);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function restockPoProposal(User $user, string $message, string $t): array
+    {
+        $qty = 0;
+        if (preg_match('/\b(\d{1,5})\s*(pcs|unit|buah|botol)\b/i', $message, $m)) {
+            $qty = (int) $m[1];
+        }
+
+        $product = $this->matchProduct($t);
+        $skuQuery = $product['match']?->sku;
+        if ($skuQuery === null && preg_match('/\b([A-Z0-9]{2,6}[-_]?[A-Z0-9]{2,12})\b/', $message, $m)) {
+            $candidate = strtoupper($m[1]);
+            if (! in_array($candidate, ['PO', 'ERP', 'SKU', 'AI', 'CRM', 'WIB'], true)) {
+                $skuQuery = $candidate;
+            }
+        }
+
+        try {
+            $action = $this->actions->proposeRestockPo($user, $skuQuery, $qty);
+        } catch (InvalidArgumentException $e) {
+            return $this->finish([
+                'reply' => $e->getMessage(),
+                'blocks' => [],
+                'suggestions' => ['Cek stok kritis hari ini', 'Cek radar anomali operasional'],
+                'link' => ['label' => 'Buka Gudang ERP', 'href' => '/warehouse'],
+            ], ['intent' => 'create_restock_po']);
+        }
+
+        return $this->finish([
+            'reply' => 'Saya sudah menyiapkan usulan **Draft Purchase Order (PO) Restock** di Gudang ERP. Periksa daftar SKU dan jumlahnya, lalu tekan **ACC** untuk menyimpan PO.',
+            'blocks' => [$this->actions->present($action)],
+            'suggestions' => ['Cek radar anomali stok', 'Dorong stok ke marketplace'],
+            'link' => ['label' => 'Buka Gudang ERP', 'href' => '/warehouse'],
+        ], ['intent' => 'create_restock_po']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function pushStockProposal(User $user, string $message, string $t): array
+    {
+        $product = $this->matchProduct($t);
+        $skuQuery = $product['match']?->sku ?? '';
+        if ($skuQuery === '' && preg_match('/\bstok\s+(?:sku\s+)?([A-Za-z0-9\-_]{3,24})\b/i', $message, $m)) {
+            $candidate = trim($m[1]);
+            if (! in_array(strtolower($candidate), ['ke', 'untuk', 'marketplace', 'shopee', 'tiktok', 'website', 'kritis', 'habis'], true)) {
+                $skuQuery = $candidate;
+            }
+        }
+
+        try {
+            $action = $this->actions->proposePushStock($user, $skuQuery);
+        } catch (InvalidArgumentException $e) {
+            return $this->finish([
+                'reply' => $e->getMessage(),
+                'blocks' => [],
+                'suggestions' => ['Cek stok kritis hari ini', 'Status sinkronisasi API'],
+                'link' => ['label' => 'Buka Stok dan Toko', 'href' => '/inventory'],
+            ], ['intent' => 'push_marketplace_stock']);
+        }
+
+        return $this->finish([
+            'reply' => 'Saya siapkan usulan **Dorong Stok Marketplace** dari gudang ke kanal aktif yang bertautan. Tekan **ACC** untuk mengeksekusi sinkronisasi stok.',
+            'blocks' => [$this->actions->present($action)],
+            'suggestions' => ['Status sinkronisasi API'],
+            'link' => ['label' => 'Buka Stok dan Toko', 'href' => '/inventory'],
+        ], ['intent' => 'push_marketplace_stock']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function businessTargetsProposal(User $user, string $message, string $t): array
+    {
+        if ($user->userRole() !== UserRole::Owner) {
+            return $this->ownerOnly('mengatur Target dan Standar Bisnis JUNSO');
+        }
+
+        $targets = [];
+        if (preg_match('/(?:omzet|target(?:\s+bulanan)?)\s*(?:rp\.?\s*)?(\d+(?:[.,]\d+)?)\s*(miliar|milyar|juta|jt|ribu|rb)?/i', $message, $m)) {
+            $rawNum = str_replace(['.', ','], ['', '.'], $m[1]);
+            $val = (float) $rawNum;
+            $unit = strtolower((string) ($m[2] ?? ''));
+            if (in_array($unit, ['juta', 'jt'], true)) {
+                $val *= 1_000_000;
+            } elseif (in_array($unit, ['miliar', 'milyar'], true)) {
+                $val *= 1_000_000_000;
+            } elseif (in_array($unit, ['ribu', 'rb'], true)) {
+                $val *= 1_000;
+            } elseif (str_contains($m[1], '.')) {
+                $val = (float) str_replace('.', '', $m[1]);
+            }
+            if ($val > 0) {
+                $targets['monthly_revenue'] = (int) round($val);
+            }
+        }
+        if (preg_match('/margin(?:\s+minimal)?\s*(\d{1,2}(?:[.,]\d)?)\s*%/i', $message, $m)) {
+            $targets['min_margin_pct'] = (float) str_replace(',', '.', $m[1]);
+        }
+        if (preg_match('/(?:safety\s*stock|stok\s+aman|batas\s+aman\s+stok)\s*(\d{1,3})\s*(?:hari|hr)/i', $message, $m)) {
+            $targets['safety_stock_days'] = (int) $m[1];
+        }
+        if (preg_match('/(?:rasio\s+iklan|iklan\s+maks(?:imal)?)\s*(\d{1,2}(?:[.,]\d)?)\s*%/i', $message, $m)) {
+            $targets['max_ad_ratio_pct'] = (float) str_replace(',', '.', $m[1]);
+        }
+
+        try {
+            $action = $this->actions->proposeBusinessTargets($user, $targets);
+        } catch (InvalidArgumentException $e) {
+            return $this->finish(['reply' => $e->getMessage(), 'blocks' => [], 'suggestions' => []], []);
+        }
+
+        return $this->finish([
+            'reply' => 'Saya siapkan pembaruan **Target dan Standar Bisnis JUNSO** yang akan dipakai otomatis oleh Radar Anomali, Simulator Promo, dan Bahan Rapat Mingguan. Tekan **ACC** untuk menyimpan.',
+            'blocks' => [$this->actions->present($action)],
+            'suggestions' => ['Simulasi target omzet bulan ini', 'Cek radar anomali dan kebocoran margin'],
+        ], ['intent' => 'save_business_targets']);
     }
 
     /**

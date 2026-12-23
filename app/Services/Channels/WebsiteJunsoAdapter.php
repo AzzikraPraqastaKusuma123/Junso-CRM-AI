@@ -424,8 +424,8 @@ class WebsiteJunsoAdapter implements MarketplaceChannelInterface
             $url .= '?'.http_build_query($query);
         }
 
-        $pending = Http::connectTimeout(5)
-            ->timeout($timeout ?? (int) config('services.junso_web.timeout', 10))
+        $pending = Http::connectTimeout(10)
+            ->timeout($timeout ?? max(20, (int) config('services.junso_web.timeout', 20)))
             ->withHeaders([
                 'Accept' => 'application/json',
                 'X-Bridge-Timestamp' => $timestamp,

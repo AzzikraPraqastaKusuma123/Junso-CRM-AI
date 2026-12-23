@@ -678,7 +678,7 @@ export function TikTokStoreSuite({
                                     onChange={(e) =>
                                         setSelectedProductId(e.target.value)
                                     }
-                                    className="h-9 min-w-[240px] flex-1 rounded-xl border border-border-subtle bg-surface px-3 text-xs font-medium outline-none focus:border-navy"
+                                    className="h-9 min-w-[240px] flex-1 rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] font-medium outline-none focus:border-navy"
                                 >
                                     {products.length === 0 && (
                                         <option value="">
@@ -794,7 +794,7 @@ export function TikTokStoreSuite({
                                                     setEditTitle(e.target.value)
                                                 }
                                                 disabled={!canManage}
-                                                className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs outline-none focus:border-navy disabled:bg-surface-muted/50"
+                                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy disabled:bg-surface-muted/50"
                                             />
                                         </div>
 
@@ -812,7 +812,7 @@ export function TikTokStoreSuite({
                                                     )
                                                 }
                                                 disabled={!canManage}
-                                                className="w-full rounded-xl border border-border-subtle bg-surface p-3 font-mono text-[11px] leading-relaxed outline-none focus:border-navy disabled:bg-surface-muted/50"
+                                                className="w-full rounded-lg border border-border-subtle bg-surface p-3 font-mono text-[11px] leading-relaxed outline-none focus:border-navy disabled:bg-surface-muted/50"
                                             />
                                         </div>
 
@@ -832,7 +832,7 @@ export function TikTokStoreSuite({
                                                             )
                                                         }
                                                         disabled={!canManage}
-                                                        className="h-8 w-20 rounded-lg border border-border-subtle px-2 text-xs outline-none focus:border-navy"
+                                                        className="h-8 w-20 rounded-lg border border-border-subtle px-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                                     />
                                                     <span className="text-[11px] text-text-muted">
                                                         {
@@ -902,7 +902,7 @@ export function TikTokStoreSuite({
                                                 setAiFocusNotes(e.target.value)
                                             }
                                             placeholder="Fokus opsional (misal: tahan keringat, aman kulit berjerawat)"
-                                            className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs outline-none focus:border-navy"
+                                            className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                         <button
                                             type="button"

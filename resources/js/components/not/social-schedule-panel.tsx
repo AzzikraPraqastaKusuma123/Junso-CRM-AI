@@ -171,7 +171,7 @@ const PLATFORM_SHORT: Record<Platform, string> = {
 };
 
 const inputCls =
-    "w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs outline-none focus:border-navy";
+    "w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy";
 
 function readXsrf(): string {
     const m = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
@@ -1582,7 +1582,7 @@ function ScheduleForm({
                                             })
                                         }
                                         aria-label={`Tanggal ${PLATFORM_LABEL[p]} slot ${idx + 1}`}
-                                        className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs outline-none focus:border-navy"
+                                        className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     />
                                     <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-text-primary">
                                         Jam
@@ -1595,7 +1595,7 @@ function ScheduleForm({
                                                 })
                                             }
                                             aria-label={`Jam ${PLATFORM_LABEL[p]} slot ${idx + 1}`}
-                                            className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs outline-none focus:border-navy"
+                                            className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                         WIB
                                     </label>

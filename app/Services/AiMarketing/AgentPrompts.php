@@ -2,6 +2,8 @@
 
 namespace App\Services\AiMarketing;
 
+use App\Services\Assistant\JunsoMarketingBrain;
+
 /**
  * Instruksi peran dan format jawaban JSON setiap agent.
  * Format tetap membuat hasil bisa ditampilkan dan dibaca agent berikutnya.
@@ -13,9 +15,10 @@ final class AgentPrompts
     {
         $name = $brand['nama_brand'] ?? 'JUNSO';
         $isVideo = $mode === 'video';
-        $base = "Kamu anggota Tim AI Marketing brand {$name}, brand perawatan kulit dan grooming. "
-            .'Tulis semua isi dalam Bahasa Indonesia yang natural dan mudah dipahami. '
-            .'Jangan mengarang fakta produk, angka hasil uji, testimoni, atau sumber. '
+        $base = JunsoMarketingBrain::platformCore('ai_marketing_team', false)."\n\n"
+            ."Kamu anggota Tim AI Marketing brand {$name}, brand perawatan kulit dan grooming pria Indonesia. "
+            .'Tulis semua isi dalam Bahasa Indonesia yang natural, manusiawi, dan mudah dipahami. '
+            .'Jangan mengarang fakta produk, timecode/visual bila tidak terlihat di video, angka hasil uji, testimoni, atau sumber. '
             .'Jangan memakai simbol & di teks, tulis "dan". '
             .'Ikuti profil brand bila sudah diisi. Jawab hanya dengan JSON sesuai skema.';
 

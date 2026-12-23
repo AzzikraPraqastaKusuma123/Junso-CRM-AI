@@ -45,8 +45,11 @@ function shouldPauseSync(): boolean {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         return true;
     }
-    // Jangan ganggu saat modal/drawer sedang terbuka.
-    if (document.querySelector('[role="dialog"], [aria-modal="true"]')) {
+    // Jangan ganggu saat modal/drawer atau SidePanel input sedang terbuka.
+    if (
+        document.body.dataset.sidePanel === 'open' ||
+        document.querySelector('[role="dialog"], [aria-modal="true"]')
+    ) {
         return true;
     }
     // Jangan ganggu saat pengguna sedang mengetik atau memilih dropdown.

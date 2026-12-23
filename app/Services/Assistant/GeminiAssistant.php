@@ -551,7 +551,7 @@ class GeminiAssistant
 
         $blocks = [];
         $rulesResult = null;
-        $systemPrompt = $this->systemPrompt($user, $page);
+        $systemPrompt = $this->systemPrompt($user, $page, $message);
         $toolDefs = $this->tools($user);
 
         for ($round = 0; $round < self::MAX_ROUNDS; $round++) {
@@ -604,7 +604,7 @@ class GeminiAssistant
     private function answerWithOpenAi(User $user, string $message, array $history, ?string $page, $attached, $earlier): array
     {
         $messages = [
-            ['role' => 'system', 'content' => $this->systemPrompt($user, $page)],
+            ['role' => 'system', 'content' => $this->systemPrompt($user, $page, $message)],
         ];
 
         foreach (array_slice($history, -6) as $turn) {
@@ -886,6 +886,22 @@ class GeminiAssistant
             'analisis_live_konten' => $this->toolkit()->liveContentReport($user, (string) ($args['periode'] ?? '30d'), isset($args['platform']) ? (string) $args['platform'] : null),
             'analisis_affiliate' => $this->toolkit()->affiliateReport($user),
             'analisis_pelanggan' => $this->toolkit()->customerRfmReport($user),
+            'radar_anomali' => $this->runAnomalyRadar($user),
+            'simulasi_promo_target' => $this->runPromoOrTargetSimulation($user, $args),
+            'formula_menang_konten_live' => $this->runWinningFormula($user, (int) ($args['hari'] ?? 30)),
+            'paket_rapat_mingguan' => $this->runWeeklyPack($user),
+            'hub_semua_platform' => $this->runHubResult($this->hub()->allPlatformsHub($user, (int) ($args['hari'] ?? 30))),
+            'analisis_meta_platform' => $this->runHubResult($this->hub()->metaPlatformAnalysis($user, (int) ($args['hari'] ?? 30))),
+            'analisis_tiktok_shopee_suite' => $this->runHubResult($this->hub()->tiktokShopeeSuiteAnalysis($user, (int) ($args['hari'] ?? 30))),
+            'ringkasan_agen_ai_sop' => $this->runHubResult($this->hub()->agentsAndMarketingAiSummary($user)),
+            'simulasi_promo_bertingkat' => $this->runHubResult($this->hub()->tieredPromoSimulation(
+                $user,
+                isset($args['sku']) ? (string) $args['sku'] : null,
+                isset($args['biaya_variabel_order']) ? (float) $args['biaya_variabel_order'] : 10000.0,
+                isset($args['biaya_media_order']) ? (float) $args['biaya_media_order'] : 25000.0,
+                isset($args['order_reguler_baseline']) ? (int) $args['order_reguler_baseline'] : 100,
+            )),
+            'dekomposisi_penjualan_kalkulator' => $this->runRevenueDecompositionTool($user, $args),
             'status_sistem_api' => $this->toolkit()->systemApiStatus($user),
             'daftar_data' => ['tabel' => $this->catalog->describe($user)],
             'baca_data' => $this->catalog->query($user, $args),
@@ -895,6 +911,30 @@ class GeminiAssistant
             'cari_karyawan' => $this->findEmployees($user, (string) ($args['nama'] ?? '')),
             'usulkan_not' => $this->proposeNote($user, $args),
             'usulkan_acc_tugas' => $this->proposeReview($user, $args),
+            'usulkan_buat_po_restock' => $this->presentProposal(
+                $this->actions->proposeRestockPo(
+                    $user,
+                    isset($args['sku']) ? (string) $args['sku'] : null,
+                    isset($args['qty']) ? (int) $args['qty'] : 0,
+                    isset($args['supplier']) ? (string) $args['supplier'] : 'Supplier Utama JUNSO',
+                    isset($args['tanggal_tiba']) ? (string) $args['tanggal_tiba'] : null,
+                    isset($args['catatan']) ? (string) $args['catatan'] : '',
+                ),
+                'Kartu draft Purchase Order restock tampil di chat. PO baru tersimpan ke Gudang ERP setelah pengguna menekan ACC.'
+            ),
+            'usulkan_push_stok_sku' => $this->presentProposal(
+                $this->actions->proposePushStock($user, (string) ($args['sku'] ?? '')),
+                'Kartu sinkron stok marketplace tampil di chat. Stok baru didorong ke Website, TikTok Shop, dan Shopee setelah pengguna menekan ACC.'
+            ),
+            'usulkan_simpan_target_bisnis' => $this->presentProposal(
+                $this->actions->proposeBusinessTargets($user, [
+                    'monthly_revenue' => isset($args['target_omzet_bulanan']) ? (int) $args['target_omzet_bulanan'] : null,
+                    'min_margin_pct' => isset($args['margin_minimal_pct']) ? (float) $args['margin_minimal_pct'] : null,
+                    'safety_stock_days' => isset($args['safety_stock_hari']) ? (int) $args['safety_stock_hari'] : null,
+                    'max_ad_ratio_pct' => isset($args['maks_rasio_iklan_pct']) ? (float) $args['maks_rasio_iklan_pct'] : null,
+                ]),
+                'Kartu penyimpanan Target dan Standar Bisnis JUNSO tampil di chat. Standar baru aktif setelah Owner menekan ACC.'
+            ),
             'laporkan_ke_admin' => $this->proposeReport($user, (string) ($args['ringkasan'] ?? ''), $page),
             'minta_akses' => $this->proposeAccess($user, (string) ($args['izin'] ?? ''), (string) ($args['alasan'] ?? '')),
             'cari_pengetahuan' => $this->store()->searchKnowledge((string) ($args['pertanyaan'] ?? '')),
@@ -1017,8 +1057,130 @@ class GeminiAssistant
         if (AssistantStoreToolkit::canManageStore($user)) {
             $lines[] = '- Website dan grup WA: pakai `status_website_admin` dan `status_grup_wa` untuk membaca. Aksi `usulkan_terima_pembayaran`, `usulkan_balasan_grup_wa`, dan `usulkan_pengumuman_grup_wa` hanya menyiapkan kartu ACC. Sebelum usul terima pembayaran, ingatkan pengguna untuk mengecek bukti transfer.';
         }
+        if ($user->userRole() !== UserRole::Administrator) {
+            $lines[] = '- Kecerdasan Bisnis JUNSO: gunakan `radar_anomali` untuk deteksi risiko/bocor/dead stock/paket terhambat, `formula_menang_konten_live` untuk jam beli WIB + performa host + pilar/hook konten terbaik, dan `paket_rapat_mingguan` untuk menyusun bahan rapat 7 hari + otomatis membuat dokumen Word (.docx).';
+            if ($user->userRole() === UserRole::Owner) {
+                $lines[] = '- Khusus Owner: gunakan `simulasi_promo_target` untuk kalkulasi what-if diskon/affiliate/margin aman maupun kejar target omzet bulanan, serta `usulkan_simpan_target_bisnis` untuk menyimpan standar target bisnis JUNSO (menunggu ACC).';
+            }
+            if ($user->userRole() === UserRole::Owner || $user->hasPermission(Permission::WarehouseManage) || $user->hasPermission(Permission::StockManage)) {
+                $lines[] = '- Eksekusi stok dan PO 1-klik (menunggu ACC): gunakan `usulkan_buat_po_restock` (butuh izin Gudang/PO) untuk draft PO restock di Gudang ERP dan `usulkan_push_stok_sku` (butuh izin Stok) untuk dorong stok SKU ke semua marketplace aktif.';
+            }
+        }
 
         return implode("\n", $lines)."\n";
+    }
+
+    private function intelligence(): AssistantIntelligenceService
+    {
+        return app(AssistantIntelligenceService::class);
+    }
+
+    private function hub(): UnifiedPlatformHubService
+    {
+        return app(UnifiedPlatformHubService::class);
+    }
+
+    /**
+     * @param  array<string, mixed>  $res
+     * @return array<string, mixed>
+     */
+    private function runHubResult(array $res): array
+    {
+        foreach (($res['blocks'] ?? []) as $b) {
+            $this->extraBlocks[] = $b;
+        }
+
+        return $res['summary'] ?? ['ok' => true];
+    }
+
+    /**
+     * @param  array<string, mixed>  $args
+     * @return array<string, mixed>
+     */
+    private function runRevenueDecompositionTool(User $user, array $args): array
+    {
+        if ($user->userRole() !== UserRole::Owner) {
+            throw new InvalidArgumentException('Kalkulator dekomposisi omzet rupiah khusus Owner.');
+        }
+
+        $calc = app(MarketingMetricsCalculator::class);
+        $res = $calc->decomposeRevenue(
+            (int) ($args['sesi_lalu'] ?? 0),
+            (int) ($args['order_lalu'] ?? 0),
+            (float) ($args['omzet_lalu'] ?? 0),
+            (int) ($args['sesi_kini'] ?? 0),
+            (int) ($args['order_kini'] ?? 0),
+            (float) ($args['omzet_kini'] ?? 0),
+        );
+
+        if (! empty($res['valid']) && isset($res['effects'])) {
+            $this->extraBlocks[] = [
+                'type' => 'bar',
+                'title' => 'Dekomposisi Pendorong Perubahan Omzet (R = T × q × a)',
+                'unit' => 'rp',
+                'items' => [
+                    ['label' => 'Efek Trafik (Sesi)', 'value' => (int) round((float) $res['effects']['traffic']), 'color' => '#09103A'],
+                    ['label' => 'Efek Order per Sesi', 'value' => (int) round((float) $res['effects']['order_per_session']), 'color' => '#C8102E'],
+                    ['label' => 'Efek Nilai Keranjang (AOV)', 'value' => (int) round((float) $res['effects']['aov']), 'color' => '#15803D'],
+                ],
+            ];
+        }
+
+        return $res;
+    }
+
+    /** @return array<string, mixed> */
+    private function runAnomalyRadar(User $user): array
+    {
+        $res = $this->intelligence()->detectAnomalies($user);
+        foreach ($res['blocks'] as $b) {
+            $this->extraBlocks[] = $b;
+        }
+
+        return $res['summary'];
+    }
+
+    /**
+     * @param  array<string, mixed>  $args
+     * @return array<string, mixed>
+     */
+    private function runPromoOrTargetSimulation(User $user, array $args): array
+    {
+        $res = $this->intelligence()->simulatePromoOrTarget($user, [
+            'mode' => isset($args['mode']) ? (string) $args['mode'] : '',
+            'sku_query' => isset($args['sku']) ? (string) $args['sku'] : null,
+            'discount_pct' => isset($args['diskon_pct']) ? (float) $args['diskon_pct'] : null,
+            'affiliate_pct' => isset($args['komisi_affiliate_pct']) ? (float) $args['komisi_affiliate_pct'] : null,
+            'target_revenue' => isset($args['target_omzet']) ? (int) $args['target_omzet'] : null,
+        ]);
+        foreach (($res['blocks'] ?? []) as $b) {
+            $this->extraBlocks[] = $b;
+        }
+
+        return $res['summary'] ?? ['ok' => true];
+    }
+
+    /** @return array<string, mixed> */
+    private function runWinningFormula(User $user, int $days): array
+    {
+        $res = $this->intelligence()->winningFormula($user, $days);
+        foreach ($res['blocks'] as $b) {
+            $this->extraBlocks[] = $b;
+        }
+
+        return $res['summary'];
+    }
+
+    /** @return array<string, mixed> */
+    private function runWeeklyPack(User $user): array
+    {
+        $res = $this->intelligence()->weeklyExecutivePack($user);
+        foreach ($res['blocks'] as $b) {
+            $this->extraBlocks[] = $b;
+        }
+        $this->contextFiles = [$res['file_id']];
+
+        return $res['summary'];
     }
 
     private function store(): AssistantStoreToolkit
@@ -1107,6 +1269,11 @@ class GeminiAssistant
                 array_slice($labels, 0, 62),
                 array_slice($values, 0, 62),
             )],
+            'funnel' => ['type' => 'funnel', 'title' => $title, 'steps' => array_map(
+                fn ($l, $v) => ['label' => $l, 'value' => $num((float) $v), 'unit' => $unitOut],
+                array_slice($labels, 0, 8),
+                array_slice($values, 0, 8),
+            )],
             'stats' => ['type' => 'stats', 'items' => array_map(
                 fn ($l, $v) => ['label' => $l, 'value' => (string) $v],
                 array_slice($labels, 0, 6),
@@ -1161,11 +1328,26 @@ class GeminiAssistant
         ];
     }
 
-    private function systemPrompt(User $user, ?string $page): string
+    private function systemPrompt(User $user, ?string $page, string $userQuery = ''): string
     {
         $role = $user->userRole();
         $now = now('Asia/Jakarta')->locale('id')->translatedFormat('l, j F Y H:i');
         $name = (string) $this->settings->get('assistant_name') ?: 'Asisten Junso';
+        $tablesHint = $this->catalog->compactTableList($user);
+        $storeGuide = $this->storeGuide($user);
+
+        if (JunsoMarketingBrain::isHeadOfMarketingActive()) {
+            return JunsoMarketingBrain::assistantSystemPrompt(
+                role: $role,
+                assistantName: $name,
+                userName: (string) $user->name,
+                page: $page,
+                nowWib: $now,
+                tablesHint: $tablesHint,
+                storeGuide: $storeGuide,
+                userQuery: $userQuery,
+            );
+        }
 
         $access = match ($role) {
             UserRole::Owner => "Peran pengguna: OWNER (Eksekutif Bisnis) — boleh melihat seluruh data bisnis termasuk rupiah (omzet bruto, net payout, potongan resmi marketplace, HPP, laba bersih, biaya iklan, GMV, komisi).\n"
@@ -1305,6 +1487,58 @@ PROMPT;
                 'name' => 'analisis_pelanggan',
                 'description' => 'Ringkasan segmen RFM pelanggan, member Skin Club aktif, repeat buyer, dan daftar pelanggan At Risk untuk win-back.',
             ],
+            [
+                'name' => 'radar_anomali',
+                'description' => 'Radar Anomali JUNSO: deteksi lonjakan batal/retur (7h vs 30h), paket terhambat >3 hari, stok habis/kritis, dead stock >30 hari, video viral 0 order, dan kebocoran margin (khusus Owner). Otomatis menampilkan tabel temuan di chat.',
+            ],
+            [
+                'name' => 'formula_menang_konten_live',
+                'description' => 'Analisis Formula Menang: jam beli tersibuk (WIB), perbandingan performa host LIVE (order/jam & peak viewers), serta pilar dan hook konten terbaik.',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'hari' => ['type' => 'INTEGER', 'description' => 'Rentang hari analisis (7 sampai 90, default 30).'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'paket_rapat_mingguan',
+                'description' => 'Menyusun Paket Bahan Rapat Mingguan JUNSO (ringkasan 7 hari, anomali, top SKU, LIVE/konten/affiliate, 5 prioritas aksi) sekaligus menghasilkan file Word (.docx) siap unduh di chat.',
+            ],
+            [
+                'name' => 'hub_semua_platform',
+                'description' => 'Hub Terpadu SEMUA Platform JUNSO (Website junso.id, TikTok Shop/Organik/LIVE, Shopee, Meta IG/FB/Threads/Ads/CAPI, Affiliate, Agen AI SOP & Tim AI Marketing) dengan diagram perbandingan kanal dan corong (funnel) pesanan tanpa penghitungan ganda.',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'hari' => ['type' => 'INTEGER', 'description' => 'Rentang hari (7 sampai 90, default 30).'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'analisis_meta_platform',
+                'description' => 'Analisis ekosistem Meta JUNSO: konten organik Instagram, Facebook, Threads, Meta CAPI 30 hari, serta performa Meta Ads (biaya/ROAS khusus Owner) lengkap dengan grafik distribusi views.',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'hari' => ['type' => 'INTEGER', 'description' => 'Rentang hari (7 sampai 90, default 30).'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'analisis_tiktok_shopee_suite',
+                'description' => 'Perbandingan menyeluruh TikTok Shop vs Shopee (pesanan kanonis, pembatalan, omzet khusus Owner) serta funnel Seller Center (Impresi -> Klik -> Order Dibayar -> Selesai).',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'hari' => ['type' => 'INTEGER', 'description' => 'Rentang hari (7 sampai 90, default 30).'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'ringkasan_agen_ai_sop',
+                'description' => 'Menarik status dan hasil seluruh Agen AI SOP (Analisis Marketplace, Asisten Konten, QC dan Komplain) serta Tim AI Marketing (Raka-Cleo-Nara-Tara-Ari) beserta diagram corong produksi konten.',
+            ],
         ] : [];
 
         $systemStatusTool = [[
@@ -1387,7 +1621,94 @@ PROMPT;
                     'required' => ['tugas_id', 'keputusan'],
                 ],
             ],
+            [
+                'name' => 'simulasi_promo_target',
+                'description' => 'KHUSUS OWNER. Simulator What-If: mode "promo" (hitung laba/pcs, margin bersih, batas diskon aman berdasarkan HPP, potongan marketplace, dan komisi affiliate) atau mode "target" (hitung order/hari dan SKU yang paling cepat habis untuk mengejar target omzet bulanan).',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'mode' => ['type' => 'STRING', 'enum' => ['promo', 'target']],
+                        'sku' => ['type' => 'STRING', 'description' => 'Kode SKU atau nama produk (opsional, default produk terlaris).'],
+                        'diskon_pct' => ['type' => 'NUMBER', 'description' => 'Persentase diskon promo, misal 15.'],
+                        'komisi_affiliate_pct' => ['type' => 'NUMBER', 'description' => 'Persentase komisi affiliate, misal 10.'],
+                        'target_omzet' => ['type' => 'INTEGER', 'description' => 'Target omzet bulanan dalam rupiah penuh, misal 100000000.'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'usulkan_simpan_target_bisnis',
+                'description' => 'KHUSUS OWNER. Menyiapkan USULAN menyimpan Target dan Standar Bisnis JUNSO (target omzet bulanan, margin minimal %, batas aman stok hari, maks rasio iklan %) — butuh ACC.',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'target_omzet_bulanan' => ['type' => 'INTEGER'],
+                        'margin_minimal_pct' => ['type' => 'NUMBER'],
+                        'safety_stock_hari' => ['type' => 'INTEGER'],
+                        'maks_rasio_iklan_pct' => ['type' => 'NUMBER'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'simulasi_promo_bertingkat',
+                'description' => 'KHUSUS OWNER. Membandingkan ekonomi Beli 2 Reguler, Beli 2 Gratis 1, Beli 3 Reguler, dan Beli 3 Gratis 2 (K1, K2, K2 per unit stok, diskon efektif, dan volume impas vs 100 order reguler) + grafik perbandingan.',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'sku' => ['type' => 'STRING', 'description' => 'Kode SKU atau nama produk (opsional).'],
+                        'biaya_variabel_order' => ['type' => 'NUMBER', 'description' => 'Biaya variabel lain per order dalam Rp (default 10000).'],
+                        'biaya_media_order' => ['type' => 'NUMBER', 'description' => 'Asumsi biaya iklan per order dalam Rp (default 25000).'],
+                        'order_reguler_baseline' => ['type' => 'INTEGER', 'description' => 'Jumlah order reguler pembanding (default 100).'],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'dekomposisi_penjualan_kalkulator',
+                'description' => 'KHUSUS OWNER. Membedah perubahan omzet website R = T × q × a (Efek Trafik, Efek Order/Sesi, Efek AOV) yang tepat menjumlah ke selisih omzet + grafik batang.',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'sesi_lalu' => ['type' => 'INTEGER'],
+                        'order_lalu' => ['type' => 'INTEGER'],
+                        'omzet_lalu' => ['type' => 'NUMBER'],
+                        'sesi_kini' => ['type' => 'INTEGER'],
+                        'order_kini' => ['type' => 'INTEGER'],
+                        'omzet_kini' => ['type' => 'NUMBER'],
+                    ],
+                    'required' => ['sesi_lalu', 'order_lalu', 'omzet_lalu', 'sesi_kini', 'order_kini', 'omzet_kini'],
+                ],
+            ],
         ];
+
+        $stockTools = [];
+        if ($owner || $user->hasPermission(Permission::WarehouseManage)) {
+            $stockTools[] = [
+                'name' => 'usulkan_buat_po_restock',
+                'description' => 'Menyiapkan USULAN draft Purchase Order (PO) restock di Gudang ERP (butuh ACC). Kosongkan sku untuk otomatis mengambil semua SKU stok kritis/di bawah buffer.',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'sku' => ['type' => 'STRING', 'description' => 'Kode SKU atau nama produk (opsional).'],
+                        'qty' => ['type' => 'INTEGER', 'description' => 'Jumlah pcs yang dipesan (opsional).'],
+                        'supplier' => ['type' => 'STRING', 'description' => 'Nama supplier (opsional).'],
+                        'tanggal_tiba' => ['type' => 'STRING', 'description' => 'YYYY-MM-DD (opsional).'],
+                        'catatan' => $str,
+                    ],
+                ],
+            ];
+        }
+        if ($owner || $user->hasPermission(Permission::StockManage)) {
+            $stockTools[] = [
+                'name' => 'usulkan_push_stok_sku',
+                'description' => 'Menyiapkan USULAN dorong stok gudang 1 SKU ke semua kanal marketplace & website aktif (butuh ACC).',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'sku' => ['type' => 'STRING', 'description' => 'Kode SKU atau nama produk.'],
+                    ],
+                    'required' => ['sku'],
+                ],
+            ];
+        }
 
         $storeTools = [[
             'name' => 'cari_pengetahuan',
@@ -1420,7 +1741,7 @@ PROMPT;
             ];
         }
 
-        return [...$aggregated, ...$systemStatusTool, ...$this->dataTools($str), ...$common, ...$ownerTools, ...$storeTools];
+        return [...$aggregated, ...$systemStatusTool, ...$this->dataTools($str), ...$common, ...$ownerTools, ...$stockTools, ...$storeTools];
     }
 
     /**
@@ -1494,11 +1815,11 @@ PROMPT;
             ],
             [
                 'name' => 'tampilkan_diagram',
-                'description' => 'Menampilkan diagram/tabel di chat: bar, line, stats, table.',
+                'description' => 'Menampilkan diagram/tabel di chat: bar, line, funnel, stats, table.',
                 'parameters' => [
                     'type' => 'OBJECT',
                     'properties' => [
-                        'jenis' => ['type' => 'STRING', 'enum' => ['bar', 'line', 'stats', 'table']],
+                        'jenis' => ['type' => 'STRING', 'enum' => ['bar', 'line', 'funnel', 'stats', 'table']],
                         'judul' => $str,
                         'satuan' => ['type' => 'STRING', 'enum' => ['pcs', 'rp', 'angka', 'pcs/jam']],
                         'label' => ['type' => 'ARRAY', 'items' => $str],

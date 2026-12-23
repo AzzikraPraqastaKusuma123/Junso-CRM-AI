@@ -284,7 +284,7 @@ export function OpenSampleRulePanel({
                                 disabled={!canManage}
                                 value={quota}
                                 onChange={(e) => setQuota(e.target.value)}
-                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-xs tabular-nums outline-none focus:border-navy disabled:bg-surface-muted/60"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] tabular-nums outline-none focus:border-navy disabled:bg-surface-muted/60"
                             />
                         </div>
                         <div>
@@ -299,7 +299,7 @@ export function OpenSampleRulePanel({
                                 onChange={(e) =>
                                     setMinFollowers(e.target.value)
                                 }
-                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-xs tabular-nums outline-none focus:border-navy disabled:bg-surface-muted/60"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] tabular-nums outline-none focus:border-navy disabled:bg-surface-muted/60"
                             />
                         </div>
                         <div>
@@ -312,7 +312,7 @@ export function OpenSampleRulePanel({
                                 disabled={!canManage}
                                 value={minViews}
                                 onChange={(e) => setMinViews(e.target.value)}
-                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-xs tabular-nums outline-none focus:border-navy disabled:bg-surface-muted/60"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] tabular-nums outline-none focus:border-navy disabled:bg-surface-muted/60"
                             />
                         </div>
                         <div>
@@ -323,7 +323,7 @@ export function OpenSampleRulePanel({
                                 value={rank}
                                 disabled={!canManage}
                                 onChange={(e) => setRank(e.target.value)}
-                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-2.5 text-xs outline-none focus:border-navy disabled:bg-surface-muted/60"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy disabled:bg-surface-muted/60"
                             >
                                 <option value="UNKNOWN">Semua Level</option>
                                 <option value="ALL">Semua Terverifikasi</option>
@@ -376,7 +376,7 @@ export function OpenSampleRulePanel({
                                                 e.target.value,
                                             )
                                         }
-                                        className="h-7 w-16 rounded-md border border-border-subtle bg-surface px-2 text-xs tabular-nums outline-none focus:border-navy"
+                                        className="h-7 w-16 rounded-md border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] tabular-nums outline-none focus:border-navy"
                                     />
                                     <span>pcs</span>
                                 </div>
@@ -865,7 +865,7 @@ export function TargetEditPanel({
                             maxLength={120}
                             value={name}
                             onChange={(e) => setName(e.target.value)}
-                            className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-xs outline-none focus:border-navy"
+                            className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                     <div>
@@ -876,7 +876,7 @@ export function TargetEditPanel({
                             type="date"
                             value={endDate}
                             onChange={(e) => setEndDate(e.target.value)}
-                            className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-xs outline-none focus:border-navy"
+                            className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                 </div>
@@ -889,7 +889,7 @@ export function TargetEditPanel({
                         rows={2}
                         value={message}
                         onChange={(e) => setMessage(e.target.value)}
-                        className="w-full rounded-lg border border-border-subtle bg-surface p-2.5 text-xs outline-none focus:border-navy"
+                        className="w-full rounded-lg border border-border-subtle bg-surface p-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     />
                 </div>
 
@@ -902,7 +902,7 @@ export function TargetEditPanel({
                         value={extraCreators}
                         onChange={(e) => setExtraCreators(e.target.value)}
                         placeholder="Contoh: @kreatorbaru1, @kreatorbaru2"
-                        className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-xs outline-none focus:border-navy"
+                        className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     />
                 </div>
 
@@ -1395,7 +1395,7 @@ export function AffiliateOrdersTab({
                                 value={searchQuery}
                                 onChange={(e) => onChangeSearch(e.target.value)}
                                 placeholder="Cari order, @kreator, SKU..."
-                                className="h-8 w-52 rounded-lg border border-border-subtle bg-surface pr-2.5 pl-8 text-xs outline-none focus:border-navy"
+                                className="h-8 w-52 rounded-lg border border-border-subtle bg-surface pr-2.5 pl-8 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <button

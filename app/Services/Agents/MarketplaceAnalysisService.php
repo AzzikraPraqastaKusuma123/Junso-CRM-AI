@@ -6,6 +6,7 @@ use App\Models\ChannelListing;
 use App\Models\MarketplaceProductStat;
 use App\Models\MasterSku;
 use App\Services\AiInsightService;
+use App\Services\Assistant\JunsoMarketingBrain;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -171,10 +172,11 @@ class MarketplaceAnalysisService
         ], array_slice($rows, 0, 15));
 
         if ($compact !== []) {
-            $prompt = "Kamu agen Analisis Marketplace untuk toko skincare pria Junso. Periode {$from} sampai {$to}. "
+            $prompt = JunsoMarketingBrain::platformCore('marketplace_agent', false)."\n\n"
+                ."Periode {$from} sampai {$to}. "
                 .'Data per produk ada di JSON di bawah. Nilai "belum tersedia" artinya datanya belum ada, jangan dianggap nol dan jangan ditebak. '
                 .'Tulis dalam bahasa Indonesia sederhana tanpa tanda kurung. Balas JSON murni dengan kunci: '
-                .'ringkasan berisi 2 sampai 3 kalimat, hambatan berisi tepat satu hambatan terbesar, saran_uji berisi tepat satu uji 7 hari yang bisa diukur. '
+                .'ringkasan berisi 2 sampai 3 kalimat (kesimpulan duluan), hambatan berisi tepat satu hambatan terbesar di funnel, saran_uji berisi tepat satu uji 7 hari yang mengubah 1 variabel dan bisa diukur. '
                 .'Jangan menyarankan mengubah harga atau iklan secara langsung, cukup usulan uji untuk diputuskan tim.'
                 ."\n\n".json_encode($compact, JSON_UNESCAPED_UNICODE);
 

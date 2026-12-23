@@ -77,7 +77,7 @@ export default function AdminBackupsPage() {
                 />
 
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
+                    <div className="rounded-[10px] border border-border-subtle bg-surface p-4 shadow-xs">
                         <div className="flex items-center gap-2 text-[12px] font-semibold text-text-muted">
                             <ShieldCheck className="h-4 w-4 text-emerald-600" />
                             Backup terakhir
@@ -93,7 +93,7 @@ export default function AdminBackupsPage() {
                                 : "Buat backup pertama sekarang."}
                         </p>
                     </div>
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
+                    <div className="rounded-[10px] border border-border-subtle bg-surface p-4 shadow-xs">
                         <div className="flex items-center gap-2 text-[12px] font-semibold text-text-muted">
                             <CalendarClock className="h-4 w-4 text-navy" />
                             Backup otomatis
@@ -106,7 +106,7 @@ export default function AdminBackupsPage() {
                             otomatis.
                         </p>
                     </div>
-                    <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
+                    <div className="rounded-[10px] border border-border-subtle bg-surface p-4 shadow-xs">
                         <div className="flex items-center gap-2 text-[12px] font-semibold text-text-muted">
                             <Archive className="h-4 w-4 text-navy" />
                             File tersimpan

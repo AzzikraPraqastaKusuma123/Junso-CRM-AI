@@ -73,6 +73,18 @@ type WebChatMessageRow = {
     created_at: string | null;
 };
 
+type BuyerOrderSummary = {
+    id: number;
+    order_number: string;
+    channel_code: string | null;
+    channel_name: string;
+    status_unified: string;
+    status_label: string;
+    airwaybill_number: string | null;
+    items_count: number;
+    ordered_at: string | null;
+};
+
 type WebChatPageProps = SharedProps & {
     filter: string;
     counts: {
@@ -85,6 +97,7 @@ type WebChatPageProps = SharedProps & {
     sessions: WebChatSessionRow[];
     activeSession: WebChatSessionRow | null;
     messages: WebChatMessageRow[];
+    buyerOrders?: BuyerOrderSummary[];
 };
 
 function modeBadge(s: WebChatSessionRow): { label: string; cls: string } {
@@ -136,8 +149,12 @@ export default function WebChatIndex() {
     const [messages, setMessages] = useState<WebChatMessageRow[]>(
         props.messages,
     );
+    const [buyerOrders, setBuyerOrders] = useState<BuyerOrderSummary[]>(
+        props.buyerOrders ?? [],
+    );
     const [search, setSearch] = useState("");
     const [draft, setDraft] = useState("");
+    const [draftingAi, setDraftingAi] = useState(false);
     const [sending, setSending] = useState(false);
     const [busyAction, setBusyAction] = useState<string | null>(null);
     const [mobileShowChat, setMobileShowChat] = useState(
@@ -165,12 +182,14 @@ export default function WebChatIndex() {
         setSessions(props.sessions);
         setActiveSession(props.activeSession);
         setMessages(props.messages);
+        setBuyerOrders(props.buyerOrders ?? []);
     }, [
         props.filter,
         props.counts,
         props.sessions,
         props.activeSession,
         props.messages,
+        props.buyerOrders,
     ]);
 
     useEffect(() => {
@@ -200,6 +219,9 @@ export default function WebChatIndex() {
                     setActiveSession(data.activeSession ?? null);
                 }
                 if (Array.isArray(data.messages)) setMessages(data.messages);
+                if (Array.isArray(data.buyerOrders)) {
+                    setBuyerOrders(data.buyerOrders);
+                }
             } catch {
                 // Abaikan error jaringan sesaat.
             }
@@ -256,6 +278,36 @@ export default function WebChatIndex() {
                 onSuccess: () => setDraft(""),
             },
         );
+    };
+
+    const handleDraftAi = async () => {
+        if (!activeSession || draftingAi) return;
+        setDraftingAi(true);
+        try {
+            const xsrf = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+            const res = await fetch(`/web-chat/${activeSession.id}/draft-ai`, {
+                method: "POST",
+                headers: {
+                    Accept: "application/json",
+                    "X-Requested-With": "XMLHttpRequest",
+                    "X-XSRF-TOKEN": xsrf ? decodeURIComponent(xsrf[1]) : "",
+                },
+                credentials: "same-origin",
+            });
+            if (res.ok) {
+                const data = (await res.json()) as {
+                    ok?: boolean;
+                    draft?: string;
+                    reply?: string;
+                };
+                const nextDraft = data.draft || data.reply || "";
+                if (nextDraft) {
+                    setDraft(nextDraft);
+                }
+            }
+        } finally {
+            setDraftingAi(false);
+        }
     };
 
     const runAction = (action: "takeover" | "resume-bot" | "close") => {
@@ -551,7 +603,7 @@ export default function WebChatIndex() {
                                                         : ""}
                                                 </span>
                                                 <div
-                                                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line ${
+                                                    className={`max-w-[85%] rounded-[12px] px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line ${
                                                         isAdmin
                                                             ? "rounded-br-sm bg-navy text-white"
                                                             : isBot
@@ -618,14 +670,28 @@ export default function WebChatIndex() {
                                                 }
                                             }}
                                             placeholder="Ketik balasan untuk pengunjung junso.id (Asisten otomatis jeda saat Anda membalas)..."
-                                            className="flex-1 resize-none rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                            className="flex-1 resize-none rounded-lg border border-border-subtle px-3 py-2 text-[14px] outline-none focus:border-navy sm:text-[13px]"
                                         />
+                                        <button
+                                            type="button"
+                                            disabled={draftingAi}
+                                            onClick={() => void handleDraftAi()}
+                                            title="Susun draf balasan otomatis dengan AI sesuai produk dan pengetahuan JUNSO"
+                                            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted disabled:opacity-50"
+                                        >
+                                            <Sparkles className="h-3.5 w-3.5 text-navy" />
+                                            <span className="hidden sm:inline">
+                                                {draftingAi
+                                                    ? "Menyusun..."
+                                                    : "Draf AI"}
+                                            </span>
+                                        </button>
                                         <button
                                             type="submit"
                                             disabled={
                                                 sending || !draft.trim()
                                             }
-                                            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-navy px-4 text-xs font-medium text-white hover:bg-navy-hover disabled:opacity-50"
+                                            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-navy px-4 text-[13px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-50"
                                         >
                                             <Send className="h-3.5 w-3.5" />
                                             Kirim
@@ -779,6 +845,41 @@ export default function WebChatIndex() {
                                                 </strong>
                                             </p>
                                         )}
+                                    </div>
+                                )}
+
+                                {buyerOrders.length > 0 && (
+                                    <div className="space-y-2 rounded-lg border border-border-subtle bg-surface p-3">
+                                        <p className="text-[11px] font-semibold text-text-primary">
+                                            Riwayat Pesanan ({buyerOrders.length})
+                                        </p>
+                                        <div className="divide-y divide-border-subtle">
+                                            {buyerOrders.map((ord) => (
+                                                <div
+                                                    key={ord.id}
+                                                    className="py-2 first:pt-0 last:pb-0"
+                                                >
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <Link
+                                                            href={`/orders/${ord.id}`}
+                                                            className="truncate font-mono text-[11.5px] font-semibold text-navy hover:underline"
+                                                        >
+                                                            {ord.order_number}
+                                                        </Link>
+                                                        <span className="shrink-0 rounded border border-border-subtle bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-text-secondary">
+                                                            {ord.status_label}
+                                                        </span>
+                                                    </div>
+                                                    <p className="mt-0.5 text-[10.5px] text-text-muted">
+                                                        {ord.channel_name} ·{" "}
+                                                        {ord.items_count} pcs
+                                                        {ord.airwaybill_number
+                                                            ? ` · Resi ${ord.airwaybill_number}`
+                                                            : ""}
+                                                    </p>
+                                                </div>
+                                            ))}
+                                        </div>
                                     </div>
                                 )}
                             </div>

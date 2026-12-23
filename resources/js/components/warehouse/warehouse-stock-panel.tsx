@@ -365,7 +365,7 @@ export function WarehouseStockPanel({
                                         applyValuationFilter(v, valFrom, valTo);
                                     }}
                                     aria-label="Filter gudang Nilai Persediaan"
-                                    className="h-8 rounded-lg border border-border-subtle bg-surface px-2 text-xs outline-none focus:border-navy"
+                                    className="h-8 rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 >
                                     <option value="">Semua Gudang</option>
                                     {data.warehouses.map((w) => (
@@ -379,7 +379,7 @@ export function WarehouseStockPanel({
                                     value={valFrom}
                                     onChange={(e) => setValFrom(e.target.value)}
                                     aria-label="Tanggal mulai Nilai Persediaan"
-                                    className="h-8 rounded-lg border border-border-subtle bg-surface px-2 text-xs outline-none focus:border-navy"
+                                    className="h-8 rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 />
                                 <span className="text-text-muted">s/d</span>
                                 <input
@@ -387,7 +387,7 @@ export function WarehouseStockPanel({
                                     value={valTo}
                                     onChange={(e) => setValTo(e.target.value)}
                                     aria-label="Tanggal akhir Nilai Persediaan"
-                                    className="h-8 rounded-lg border border-border-subtle bg-surface px-2 text-xs outline-none focus:border-navy"
+                                    className="h-8 rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 />
                                 <button
                                     type="button"
@@ -413,7 +413,7 @@ export function WarehouseStockPanel({
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder="Cari nama barang, kode, atau kategori"
-                        className="h-9 w-full max-w-xs rounded-lg border border-border-subtle px-3 text-xs outline-none focus:border-navy"
+                        className="h-9 w-full max-w-xs rounded-lg border border-border-subtle px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     />
                     <div className="flex flex-wrap gap-1.5">
                         {(
@@ -858,10 +858,15 @@ function ModalShell({
     children: React.ReactNode;
 }) {
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={title}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+        >
             <form
                 onSubmit={onSubmit}
-                className="max-h-[90dvh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                className="max-h-[90dvh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg sm:p-6"
             >
                 <div className="sticky top-0 z-10 -mx-5 -mt-5 mb-2 flex items-center justify-between border-b border-border-subtle bg-surface px-5 py-3.5 sm:-mx-6 sm:-mt-6 sm:px-6">
                     <h2 className="text-base font-semibold text-text-primary">
@@ -893,7 +898,7 @@ function ErrorLine({ errors }: { errors: Record<string, string> }) {
 }
 
 const fieldClass =
-    "h-9 w-full rounded-lg border border-border-subtle bg-surface px-2.5 text-xs outline-none focus:border-navy";
+    "h-9 w-full rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy";
 
 function TransferModal({
     data,
@@ -1059,7 +1064,7 @@ function TransferModal({
                                     })
                                 }
                                 aria-label="Jumlah"
-                                className="h-9 w-28 shrink-0 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs tabular-nums outline-none focus:border-navy sm:w-24"
+                                className="h-9 w-28 shrink-0 rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px] tabular-nums outline-none focus:border-navy sm:w-24"
                             />
                             <button
                                 type="button"
@@ -1418,8 +1423,13 @@ function NewItemModal({
     const showCost = data.total_value !== null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-            <div className="max-h-[90dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Input Barang Baru ke Gudang"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+        >
+            <div className="max-h-[90dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg sm:p-6">
                 <div className="flex items-center justify-between border-b border-border-subtle pb-3">
                     <div>
                         <h2 className="text-base font-semibold text-text-primary">

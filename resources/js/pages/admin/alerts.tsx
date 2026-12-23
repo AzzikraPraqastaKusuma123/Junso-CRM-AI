@@ -190,7 +190,7 @@ export default function AdminAlertsPage() {
                                         .value as AdminAlertsPageProps["filters"]["severity"],
                                 })
                             }
-                            className="h-9 rounded-xl border border-border-subtle bg-surface px-3 text-xs text-text-primary outline-none focus:border-navy"
+                            className="h-9 rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy"
                         >
                             <option value="all">Semua tingkat</option>
                             <option value="critical">Kritis</option>
@@ -204,7 +204,7 @@ export default function AdminAlertsPage() {
                             onChange={(e) =>
                                 navigate({ channel: e.target.value })
                             }
-                            className="h-9 rounded-xl border border-border-subtle bg-surface px-3 text-xs text-text-primary outline-none focus:border-navy"
+                            className="h-9 rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy"
                         >
                             <option value="all">Semua kanal</option>
                             {channels.map((c) => (
@@ -226,7 +226,7 @@ export default function AdminAlertsPage() {
 
                 {/* Daftar Insiden */}
                 {alerts.data.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50/50 px-6 py-12 text-center">
+                    <div className="flex flex-col items-center justify-center rounded-[10px] border border-emerald-200 bg-emerald-50/50 px-6 py-12 text-center">
                         <ShieldCheck className="h-10 w-10 text-emerald-600" />
                         <p className="mt-3 text-sm font-semibold text-emerald-950">
                             {filters.status === "open"
@@ -248,7 +248,7 @@ export default function AdminAlertsPage() {
                             return (
                                 <div
                                     key={alert.id}
-                                    className={`rounded-2xl border p-4 shadow-xs ${
+                                    className={`rounded-[10px] border p-4 shadow-xs ${
                                         !isOpen
                                             ? "border-border-subtle bg-surface/80"
                                             : isCritical

@@ -539,7 +539,7 @@ export default function AdminRunLogs() {
                 {/* TAB 1: CONSOLE LOG LARAVEL */}
                 {tab === "console" && (
                     <div className="space-y-3">
-                        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border-subtle bg-surface p-3 text-xs shadow-2xs">
+                        <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-border-subtle bg-surface p-3 text-xs shadow-2xs">
                             <div className="relative min-w-[200px] flex-1">
                                 <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-text-muted" />
                                 <input
@@ -547,7 +547,7 @@ export default function AdminRunLogs() {
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                     placeholder="Cari pesan error, route, controller, atau kata kunci..."
-                                    className="h-9 w-full rounded-xl border border-border-subtle bg-surface-muted/60 pr-3 pl-8 text-xs text-text-primary outline-none focus:border-navy focus:bg-surface"
+                                    className="h-9 w-full rounded-lg border border-border-subtle bg-surface-muted/60 pr-3 pl-8 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy focus:bg-surface"
                                 />
                             </div>
 
@@ -584,7 +584,7 @@ export default function AdminRunLogs() {
                                 value={envFilter}
                                 onChange={(e) => setEnvFilter(e.target.value)}
                                 aria-label="Filter lingkungan log"
-                                className="h-9 rounded-xl border border-border-subtle bg-surface px-2.5 text-xs font-semibold text-text-primary outline-none focus:border-navy"
+                                className="h-9 rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px] font-semibold text-text-primary outline-none focus:border-navy"
                             >
                                 <option value="runtime">
                                     Runtime Aktif (tanpa test)
@@ -604,7 +604,7 @@ export default function AdminRunLogs() {
                                         setSelectedFile(e.target.value)
                                     }
                                     aria-label="Pilih file log"
-                                    className="h-9 rounded-xl border border-border-subtle bg-surface px-2.5 text-xs font-semibold text-text-primary outline-none focus:border-navy"
+                                    className="h-9 rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px] font-semibold text-text-primary outline-none focus:border-navy"
                                 >
                                     {data.files.map((f) => (
                                         <option key={f.name} value={f.name}>
@@ -617,7 +617,7 @@ export default function AdminRunLogs() {
                         </div>
 
                         {/* Terminal Console View */}
-                        <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0B1120] text-slate-100 shadow-sm">
+                        <div className="overflow-hidden rounded-[10px] border border-slate-800 bg-[#0B1120] text-slate-100 shadow-sm">
                             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/90 bg-[#0F172A] px-4 py-2.5 text-[11px]">
                                 <div className="flex items-center gap-2 font-mono text-slate-300">
                                     <span className="h-2.5 w-2.5 rounded-full bg-rose-500/80" />
@@ -766,7 +766,7 @@ export default function AdminRunLogs() {
                 {/* TAB 2: PROSES SINKRON & AKTIVITAS BERJALAN */}
                 {tab === "activity" && (
                     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                        <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-2xs">
+                        <div className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface shadow-2xs">
                             <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
                                 <div className="flex items-center gap-2">
                                     <Cpu className="h-4 w-4 text-navy" />
@@ -823,7 +823,7 @@ export default function AdminRunLogs() {
                             </div>
                         </div>
 
-                        <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-2xs">
+                        <div className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface shadow-2xs">
                             <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
                                 <div className="flex items-center gap-2">
                                     <Activity className="h-4 w-4 text-navy" />
@@ -870,7 +870,7 @@ export default function AdminRunLogs() {
 
                 {/* TAB 3: JADWAL CRON SISTEM */}
                 {tab === "schedules" && (
-                    <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-2xs">
+                    <div className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface shadow-2xs">
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-4 py-3">
                             <div>
                                 <h2 className="text-sm font-bold text-text-primary">

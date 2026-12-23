@@ -16,6 +16,7 @@ import {
 import { useEffect, useState } from "react";
 import { requestAccess } from "@/components/activity-feed";
 import { AssistantAvatar } from "@/components/assistant-avatar";
+import { openAssistantPanel } from "@/components/assistant-blocks";
 import {
     BrandPanel,
     BriefPanel,
@@ -119,7 +120,7 @@ function HowItWorks({ open }: { open: boolean }) {
     return (
         <details
             open={open}
-            className="group rounded-2xl border border-border-subtle/90 bg-surface shadow-xs"
+            className="group rounded-[10px] border border-border-subtle/90 bg-surface shadow-xs"
         >
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
                 <span className="flex items-center gap-2 text-[13.5px] font-semibold text-text-primary">
@@ -342,6 +343,19 @@ export default function AiMarketingIndex() {
                     description="Lima agent AI menyiapkan konten dari ide sampai skrip, lalu dikirim ke NOT."
                     actions={
                         <>
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    openAssistantPanel({
+                                        expand: true,
+                                        prompt: "Ringkas hasil semua Agen AI SOP dan Tim AI Marketing beserta diagram",
+                                    })
+                                }
+                                className={btn.secondary}
+                            >
+                                <Sparkles className="h-4 w-4" />
+                                Bedah di Asisten AI
+                            </button>
                             {access.demo ? (
                                 <Link
                                     href="/ai-marketing/demo"
@@ -509,7 +523,7 @@ export default function AiMarketingIndex() {
                                 ))}
                             </ul>
                         ) : counts.semua === 0 ? (
-                            <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border-subtle px-4 py-10 text-center">
+                            <div className="flex flex-col items-center gap-2 rounded-[10px] border border-dashed border-border-subtle px-4 py-10 text-center">
                                 <AssistantAvatar size={44} shape="circle" className="shadow-xs ring-1 ring-navy/15" />
                                 <p className="text-sm font-semibold text-text-primary">
                                     Belum ada pekerjaan

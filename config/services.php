@@ -38,7 +38,7 @@ return [
     'junso_web' => [
         'base_url' => env('JUNSO_WEB_BASE_URL', 'http://127.0.0.1:8000'),
         'secret' => env('JUNSO_BRIDGE_SECRET', ''),
-        'timeout' => (int) env('JUNSO_WEB_TIMEOUT', 10),
+        'timeout' => (int) env('JUNSO_WEB_TIMEOUT', 20),
     ],
 
     'shopee' => [

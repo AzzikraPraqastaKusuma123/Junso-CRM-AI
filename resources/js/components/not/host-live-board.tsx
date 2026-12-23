@@ -379,7 +379,7 @@ export function HostLiveBoard({ data }: { data: HostLivePayload }) {
                         value={data.date}
                         onChange={(e) => e.target.value && goto(e.target.value)}
                         aria-label="Pilih tanggal"
-                        className="h-8 rounded-lg border border-border-subtle bg-surface px-2 text-xs font-semibold text-text-primary outline-none focus:border-navy"
+                        className="h-8 rounded-lg border border-border-subtle bg-surface px-2 text-[14px] sm:text-[13px] font-semibold text-text-primary outline-none focus:border-navy"
                     />
                     <IconButton
                         label={
@@ -1965,7 +1965,7 @@ function RecapTable({
 // ---------------------------------------------------------------------------
 
 const fieldClass =
-    "w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-2 text-xs outline-none focus:border-navy";
+    "w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy";
 
 function Field({
     label,
@@ -2678,7 +2678,7 @@ function CrewPanel({
                         onChange={(e) =>
                             setRole(e.target.value as "host" | "operator")
                         }
-                        className="rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-xs"
+                        className="rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-[14px] sm:text-[13px]"
                     >
                         <option value="host">Host</option>
                         <option value="operator">Operator</option>

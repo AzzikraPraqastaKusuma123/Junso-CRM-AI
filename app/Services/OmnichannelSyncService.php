@@ -1651,7 +1651,9 @@ class OmnichannelSyncService
         $message = "Event bridge '{$event}' diproses.";
 
         try {
-            if (in_array($event, ['order.created', 'order.paid', 'order.updated', 'order.cancelled'], true)) {
+            if (in_array($event, ['ping', 'ping.test', 'webhook.test'], true)) {
+                $message = 'Webhook uji coba dari junso.id berhasil diterima.';
+            } elseif (in_array($event, ['order.created', 'order.paid', 'order.updated', 'order.cancelled'], true)) {
                 if (isset($data['order']) && is_array($data['order'])) {
                     $normalized = $this->webAdapter->normalizeOrder($data['order']);
                     $saved = $this->upsertNormalizedOrder($webChannel, $normalized);

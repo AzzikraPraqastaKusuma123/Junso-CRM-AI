@@ -1018,7 +1018,7 @@ export default function InventoryIndex() {
                 {/* Kartu Mobile (< md) */}
                 <div className="space-y-3 md:hidden">
                     {skus.length === 0 ? (
-                        <div className="rounded-2xl border border-dashed border-border-subtle bg-surface p-8 text-center text-xs text-text-muted">
+                        <div className="rounded-[10px] border border-dashed border-border-subtle bg-surface p-8 text-center text-xs text-text-muted">
                             Belum ada data produk untuk filter ini.
                         </div>
                     ) : (
@@ -1473,7 +1473,7 @@ function ImportAccurateCsvModal({
                                 e.target.files?.[0] ?? null,
                             )
                         }
-                        className="w-full rounded-xl border border-border-subtle bg-surface-muted/40 px-3 py-2 text-xs"
+                        className="w-full rounded-lg border border-border-subtle bg-surface-muted/40 px-3 py-2 text-[14px] sm:text-[13px]"
                     />
                     {form.errors.csv_file && (
                         <p className="mt-1 text-xs font-medium text-danger">
@@ -1725,7 +1725,7 @@ function AccurateSkuFormModal({
                                             e.target.value,
                                         )
                                     }
-                                    className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 >
                                     <option value="INV">
                                         INV — Persediaan
@@ -1780,7 +1780,7 @@ function AccurateSkuFormModal({
                                         );
                                     }}
                                     placeholder="JUNSOFW"
-                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy disabled:bg-surface-muted"
+                                    className="w-full rounded-lg border border-border-subtle px-3 py-2 font-mono text-[14px] sm:text-[13px] outline-none focus:border-navy disabled:bg-surface-muted"
                                 />
                                 {form.errors.sku && (
                                     <p className="mt-1 text-[11px] text-rose-600">
@@ -1802,7 +1802,7 @@ function AccurateSkuFormModal({
                                         form.setData("name", e.target.value)
                                     }
                                     placeholder="Contoh: JUNSO SUN SCREEN SPRAY 2"
-                                    className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 />
                                 {form.errors.name && (
                                     <p className="mt-1 text-[11px] text-rose-600">
@@ -1820,7 +1820,7 @@ function AccurateSkuFormModal({
                                     onChange={(e) =>
                                         form.setData("unit", e.target.value)
                                     }
-                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 />
                                 <datalist id="accurate-unit-options">
                                     <option value="PCS" />
@@ -1920,7 +1920,7 @@ function AccurateSkuFormModal({
                                                         Number(e.target.value),
                                                     )
                                                 }
-                                                className="mt-1 h-8 w-full rounded-md border border-border-subtle px-2 text-right text-xs font-semibold tabular-nums outline-none focus:border-navy"
+                                                className="mt-1 h-8 w-full rounded-md border border-border-subtle px-2 text-right text-[14px] sm:text-[13px] font-semibold tabular-nums outline-none focus:border-navy"
                                             />
                                         </label>
                                     ))}
@@ -2033,7 +2033,7 @@ function AccurateSkuFormModal({
                                         Number(e.target.value),
                                     )
                                 }
-                                className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
 
@@ -2052,7 +2052,7 @@ function AccurateSkuFormModal({
                                             Number(e.target.value),
                                         )
                                     }
-                                    className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 />
                                 <p className="mt-1 text-[10px] text-text-muted">
                                     Biarkan 0 bila barang khusus stok gudang fisik di tab pertama.
@@ -2066,7 +2066,7 @@ function AccurateSkuFormModal({
                                 <input
                                     disabled
                                     value={`${sku?.effective_stock ?? 0} ${form.data.unit}`}
-                                    className="w-full rounded-xl border border-border-subtle bg-surface-muted px-3.5 py-2 text-xs text-text-muted"
+                                    className="w-full rounded-lg border border-border-subtle bg-surface-muted px-3.5 py-2 text-[14px] sm:text-[13px] text-text-muted"
                                 />
                             </div>
                         )}
@@ -2086,7 +2086,7 @@ function AccurateSkuFormModal({
                                         Number(e.target.value),
                                     )
                                 }
-                                className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
 
@@ -2107,7 +2107,7 @@ function AccurateSkuFormModal({
                                                 Number(e.target.value),
                                             )
                                         }
-                                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy disabled:bg-surface-muted"
+                                        className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy disabled:bg-surface-muted"
                                     />
                                 </div>
                                 <div>
@@ -2124,7 +2124,7 @@ function AccurateSkuFormModal({
                                                 Number(e.target.value),
                                             )
                                         }
-                                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                                        className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     />
                                 </div>
                             </>
@@ -2166,7 +2166,7 @@ function AccurateSkuFormModal({
                                     onChange={(e) =>
                                         setAccount(acc.key, e.target.value)
                                     }
-                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle px-3 py-2 font-mono text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 />
                             </div>
                         ))}
@@ -2241,7 +2241,7 @@ function LinkListingModal({
                         onChange={(e) =>
                             form.setData("channel_id", Number(e.target.value))
                         }
-                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                        className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     >
                         {channels.map((ch) => (
                             <option key={ch.id} value={ch.id}>
@@ -2266,7 +2266,7 @@ function LinkListingModal({
                                 )
                             }
                             placeholder="ID item Shopee/TikTok"
-                            className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                     <div>
@@ -2282,7 +2282,7 @@ function LinkListingModal({
                                 )
                             }
                             placeholder="Opsional"
-                            className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                 </div>
@@ -2296,7 +2296,7 @@ function LinkListingModal({
                         onChange={(e) =>
                             form.setData("external_sku", e.target.value)
                         }
-                        className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                        className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     />
                 </div>
 
@@ -2367,7 +2367,7 @@ function AdjustStockModal({
                         onChange={(e) =>
                             form.setData("delta", Number(e.target.value))
                         }
-                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                        className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     />
                 </div>
                 <div>
@@ -2378,7 +2378,7 @@ function AdjustStockModal({
                         value={form.data.note}
                         onChange={(e) => form.setData("note", e.target.value)}
                         placeholder="Contoh: Barang baru datang / cek fisik gudang"
-                        className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                        className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     />
                 </div>
                 <div className="flex justify-end gap-2 pt-1">
@@ -2477,7 +2477,7 @@ function RemapListingModal({
                         value={filterText}
                         onChange={(e) => setFilterText(e.target.value)}
                         placeholder="Ketik kode SKU atau nama produk..."
-                        className="mb-2 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                        className="mb-2 w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     />
                     <select
                         value={form.data.master_sku_id}
@@ -2487,7 +2487,7 @@ function RemapListingModal({
                                 Number(e.target.value),
                             )
                         }
-                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                        className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     >
                         {filtered.map((s) => (
                             <option key={s.id} value={s.id}>

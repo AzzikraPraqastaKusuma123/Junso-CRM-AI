@@ -46,6 +46,7 @@ import type {
     SampleFulfillmentItem,
     TargetCollabDetail,
 } from "@/components/tiktok-affiliate-panels";
+import { openAssistantPanel } from "@/components/assistant-blocks";
 import { formatDateTime, formatRupiahCompact } from "@/lib/format";
 import { csrfHeaders } from "@/lib/instant-chat";
 
@@ -1871,6 +1872,19 @@ export function TikTokAffiliatePlatformHub({
                 <div className="flex flex-wrap items-center gap-2">
                     <button
                         type="button"
+                        onClick={() =>
+                            openAssistantPanel({
+                                expand: true,
+                                prompt: "Bandingkan performa TikTok Shop vs Shopee dan funnel Seller Center beserta diagram",
+                            })
+                        }
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-xs font-medium text-navy transition-colors hover:bg-surface-muted"
+                    >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        Bedah di Asisten AI
+                    </button>
+                    <button
+                        type="button"
                         onClick={handleRefreshActive}
                         disabled={!tiktokConnected}
                         className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-xs font-medium text-text-primary transition-colors hover:bg-surface-muted disabled:opacity-50"
@@ -1975,7 +1989,7 @@ export function TikTokAffiliatePlatformHub({
                                                 setOpenSearch(e.target.value)
                                             }
                                             placeholder="Cari produk di Open Collab..."
-                                            className="h-9 w-full rounded-xl border border-border-subtle bg-surface-muted/40 pr-3 pl-9 text-xs outline-none focus:border-navy focus:bg-surface"
+                                            className="h-9 w-full rounded-lg border border-border-subtle bg-surface-muted/40 pr-3 pl-9 text-[14px] sm:text-[13px] outline-none focus:border-navy focus:bg-surface"
                                         />
                                     </div>
                                     <button
@@ -2024,7 +2038,7 @@ export function TikTokAffiliatePlatformHub({
                                                         e.target.value,
                                                     )
                                                 }
-                                                className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs outline-none focus:border-navy"
+                                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                             >
                                                 <option value="">
                                                     -- Pilih produk JUNSO --
@@ -2056,7 +2070,7 @@ export function TikTokAffiliatePlatformHub({
                                                         )
                                                     }
                                                     placeholder="Contoh: 1732476445514335398"
-                                                    className="mt-2 h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs outline-none focus:border-navy"
+                                                    className="mt-2 h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                                 />
                                             )}
                                         </div>
@@ -2077,7 +2091,7 @@ export function TikTokAffiliatePlatformHub({
                                                             e.target.value,
                                                         )
                                                     }
-                                                    className="h-9 w-24 rounded-xl border border-border-subtle bg-surface px-3 text-xs font-semibold outline-none focus:border-navy"
+                                                    className="h-9 w-24 rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] font-semibold outline-none focus:border-navy"
                                                 />
                                                 <div className="flex gap-1">
                                                     {["5", "10", "15", "20"].map(
@@ -2458,7 +2472,7 @@ export function TikTokAffiliatePlatformHub({
                                                     )
                                                 }
                                                 placeholder="Cari nama kampanye..."
-                                                className="h-8 w-44 rounded-lg border border-border-subtle bg-surface pr-2.5 pl-8 text-xs outline-none focus:border-navy"
+                                                className="h-8 w-44 rounded-lg border border-border-subtle bg-surface pr-2.5 pl-8 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                             />
                                         </div>
                                         <button
@@ -2555,7 +2569,7 @@ export function TikTokAffiliatePlatformHub({
                                                     )
                                                 }
                                                 placeholder="Contoh: Kampanye Kreator VIP Akhir Bulan"
-                                                className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs outline-none focus:border-navy"
+                                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                             />
                                         </div>
                                         <div>
@@ -2571,7 +2585,7 @@ export function TikTokAffiliatePlatformHub({
                                                         e.target.value,
                                                     )
                                                 }
-                                                className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs outline-none focus:border-navy"
+                                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                             />
                                         </div>
                                         <div>
@@ -2587,7 +2601,7 @@ export function TikTokAffiliatePlatformHub({
                                                         e.target.value,
                                                     )
                                                 }
-                                                className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs outline-none focus:border-navy"
+                                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                             />
                                         </div>
                                     </div>
@@ -2644,7 +2658,7 @@ export function TikTokAffiliatePlatformHub({
                                                                 ),
                                                         )
                                                     }
-                                                    className="h-9 min-w-[200px] flex-1 rounded-xl border border-border-subtle bg-surface px-3 text-xs outline-none focus:border-navy"
+                                                    className="h-9 min-w-[200px] flex-1 rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                                 >
                                                     <option value="">
                                                         -- Pilih produk JUNSO --
@@ -2691,7 +2705,7 @@ export function TikTokAffiliatePlatformHub({
                                                                     ),
                                                             )
                                                         }
-                                                        className="h-9 w-20 rounded-xl border border-border-subtle bg-surface px-2.5 text-xs font-semibold outline-none focus:border-navy"
+                                                        className="h-9 w-20 rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px] font-semibold outline-none focus:border-navy"
                                                     />
                                                     <span className="text-xs font-semibold text-text-muted">
                                                         %
@@ -2794,7 +2808,7 @@ export function TikTokAffiliatePlatformHub({
                                                 )
                                             }
                                             placeholder="Tambahkan @username kreator lain, pisahkan dengan koma (misal: @kreator1, @kreator2)"
-                                            className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs outline-none focus:border-navy"
+                                            className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                     </div>
 
@@ -2812,7 +2826,7 @@ export function TikTokAffiliatePlatformHub({
                                                         e.target.value,
                                                     )
                                                 }
-                                                className="w-full rounded-xl border border-border-subtle bg-surface p-2.5 text-xs outline-none focus:border-navy"
+                                                className="w-full rounded-lg border border-border-subtle bg-surface p-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                             />
                                         </div>
                                         <div className="flex flex-col justify-center gap-2">
@@ -3233,7 +3247,7 @@ export function TikTokAffiliatePlatformHub({
                                                                 )
                                                             }
                                                             placeholder="Alasan penolakan (opsional)"
-                                                            className="h-8 flex-1 rounded-lg border border-border-subtle px-2.5 text-xs outline-none focus:border-navy"
+                                                            className="h-8 flex-1 rounded-lg border border-border-subtle px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                                         />
                                                         <button
                                                             type="button"
@@ -3383,7 +3397,7 @@ export function TikTokAffiliatePlatformHub({
                                             setDiscoverKeyword(e.target.value)
                                         }
                                         placeholder="Kata kunci niche atau @username (misal: skincare, hair powder, men grooming)"
-                                        className="h-9 w-full rounded-xl border border-border-subtle bg-surface-muted/40 pr-3 pl-9 text-xs outline-none focus:border-navy focus:bg-surface"
+                                        className="h-9 w-full rounded-lg border border-border-subtle bg-surface-muted/40 pr-3 pl-9 text-[14px] sm:text-[13px] outline-none focus:border-navy focus:bg-surface"
                                     />
                                 </div>
                                 <select
@@ -3391,7 +3405,7 @@ export function TikTokAffiliatePlatformHub({
                                     onChange={(e) =>
                                         setDiscoverMinFollowers(e.target.value)
                                     }
-                                    className="h-9 rounded-xl border border-border-subtle bg-surface px-2.5 text-xs outline-none focus:border-navy"
+                                    className="h-9 rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 >
                                     <option value="0">Semua Followers</option>
                                     <option value="1000">1.000+ Followers</option>
@@ -3416,7 +3430,7 @@ export function TikTokAffiliatePlatformHub({
                                                 | "FEMALE",
                                         )
                                     }
-                                    className="h-9 rounded-xl border border-border-subtle bg-surface px-2.5 text-xs outline-none focus:border-navy"
+                                    className="h-9 rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 >
                                     <option value="">Semua Gender</option>
                                     <option value="MALE">Audiens Pria</option>
@@ -3429,7 +3443,7 @@ export function TikTokAffiliatePlatformHub({
                                     onChange={(e) =>
                                         setDiscoverAge(e.target.value)
                                     }
-                                    className="h-9 rounded-xl border border-border-subtle bg-surface px-2.5 text-xs outline-none focus:border-navy"
+                                    className="h-9 rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 >
                                     <option value="">Semua Usia</option>
                                     <option value="18-24">Usia 18-24</option>
@@ -3448,7 +3462,7 @@ export function TikTokAffiliatePlatformHub({
                                                 | "GMV",
                                         )
                                     }
-                                    className="h-9 rounded-xl border border-border-subtle bg-surface px-2.5 text-xs outline-none focus:border-navy"
+                                    className="h-9 rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 >
                                     <option value="">Urut: Relevan</option>
                                     <option value="FOLLOWERS">
@@ -3793,7 +3807,7 @@ export function TikTokAffiliatePlatformHub({
                                             setNewChatCreator(e.target.value)
                                         }
                                         placeholder="Mulai chat: ketik @username"
-                                        className="h-8 w-52 rounded-lg border border-border-subtle bg-surface-muted/40 px-2.5 text-xs outline-none focus:border-navy focus:bg-surface"
+                                        className="h-8 w-52 rounded-lg border border-border-subtle bg-surface-muted/40 px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy focus:bg-surface"
                                     />
                                     <button
                                         type="submit"
@@ -3982,7 +3996,7 @@ export function TikTokAffiliatePlatformHub({
                                                                 className={`flex ${isSeller ? "justify-end" : "justify-start"}`}
                                                             >
                                                                 <div
-                                                                    className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 text-xs ${
+                                                                    className={`max-w-[80%] rounded-[12px] px-3.5 py-2.5 text-xs ${
                                                                         isSeller
                                                                             ? "bg-navy text-white"
                                                                             : "border border-border-subtle bg-surface text-text-primary"
@@ -4124,7 +4138,7 @@ export function TikTokAffiliatePlatformHub({
                                                                         .value,
                                                                 )
                                                             }
-                                                            className="h-8 min-w-[200px] flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs outline-none focus:border-navy"
+                                                            className="h-8 min-w-[200px] flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                                         >
                                                             <option value="">
                                                                 -- Pilih produk
@@ -4181,7 +4195,7 @@ export function TikTokAffiliatePlatformHub({
                                                                         .value,
                                                                 )
                                                             }
-                                                            className="h-8 min-w-[200px] flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs outline-none focus:border-navy"
+                                                            className="h-8 min-w-[200px] flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                                         >
                                                             <option value="">
                                                                 -- Pilih
@@ -4240,7 +4254,7 @@ export function TikTokAffiliatePlatformHub({
                                                             )
                                                         }
                                                         placeholder="Tulis balasan untuk kreator TikTok..."
-                                                        className="h-9 flex-1 rounded-xl border border-border-subtle bg-surface-muted/40 px-3 text-xs outline-none focus:border-navy focus:bg-surface"
+                                                        className="h-9 flex-1 rounded-lg border border-border-subtle bg-surface-muted/40 px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy focus:bg-surface"
                                                     />
                                                     <button
                                                         type="submit"

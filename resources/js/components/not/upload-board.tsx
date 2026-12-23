@@ -253,11 +253,11 @@ function QuotaStrip({ platforms, quotas, connections, tiktokDraft, canToggleTikT
                 </button>
             </div>
             <div className="grid gap-3 lg:grid-cols-[3fr_1fr]">
-                <div className="rounded-2xl border border-border-subtle/90 bg-surface-muted/40 p-2.5">
+                <div className="rounded-[10px] border border-border-subtle/90 bg-surface-muted/40 p-2.5">
                     <p className="px-1 pb-2 text-[11px] font-semibold tracking-[0.08em] text-text-muted uppercase">Meta</p>
                     <div className="no-scrollbar -mx-0.5 flex snap-x gap-2.5 overflow-x-auto px-0.5 pb-0.5 sm:grid sm:grid-cols-3 sm:overflow-visible">{META.map(card)}</div>
                 </div>
-                <div className="rounded-2xl border border-border-subtle/90 bg-surface-muted/40 p-2.5">
+                <div className="rounded-[10px] border border-border-subtle/90 bg-surface-muted/40 p-2.5">
                     <p className="px-1 pb-2 text-[11px] font-semibold tracking-[0.08em] text-text-muted uppercase">TikTok</p>
                     <div className="flex [&>div]:w-full">{card("tiktok")}</div>
                 </div>

@@ -158,7 +158,7 @@ export default function ExecutivePrintReport() {
             </div>
 
             {/* Dokumen A4 */}
-            <main className="mx-auto my-4 max-w-4xl rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8 print:my-0 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
+            <main className="mx-auto my-4 max-w-4xl rounded-[10px] border border-slate-200 bg-white p-5 shadow-sm sm:p-8 print:my-0 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
                 {/* Kop Laporan */}
                 <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#0B1739] pb-4">
                     <div>

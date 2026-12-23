@@ -599,7 +599,7 @@ export default function TeamUpdateChatPage({
             <Head title="Update Tim — Junso CRM" />
 
             <div
-                className={`h-[calc(100dvh-11.75rem)] min-h-[380px] overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-2xs sm:h-[calc(100dvh-10.5rem)] sm:min-h-[460px] ${
+                className={`h-[calc(100dvh-11.75rem)] min-h-[380px] overflow-hidden rounded-[10px] border border-border-subtle bg-surface shadow-2xs sm:h-[calc(100dvh-10.5rem)] sm:min-h-[460px] ${
                     showSidebar
                         ? "grid grid-cols-1 lg:grid-cols-[276px_minmax(0,1fr)]"
                         : "flex flex-col"
@@ -733,7 +733,7 @@ export default function TeamUpdateChatPage({
                     }`}
                 >
                     {draggingFile && (
-                        <div className="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-navy bg-indigo-50/90 text-center">
+                        <div className="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center rounded-[10px] border-2 border-dashed border-navy bg-indigo-50/90 text-center">
                             <Paperclip className="mb-2 h-7 w-7 text-navy" />
                             <p className="text-sm font-semibold text-navy">
                                 Lepaskan file di sini
@@ -869,7 +869,7 @@ export default function TeamUpdateChatPage({
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
                                     placeholder="Cari update di ruang ini..."
-                                    className="h-8 w-full rounded-xl border border-border-subtle bg-surface-muted/60 pr-3 pl-8 text-xs text-text-primary outline-none focus:border-navy focus:bg-surface"
+                                    className="h-8 w-full rounded-lg border border-border-subtle bg-surface-muted/60 pr-3 pl-8 text-[14px] sm:text-[13px] text-text-primary outline-none focus:border-navy focus:bg-surface"
                                 />
                             </div>
                         </div>
@@ -892,7 +892,7 @@ export default function TeamUpdateChatPage({
                             backgroundSize: "18px 18px",
                         }}
                     >
-                        <div className="mx-auto max-w-xl rounded-2xl border border-indigo-200/80 bg-white/95 px-4 py-2.5 text-center shadow-2xs">
+                        <div className="mx-auto max-w-xl rounded-[10px] border border-indigo-200/80 bg-white/95 px-4 py-2.5 text-center shadow-2xs">
                             <p className="text-xs font-semibold text-text-primary">
                                 {isSystemRoom
                                     ? "Ruang Update Terbaru Semua Tim"
@@ -1085,7 +1085,7 @@ export default function TeamUpdateChatPage({
                                             {msg.is_mine && menuNode}
 
                                             <div
-                                                className={`w-fit min-w-[92px] max-w-[85%] rounded-2xl px-3 py-2 text-xs shadow-2xs sm:max-w-[70%] ${
+                                                className={`w-fit min-w-[92px] max-w-[85%] rounded-[12px] px-3 py-2 text-xs shadow-2xs sm:max-w-[70%] ${
                                                     msg.is_mine
                                                         ? `${bubbleMine} rounded-br-sm`
                                                         : "rounded-bl-sm border border-border-subtle bg-surface text-text-primary"
@@ -1549,7 +1549,7 @@ export default function TeamUpdateChatPage({
 
                     <form
                         onSubmit={submit}
-                        className="flex flex-col gap-2 border-t border-border-subtle bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3"
+                        className="flex flex-col gap-2 border-t border-border-subtle bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3 md:pr-20"
                     >
                         <input
                             ref={fileInputRef}
@@ -1566,9 +1566,9 @@ export default function TeamUpdateChatPage({
                             <button
                                 type="button"
                                 onClick={() => setCameraOpen(true)}
-                                className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
+                                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary"
                             >
-                                <Camera className="h-3.5 w-3.5" />
+                                <Camera className="h-4 w-4" />
                                 <span>Kamera</span>
                             </button>
                             <button
@@ -1576,9 +1576,9 @@ export default function TeamUpdateChatPage({
                                 onClick={() => fileInputRef.current?.click()}
                                 title="Lampirkan foto, video, PDF, Excel, atau dokumen lainnya (maks. 20 file)"
                                 aria-label="Lampirkan File"
-                                className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
+                                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-muted hover:text-text-primary"
                             >
-                                <Paperclip className="h-3.5 w-3.5" />
+                                <Paperclip className="h-4 w-4" />
                                 <span>File</span>
                             </button>
                             {isSystemRoom && (
@@ -1597,13 +1597,13 @@ export default function TeamUpdateChatPage({
                                     aria-pressed={
                                         isDailyNote || permScope !== "none"
                                     }
-                                    className={`inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold sm:h-[38px] ${
+                                    className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-medium transition-colors duration-150 ${
                                         isDailyNote || permScope !== "none"
-                                            ? "border-amber-400 bg-amber-50 text-amber-900"
-                                            : "border-border-subtle bg-surface-muted/60 text-text-muted hover:text-text-primary"
+                                            ? "border-amber-300 bg-[#FFFBEB] text-amber-900"
+                                            : "border-border-subtle bg-surface text-text-secondary hover:bg-surface-muted hover:text-text-primary"
                                     }`}
                                 >
-                                    <StickyNote className="h-3.5 w-3.5" />
+                                    <StickyNote className="h-4 w-4" />
                                     <span>NOT</span>
                                 </button>
                             )}
@@ -1635,15 +1635,15 @@ export default function TeamUpdateChatPage({
                                         ? "Tulis update terbaru untuk semua tim..."
                                         : `Kirim pesan ke ${activeRoom.title}...`
                                 }
-                                className="max-h-28 min-h-[38px] min-w-0 flex-1 resize-none rounded-2xl border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-xs text-text-primary outline-none focus:border-navy focus:bg-surface"
+                                className="max-h-28 min-h-[36px] min-w-0 flex-1 resize-none rounded-lg border border-border-subtle bg-surface-muted/60 px-3.5 py-2 text-[13.5px] leading-5 text-text-primary outline-none transition-colors duration-150 focus:border-navy focus:bg-surface"
                             />
 
                             <button
                                 type="submit"
                                 disabled={!draft.trim() && files.length === 0}
-                                className={`inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-2xl px-3.5 text-xs font-semibold text-white disabled:opacity-50 sm:px-4 ${accentBg}`}
+                                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-4 text-[13px] font-medium text-white transition-colors duration-150 disabled:opacity-50 ${accentBg}`}
                             >
-                                <Send className="h-3.5 w-3.5" />
+                                <Send className="h-4 w-4" />
                                 <span>
                                     Kirim
                                     <span className="hidden sm:inline">
@@ -1790,7 +1790,7 @@ function GroupFormModal({
                         value={form.data.name}
                         onChange={(e) => form.setData("name", e.target.value)}
                         placeholder="Misal: Tim Gudang & Event"
-                        className="h-9 w-full rounded-xl border border-border-subtle px-3 text-xs outline-none focus:border-navy"
+                        className="h-9 w-full rounded-lg border border-border-subtle px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     />
                     {form.errors.name && (
                         <p className="mt-1 text-[11px] text-rose-600">
@@ -1815,7 +1815,7 @@ function GroupFormModal({
                                 form.setData("description", e.target.value)
                             }
                             placeholder="Topik singkat atau tujuan grup..."
-                            className="h-9 w-full rounded-xl border border-border-subtle px-3 text-xs outline-none focus:border-navy"
+                            className="h-9 w-full rounded-lg border border-border-subtle px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                 )}
@@ -1833,7 +1833,7 @@ function GroupFormModal({
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             placeholder="Cari nama atau peran..."
-                            className="h-8 w-full rounded-lg border border-border-subtle bg-surface-muted/60 pr-2.5 pl-8 text-xs outline-none focus:border-navy focus:bg-surface"
+                            className="h-8 w-full rounded-lg border border-border-subtle bg-surface-muted/60 pr-2.5 pl-8 text-[14px] sm:text-[13px] outline-none focus:border-navy focus:bg-surface"
                         />
                     </div>
                     <ul className="max-h-60 divide-y divide-border-subtle overflow-y-auto rounded-xl border border-border-subtle">

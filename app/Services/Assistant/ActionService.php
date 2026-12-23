@@ -11,8 +11,12 @@ use App\Models\AssistantReport;
 use App\Models\DailyTask;
 use App\Models\DailyTaskMessage;
 use App\Models\DailyTaskRead;
+use App\Models\MasterSku;
+use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
 use App\Models\User;
 use App\Services\AccessRequestService;
+use App\Services\InventoryService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -218,6 +222,158 @@ class ActionService
         ]);
     }
 
+    /**
+     * Usulan membuat Purchase Order (PO) restock di Gudang ERP (butuh ACC).
+     */
+    public function proposeRestockPo(
+        User $user,
+        ?string $skuQuery = null,
+        int $qty = 0,
+        string $supplierName = 'Supplier Utama JUNSO',
+        ?string $expectedDate = null,
+        string $note = '',
+    ): AssistantAction {
+        $this->requireWarehouseManager($user, 'Hanya Owner atau staf dengan izin Gudang (PO dan Stok Opname) yang bisa membuat Purchase Order.');
+
+        $skuQuery = trim((string) $skuQuery);
+        $items = [];
+
+        if ($skuQuery !== '') {
+            $sku = $this->findMasterSku($skuQuery);
+            if ($sku === null) {
+                throw new InvalidArgumentException("SKU atau produk \"{$skuQuery}\" tidak ditemukan di daftar stok aktif.");
+            }
+            $orderQty = $qty > 0 ? min(100000, $qty) : max(50, max(10, (int) $sku->safety_buffer * 3) - (int) $sku->stock_on_hand);
+            $items[] = [
+                'master_sku_id' => $sku->id,
+                'sku' => $sku->sku,
+                'name' => $sku->name,
+                'qty_ordered' => max(1, $orderQty),
+                'unit_cost' => (int) $sku->cost_price,
+            ];
+        } else {
+            $lowSkus = MasterSku::query()
+                ->where('is_active', true)
+                ->where('is_sellable', true)
+                ->where('is_bundle', false)
+                ->whereColumn('stock_on_hand', '<=', 'safety_buffer')
+                ->orderBy('stock_on_hand')
+                ->limit(5)
+                ->get();
+
+            if ($lowSkus->isEmpty()) {
+                throw new InvalidArgumentException('Tidak ada SKU dengan stok di bawah batas minimum saat ini. Sebutkan kode SKU atau nama produk jika tetap ingin membuat PO.');
+            }
+
+            foreach ($lowSkus as $sku) {
+                $suggested = $qty > 0 ? min(100000, $qty) : max(30, max(50, (int) $sku->safety_buffer * 3) - (int) $sku->stock_on_hand);
+                $items[] = [
+                    'master_sku_id' => $sku->id,
+                    'sku' => $sku->sku,
+                    'name' => $sku->name,
+                    'qty_ordered' => max(1, $suggested),
+                    'unit_cost' => (int) $sku->cost_price,
+                ];
+            }
+        }
+
+        $totalCost = array_sum(array_map(fn (array $it): int => $it['qty_ordered'] * $it['unit_cost'], $items));
+        $cleanSupplier = Str::limit(trim($supplierName) !== '' ? trim($supplierName) : 'Supplier Utama JUNSO', 150, '');
+        $cleanDate = $this->validDate($expectedDate) ?? now('Asia/Jakarta')->addDays(7)->toDateString();
+
+        return AssistantAction::query()->create([
+            'user_id' => $user->id,
+            'type' => 'create_restock_po',
+            'payload' => [
+                'supplier_name' => $cleanSupplier,
+                'expected_date' => $cleanDate,
+                'note' => Str::limit(trim($note) !== '' ? trim($note) : 'Draft PO restock disiapkan lewat Asisten AI.', 500, ''),
+                'items' => $items,
+                'total_cost' => $totalCost,
+                'show_cost' => $user->userRole() === UserRole::Owner,
+            ],
+        ]);
+    }
+
+    /**
+     * Usulan dorong stok aktual gudang untuk 1 SKU ke semua kanal marketplace & website (butuh ACC).
+     */
+    public function proposePushStock(User $user, string $skuQuery): AssistantAction
+    {
+        if (
+            $user->userRole() !== UserRole::Owner
+            && $user->userRole() !== UserRole::Administrator
+            && ! $user->hasPermission(Permission::StockManage)
+        ) {
+            throw new InvalidArgumentException('Hanya Owner, Administrator, atau staf dengan izin Kelola Stok yang bisa mendorong sinkron stok ke marketplace.');
+        }
+
+        $skuQuery = trim($skuQuery);
+        if ($skuQuery === '') {
+            throw new InvalidArgumentException('Sebutkan kode SKU atau nama produk yang stoknya ingin didorong ke marketplace.');
+        }
+
+        $sku = $this->findMasterSku($skuQuery);
+        if ($sku === null) {
+            throw new InvalidArgumentException("SKU atau produk \"{$skuQuery}\" tidak ditemukan di daftar stok aktif.");
+        }
+
+        $sku->load(['listings.channel']);
+        $channels = $sku->listings
+            ->filter(fn ($l): bool => (bool) $l->sync_stock && $l->channel !== null && (bool) $l->channel->is_active)
+            ->map(fn ($l): string => (string) $l->channel->name)
+            ->unique()
+            ->values()
+            ->all();
+
+        $available = max(0, $sku->effectiveStock() - (int) $sku->safety_buffer);
+
+        return AssistantAction::query()->create([
+            'user_id' => $user->id,
+            'type' => 'push_marketplace_stock',
+            'payload' => [
+                'master_sku_id' => $sku->id,
+                'sku' => $sku->sku,
+                'name' => $sku->name,
+                'stock_on_hand' => (int) $sku->stock_on_hand,
+                'available_stock' => $available,
+                'channels' => $channels,
+            ],
+        ]);
+    }
+
+    /**
+     * Usulan simpan Target & Standar Bisnis JUNSO (khusus Owner, butuh ACC).
+     *
+     * @param  array<string, mixed>  $targets
+     */
+    public function proposeBusinessTargets(User $user, array $targets): AssistantAction
+    {
+        $this->requireOwner($user, 'Hanya Owner yang dapat mengubah Target dan Standar Bisnis JUNSO.');
+
+        $current = app(AssistantIntelligenceService::class)->businessTargets();
+        $next = [
+            'monthly_revenue' => array_key_exists('monthly_revenue', $targets) && $targets['monthly_revenue'] !== null
+                ? max(0, (int) $targets['monthly_revenue'])
+                : $current['monthly_revenue'],
+            'min_margin_pct' => array_key_exists('min_margin_pct', $targets) && $targets['min_margin_pct'] !== null
+                ? round(max(1.0, min(90.0, (float) $targets['min_margin_pct'])), 1)
+                : $current['min_margin_pct'],
+            'safety_stock_days' => array_key_exists('safety_stock_days', $targets) && $targets['safety_stock_days'] !== null
+                ? max(3, min(180, (int) $targets['safety_stock_days']))
+                : $current['safety_stock_days'],
+            'max_ad_ratio_pct' => array_key_exists('max_ad_ratio_pct', $targets) && $targets['max_ad_ratio_pct'] !== null
+                ? round(max(1.0, min(80.0, (float) $targets['max_ad_ratio_pct'])), 1)
+                : $current['max_ad_ratio_pct'],
+        ];
+
+        return AssistantAction::query()->create([
+            'user_id' => $user->id,
+            'type' => 'save_business_targets',
+            'payload' => $next,
+        ]);
+    }
+
     // ---------------------------------------------------------------------
     // Tampilan usulan di chat
     // ---------------------------------------------------------------------
@@ -264,6 +420,38 @@ class ActionService
                 [['label' => 'Pesan', 'value' => $p['message']]],
                 'ACC dan kirim ke Admin',
             ],
+            'create_restock_po' => [
+                'Buat Draft Purchase Order Restock ('.count($p['items'] ?? []).' SKU)',
+                array_values(array_filter([
+                    ['label' => 'Supplier', 'value' => (string) ($p['supplier_name'] ?? 'Supplier Utama JUNSO')],
+                    ['label' => 'Item SKU', 'value' => collect($p['items'] ?? [])->map(fn (array $it): string => "{$it['sku']} ({$it['qty_ordered']} pcs)")->implode(', ')],
+                    ['label' => 'Estimasi Tiba', 'value' => ! empty($p['expected_date']) ? Carbon::parse($p['expected_date'])->locale('id')->translatedFormat('j M Y') : '-'],
+                    ($p['show_cost'] ?? false) && (int) ($p['total_cost'] ?? 0) > 0
+                        ? ['label' => 'Estimasi Total HPP', 'value' => 'Rp '.number_format((int) $p['total_cost'], 0, ',', '.')]
+                        : null,
+                    ! empty($p['note']) ? ['label' => 'Catatan', 'value' => (string) $p['note']] : null,
+                ])),
+                'ACC dan buat PO',
+            ],
+            'push_marketplace_stock' => [
+                'Dorong Stok '.($p['sku'] ?? 'SKU').' ke Marketplace',
+                [
+                    ['label' => 'Produk', 'value' => ($p['name'] ?? '').' ('.($p['sku'] ?? '').')'],
+                    ['label' => 'Stok Didorong', 'value' => (string) ($p['available_stock'] ?? 0).' pcs (gudang: '.($p['stock_on_hand'] ?? 0).' pcs)'],
+                    ['label' => 'Kanal Tertaut', 'value' => ! empty($p['channels']) ? implode(', ', $p['channels']) : 'Semua kanal aktif bertautan'],
+                ],
+                'ACC dan dorong stok',
+            ],
+            'save_business_targets' => [
+                'Simpan Target dan Standar Bisnis JUNSO',
+                [
+                    ['label' => 'Target Omzet Bulanan', 'value' => (int) ($p['monthly_revenue'] ?? 0) > 0 ? 'Rp '.number_format((int) $p['monthly_revenue'], 0, ',', '.') : 'Belum ditetapkan'],
+                    ['label' => 'Margin Bersih Minimal', 'value' => ($p['min_margin_pct'] ?? 25).'%'],
+                    ['label' => 'Batas Aman Stok', 'value' => ($p['safety_stock_days'] ?? 14).' hari'],
+                    ['label' => 'Batas Maks Rasio Iklan', 'value' => ($p['max_ad_ratio_pct'] ?? 20).'%'],
+                ],
+                'ACC dan simpan standar',
+            ],
             default => in_array($a->type, AssistantStoreToolkit::ACTION_TYPES, true)
                 ? app(AssistantStoreToolkit::class)->present($a->type, $p)
                 : ['Aksi', [], 'ACC'],
@@ -308,6 +496,9 @@ class ActionService
                 'review_task' => $this->runReview($user, $a->payload),
                 'report_admin' => $this->runReport($user, $a->payload),
                 'request_access' => $this->runAccess($user, $a->payload),
+                'create_restock_po' => $this->runCreateRestockPo($user, $a->payload),
+                'push_marketplace_stock' => $this->runPushMarketplaceStock($user, $a->payload),
+                'save_business_targets' => $this->runSaveBusinessTargets($user, $a->payload),
                 'web_accept_payment', 'wa_group_reply', 'wa_group_announcement' => app(AssistantStoreToolkit::class)->run($user, $a->type, $a->payload),
                 default => throw new RuntimeException('Jenis aksi tidak dikenal.'),
             });
@@ -450,6 +641,142 @@ class ActionService
         $this->access->submit($user, Permission::from($p['permission']), $p['reason'] ?? null);
 
         return ['message' => 'Permintaan akses terkirim ke Administrator. Anda akan mendapat notifikasi saat diputuskan.', 'link' => null];
+    }
+
+    /**
+     * @param  array<string, mixed>  $p
+     * @return array{message: string, link: string}
+     */
+    private function runCreateRestockPo(User $user, array $p): array
+    {
+        $this->requireWarehouseManager($user, 'Hanya Owner atau staf dengan izin Gudang (PO dan Stok Opname) yang bisa membuat Purchase Order.');
+
+        $rawItems = is_array($p['items'] ?? null) ? $p['items'] : [];
+        if ($rawItems === []) {
+            throw new InvalidArgumentException('Daftar item PO kosong.');
+        }
+
+        $poNumber = 'PO-AI-'.now('Asia/Jakarta')->format('YmdHis').'-'.random_int(10, 99);
+        $po = PurchaseOrder::query()->create([
+            'po_number' => $poNumber,
+            'supplier_name' => (string) ($p['supplier_name'] ?? 'Supplier Utama JUNSO'),
+            'status' => 'ordered',
+            'expected_date' => $p['expected_date'] ?? null,
+            'total_cost' => 0,
+            'note' => $p['note'] ?? null,
+            'created_by' => $user->id,
+        ]);
+
+        $totalCost = 0;
+        $skuCount = 0;
+        foreach ($rawItems as $row) {
+            $sku = MasterSku::query()->find((int) ($row['master_sku_id'] ?? 0));
+            if ($sku === null) {
+                continue;
+            }
+            $qty = max(1, (int) ($row['qty_ordered'] ?? 1));
+            $unitCost = isset($row['unit_cost']) ? max(0, (int) $row['unit_cost']) : (int) $sku->cost_price;
+
+            PurchaseOrderItem::query()->create([
+                'purchase_order_id' => $po->id,
+                'master_sku_id' => $sku->id,
+                'qty_ordered' => $qty,
+                'qty_received' => 0,
+                'unit_cost' => $unitCost,
+            ]);
+            $totalCost += ($qty * $unitCost);
+            $skuCount++;
+        }
+
+        if ($skuCount === 0) {
+            throw new InvalidArgumentException('SKU pada draft PO sudah tidak ditemukan di database.');
+        }
+
+        $po->update(['total_cost' => $totalCost]);
+
+        return [
+            'message' => "Purchase Order {$po->po_number} untuk {$skuCount} SKU berhasil dibuat di Gudang ERP.",
+            'link' => '/warehouse',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $p
+     * @return array{message: string, link: string}
+     */
+    private function runPushMarketplaceStock(User $user, array $p): array
+    {
+        if (
+            $user->userRole() !== UserRole::Owner
+            && $user->userRole() !== UserRole::Administrator
+            && ! $user->hasPermission(Permission::StockManage)
+        ) {
+            throw new InvalidArgumentException('Anda tidak memiliki izin mendorong sinkron stok.');
+        }
+
+        $sku = MasterSku::query()->find((int) ($p['master_sku_id'] ?? 0));
+        if ($sku === null) {
+            throw new InvalidArgumentException('SKU sudah dihapus atau tidak ditemukan.');
+        }
+
+        $res = app(InventoryService::class)->pushSkuAndParentBundles($sku);
+        $pushed = (int) ($res['pushed'] ?? 0);
+        $failed = (int) ($res['failed'] ?? 0);
+
+        $msg = $pushed === 0 && $failed === 0
+            ? "Tidak ada listing kanal aktif yang bertautan untuk {$sku->sku}. Tautkan listing dulu di halaman Stok."
+            : ($failed === 0
+                ? "Stok {$sku->sku} berhasil didorong ke {$pushed} listing kanal aktif."
+                : "Stok {$sku->sku} selesai didorong: {$pushed} berhasil, {$failed} gagal (cek Log Sinkron).");
+
+        return [
+            'message' => $msg,
+            'link' => '/inventory',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $p
+     * @return array{message: string, link: string}
+     */
+    private function runSaveBusinessTargets(User $user, array $p): array
+    {
+        $this->requireOwner($user, 'Hanya Owner yang dapat menyimpan Target dan Standar Bisnis JUNSO.');
+
+        $saved = app(AssistantIntelligenceService::class)->saveBusinessTargets($p);
+        $revText = $saved['monthly_revenue'] > 0
+            ? 'Rp '.number_format($saved['monthly_revenue'], 0, ',', '.')
+            : 'belum ditetapkan';
+
+        return [
+            'message' => "Standar Bisnis JUNSO disimpan (Target Omzet: {$revText}, Margin >= {$saved['min_margin_pct']}%, Safety Stock: {$saved['safety_stock_days']} hari, Maks Iklan: {$saved['max_ad_ratio_pct']}%).",
+            'link' => '/finance',
+        ];
+    }
+
+    private function requireWarehouseManager(User $user, string $message): void
+    {
+        if ($user->userRole() !== UserRole::Owner && ! $user->hasPermission(Permission::WarehouseManage)) {
+            throw new InvalidArgumentException($message);
+        }
+    }
+
+    private function findMasterSku(string $query): ?MasterSku
+    {
+        $qLower = Str::lower(trim($query));
+        if ($qLower === '') {
+            return null;
+        }
+
+        return MasterSku::query()
+            ->where('is_active', true)
+            ->where(function ($q) use ($qLower): void {
+                $q->whereRaw('LOWER(sku) = ?', [$qLower])
+                    ->orWhereRaw('LOWER(sku) LIKE ?', ['%'.$qLower.'%'])
+                    ->orWhereRaw('LOWER(name) LIKE ?', ['%'.$qLower.'%']);
+            })
+            ->orderByDesc('is_sellable')
+            ->first();
     }
 
     private function requireOwner(User $user, string $message): void

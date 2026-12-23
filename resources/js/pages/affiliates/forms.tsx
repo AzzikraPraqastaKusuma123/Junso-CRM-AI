@@ -191,7 +191,7 @@ export default function AffiliateFormsPage() {
                     {forms.map((f) => (
                         <div
                             key={f.id}
-                            className={`rounded-2xl border bg-surface p-4 shadow-xs transition-colors ${
+                            className={`rounded-[10px] border bg-surface p-4 shadow-xs transition-colors ${
                                 activeEditorForm?.id === f.id
                                     ? "border-navy ring-1 ring-navy/20"
                                     : "border-border-subtle"
@@ -478,7 +478,7 @@ function FormBuilderEditor({
                                 form.setData("title", e.target.value)
                             }
                             required
-                            className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            className="mt-1 w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                     <div>
@@ -496,7 +496,7 @@ function FormBuilderEditor({
                                 )
                             }
                             required
-                            className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                            className="mt-1 w-full rounded-lg border border-border-subtle px-3 py-2 font-mono text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                 </div>
@@ -511,7 +511,7 @@ function FormBuilderEditor({
                         onChange={(e) =>
                             form.setData("description", e.target.value)
                         }
-                        className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                        className="mt-1 w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     />
                 </div>
 
@@ -524,7 +524,7 @@ function FormBuilderEditor({
                         onChange={(e) =>
                             form.setData("thank_you_message", e.target.value)
                         }
-                        className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                        className="mt-1 w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     />
                 </div>
 
@@ -568,7 +568,7 @@ function FormBuilderEditor({
                                     form.setData("access_code", e.target.value)
                                 }
                                 placeholder="Contoh: JUNSO-AFF-2026"
-                                className="mt-1 w-full max-w-xs rounded-xl border border-indigo-200 bg-white px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                                className="mt-1 w-full max-w-xs rounded-lg border border-indigo-200 bg-white px-3 py-2 font-mono text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                     )}
@@ -651,7 +651,7 @@ function FormBuilderEditor({
                                             })
                                         }
                                         required
-                                        className="mt-1 w-full rounded-lg border border-border-subtle bg-white px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                        className="mt-1 w-full rounded-lg border border-border-subtle bg-white px-2.5 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     />
                                 </div>
                                 <div className="sm:col-span-4">
@@ -666,7 +666,7 @@ function FormBuilderEditor({
                                                     .value as FormField["type"],
                                             })
                                         }
-                                        className="mt-1 w-full rounded-lg border border-border-subtle bg-white px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                        className="mt-1 w-full rounded-lg border border-border-subtle bg-white px-2.5 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     >
                                         {Object.entries(FIELD_TYPE_LABELS).map(
                                             ([val, lbl]) => (
@@ -706,7 +706,7 @@ function FormBuilderEditor({
                                                 placeholder: e.target.value,
                                             })
                                         }
-                                        className="mt-1 w-full rounded-lg border border-border-subtle bg-white px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                        className="mt-1 w-full rounded-lg border border-border-subtle bg-white px-2.5 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     />
                                 </div>
                                 <div>
@@ -720,7 +720,7 @@ function FormBuilderEditor({
                                                 helper: e.target.value,
                                             })
                                         }
-                                        className="mt-1 w-full rounded-lg border border-border-subtle bg-white px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                        className="mt-1 w-full rounded-lg border border-border-subtle bg-white px-2.5 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     />
                                 </div>
                             </div>
@@ -750,7 +750,7 @@ function FormBuilderEditor({
                                             })
                                         }
                                         placeholder="Contoh: Saya setuju data ini digunakan oleh JUNSO untuk keperluan program affiliate"
-                                        className="mt-1 w-full rounded-lg border border-border-subtle bg-white px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                        className="mt-1 w-full rounded-lg border border-border-subtle bg-white px-2.5 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     />
                                 </div>
                             )}
@@ -771,7 +771,7 @@ function FormBuilderEditor({
                                             })
                                         }
                                         placeholder="Contoh: TikTok, Shopee, Instagram"
-                                        className="mt-1 w-full rounded-lg border border-border-subtle bg-white px-2.5 py-1.5 text-xs outline-none focus:border-navy"
+                                        className="mt-1 w-full rounded-lg border border-border-subtle bg-white px-2.5 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     />
                                 </div>
                             )}
@@ -816,8 +816,13 @@ function CreateFormModal({ onClose }: { onClose: () => void }) {
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4">
-            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-2xl">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Buat Link Formulir Baru"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4"
+        >
+            <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg">
                 <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
                     <div>
                         <h2 className="text-base font-bold text-text-primary">
@@ -849,7 +854,7 @@ function CreateFormModal({ onClose }: { onClose: () => void }) {
                             }
                             placeholder="Contoh: Pendataan Affiliate Batch 2 Event Jakarta"
                             required
-                            className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            className="mt-1 w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                     <div>
@@ -867,7 +872,7 @@ function CreateFormModal({ onClose }: { onClose: () => void }) {
                                 )
                             }
                             placeholder="Otomatis dari judul bila kosong"
-                            className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                            className="mt-1 w-full rounded-lg border border-border-subtle px-3 py-2 font-mono text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                         {form.errors.slug && (
                             <p className="mt-1 text-[11px] text-rose-600">
@@ -886,7 +891,7 @@ function CreateFormModal({ onClose }: { onClose: () => void }) {
                                 form.setData("description", e.target.value)
                             }
                             placeholder="Tujuan pengisian data formulir ini..."
-                            className="mt-1 w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            className="mt-1 w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
 
@@ -913,7 +918,7 @@ function CreateFormModal({ onClose }: { onClose: () => void }) {
                                 }
                                 placeholder="Contoh: JUNSO-VIP-2026"
                                 required
-                                className="mt-2 w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                                className="mt-2 w-full rounded-lg border border-indigo-200 bg-white px-3 py-2 font-mono text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         )}
                     </div>

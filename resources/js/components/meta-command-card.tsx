@@ -21,6 +21,7 @@ import {
     X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { openAssistantPanel } from "@/components/assistant-blocks";
 import { formatDateTime, formatRupiahCompact } from "@/lib/format";
 import { csrfHeaders } from "@/lib/instant-chat";
 
@@ -776,6 +777,19 @@ export function MetaCommandCard({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                        type="button"
+                        onClick={() =>
+                            openAssistantPanel({
+                                expand: true,
+                                prompt: "Bedah performa Meta Organik (IG, Facebook, Threads) dan Meta Ads 30 hari beserta diagram",
+                            })
+                        }
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-navy transition-colors hover:bg-surface-muted"
+                    >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        Bedah di Asisten AI
+                    </button>
                     {!defaultExpanded && (
                         <button
                             type="button"
@@ -1322,7 +1336,7 @@ export function MetaCommandCard({
                                                             )
                                                         }
                                                         placeholder="Tulis balasan komentar..."
-                                                        className="h-8 min-w-[200px] flex-1 rounded-lg border border-border-subtle bg-surface-muted/40 px-2.5 text-xs outline-none focus:border-navy focus:bg-surface"
+                                                        className="h-8 min-w-[200px] flex-1 rounded-lg border border-border-subtle bg-surface-muted/40 px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy focus:bg-surface"
                                                     />
                                                     <button
                                                         type="button"
@@ -1517,7 +1531,7 @@ export function MetaCommandCard({
                                                                 className={`flex ${m.sender_role === "SELLER" ? "justify-end" : "justify-start"}`}
                                                             >
                                                                 <div
-                                                                    className={`max-w-[80%] rounded-2xl px-3.5 py-2.5 text-xs ${
+                                                                    className={`max-w-[80%] rounded-[12px] px-3.5 py-2.5 text-xs ${
                                                                         m.sender_role ===
                                                                         "SELLER"
                                                                             ? "bg-navy text-white"
@@ -1548,7 +1562,7 @@ export function MetaCommandCard({
                                                             )
                                                         }
                                                         placeholder="Balas pesan pelanggan..."
-                                                        className="h-9 min-w-[200px] flex-1 rounded-xl border border-border-subtle bg-surface-muted/40 px-3 text-xs outline-none focus:border-navy focus:bg-surface"
+                                                        className="h-9 min-w-[200px] flex-1 rounded-lg border border-border-subtle bg-surface-muted/40 px-3 text-[14px] sm:text-[13px] outline-none focus:border-navy focus:bg-surface"
                                                     />
                                                     <button
                                                         type="button"

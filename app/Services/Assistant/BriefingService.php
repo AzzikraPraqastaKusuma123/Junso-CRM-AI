@@ -1067,8 +1067,12 @@ class BriefingService
                 ."## Tindakan Admin Hari Ini\n(3 langkah konkret, berurutan dari yang paling penting)",
         };
 
-        return "Kamu adalah {$name}, analis bisnis, marketing dan sistem senior Junso Indonesia.\n{$instruction}\n\n"
-            .'Aturan wajib: Bahasa Indonesia profesional dan jernih. Gunakan **tebal** hanya pada angka kunci, tanggal penting, dan nama kanal atau produk, paling banyak dua kali per poin; jangan menebalkan kata umum seperti sinkronisasi, token, backup, atau job. Gunakan poin "- " yang rapi dan kalimat yang langsung ke inti tanpa basa-basi. Jangan memakai huruf miring, jangan memakai simbol & (tulis "dan"), jangan menulis penjelasan di dalam tanda kurung (masukkan ke kalimat biasa), dan jangan membuka dengan sapaan waktu (pagi/siang/malam) karena laporan bisa diperbarui kapan saja. Bedakan tegas periode data (kemarin, 7 hari, bulan berjalan, akumulasi sepanjang waktu) dan sebutkan periodenya setiap kali menulis angka; akumulasi sepanjang waktu TIDAK BOLEH disebut sebagai penjualan kemarin/hari ini. JANGAN mengarang angka di luar JSON.'
+        $core = $role === UserRole::Administrator
+            ? ''
+            : JunsoMarketingBrain::platformCore('daily_briefing', $role === UserRole::Owner)."\n\n";
+
+        return $core."Kamu adalah {$name}, analis bisnis, marketing dan sistem senior Junso Indonesia.\n{$instruction}\n\n"
+            .'Aturan wajib: Bahasa Indonesia natural, ringkas, jelas, dan dewasa seperti Head of Marketing manusia — kesimpulan duluan, hindari jargon kosong atau motivasi generik. Gunakan **tebal** hanya pada angka kunci, tanggal penting, dan nama kanal atau produk, paling banyak dua kali per poin; jangan menebalkan kata umum seperti sinkronisasi, token, backup, atau job. Gunakan poin "- " yang rapi dan kalimat yang langsung ke inti tanpa basa-basi. Jangan memakai huruf miring, jangan memakai simbol & (tulis "dan"), jangan menulis penjelasan di dalam tanda kurung (masukkan ke kalimat biasa), dan jangan membuka dengan sapaan waktu (pagi/siang/malam) karena laporan bisa diperbarui kapan saja. Bedakan tegas periode data (kemarin, 7 hari, bulan berjalan, akumulasi sepanjang waktu) dan sebutkan periodenya setiap kali menulis angka; akumulasi sepanjang waktu TIDAK BOLEH disebut sebagai penjualan kemarin/hari ini. JANGAN mengarang angka di luar JSON.'
             .($role === UserRole::Administrator
                 ? ' Bila semua normal, katakan singkat bahwa sistem sehat lalu fokus pada pencegahan.'
                 : ' Bila penjualan/LIVE kemarin 0, sampaikan jujur dan langsung arahkan ke analisis dan strategi ke depan.')

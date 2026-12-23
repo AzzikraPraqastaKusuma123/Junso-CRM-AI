@@ -9,6 +9,10 @@ import {
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { AssistantAvatar } from "@/components/assistant-avatar";
+import {
+    PlatformSetupWizardBar,
+    type PlatformWizardItem,
+} from "@/components/platform-setup-wizard";
 import { PageHeader, SectionCard, btn } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import type { SharedProps } from "@/types";
@@ -272,6 +276,192 @@ export default function SettingsIndex() {
         form.put("/settings");
     };
 
+    const wizardPlatforms: PlatformWizardItem[] = [
+        {
+            key: "web_junso",
+            name: "Website junso.id",
+            connected: Boolean(
+                form.data.junso_web_base_url &&
+                    (secretsSet.junso_bridge_secret ||
+                        form.data.junso_bridge_secret),
+            ),
+            keysReady: Boolean(
+                form.data.junso_web_base_url &&
+                    (secretsSet.junso_bridge_secret ||
+                        form.data.junso_bridge_secret),
+            ),
+            summary: webOverview
+                ? `${webOverview.products} produk · ${webOverview.orders_total} order tersinkron`
+                : "Bridge produk, pesanan, stok, dan chat website",
+            sectionId: "sec-web-junso",
+            webhookUrl: webhookUrls.junso,
+            scopes: ["HMAC-SHA256 Bridge", "orders.sync", "products.sync", "web-chat"],
+            connectUrl: "/channels",
+            connectLabel: "Uji Koneksi Website",
+            missingKeys: [
+                ...(!form.data.junso_web_base_url ? ["Alamat Website"] : []),
+                ...(!secretsSet.junso_bridge_secret &&
+                !form.data.junso_bridge_secret
+                    ? ["Kunci Rahasia Website"]
+                    : []),
+            ],
+        },
+        {
+            key: "tiktok_shop",
+            name: "TikTok Shop",
+            connected: Boolean(marketplaceWarehouse?.tiktok.shop_connected),
+            keysReady: Boolean(
+                form.data.tiktok_app_key &&
+                    (secretsSet.tiktok_app_secret ||
+                        form.data.tiktok_app_secret),
+            ),
+            summary: marketplaceWarehouse?.tiktok.shop_name
+                ? `Toko ${marketplaceWarehouse.tiktok.shop_name} aktif`
+                : "Pesanan, stok, harga, promo, finance, dan affiliate",
+            sectionId: "sec-tiktok-shop",
+            redirectUri: callbackUrls?.tiktok ?? null,
+            webhookUrl: webhookUrls.tiktok,
+            scopes: [
+                "seller.order.info",
+                "seller.product.basic",
+                "seller.fulfillment.basic",
+                "seller.finance.info",
+                "data.shop_analytics.public.read",
+                "seller.affiliate_collaboration",
+            ],
+            portalUrl: "https://partner.tiktokshop.com/",
+            portalLabel: "Buka TikTok Shop Partner Center",
+            connectUrl: "/channels",
+            connectLabel: "Sambungkan di Toko Online",
+            missingKeys: [
+                ...(!form.data.tiktok_app_key ? ["App Key TikTok"] : []),
+                ...(!secretsSet.tiktok_app_secret &&
+                !form.data.tiktok_app_secret
+                    ? ["App Secret TikTok"]
+                    : []),
+            ],
+        },
+        {
+            key: "tiktok_content",
+            name: "TikTok Konten",
+            connected: tiktokContent.connected,
+            keysReady: tiktokContent.configured,
+            summary: tiktokContent.connected
+                ? `Akun ${tiktokContent.display_name || "resmi"} tersambung`
+                : "Tarik video akun resmi dan kirim draf TikTok",
+            sectionId: "sec-tiktok-content",
+            redirectUri: tiktokContent.redirect_uri,
+            scopes: ["user.info.basic", "video.list", "video.upload"],
+            portalUrl: "https://developers.tiktok.com/",
+            portalLabel: "Buka TikTok for Developers",
+            connectUrl: "/settings/tiktok-content/connect",
+            connectLabel: "Sambungkan Akun TikTok",
+            missingKeys: [
+                ...(!form.data.tiktok_content_client_key
+                    ? ["Client Key TikTok Konten"]
+                    : []),
+                ...(!secretsSet.tiktok_content_client_secret &&
+                !form.data.tiktok_content_client_secret
+                    ? ["Client Secret TikTok Konten"]
+                    : []),
+            ],
+        },
+        {
+            key: "shopee",
+            name: "Shopee Toko",
+            connected: Boolean(marketplaceWarehouse?.shopee.shop_connected),
+            keysReady: Boolean(
+                form.data.shopee_partner_id &&
+                    (secretsSet.shopee_partner_key ||
+                        form.data.shopee_partner_key),
+            ),
+            summary: marketplaceWarehouse?.shopee.shop_name
+                ? `Toko ${marketplaceWarehouse.shopee.shop_name} aktif`
+                : "Pesanan, stok 2 arah, diskon, finance, Video dan Live",
+            sectionId: "sec-shopee-shop",
+            redirectUri: callbackUrls?.shopee ?? null,
+            webhookUrl: webhookUrls.shopee,
+            scopes: [
+                "order",
+                "product",
+                "logistics",
+                "payment",
+                "discount",
+                "sellerchat",
+            ],
+            portalUrl: "https://open.shopee.com/",
+            portalLabel: "Buka Shopee Open Platform",
+            connectUrl: "/channels",
+            connectLabel: "Sambungkan di Toko Online",
+            missingKeys: [
+                ...(!form.data.shopee_partner_id
+                    ? ["Partner ID Shopee"]
+                    : []),
+                ...(!secretsSet.shopee_partner_key &&
+                !form.data.shopee_partner_key
+                    ? ["Partner Key Shopee"]
+                    : []),
+            ],
+        },
+        {
+            key: "meta",
+            name: "Meta (IG, FB, CAPI)",
+            connected: Boolean(metaConnection?.connected),
+            keysReady: Boolean(metaConnection?.configured),
+            summary: metaConnection?.connected
+                ? `${metaConnection.page_name || "Page"} · ${metaConnection.ig_username ? `@${metaConnection.ig_username}` : "IG"}`
+                : "Auto-publish Reels/Feed, Insight, DM, Ads, dan CAPI",
+            sectionId: "sec-meta",
+            redirectUri: metaConnection?.redirect_uri ?? null,
+            scopes: [
+                "pages_manage_posts",
+                "instagram_basic",
+                "instagram_content_publish",
+                "instagram_manage_insights",
+                "instagram_manage_comments",
+                "instagram_manage_messages",
+                "ads_read",
+            ],
+            portalUrl: "https://developers.facebook.com/apps/",
+            portalLabel: "Buka Meta for Developers",
+            connectUrl: "/settings/meta/connect",
+            connectLabel: "Login Facebook dan Instagram",
+            missingKeys: [
+                ...(!form.data.meta_app_id ? ["App ID Meta"] : []),
+                ...(!secretsSet.meta_app_secret && !form.data.meta_app_secret
+                    ? ["App Secret Meta"]
+                    : []),
+            ],
+        },
+        {
+            key: "threads",
+            name: "Threads API",
+            connected: Boolean(threadsConnection?.connected),
+            keysReady: Boolean(threadsConnection?.configured),
+            summary: threadsConnection?.connected
+                ? `Akun @${threadsConnection.username || "threads"} aktif`
+                : "Publikasi konten terjadwal ke akun Threads",
+            sectionId: "sec-meta",
+            redirectUri: threadsConnection?.redirect_uri ?? null,
+            scopes: [
+                "threads_basic",
+                "threads_content_publish",
+                "threads_manage_insights",
+            ],
+            portalUrl: "https://developers.facebook.com/apps/",
+            portalLabel: "Buka Meta for Developers (Threads)",
+            connectUrl: "/settings/threads/connect",
+            connectLabel: "Sambungkan Akun Threads",
+            missingKeys: [
+                ...(!form.data.threads_app_id ? ["Threads App ID"] : []),
+                ...(!secretsSet.threads_app_secret &&
+                !form.data.threads_app_secret
+                    ? ["Threads App Secret"]
+                    : []),
+            ],
+        },
+    ];
+
     return (
         <>
             <Head title="Pengaturan API" />
@@ -279,7 +469,10 @@ export default function SettingsIndex() {
             <div className="space-y-4 sm:space-y-6">
                 <PageHeader title="Pengaturan API" />
 
+                <PlatformSetupWizardBar platforms={wizardPlatforms} />
+
                 <form onSubmit={submit} className="space-y-4 sm:space-y-6">
+                    <div id="sec-web-junso" className="scroll-mt-20">
                     <SectionCard title="Website junso.id">
                         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                             <Field
@@ -321,8 +514,10 @@ export default function SettingsIndex() {
                             </div>
                         )}
                     </SectionCard>
+                    </div>
 
                     <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2 lg:gap-6">
+                        <div id="sec-shopee-shop" className="scroll-mt-20">
                         <SectionCard title="Koneksi Toko Shopee">
                             <div className="space-y-3.5">
                                 <div className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[12px] font-medium text-success">
@@ -355,7 +550,9 @@ export default function SettingsIndex() {
                                 </p>
                             </div>
                         </SectionCard>
+                        </div>
 
+                        <div id="sec-tiktok-shop" className="scroll-mt-20">
                         <SectionCard title="Koneksi Toko TikTok Shop">
                             <div className="space-y-3.5">
                                 <div className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[12px] font-medium text-success">
@@ -416,6 +613,7 @@ export default function SettingsIndex() {
                                 </p>
                             </div>
                         </SectionCard>
+                        </div>
                     </div>
 
                     <SectionCard title="API Stok dan Gudang Marketplace (TikTok Shop dan Shopee)">
@@ -636,6 +834,7 @@ export default function SettingsIndex() {
                         </p>
                     </SectionCard>
 
+                    <div id="sec-tiktok-content" className="scroll-mt-20">
                     <SectionCard title="Konten TikTok Organik">
                         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                             <div className="space-y-3">
@@ -716,7 +915,9 @@ export default function SettingsIndex() {
                             <TikTokContentStatus status={tiktokContent} />
                         </div>
                     </SectionCard>
+                    </div>
 
+                    <div id="sec-meta" className="scroll-mt-20">
                     <SectionCard title="Meta: Facebook, Instagram, Threads, Meta Ads, dan Pixel CAPI">
                         <div className="space-y-5">
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -925,6 +1126,7 @@ export default function SettingsIndex() {
                             </div>
                         </div>
                     </SectionCard>
+                    </div>
 
                     <SectionCard title="Shopee Video dan Shopee Live">
                         <p className="mb-3 text-xs text-text-muted">
@@ -1067,7 +1269,7 @@ export default function SettingsIndex() {
                                                     e.target.value,
                                                 )
                                             }
-                                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                                            className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                         {form.errors
                                             .assistant_briefing_time && (
@@ -1293,7 +1495,7 @@ export default function SettingsIndex() {
                                                     ),
                                                 )
                                             }
-                                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                                            className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                         <p className="mt-1 text-[11px] text-text-muted">
                                             Supaya satu akun tidak menghabiskan
@@ -1326,7 +1528,7 @@ export default function SettingsIndex() {
                                                     ),
                                                 )
                                             }
-                                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                                            className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                         <p className="mt-1 text-[11px] text-text-muted">
                                             Peringatan otomatis dikirim saat
@@ -1357,7 +1559,7 @@ export default function SettingsIndex() {
                                                     ),
                                                 )
                                             }
-                                            className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                                            className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                         <p className="mt-1 text-[11px] text-text-muted">
                                             Bantu kontrol biaya Gemini / OpenAI
@@ -1773,7 +1975,7 @@ function Field({
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
                 placeholder={placeholder}
-                className="w-full rounded-xl border border-border-subtle px-3.5 py-2 text-xs outline-none focus:border-navy"
+                className="w-full rounded-lg border border-border-subtle px-3.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
             />
             {error && <p className="mt-1 text-xs text-danger">{error}</p>}
         </div>
@@ -1817,7 +2019,7 @@ function SecretInput({
                     autoComplete="new-password"
                     placeholder={placeholder}
                     onChange={(e) => onChange(e.target.value)}
-                    className="w-full rounded-xl border border-border-subtle py-2 pr-9 pl-3.5 text-xs outline-none focus:border-navy disabled:bg-surface-muted"
+                    className="w-full rounded-lg border border-border-subtle py-2 pr-9 pl-3.5 text-[14px] sm:text-[13px] outline-none focus:border-navy disabled:bg-surface-muted"
                 />
                 <button
                     type="button"
@@ -1992,7 +2194,7 @@ function MetaStatus({
                                 { preserveScroll: true },
                             )
                         }
-                        className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                        className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     >
                         {status.pages.map((p) => (
                             <option key={p.id} value={p.id}>

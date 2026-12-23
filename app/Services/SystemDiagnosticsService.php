@@ -9,6 +9,9 @@ use App\Models\SyncLog;
 use App\Services\Channels\ShopeeAdapter;
 use App\Services\Channels\TikTokShopAdapter;
 use App\Services\Channels\WebsiteJunsoAdapter;
+use App\Services\Social\MetaConnectionService;
+use App\Services\Social\MetaConversionsService;
+use App\Services\Social\ThreadsConnectionService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -27,6 +30,12 @@ class SystemDiagnosticsService
         private readonly TikTokShopAdapter $tiktok,
         private readonly ShopeeAdapter $shopee,
         private readonly TokenMonitorService $tokens,
+        private readonly ?TikTokContentService $tiktokContent = null,
+        private readonly ?ShopeeContentLiveService $shopeeMedia = null,
+        private readonly ?MetaConnectionService $meta = null,
+        private readonly ?MetaConversionsService $metaCapi = null,
+        private readonly ?ThreadsConnectionService $threads = null,
+        private readonly ?AccurateApiService $accurate = null,
     ) {}
 
     /**
@@ -110,8 +119,25 @@ class SystemDiagnosticsService
             return ['status' => 'ok', 'message' => $res['message'].$exp];
         });
 
-        // 5. Shopee Production API
-        $checks[] = $this->measure('shopee', 'Shopee (Production API)', function (): array {
+        // 5. TikTok Konten (Display API)
+        $checks[] = $this->measure('tiktok_content', 'TikTok Konten (Display API)', function (): array {
+            $svc = $this->tiktokContent ?? app(TikTokContentService::class);
+            if (! $svc->isConfigured()) {
+                return ['status' => 'warn', 'message' => 'Client Key/Secret TikTok Konten belum diisi di Setelan API.'];
+            }
+            if (! $svc->isConnected()) {
+                return ['status' => 'warn', 'message' => 'Kunci sudah terpasang, tetapi akun TikTok Konten belum disambungkan (OAuth).'];
+            }
+            $lastErr = trim((string) CrmSetting::get('tiktok_content_last_error'));
+            if ($lastErr !== '') {
+                return ['status' => 'warn', 'message' => 'Terhubung, namun sinkron terakhir sempat terkendala: '.mb_substr($lastErr, 0, 120)];
+            }
+
+            return ['status' => 'ok', 'message' => 'Terhubung aktif · sinkron video akun resmi berjalan normal.'];
+        });
+
+        // 6. Shopee Production API
+        $checks[] = $this->measure('shopee', 'Shopee Toko (Production API)', function (): array {
             $ch = Channel::query()->where('code', ChannelCode::Shopee->value)->first();
             if ($ch === null || ! $this->shopee->isConfigured($ch)) {
                 return ['status' => 'warn', 'message' => 'Belum terhubung. Isi Partner ID/Key di Setelan API untuk menyambungkan Shopee.'];
@@ -124,7 +150,70 @@ class SystemDiagnosticsService
             ];
         });
 
-        // 6. Mesin AI (Gemini / OpenAI / Lokal)
+        // 7. Shopee Video dan Live API
+        $checks[] = $this->measure('shopee_media', 'Shopee Video dan Live API', function (): array {
+            $svc = $this->shopeeMedia ?? app(ShopeeContentLiveService::class);
+            $vidOk = $svc->isVideoConfigured() && $svc->isVideoConnected();
+            $liveOk = $svc->isLiveConfigured() && $svc->isLiveConnected();
+            if ($vidOk && $liveOk) {
+                return ['status' => 'ok', 'message' => 'Shopee Video dan Shopee Live keduanya terhubung aktif.'];
+            }
+            if ($vidOk || $liveOk) {
+                $active = $vidOk ? 'Shopee Video' : 'Shopee Live';
+                $missing = $vidOk ? 'Shopee Live' : 'Shopee Video';
+
+                return ['status' => 'warn', 'message' => "{$active} aktif; {$missing} belum disambungkan di Setelan API."];
+            }
+
+            return ['status' => 'warn', 'message' => 'Belum terhubung. Isi Partner ID/Key Shopee Video dan Shopee Live di Setelan API.'];
+        });
+
+        // 8. Meta (Instagram, Facebook, Ads, dan CAPI)
+        $checks[] = $this->measure('meta', 'Meta (IG, Facebook, dan CAPI)', function (): array {
+            $svc = $this->meta ?? app(MetaConnectionService::class);
+            $capi = $this->metaCapi ?? app(MetaConversionsService::class);
+            $capiStatus = $capi->status();
+            $capiActive = (bool) ($capiStatus['enabled'] ?? false) && (bool) ($capiStatus['token_set'] ?? false);
+
+            if (! $svc->isConfigured()) {
+                return ['status' => 'warn', 'message' => 'App ID dan App Secret Meta belum diisi di Setelan API.'];
+            }
+            if (! $svc->isConnected()) {
+                return ['status' => 'warn', 'message' => 'Kunci Meta terpasang, tetapi Halaman Facebook dan Instagram belum di-authorize.'];
+            }
+
+            return [
+                'status' => 'ok',
+                'message' => 'Instagram dan Facebook terhubung aktif'.($capiActive ? ' · Meta CAPI aktif.' : ' · Meta CAPI belum diaktifkan.'),
+            ];
+        });
+
+        // 9. Threads API
+        $checks[] = $this->measure('threads', 'Threads API', function (): array {
+            $svc = $this->threads ?? app(ThreadsConnectionService::class);
+            if (! $svc->isConfigured()) {
+                return ['status' => 'warn', 'message' => 'Opsional · Threads App ID/Secret belum diisi.'];
+            }
+            if (! $svc->isConnected()) {
+                return ['status' => 'warn', 'message' => 'Kunci Threads terpasang, tetapi akun Threads belum disambungkan.'];
+            }
+
+            return ['status' => 'ok', 'message' => 'Akun Threads terhubung aktif untuk publikasi terjadwal.'];
+        });
+
+        // 10. Accurate Online API
+        $checks[] = $this->measure('accurate', 'Accurate Online API', function (): array {
+            $svc = $this->accurate ?? app(AccurateApiService::class);
+            $st = $svc->status();
+            if (! ($st['connected'] ?? false)) {
+                return ['status' => 'warn', 'message' => 'Opsional · Accurate API belum tersambung (impor Excel manual tetap tersedia).'];
+            }
+            $dbName = trim((string) ($st['db_name'] ?? ''));
+
+            return ['status' => 'ok', 'message' => 'Terhubung ke Accurate Online'.($dbName !== '' ? " ({$dbName})" : '').'.'];
+        });
+
+        // 11. Mesin AI (Gemini / OpenAI / Lokal)
         $checks[] = $this->measure('ai', 'Mesin AI (Gemini / OpenAI)', function () use ($userId): array {
             $provider = (string) $this->settings->get('ai_provider');
             $key = trim((string) $this->settings->get('ai_api_key'));

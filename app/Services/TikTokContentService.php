@@ -8,9 +8,11 @@ use App\Models\ContentPost;
 use App\Models\CrmSetting;
 use App\Models\SyncLog;
 use App\Models\SystemAlert;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use RuntimeException;
 use Throwable;
 
@@ -318,7 +320,11 @@ class TikTokContentService
      */
     private function get(string $path, array $query): array
     {
-        $res = Http::timeout(20)->withToken($this->accessToken())->get(self::API_BASE.$path, $query);
+        $res = Http::connectTimeout(10)
+            ->timeout(25)
+            ->retry(2, 1000, fn (Throwable $e): bool => $e instanceof ConnectionException, throw: false)
+            ->withToken($this->accessToken())
+            ->get(self::API_BASE.$path, $query);
 
         return $this->unwrap($res->json(), $res->status());
     }
@@ -330,12 +336,29 @@ class TikTokContentService
      */
     private function post(string $path, array $query, array $body): array
     {
-        $res = Http::timeout(20)
-            ->withToken($this->accessToken())
-            ->asJson()
-            ->post(self::API_BASE.$path.'?'.http_build_query($query), $body);
+        $isReadOnlyPost = str_starts_with($path, '/video/list') || str_starts_with($path, '/video/query');
+        $maxAttempts = $isReadOnlyPost ? 2 : 1;
 
-        return $this->unwrap($res->json(), $res->status());
+        for ($attempt = 0; $attempt < $maxAttempts; $attempt++) {
+            $req = Http::connectTimeout(10)->timeout(25)->withToken($this->accessToken())->asJson();
+            if ($isReadOnlyPost) {
+                $req = $req->retry(2, 1000, fn (Throwable $e): bool => $e instanceof ConnectionException, throw: false);
+            }
+
+            $res = $req->post(self::API_BASE.$path.'?'.http_build_query($query), $body);
+            $json = $res->json();
+            $code = is_array($json) ? (string) ($json['error']['code'] ?? '') : '';
+
+            if ($isReadOnlyPost && $attempt + 1 < $maxAttempts && ($code === 'internal_error' || $res->status() >= 500)) {
+                Sleep::for(1)->seconds();
+
+                continue;
+            }
+
+            return $this->unwrap($json, $res->status());
+        }
+
+        throw new RuntimeException('Gagal menghubungi TikTok Display API.');
     }
 
     /**

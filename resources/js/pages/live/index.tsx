@@ -297,6 +297,9 @@ export default function LivePage() {
     const { data: monitor, refresh, isLive } = useLiveMonitor(props.monitor);
 
     const [tab, setTab] = useState<Tab>(props.tab);
+    useEffect(() => {
+        setTab(props.tab);
+    }, [props.tab]);
     const [scheduleOpen, setScheduleOpen] = useState(false);
     const [selectedContent, setSelectedContent] = useState<ContentRow | null>(
         null,
@@ -470,7 +473,7 @@ export default function LivePage() {
                 />
 
                 {tab === "now" && (
-                    <section className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs">
+                    <section className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface shadow-xs">
                         <TikTokSyncBanner data={monitor} />
                         {shopeeLiveStatus?.connected && canCheckConnections && (
                             <form
@@ -490,7 +493,7 @@ export default function LivePage() {
                                         )
                                     }
                                     placeholder="Masukkan angka Session ID Shopee Live"
-                                    className="h-8 w-full rounded-lg border border-orange-200 bg-white px-2.5 text-xs outline-none focus:border-navy sm:h-7 sm:w-56"
+                                    className="h-8 w-full rounded-lg border border-orange-200 bg-white px-2.5 text-[14px] sm:text-[13px] outline-none focus:border-navy sm:h-7 sm:w-56"
                                 />
                                 <button
                                     type="submit"
@@ -580,7 +583,7 @@ export default function LivePage() {
                 )}
 
                 {tab === "ai" && (
-                    <section className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
+                    <section className="rounded-[10px] border border-border-subtle bg-surface p-4 shadow-xs">
                         <LiveAiInsight />
                     </section>
                 )}
@@ -731,7 +734,7 @@ function HistoryTab({
     ];
 
     return (
-        <section className="space-y-3 rounded-2xl border border-border-subtle bg-surface p-3 shadow-xs sm:p-4">
+        <section className="space-y-3 rounded-[10px] border border-border-subtle bg-surface p-3 shadow-xs sm:p-4">
             <FilterBar
                 filters={filters}
                 placeholder="Cari host atau judul LIVE..."
@@ -1374,7 +1377,7 @@ function ContentPreviewDrawer({
                 aria-modal="true"
                 aria-label="Detail dan Video Asli Konten"
                 onClick={(e) => e.stopPropagation()}
-                className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-surface shadow-xl sm:max-h-none sm:max-w-xl sm:rounded-none md:max-w-2xl"
+                className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[12px] bg-surface shadow-xl sm:max-h-none sm:max-w-xl sm:rounded-none md:max-w-2xl"
             >
                 <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-4 py-3">
                     <div className="min-w-0">
@@ -1604,7 +1607,7 @@ function SessionStory({
                 aria-modal="true"
                 aria-label="Story LIVE"
                 onClick={(e) => e.stopPropagation()}
-                className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-surface shadow-xl sm:max-h-none sm:max-w-xl sm:rounded-none md:max-w-2xl"
+                className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[12px] bg-surface shadow-xl sm:max-h-none sm:max-w-xl sm:rounded-none md:max-w-2xl"
             >
                 <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-4 py-3">
                     <div className="min-w-0">

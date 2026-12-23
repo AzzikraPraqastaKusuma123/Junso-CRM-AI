@@ -519,7 +519,7 @@ export default function UsersIndex() {
                                         )
                                     }
                                     placeholder="Budi Santoso"
-                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 />
                                 {createForm.errors.name && (
                                     <p className="mt-1 text-[11px] text-danger">
@@ -543,7 +543,7 @@ export default function UsersIndex() {
                                         )
                                     }
                                     placeholder="staff@junso.id"
-                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 />
                                 {createForm.errors.email && (
                                     <p className="mt-1 text-[11px] text-danger">
@@ -564,7 +564,7 @@ export default function UsersIndex() {
                                             e.target.value as UserRoleCode,
                                         )
                                     }
-                                    className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs font-semibold outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] font-semibold outline-none focus:border-navy"
                                 >
                                     {roleOptions.map((opt) => (
                                         <option
@@ -617,7 +617,7 @@ export default function UsersIndex() {
                                             ? "Min. 12 + simbol"
                                             : "Min. 8 huruf + angka"
                                     }
-                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 />
                                 {createForm.data.password.length > 0 && (() => {
                                     const st = evaluatePasswordStrength(
@@ -665,7 +665,7 @@ export default function UsersIndex() {
                                             )
                                         }
                                         placeholder="Ulangi sandi"
-                                        className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                        className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     />
                                 </div>
                                 <button
@@ -698,7 +698,7 @@ export default function UsersIndex() {
                                             )
                                         }
                                         placeholder="Masukkan kata sandi akun Administrator Anda saat ini..."
-                                        className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs outline-none focus:border-navy"
+                                        className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     />
                                     {createForm.errors.current_admin_password && (
                                         <p className="mt-1 text-[11px] font-semibold text-rose-700">
@@ -778,7 +778,7 @@ export default function UsersIndex() {
                                                         .value as UserRoleCode,
                                                 )
                                             }
-                                            className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs font-semibold text-text-primary outline-none focus:border-navy"
+                                            className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[14px] sm:text-[13px] font-semibold text-text-primary outline-none focus:border-navy"
                                         >
                                             {roleOptions.map((opt) => (
                                                 <option
@@ -920,7 +920,7 @@ export default function UsersIndex() {
                                                                 .value as UserRoleCode,
                                                         )
                                                     }
-                                                    className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs font-semibold outline-none focus:border-navy"
+                                                    className="rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[14px] sm:text-[13px] font-semibold outline-none focus:border-navy"
                                                 >
                                                     {roleOptions.map((opt) => (
                                                         <option
@@ -1213,10 +1213,15 @@ export default function UsersIndex() {
 
             {/* Modal Reset Password */}
             {resetTarget && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Reset Kata Sandi"
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+                >
                     <form
                         onSubmit={submitReset}
-                        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg sm:p-6"
                     >
                         <div className="flex items-center gap-2">
                             <ShieldAlert className="h-5 w-5 text-navy" />
@@ -1266,7 +1271,7 @@ export default function UsersIndex() {
                                             e.target.value,
                                         )
                                     }
-                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
                                 />
                                 {resetForm.data.password.length > 0 && (() => {
                                     const st = evaluatePasswordStrength(
@@ -1307,7 +1312,7 @@ export default function UsersIndex() {
                                             e.target.value,
                                         )
                                     }
-                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
                                 />
                                 {resetForm.data.password_confirmation.length >
                                     0 &&
@@ -1339,7 +1344,7 @@ export default function UsersIndex() {
                                             )
                                         }
                                         placeholder="Sandi akun Administrator Anda saat ini..."
-                                        className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs outline-none focus:border-navy"
+                                        className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                     />
                                     {resetForm.errors.current_admin_password && (
                                         <p className="mt-1 text-[11px] font-semibold text-rose-700">
@@ -1378,10 +1383,15 @@ export default function UsersIndex() {
 
             {/* Modal Konfirmasi Sandi Admin untuk Aksi Kritis */}
             {adminConfirmAction && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Konfirmasi Kata Sandi Admin"
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+                >
                     <form
                         onSubmit={submitAdminConfirm}
-                        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg sm:p-6"
                     >
                         <div className="flex items-center gap-2">
                             <Lock
@@ -1411,7 +1421,7 @@ export default function UsersIndex() {
                                     setConfirmAdminPwd(e.target.value)
                                 }
                                 placeholder="Masukkan sandi Admin untuk melanjutkan..."
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3 py-2 text-sm outline-none focus:border-navy"
                             />
                             {confirmAdminErr && (
                                 <p className="mt-1 text-xs font-semibold text-rose-700">
@@ -1452,10 +1462,15 @@ export default function UsersIndex() {
 
             {/* Modal Cek Sandi Akun (Khusus Administrator) */}
             {checkTarget && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Cek Kata Sandi"
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+                >
                     <form
                         onSubmit={submitCheckPassword}
-                        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg sm:p-6"
                     >
                         <div className="flex items-center gap-2">
                             <KeyRound className="h-5 w-5 text-navy" />
@@ -1483,7 +1498,7 @@ export default function UsersIndex() {
                                         setCheckAdminPwd(e.target.value)
                                     }
                                     placeholder="Masukkan sandi Administrator Anda..."
-                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 />
                             </div>
                             <div>
@@ -1496,7 +1511,7 @@ export default function UsersIndex() {
                                         setCheckCandidatePwd(e.target.value)
                                     }
                                     placeholder="Isi sandi yang ingin dicek kecocokannya..."
-                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 />
                             </div>
 

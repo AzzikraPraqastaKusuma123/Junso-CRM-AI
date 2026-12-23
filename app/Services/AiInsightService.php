@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\RfmSegment;
 use App\Models\CrmCustomer;
 use App\Models\MasterSku;
+use App\Services\Assistant\JunsoMarketingBrain;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Throwable;
@@ -102,7 +103,8 @@ class AiInsightService
         $model = (string) $this->settings->get('ai_model') ?: 'gemini-3.5-flash-lite';
 
         if ($provider === 'gemini' && $apiKey !== '') {
-            $prompt = "Berikan ringkasan eksekutif bisnis skincare pria Junso dalam bahasa Indonesia berdasarkan metrik JSON ini. Balas JSON murni dengan kunci headline (string), highlights (array 3 string), action_items (array 3 string).\n\n".json_encode($metrics, JSON_UNESCAPED_UNICODE);
+            $core = JunsoMarketingBrain::platformCore('dashboard', true);
+            $prompt = $core."\n\nSusun ringkasan eksekutif bisnis skincare pria JUNSO berdasarkan metrik JSON di bawah ini. Balas JSON murni dengan kunci headline (string 1 kalimat keputusan utama), highlights (array 3 string bukti kunci), action_items (array 3 string prioritas tindakan lengkap PIC peran dan tenggat).\n\n".json_encode($metrics, JSON_UNESCAPED_UNICODE);
             $raw = $this->callGeminiRaw($apiKey, $model, $prompt, 'dashboard.summary');
             if ($raw !== null && is_string($raw['headline'] ?? null)) {
                 return [
@@ -242,7 +244,8 @@ class AiInsightService
      */
     private function callGeminiJson(string $apiKey, string $model, array $context): ?array
     {
-        $prompt = "Kamu adalah CRM Strategist brand skincare pria premium Junso Indonesia. Analisis data pelanggan berikut dan balas HANYA JSON valid dengan keys: summary (string, maksimal 2 kalimat), next_best_action (string), product_recommendations (array 2-3 nama produk Junso + SKU), whatsapp_script (string pesan WhatsApp sopan berbahasa Indonesia).\n\nData pelanggan:\n".json_encode($context, JSON_UNESCAPED_UNICODE);
+        $core = JunsoMarketingBrain::platformCore('customer_crm', isset($context['total_spent_idr']));
+        $prompt = $core."\n\nAnalisis data pelanggan berikut dan balas HANYA JSON valid dengan keys: summary (string, maksimal 2 kalimat natural), next_best_action (string), product_recommendations (array 2-3 nama produk JUNSO + SKU dari katalog nyata), whatsapp_script (string pesan WhatsApp sopan dan manusiawi dalam Bahasa Indonesia).\n\nData pelanggan:\n".json_encode($context, JSON_UNESCAPED_UNICODE);
         $decoded = $this->callGeminiRaw($apiKey, $model, $prompt, 'customer.insight');
 
         if ($decoded === null || ! is_string($decoded['summary'] ?? null) || ! is_string($decoded['whatsapp_script'] ?? null)) {

@@ -713,7 +713,7 @@ export function ScheduleBoard({
             {layout === "both" ? (
                 <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-surface-muted/30 p-3 sm:p-4">
                     {/* Bagian 1: Kotak 7 Hari Mingguan */}
-                    <section className="rounded-2xl border border-border-subtle bg-surface shadow-2xs">
+                    <section className="rounded-[10px] border border-border-subtle bg-surface shadow-2xs">
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle/80 px-3.5 py-2.5">
                             <div className="flex items-center gap-2">
                                 <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-navy/10 text-navy">
@@ -767,7 +767,7 @@ export function ScheduleBoard({
                     </section>
 
                     {/* Bagian 2: Timeline Gantt Lini Masa Terpadu */}
-                    <section className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-2xs">
+                    <section className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface shadow-2xs">
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle/80 px-3.5 py-2.5">
                             <div className="flex items-center gap-2">
                                 <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-navy">
@@ -3247,7 +3247,7 @@ function ScheduleFormModal(props: ScheduleFormModalProps) {
                                 onChange={(e) => setTitle(e.target.value)}
                                 placeholder="Contoh: Briefing Tim Live dan Cek Stok Gudang"
                                 required={isCreate && !description.trim()}
-                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </label>
                         <label className="block">
@@ -3259,7 +3259,7 @@ function ScheduleFormModal(props: ScheduleFormModalProps) {
                                 value={description}
                                 onChange={(e) => setDescription(e.target.value)}
                                 placeholder="Catatan tambahan untuk staf yang bertugas..."
-                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </label>
                     </>
@@ -3279,7 +3279,7 @@ function ScheduleFormModal(props: ScheduleFormModalProps) {
                                     setEnd(e.target.value);
                             }}
                             required
-                            className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-2 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </label>
                     <label className="block">
@@ -3292,7 +3292,7 @@ function ScheduleFormModal(props: ScheduleFormModalProps) {
                             min={start}
                             onChange={(e) => setEnd(e.target.value)}
                             required
-                            className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-2 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </label>
 
@@ -3304,7 +3304,7 @@ function ScheduleFormModal(props: ScheduleFormModalProps) {
                             type="time"
                             value={startTime}
                             onChange={(e) => setStartTime(e.target.value)}
-                            className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-2 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </label>
                     <label className="block">
@@ -3315,7 +3315,7 @@ function ScheduleFormModal(props: ScheduleFormModalProps) {
                             type="time"
                             value={due}
                             onChange={(e) => setDue(e.target.value)}
-                            className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-2 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </label>
                 </div>
@@ -3368,7 +3368,7 @@ function ScheduleFormModal(props: ScheduleFormModalProps) {
                             <select
                                 value={category}
                                 onChange={(e) => setCategory(e.target.value)}
-                                className="w-full rounded-xl border border-border-subtle bg-surface px-2.5 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle bg-surface px-2.5 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             >
                                 {props.categories!.map((cat) => (
                                     <option key={cat.value} value={cat.value}>

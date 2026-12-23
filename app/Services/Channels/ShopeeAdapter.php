@@ -9,6 +9,7 @@ use App\Models\Channel;
 use App\Models\ChannelListing;
 use App\Models\OmnichannelOrder;
 use App\Services\CrmSettingsService;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Throwable;
@@ -1062,27 +1063,54 @@ class ShopeeAdapter implements MarketplaceChannelInterface
 
         $partnerId = trim((string) ($partnerIdOverride ?? $this->settings->get('shopee_partner_id')));
         $partnerKey = trim((string) ($partnerKeyOverride ?? $this->settings->get('shopee_partner_key')));
-        $accessToken = (string) $channel->access_token;
         $shopId = (string) $channel->external_shop_id;
-        $timestamp = time();
+        $methodUpper = strtoupper($method);
+        $tokenRefreshed = false;
 
-        $sign = hash_hmac('sha256', $partnerId.$path.$timestamp.$accessToken.$shopId, $partnerKey);
+        while (true) {
+            $accessToken = (string) $channel->access_token;
+            $timestamp = time();
+            $sign = hash_hmac('sha256', $partnerId.$path.$timestamp.$accessToken.$shopId, $partnerKey);
 
-        $params = array_merge($query, [
-            'partner_id' => (int) $partnerId,
-            'timestamp' => $timestamp,
-            'access_token' => $accessToken,
-            'shop_id' => (int) $shopId,
-            'sign' => $sign,
-        ]);
+            $params = array_merge($query, [
+                'partner_id' => (int) $partnerId,
+                'timestamp' => $timestamp,
+                'access_token' => $accessToken,
+                'shop_id' => (int) $shopId,
+                'sign' => $sign,
+            ]);
 
-        $url = $this->baseUrl().$path.'?'.http_build_query($params);
+            $url = $this->baseUrl().$path.'?'.http_build_query($params);
 
-        $response = strtoupper($method) === 'POST'
-            ? Http::timeout(15)->post($url, $body ?? [])
-            : Http::timeout(15)->get($url);
+            $req = Http::connectTimeout(10)->timeout(20);
+            if ($methodUpper !== 'POST') {
+                $req = $req->retry(2, 1000, fn (Throwable $e): bool => $e instanceof ConnectionException, throw: false);
+            }
 
-        return (array) ($response->json() ?? []);
+            $response = $methodUpper === 'POST'
+                ? $req->post($url, $body ?? [])
+                : $req->get($url);
+
+            $json = (array) ($response->json() ?? []);
+            $errCode = strtolower((string) ($json['error'] ?? ''));
+            $errMsg = strtolower((string) ($json['message'] ?? ''));
+            $isAuthExpired = $errCode === 'error_auth'
+                || str_contains($errCode, 'invalid_access_token')
+                || str_contains($errMsg, 'invalid access_token')
+                || str_contains($errMsg, 'access_token expired');
+
+            if ($isAuthExpired && ! $tokenRefreshed && $partnerIdOverride === null && (string) $channel->refresh_token !== '') {
+                $tokenRefreshed = true;
+                $refreshed = $this->refreshAccessToken($channel);
+                if ($refreshed['ok'] ?? false) {
+                    $channel->refresh();
+
+                    continue;
+                }
+            }
+
+            return $json;
+        }
     }
 
     /**

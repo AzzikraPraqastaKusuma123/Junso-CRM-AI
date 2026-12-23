@@ -1,5 +1,6 @@
 import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import {
+    AlertTriangle,
     Camera,
     CheckCircle2,
     Download,
@@ -41,6 +42,8 @@ type OrderRow = {
     status_unified: string;
     status_label: string;
     status_raw: string;
+    is_stuck?: boolean;
+    shipped_days?: number | null;
     buyer_name: string;
     shipping_city: string | null;
     items_count: number;
@@ -93,6 +96,7 @@ type OrdersProps = SharedProps & {
     channels: Array<{ value: string; label: string }>;
     channelSummary?: ChannelSummaryItem[];
     sellableSkus?: SellableSkuOption[];
+    stuckShipmentsCount?: number;
     statuses: Array<{ value: string; label: string; count: number }>;
 };
 
@@ -104,6 +108,7 @@ export default function OrdersIndex() {
         channels,
         channelSummary = [],
         sellableSkus = [],
+        stuckShipmentsCount = 0,
         statuses,
     } = usePage<OrdersProps>().props;
     const canViewReports = Boolean(auth.user?.can_view_reports);
@@ -140,6 +145,7 @@ export default function OrdersIndex() {
     const [verifyingOrder, setVerifyingOrder] = useState<OrderRow | null>(null);
     const [showPackingScan, setShowPackingScan] = useState(false);
     const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([]);
+    const [bulkShipping, setBulkShipping] = useState(false);
     const [linkingChannelId, setLinkingChannelId] = useState<number | null>(
         null,
     );
@@ -165,6 +171,31 @@ export default function OrdersIndex() {
         selectedOrderIds.length > 0
             ? `/orders/shipping-labels?ids=${selectedOrderIds.join(",")}`
             : "/orders/shipping-labels";
+
+    const selectedShippableIds = orders.data
+        .filter(
+            (o) =>
+                selectedOrderIds.includes(o.id) &&
+                (o.status_unified === "ready_to_ship" ||
+                    o.status_unified === "processing"),
+        )
+        .map((o) => o.id);
+
+    const handleBulkShip = () => {
+        if (selectedShippableIds.length === 0) return;
+        guard("orders.manage", () => {
+            router.post(
+                "/orders/bulk-ship",
+                { order_ids: selectedShippableIds },
+                {
+                    preserveScroll: true,
+                    onStart: () => setBulkShipping(true),
+                    onSuccess: () => setSelectedOrderIds([]),
+                    onFinish: () => setBulkShipping(false),
+                },
+            );
+        });
+    };
 
     const handleShip = (orderId: number) => {
         router.post(
@@ -454,6 +485,23 @@ export default function OrdersIndex() {
                                 {st.label} ({st.count})
                             </button>
                         ))}
+                        {(stuckShipmentsCount > 0 ||
+                            filters.status === "stuck_shipped") && (
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    navigate({ status: "stuck_shipped" })
+                                }
+                                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-medium tabular-nums transition-colors duration-150 sm:h-8 ${
+                                    filters.status === "stuck_shipped"
+                                        ? "border-danger bg-danger text-white"
+                                        : "border-rose-200 bg-rose-50 text-danger hover:bg-rose-100"
+                                }`}
+                            >
+                                <AlertTriangle className="h-3.5 w-3.5" />
+                                Paket Macet &gt; 3h ({stuckShipmentsCount})
+                            </button>
+                        )}
                     </div>
 
                     <div className="flex flex-col gap-2.5 border-t border-border-subtle pt-3 sm:flex-row sm:items-center sm:justify-between">
@@ -512,6 +560,51 @@ export default function OrdersIndex() {
                         </form>
                     </div>
                 </div>
+
+                {/* Bilah Aksi Massal Saat Pesanan Dicentang */}
+                {selectedOrderIds.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-[10px] border border-navy/25 bg-navy/[0.04] px-4 py-2.5">
+                        <p className="text-[13px] font-medium text-text-primary tabular-nums">
+                            <strong>{selectedOrderIds.length}</strong> pesanan
+                            dipilih
+                            {selectedShippableIds.length > 0 && (
+                                <span className="ml-1.5 text-text-muted">
+                                    ({selectedShippableIds.length} siap diproses
+                                    kirim)
+                                </span>
+                            )}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                            {selectedShippableIds.length > 0 && (
+                                <button
+                                    type="button"
+                                    disabled={bulkShipping}
+                                    onClick={handleBulkShip}
+                                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3.5 text-[12.5px] font-medium text-white transition-colors duration-150 hover:bg-navy-hover disabled:opacity-60 sm:h-8"
+                                >
+                                    <Truck className="h-3.5 w-3.5" />
+                                    {bulkShipping
+                                        ? "Memproses..."
+                                        : `Proses Kirim Massal (${selectedShippableIds.length})`}
+                                </button>
+                            )}
+                            <Link
+                                href={batchLabelsHref}
+                                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-[12.5px] font-medium text-text-primary transition-colors duration-150 hover:bg-surface-muted sm:h-8"
+                            >
+                                <Printer className="h-3.5 w-3.5" />
+                                Cetak Label ({selectedOrderIds.length})
+                            </Link>
+                            <button
+                                type="button"
+                                onClick={() => setSelectedOrderIds([])}
+                                className="inline-flex h-9 items-center rounded-lg px-2.5 text-[12.5px] font-medium text-text-muted transition-colors duration-150 hover:text-text-primary sm:h-8"
+                            >
+                                Batal Pilih
+                            </button>
+                        </div>
+                    </div>
+                )}
 
                 {/* Tabel Desktop */}
                 <div className="hidden overflow-x-auto rounded-[10px] border border-border-subtle bg-surface md:block">
@@ -607,11 +700,20 @@ export default function OrdersIndex() {
                                             </p>
                                         </td>
                                         <td className="px-4 py-3">
-                                            <span
-                                                className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(order.status_unified)}`}
-                                            >
-                                                {order.status_label}
-                                            </span>
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <span
+                                                    className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass(order.status_unified)}`}
+                                                >
+                                                    {order.status_label}
+                                                </span>
+                                                {order.is_stuck && (
+                                                    <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-danger tabular-nums">
+                                                        <AlertTriangle className="h-3 w-3" />
+                                                        Macet{" "}
+                                                        {order.shipped_days}h
+                                                    </span>
+                                                )}
+                                            </div>
                                             <p className="mt-0.5 text-[11px] text-text-muted">
                                                 Asal: {order.status_raw}
                                             </p>
@@ -728,14 +830,14 @@ export default function OrdersIndex() {
                 {/* Kartu Mobile (< md) */}
                 <div className="space-y-3 md:hidden">
                     {orders.data.length === 0 ? (
-                        <div className="rounded-2xl border border-dashed border-border-subtle bg-surface p-8 text-center text-xs text-text-muted">
+                        <div className="rounded-[10px] border border-dashed border-border-subtle bg-surface p-8 text-center text-xs text-text-muted">
                             Belum ada pesanan pada filter ini.
                         </div>
                     ) : (
                         orders.data.map((order) => (
                             <div
                                 key={order.id}
-                                className="rounded-2xl border border-border-subtle bg-surface p-4"
+                                className="rounded-[10px] border border-border-subtle bg-surface p-4"
                             >
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
@@ -1067,7 +1169,7 @@ function ManualOrderModal({
                                 onChange={(e) =>
                                     form.setData("status", e.target.value)
                                 }
-                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             >
                                 <option value="completed">
                                     Selesai, Langsung Terjual
@@ -1092,7 +1194,7 @@ function ManualOrderModal({
                                     form.setData("order_number", e.target.value)
                                 }
                                 placeholder="Otomatis / SI.2026.12.00009"
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3 py-2 font-mono text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <div>
@@ -1105,7 +1207,7 @@ function ManualOrderModal({
                                 onChange={(e) =>
                                     form.setData("ordered_at", e.target.value)
                                 }
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <div>
@@ -1120,7 +1222,7 @@ function ManualOrderModal({
                                         e.target.value,
                                     )
                                 }
-                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             >
                                 <option value="C.O.D">C.O.D</option>
                                 <option value="Transfer">Transfer Bank</option>
@@ -1147,7 +1249,7 @@ function ManualOrderModal({
                                     )
                                 }
                                 placeholder="SPX / JNT / AnterAja Sameday / Lion Parcel"
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                             <datalist id="accurate-courier-options">
                                 <option value="SPX" />
@@ -1172,7 +1274,7 @@ function ManualOrderModal({
                                         ? "mis. Jakarta X Beauty / Booth"
                                         : "Catatan faktur pesanan"
                                 }
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                     </div>
@@ -1253,7 +1355,7 @@ function ManualOrderModal({
                                                     ),
                                                 })
                                             }
-                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-xs outline-none focus:border-navy"
+                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                     </div>
                                     <div className="col-span-4 sm:col-span-2">
@@ -1274,7 +1376,7 @@ function ManualOrderModal({
                                                     ),
                                                 })
                                             }
-                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-xs outline-none focus:border-navy"
+                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                     </div>
                                     <div className="col-span-3 sm:col-span-2">
@@ -1295,7 +1397,7 @@ function ManualOrderModal({
                                                     ),
                                                 })
                                             }
-                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-xs outline-none focus:border-navy"
+                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                         />
                                     </div>
                                     <div className="col-span-2 flex justify-end sm:col-span-1">
@@ -1333,7 +1435,7 @@ function ManualOrderModal({
                                             ),
                                         )
                                     }
-                                    className="w-28 rounded-lg border border-border-subtle bg-surface px-2 py-1 text-xs outline-none focus:border-navy"
+                                    className="w-28 rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 />
                             </div>
                             <p className="font-bold text-navy tabular-nums">
@@ -1359,7 +1461,7 @@ function ManualOrderModal({
                                         ? "Nama pengunjung / Walk-in"
                                         : "Nama pembeli"
                                 }
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <div>
@@ -1372,7 +1474,7 @@ function ManualOrderModal({
                                     form.setData("buyer_phone", e.target.value)
                                 }
                                 placeholder="0812..."
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                     </div>
@@ -1393,7 +1495,7 @@ function ManualOrderModal({
                                     )
                                 }
                                 placeholder="Jakarta Selatan"
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <div>
@@ -1409,7 +1511,7 @@ function ManualOrderModal({
                                         form.setData("notes", e.target.value)
                                     }
                                     placeholder="Booth A12 / Promo bundle"
-                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 />
                             ) : (
                                 <input
@@ -1421,7 +1523,7 @@ function ManualOrderModal({
                                         )
                                     }
                                     placeholder="SPX / J&T / Resi"
-                                    className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                                    className="w-full rounded-lg border border-border-subtle px-3 py-2 font-mono text-[14px] sm:text-[13px] outline-none focus:border-navy"
                                 />
                             )}
                         </div>
@@ -1488,7 +1590,7 @@ function ImportMarketplaceCsvModal({
                         onChange={(e) =>
                             form.setData("channel_id", Number(e.target.value))
                         }
-                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                        className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     >
                         {channels.map((c) => (
                             <option key={c.id} value={c.id}>
@@ -1521,7 +1623,7 @@ function ImportMarketplaceCsvModal({
                                 e.target.files?.[0] ?? null,
                             )
                         }
-                        className="w-full rounded-xl border border-border-subtle bg-surface-muted/40 px-3 py-2 text-xs"
+                        className="w-full rounded-lg border border-border-subtle bg-surface-muted/40 px-3 py-2 text-[14px] sm:text-[13px]"
                     />
                     {form.errors.csv_file && (
                         <p className="mt-1 text-xs font-medium text-danger">
@@ -1768,8 +1870,13 @@ function PackingVerifyModal({
     }, [cameraOn]);
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-4">
-            <div className="max-h-[92dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-2xl">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Verifikasi Packing"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4"
+        >
+            <div className="max-h-[92dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg">
                 <div className="flex items-start justify-between gap-3 border-b border-border-subtle pb-3">
                     <div>
                         <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-teal-700 uppercase">
@@ -1808,7 +1915,7 @@ function PackingVerifyModal({
                         value={scanInput}
                         onChange={(e) => setScanInput(e.target.value)}
                         placeholder="Scan barcode USB atau ketik kode SKU lalu Enter..."
-                        className="min-w-0 flex-1 rounded-xl border border-border-subtle bg-surface px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                        className="min-w-0 flex-1 rounded-lg border border-border-subtle bg-surface px-3 py-2 font-mono text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     />
                     <button
                         type="submit"

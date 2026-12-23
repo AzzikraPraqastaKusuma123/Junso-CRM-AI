@@ -73,7 +73,7 @@ export default function ShippingLabelsPage() {
 
             <main className="mx-auto max-w-5xl p-4 print:max-w-none print:p-0">
                 {labels.length === 0 ? (
-                    <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+                    <div className="rounded-[10px] border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
                         Belum ada pesanan terpilih untuk dicetak label resinya.
                     </div>
                 ) : (

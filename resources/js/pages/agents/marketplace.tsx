@@ -9,6 +9,7 @@ import {
     label,
     postJson,
 } from "@/components/agents/agent-shell";
+import { openAssistantPanel } from "@/components/assistant-blocks";
 import { PageHeader, SectionCard, btn } from "@/components/ui";
 import type { SharedProps } from "@/types";
 
@@ -81,6 +82,18 @@ export default function MarketplaceAgent({ filters, channels, rows, imports }: P
                     description="Untuk Neneng dan Owner. Data Seller Center per produk dan periode dicocokkan dengan pesanan di CRM, lalu agen memberi satu hambatan dan satu saran uji per produk."
                     actions={
                         <>
+                            <button
+                                type="button"
+                                className={btn.secondary}
+                                onClick={() =>
+                                    openAssistantPanel({
+                                        expand: true,
+                                        prompt: "Bandingkan TikTok Shop vs Shopee dan funnel Seller Center beserta diagram",
+                                    })
+                                }
+                            >
+                                <Sparkles /> Bedah di Asisten AI
+                            </button>
                             <button
                                 type="button"
                                 className={btn.secondary}

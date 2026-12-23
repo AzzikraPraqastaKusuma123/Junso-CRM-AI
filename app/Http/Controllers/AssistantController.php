@@ -112,8 +112,8 @@ class AssistantController extends Controller
     {
         $block = $actions->approve($request->user(), $assistantAction);
 
-        // Notifikasi perubahan hanya untuk aksi yang mengubah data (NOT, ACC tugas).
-        if ($block['status'] === 'approved' && in_array($assistantAction->type, ['send_note', 'review_task'], true)) {
+        // Notifikasi perubahan untuk aksi yang mengubah data (NOT, ACC tugas, PO restock, push stok, target bisnis).
+        if ($block['status'] === 'approved' && in_array($assistantAction->type, ['send_note', 'review_task', 'create_restock_po', 'push_marketplace_stock', 'save_business_targets'], true)) {
             $request->attributes->set('activity_message', ($block['result']['message'] ?? 'Menjalankan usulan asisten.').' (lewat asisten)');
         } else {
             $request->attributes->set('activity_skip', true);
@@ -153,11 +153,13 @@ class AssistantController extends Controller
         /** @var User $user */
         $user = $request->user();
         $role = $user->userRole();
+        $page = (string) $request->query('page', '/');
 
         return response()->json([
+            'page_label' => $assistant->pageLabel($page),
             'suggestions' => $role === UserRole::Administrator
-                ? ['Status koneksi dan antisipasi gangguan API', 'Analisis pemakaian token AI dan proyeksi kuota', 'Audit keamanan dan login gagal 24 jam', 'Cek jadwal notifikasi harian']
-                : $assistant->pageSuggestions((string) $request->query('page', '/'), $role === UserRole::Owner),
+                ? $assistant->adminPageSuggestions($page)
+                : $assistant->pageSuggestions($page, $role === UserRole::Owner),
         ]);
     }
 

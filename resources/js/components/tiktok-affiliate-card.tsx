@@ -13,12 +13,14 @@ import {
     RotateCcw,
     Search,
     ShoppingBag,
+    Sparkles,
     Store,
     Target,
     Upload,
     Video,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { openAssistantPanel } from "@/components/assistant-blocks";
 import { TikTokAffiliatePlatformHub } from "@/components/tiktok-affiliate-platform-hub";
 import type { PlatformTabKey } from "@/components/tiktok-affiliate-platform-hub";
 import { TikTokStoreSuite } from "@/components/tiktok-store-suite";
@@ -218,6 +220,19 @@ export function TikTokAffiliateCard({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                        type="button"
+                        onClick={() =>
+                            openAssistantPanel({
+                                expand: true,
+                                prompt: "Bandingkan performa TikTok Shop vs Shopee dan funnel Seller Center beserta diagram",
+                            })
+                        }
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-navy transition-colors hover:bg-surface-muted"
+                    >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        Bedah di Asisten AI
+                    </button>
                     {data.connected && (
                         <button
                             type="button"

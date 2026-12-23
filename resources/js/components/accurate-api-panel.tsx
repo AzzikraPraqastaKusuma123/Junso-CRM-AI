@@ -167,7 +167,7 @@ export function AccurateApiPanel() {
                             required
                             value={invoiceDate}
                             onChange={(e) => setInvoiceDate(e.target.value)}
-                            className="h-9 rounded-lg border border-border-subtle bg-surface px-3 text-xs"
+                            className="h-9 rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                         />
                     </div>
                     <button

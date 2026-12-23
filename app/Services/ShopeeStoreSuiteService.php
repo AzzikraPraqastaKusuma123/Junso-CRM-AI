@@ -9,6 +9,7 @@ use App\Models\ChannelListing;
 use App\Models\OmnichannelOrder;
 use App\Models\OmnichannelOrderItem;
 use App\Models\User;
+use App\Services\Assistant\JunsoMarketingBrain;
 use App\Services\Channels\ShopeeAdapter;
 use Illuminate\Support\Facades\DB;
 
@@ -131,8 +132,9 @@ class ShopeeStoreSuiteService
     public function generateAiProductCopy(string $currentTitle, string $currentDescription, string $notes = ''): array
     {
         $prompt = implode("\n", [
-            'Kamu adalah Shopee SEO Copywriter senior untuk brand skincare dan grooming pria JUNSO Indonesia.',
-            'Buat judul Shopee SEO-friendly (maksimal 120 karakter, tanpa simbol spam) dan deskripsi rapi terstruktur (Manfaat, Cara Pakai, Kandungan/BPOM, Pengiriman).',
+            JunsoMarketingBrain::platformCore('shopee_copy', false),
+            '',
+            'Buat judul Shopee SEO-friendly (maksimal 120 karakter, tanpa simbol spam) dan deskripsi rapi terstruktur (Manfaat yang wajar, Cara Pakai, Info BPOM/Keamanan, Pengiriman).',
             'Judul saat ini: '.$currentTitle,
             $currentDescription !== '' ? 'Deskripsi saat ini: '.mb_substr($currentDescription, 0, 600) : '',
             $notes !== '' ? 'Catatan tambahan: '.$notes : '',
@@ -249,11 +251,12 @@ class ShopeeStoreSuiteService
         $s = $data['summary'];
         $topProducts = array_slice($data['products'], 0, 5);
         $prompt = implode("\n", [
-            "Kamu adalah konsultan Shopee Seller pertumbuhan brand skincare JUNSO ({$days} hari terakhir).",
+            JunsoMarketingBrain::platformCore('shopee_analytics', $canViewFinancials),
+            '',
+            "Periode: {$days} hari terakhir.",
             'Ringkasan: '.json_encode($s, JSON_UNESCAPED_UNICODE),
             'Produk terlaris: '.json_encode($topProducts, JSON_UNESCAPED_UNICODE),
-            $canViewFinancials ? '' : 'Jangan menyebut nominal Rupiah atau GMV.',
-            'Balas JSON murni: {"diagnosis": "ringkasan 2-3 kalimat", "actions": ["aksi 1", "aksi 2", "aksi 3"]}',
+            'Balas JSON murni: {"diagnosis": "keputusan utama dan bukti dalam 2-3 kalimat natural", "actions": ["prioritas 1 + PIC", "prioritas 2 + PIC", "prioritas 3 + PIC"]}',
         ]);
 
         $res = $this->ai->promptJson($prompt, 'shopee.analytics_diagnosis');

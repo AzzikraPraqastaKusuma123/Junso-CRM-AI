@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\OmnichannelOrder;
 use App\Models\WebChatMessage;
 use App\Models\WebChatSession;
+use App\Services\OmnichannelCsService;
 use App\Services\WebChatBotService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -96,6 +98,35 @@ class WebChatController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    /** Siapkan draf balasan AI 1-klik untuk CS yang menangani chat website junso.id. */
+    public function draftAi(WebChatSession $session, OmnichannelCsService $cs): JsonResponse
+    {
+        $recentVisitor = $session->messages()
+            ->where('sender_type', WebChatMessage::SENDER_VISITOR)
+            ->orderByDesc('id')
+            ->limit(3)
+            ->pluck('body')
+            ->reverse()
+            ->implode("\n");
+
+        $context = trim($recentVisitor) !== ''
+            ? $recentVisitor
+            : 'Halo Kak, ada yang bisa saya bantu mengenai produk JUNSO?';
+
+        $res = $cs->draftAiCsReply(
+            'Website junso.id',
+            trim((string) ($session->visitor_name ?: 'Kak')),
+            $context,
+        );
+
+        return response()->json([
+            'ok' => (bool) ($res['ok'] ?? true),
+            'provider' => (string) ($res['provider'] ?? 'local'),
+            'reply' => (string) ($res['reply'] ?? ''),
+            'draft' => (string) ($res['reply'] ?? ''),
+        ]);
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -149,6 +180,54 @@ class WebChatController extends Controller
             'sessions' => $sessions->map(fn (WebChatSession $s): array => $bot->serializeSession($s))->values()->all(),
             'activeSession' => $activeSession !== null ? $bot->serializeSession($activeSession) : null,
             'messages' => $messages,
+            'buyerOrders' => $activeSession !== null ? $this->recentOrdersForSession($activeSession) : [],
         ];
+    }
+
+    /**
+     * Ambil hingga 4 pesanan terbaru milik pengunjung lintas kanal (Website, TikTok, Shopee)
+     * tanpa angka rupiah agar aman dilihat semua peran CS.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function recentOrdersForSession(WebChatSession $session): array
+    {
+        $customerId = $session->crm_customer_id;
+        $email = trim((string) ($session->visitor_email ?? ''));
+        $phoneDigits = preg_replace('/\D+/', '', (string) ($session->visitor_phone ?? '')) ?? '';
+        $phoneSuffix = strlen($phoneDigits) >= 8 ? substr($phoneDigits, -8) : '';
+
+        if ($customerId === null && $email === '' && $phoneSuffix === '') {
+            return [];
+        }
+
+        $orders = OmnichannelOrder::query()
+            ->with(['channel:id,code,name', 'items:id,omnichannel_order_id,qty'])
+            ->where(function ($q) use ($customerId, $email, $phoneSuffix): void {
+                if ($customerId !== null) {
+                    $q->orWhere('crm_customer_id', $customerId);
+                }
+                if ($email !== '') {
+                    $q->orWhere('buyer_email', $email);
+                }
+                if ($phoneSuffix !== '') {
+                    $q->orWhere('buyer_phone', 'like', "%{$phoneSuffix}");
+                }
+            })
+            ->latest('ordered_at')
+            ->limit(4)
+            ->get();
+
+        return $orders->map(fn (OmnichannelOrder $o): array => [
+            'id' => $o->id,
+            'order_number' => $o->order_number,
+            'channel_code' => $o->channel?->code->value,
+            'channel_name' => $o->channel?->name ?? 'Toko',
+            'status_unified' => $o->status_unified->value,
+            'status_label' => $o->status_unified->label(),
+            'airwaybill_number' => $o->airwaybill_number,
+            'items_count' => (int) $o->items->sum('qty'),
+            'ordered_at' => $o->ordered_at?->toIso8601String(),
+        ])->values()->all();
     }
 }

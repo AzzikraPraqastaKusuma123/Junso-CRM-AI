@@ -370,7 +370,7 @@ export function LiveCameraModal({
                         />
                     ) : status === "error" ? (
                         <div className="max-w-sm space-y-3 px-6 py-8 text-center">
-                            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-500/20 text-rose-300">
+                            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[10px] bg-rose-500/20 text-rose-300">
                                 <Camera className="h-6 w-6" />
                             </div>
                             <p className="text-xs leading-relaxed text-slate-200">
@@ -442,7 +442,7 @@ export function LiveCameraModal({
                                             ? "Depan"
                                             : "Belakang"}
                                     </div>
-                                    <div className="pointer-events-none absolute inset-6 rounded-2xl border border-white/20" />
+                                    <div className="pointer-events-none absolute inset-6 rounded-[10px] border border-white/20" />
                                 </>
                             )}
                         </>

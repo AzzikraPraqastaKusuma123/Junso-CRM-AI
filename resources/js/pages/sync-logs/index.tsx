@@ -74,7 +74,7 @@ export default function SyncLogsIndex() {
 
                 {syncSummary && (
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5">
+                        <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5">
                             <p className="text-[11px] font-semibold text-text-muted">
                                 Sinkron Berhasil (24 Jam)
                             </p>
@@ -82,7 +82,7 @@ export default function SyncLogsIndex() {
                                 {syncSummary.success_24h} log
                             </p>
                         </div>
-                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5">
+                        <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5">
                             <p className="text-[11px] font-semibold text-text-muted">
                                 Kendala Sinkron (24 Jam)
                             </p>
@@ -90,7 +90,7 @@ export default function SyncLogsIndex() {
                                 {syncSummary.failed_24h} log
                             </p>
                         </div>
-                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5">
+                        <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5">
                             <p className="break-all text-[11px] font-semibold text-text-muted">
                                 Bridge Web ({syncSummary.web_source_url})
                             </p>
@@ -101,13 +101,13 @@ export default function SyncLogsIndex() {
                     </div>
                 )}
 
-                <div className="flex flex-wrap gap-3 rounded-2xl border border-border-subtle bg-surface p-3 text-xs shadow-xs">
+                <div className="flex flex-wrap gap-3 rounded-[10px] border border-border-subtle bg-surface p-3 text-xs shadow-xs">
                     <select
                         value={filters.channel_id}
                         onChange={(e) =>
                             navigate({ channel_id: e.target.value })
                         }
-                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 font-semibold outline-none focus:border-navy sm:w-auto"
+                        className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-1.5 font-semibold outline-none focus:border-navy sm:w-auto"
                     >
                         <option value="all">Semua Toko</option>
                         {channels.map((c) => (
@@ -122,7 +122,7 @@ export default function SyncLogsIndex() {
                         onChange={(e) =>
                             navigate({ direction: e.target.value })
                         }
-                        className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-1.5 font-semibold outline-none focus:border-navy sm:w-auto"
+                        className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-1.5 font-semibold outline-none focus:border-navy sm:w-auto"
                     >
                         <option value="all">Semua Arah</option>
                         <option value="inbound">Data Masuk (Inbound)</option>
@@ -231,14 +231,14 @@ export default function SyncLogsIndex() {
                 {/* Kartu Mobile (< md) */}
                 <div className="space-y-3 md:hidden">
                     {logs.data.length === 0 ? (
-                        <div className="rounded-2xl border border-border-subtle bg-surface p-8 text-center text-xs text-text-muted">
+                        <div className="rounded-[10px] border border-border-subtle bg-surface p-8 text-center text-xs text-text-muted">
                             Belum ada log sinkronisasi untuk filter ini.
                         </div>
                     ) : (
                         logs.data.map((log) => (
                             <div
                                 key={log.id}
-                                className="rounded-2xl border border-border-subtle bg-surface p-4 text-xs"
+                                className="rounded-[10px] border border-border-subtle bg-surface p-4 text-xs"
                             >
                                 <div className="flex items-center justify-between gap-2">
                                     <span className="font-semibold text-text-primary">

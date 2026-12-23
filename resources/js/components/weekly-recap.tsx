@@ -226,7 +226,7 @@ export function WeeklyRecapModal({
                                     setCurrentId(Number(e.target.value))
                                 }
                                 aria-label="Pilih minggu"
-                                className="h-8.5 rounded-xl border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary outline-none focus:border-navy"
+                                className="h-8.5 rounded-lg border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary outline-none focus:border-navy"
                             >
                                 {recaps.map((r) => (
                                     <option key={r.id} value={r.id}>

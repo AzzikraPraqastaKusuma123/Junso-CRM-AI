@@ -137,7 +137,7 @@ export default function CustomersIndex() {
                     <>
                 {customerSummary && (
                     <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs">
+                        <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
                             <p className="text-[11px] font-semibold text-text-muted">
                                 Total Pelanggan CRM
                             </p>
@@ -145,7 +145,7 @@ export default function CustomersIndex() {
                                 {customerSummary.total_customers} akun
                             </p>
                         </div>
-                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs">
+                        <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
                             <p className="text-[11px] font-semibold text-text-muted">
                                 Akun Website junso.id
                             </p>
@@ -153,7 +153,7 @@ export default function CustomersIndex() {
                                 {customerSummary.web_customers} tersinkron
                             </p>
                         </div>
-                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs">
+                        <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
                             <p className="text-[11px] font-semibold text-text-muted">
                                 Member Skin Club Aktif
                             </p>
@@ -161,7 +161,7 @@ export default function CustomersIndex() {
                                 {customerSummary.active_members} member
                             </p>
                         </div>
-                        <div className="rounded-2xl border border-border-subtle bg-surface p-3.5 shadow-xs">
+                        <div className="rounded-[10px] border border-border-subtle bg-surface p-3.5 shadow-xs">
                             <p className="text-[11px] font-semibold text-text-muted">
                                 Total Poin Pelanggan
                             </p>
@@ -449,14 +449,14 @@ export default function CustomersIndex() {
                 {/* Kartu Mobile (< md) */}
                 <div className="space-y-3 md:hidden">
                     {customers.data.length === 0 ? (
-                        <div className="rounded-2xl border border-border-subtle bg-surface p-8 text-center text-xs text-text-muted">
+                        <div className="rounded-[10px] border border-border-subtle bg-surface p-8 text-center text-xs text-text-muted">
                             Belum ada data pembeli pada filter ini.
                         </div>
                     ) : (
                         customers.data.map((c) => (
                             <div
                                 key={c.id}
-                                className="rounded-2xl border border-border-subtle bg-surface p-4"
+                                className="rounded-[10px] border border-border-subtle bg-surface p-4"
                             >
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">

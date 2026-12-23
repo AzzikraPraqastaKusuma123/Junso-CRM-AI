@@ -392,6 +392,35 @@ class NotReportService
             }
         }
 
+        // 5e. Paket berisiko macet / RTS (> 3 hari berstatus Dikirim belum selesai).
+        if (Schema::hasTable('omnichannel_orders')) {
+            $stuckOrders = OmnichannelOrder::query()
+                ->with('channel:id,name')
+                ->where('status_unified', 'shipped')
+                ->whereRaw('COALESCE(shipped_at, ordered_at) <= ?', [now()->subDays(3)])
+                ->whereRaw('COALESCE(shipped_at, ordered_at) >= ?', [now()->subDays(21)])
+                ->orderBy('ordered_at')
+                ->limit(5)
+                ->get();
+            foreach ($stuckOrders as $ord) {
+                if ($this->mark('h_stuck', $ord->id, 'warn')) {
+                    $refAt = $ord->shipped_at ?? $ord->ordered_at;
+                    $days = max(3, (int) ($refAt?->diffInDays(now()) ?? 3));
+                    $chName = $ord->channel?->name ?? 'Toko';
+                    $resi = $ord->airwaybill_number ? " · Resi {$ord->airwaybill_number}" : '';
+                    $city = $ord->shipping_city ? " ({$ord->shipping_city})" : '';
+                    $msg = $this->groups->post(
+                        $room,
+                        "Peringatan Paket Macet · {$days} Hari Belum Selesai\n"
+                        ."#{$ord->order_number} · {$chName}{$city}{$resi}\n"
+                        .'Segera cek status kurir atau konfirmasi pembeli untuk mencegah retur (RTS).'
+                    );
+                    $this->notifyAssistant($room, $msg, 'not.assistant.activity', "Paket macet {$days} hari: #{$ord->order_number} ({$chName})");
+                    $sent++;
+                }
+            }
+        }
+
         return $sent;
     }
 

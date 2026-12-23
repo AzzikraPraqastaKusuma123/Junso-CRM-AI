@@ -62,7 +62,7 @@ export default function AssistantReports() {
                 />
 
                 {reports.length === 0 ? (
-                    <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border-subtle bg-surface px-4 py-12 text-center">
+                    <div className="flex flex-col items-center gap-2 rounded-[10px] border border-dashed border-border-subtle bg-surface px-4 py-12 text-center">
                         <LifeBuoy className="h-6 w-6 text-text-muted" />
                         <p className="text-[13px] text-text-muted">
                             {status === "open"

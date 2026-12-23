@@ -74,7 +74,7 @@ export function StockOutflowSection({
     const products = showAll ? data.products : data.products.slice(0, 8);
 
     return (
-        <section className="@container min-w-0 rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs sm:p-5">
+        <section className="@container min-w-0 rounded-[10px] border border-border-subtle/90 bg-surface p-4 shadow-xs sm:p-5">
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                     <h2 className="text-[15px] font-semibold tracking-tight text-text-primary">

@@ -14,6 +14,7 @@ use App\Models\SyncLog;
 use App\Models\User;
 use App\Services\ActivityService;
 use App\Services\AiInsightService;
+use App\Services\Assistant\JunsoMarketingBrain;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -429,13 +430,14 @@ class MetaPlatformSuiteService
         $analytics = $this->accountAnalytics($days);
 
         $prompt = implode("\n", [
-            'Kamu adalah Strategist Media Sosial Meta (Instagram Reels, Facebook Page, dan Threads) untuk brand skincare pria JUNSO.',
+            JunsoMarketingBrain::platformCore('meta_organic', false),
+            '',
             'Analisis metrik akun dan daftar postingan Meta berikut dalam Bahasa Indonesia yang praktis.',
             'Balas JSON murni dengan kunci:',
-            '- headline (string 1 kalimat tajam)',
-            '- strengths (array 2-3 kekuatan)',
-            '- bottlenecks (array 2-3 area perbaikan)',
-            '- content_ideas (array 3 ide konten Reels/Carousel/Threads siap produksi untuk JUNSO)',
+            '- headline (string 1 kalimat keputusan utama yang tajam)',
+            '- strengths (array 2-3 bukti kekuatan)',
+            '- bottlenecks (array 2-3 area perbaikan terukur)',
+            '- content_ideas (array 3 ide uji konten Reels/Carousel/Threads siap produksi dengan 1 variabel uji yang jelas)',
             '',
             json_encode([
                 'periode_hari' => $analytics['days'],
@@ -1068,10 +1070,10 @@ class MetaPlatformSuiteService
         }
 
         $prompt = implode("\n", [
-            'Kamu adalah Performance Marketer Meta Ads Indonesia untuk brand skincare pria JUNSO.',
-            'Analisis performa Meta Ads di bawah ini dalam Bahasa Indonesia.',
-            $canViewFinancials ? '' : 'PENTING: Jangan sebutkan angka Rupiah, biaya iklan, atau ROAS karena laporan ini untuk tim non-keuangan.',
-            'Balas JSON murni: {"headline": "...", "strengths": [...], "warnings": [...], "action_plan": [...]}',
+            JunsoMarketingBrain::platformCore('meta_ads', $canViewFinancials),
+            '',
+            'Analisis performa Meta Ads di bawah ini dalam Bahasa Indonesia. Pisahkan klaim ROAS kanal dari lift kausal (iROAS).',
+            'Balas JSON murni: {"headline": "keputusan utama 1 kalimat", "strengths": [...], "warnings": [...], "action_plan": [...]}',
             '',
             json_encode([
                 'periode_hari' => $days,

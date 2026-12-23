@@ -319,23 +319,28 @@ export function VideoCard({
     compact?: boolean;
 }) {
     const [playing, setPlaying] = useState(false);
-    const frameCls = video.vertical
-        ? compact
-            ? "aspect-[9/16] w-[112px] sm:w-[150px]"
-            : "aspect-[9/16] w-[min(100%,280px)]"
-        : compact
-          ? "aspect-video w-[240px]"
-          : "aspect-video w-[min(100%,420px)]";
+    const frameCls =
+        !playing && !video.thumbnail
+            ? compact
+                ? "h-[120px] w-[220px]"
+                : "h-[164px] w-[min(100%,300px)]"
+            : video.vertical
+              ? compact
+                  ? "aspect-[9/16] w-[112px] sm:w-[150px]"
+                  : "aspect-[9/16] w-[min(100%,280px)]"
+              : compact
+                ? "aspect-video w-[240px]"
+                : "aspect-video w-[min(100%,420px)]";
 
     return (
         <div
-            className={`overflow-hidden rounded-xl border ${
+            className={`overflow-hidden rounded-[10px] border ${
                 tone === "dark"
                     ? "border-white/20 bg-black/20"
-                    : "border-border-subtle bg-slate-950/[0.03]"
-            } ${video.vertical ? "inline-block" : "block"} max-w-full`}
+                    : "border-border-subtle bg-surface"
+            } inline-block max-w-full`}
         >
-            <div className={`relative bg-slate-900 ${frameCls}`}>
+            <div className={`relative bg-[#0F172A] ${frameCls}`}>
                 {playing ? (
                     video.provider === "file" ? (
                         <video
@@ -361,7 +366,7 @@ export function VideoCard({
                         type="button"
                         onClick={() => setPlaying(true)}
                         aria-label={`Putar video ${video.label}`}
-                        className="group absolute inset-0 flex flex-col items-center justify-center gap-2 text-white"
+                        className="group absolute inset-0 flex flex-col items-center justify-center gap-2.5 text-white"
                         style={
                             video.thumbnail
                                 ? {
@@ -377,11 +382,11 @@ export function VideoCard({
                                 className={`absolute inset-0 ${providerBackdrop(video.provider)}`}
                             />
                         )}
-                        <span className="absolute inset-0 bg-black/25 transition-colors group-hover:bg-black/35" />
-                        <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-white/95 text-slate-900 shadow-lg transition-transform group-hover:scale-105">
-                            <Play className="ml-0.5 h-5 w-5 fill-current" />
+                        <span className="absolute inset-0 bg-black/20 transition-colors duration-150 group-hover:bg-black/30" />
+                        <span className="relative flex h-11 w-11 items-center justify-center rounded-full bg-white text-navy transition-colors duration-150 group-hover:bg-surface-muted">
+                            <Play className="ml-0.5 h-4 w-4 fill-current" />
                         </span>
-                        <span className="relative rounded-full bg-black/45 px-2.5 py-0.5 text-[11px] font-semibold">
+                        <span className="relative text-[12px] font-medium text-white/95">
                             Putar {video.label}
                         </span>
                     </button>
@@ -391,16 +396,16 @@ export function VideoCard({
                 href={video.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] font-semibold ${
+                className={`flex items-center justify-between gap-2 border-t px-3 py-2 text-[12px] font-medium transition-colors duration-150 ${
                     tone === "dark"
-                        ? "text-white/85 hover:text-white"
-                        : "text-text-muted hover:text-navy"
+                        ? "border-white/15 text-white/85 hover:text-white"
+                        : "border-border-subtle bg-surface text-text-secondary hover:bg-surface-muted hover:text-navy"
                 }`}
             >
                 <span className="truncate">
                     Buka di {PROVIDER_LABEL[video.provider]}
                 </span>
-                <ExternalLink className="h-3 w-3 shrink-0" />
+                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
             </a>
         </div>
     );

@@ -91,7 +91,7 @@ export type ContentPostRow = {
 };
 
 const inputCls =
-    "w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy";
+    "w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy";
 const labelCls = "mb-1 block text-xs font-semibold text-text-primary";
 
 /** ISO (UTC) → "YYYY-MM-DDTHH:mm" dalam WIB untuk input datetime-local. */
@@ -876,7 +876,7 @@ export function ImportModal({
                     onChange={(e) =>
                         form.setData("file", e.target.files?.[0] ?? null)
                     }
-                    className="block w-full text-xs text-text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-surface-muted file:px-3 file:py-2 file:text-xs file:font-semibold file:text-text-primary"
+                    className="block w-full text-[14px] sm:text-[13px] text-text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-surface-muted file:px-3 file:py-2 file:text-[14px] sm:text-[13px] file:font-semibold file:text-text-primary"
                 />
                 {form.errors.file && (
                     <p className="mt-0.5 text-[11px] text-danger">

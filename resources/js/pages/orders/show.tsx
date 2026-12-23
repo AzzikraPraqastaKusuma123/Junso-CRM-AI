@@ -501,8 +501,13 @@ function EditOfflineOrderModal({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4">
-            <div className="max-h-[92dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-2xl sm:p-6">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Update Data Pesanan"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4"
+        >
+            <div className="max-h-[92dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-[12px] border border-border-subtle bg-surface p-5 shadow-lg sm:p-6">
                 <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
                     <div>
                         <h2 className="text-base font-semibold text-text-primary">
@@ -534,7 +539,7 @@ function EditOfflineOrderModal({
                                 onChange={(e) =>
                                     form.setData("status", e.target.value)
                                 }
-                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             >
                                 <option value="completed">Selesai</option>
                                 <option value="ready_to_ship">Siap Dikemas</option>
@@ -556,7 +561,7 @@ function EditOfflineOrderModal({
                                 onChange={(e) =>
                                     form.setData("ordered_at", e.target.value)
                                 }
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <div>
@@ -571,7 +576,7 @@ function EditOfflineOrderModal({
                                         e.target.value,
                                     )
                                 }
-                                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             >
                                 <option value="C.O.D">C.O.D</option>
                                 <option value="QRIS">QRIS</option>
@@ -594,7 +599,7 @@ function EditOfflineOrderModal({
                                 onChange={(e) =>
                                     form.setData("buyer_name", e.target.value)
                                 }
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <div>
@@ -606,7 +611,7 @@ function EditOfflineOrderModal({
                                 onChange={(e) =>
                                     form.setData("buyer_phone", e.target.value)
                                 }
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <div>
@@ -619,7 +624,7 @@ function EditOfflineOrderModal({
                                     form.setData("event_name", e.target.value)
                                 }
                                 placeholder="mis. Jakarta X Beauty / Booth"
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <div>
@@ -634,7 +639,7 @@ function EditOfflineOrderModal({
                                         e.target.value,
                                     )
                                 }
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <div>
@@ -649,7 +654,7 @@ function EditOfflineOrderModal({
                                         e.target.value,
                                     )
                                 }
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <div>
@@ -664,7 +669,7 @@ function EditOfflineOrderModal({
                                         e.target.value,
                                     )
                                 }
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 font-mono text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3 py-2 font-mono text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                     </div>
@@ -736,7 +741,7 @@ function EditOfflineOrderModal({
                                                     ),
                                                 })
                                             }
-                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-xs"
+                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-[14px] sm:text-[13px]"
                                         />
                                     </div>
                                     <div className="col-span-8 sm:col-span-2">
@@ -757,7 +762,7 @@ function EditOfflineOrderModal({
                                                     ),
                                                 })
                                             }
-                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-xs"
+                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-[14px] sm:text-[13px]"
                                         />
                                     </div>
                                     <div className="col-span-9 sm:col-span-2">
@@ -778,7 +783,7 @@ function EditOfflineOrderModal({
                                                     ),
                                                 })
                                             }
-                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-xs"
+                                            className="w-full rounded-lg border border-border-subtle px-2 py-1.5 text-[14px] sm:text-[13px]"
                                         />
                                     </div>
                                     <div className="col-span-3 flex justify-end sm:col-span-1">
@@ -823,7 +828,7 @@ function EditOfflineOrderModal({
                                         ),
                                     )
                                 }
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <div>
@@ -835,7 +840,7 @@ function EditOfflineOrderModal({
                                 onChange={(e) =>
                                     form.setData("notes", e.target.value)
                                 }
-                                className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                                className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                     </div>

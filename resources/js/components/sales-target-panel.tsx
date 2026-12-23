@@ -186,7 +186,7 @@ export function SalesTargetPanel({
                         type="month"
                         value={month}
                         onChange={(e) => setMonth(e.target.value)}
-                        className="h-9 rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                        className="h-9 rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                     />
                 </div>
                 {canManage && (
@@ -301,7 +301,7 @@ export function SalesTargetPanel({
                                         }))
                                     }
                                     placeholder="Nama Host sesuai data LIVE"
-                                    className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                    className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                                 />
                                 <datalist id="detected-live-hosts">
                                     {detectedHosts.map((h) => (
@@ -329,7 +329,7 @@ export function SalesTargetPanel({
                                         target_units: e.target.value,
                                     }))
                                 }
-                                className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                             />
                         </div>
 
@@ -348,7 +348,7 @@ export function SalesTargetPanel({
                                             target_gmv: e.target.value,
                                         }))
                                     }
-                                    className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                    className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                                 />
                             </div>
                         )}
@@ -372,7 +372,7 @@ export function SalesTargetPanel({
                                                     e.target.value,
                                             }))
                                         }
-                                        className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                        className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                                     />
                                 </div>
                                 {canViewFinancials && (
@@ -391,7 +391,7 @@ export function SalesTargetPanel({
                                                         e.target.value,
                                                 }))
                                             }
-                                            className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                            className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                                         />
                                     </div>
                                 )}
@@ -411,7 +411,7 @@ export function SalesTargetPanel({
                                                     e.target.value,
                                             }))
                                         }
-                                        className="h-9 w-full rounded-xl border border-border-subtle bg-surface px-3 text-xs"
+                                        className="h-9 w-full rounded-lg border border-border-subtle bg-surface px-3 text-[14px] sm:text-[13px]"
                                     />
                                 </div>
                             </>

@@ -7,8 +7,9 @@ import {
     Printer,
     RefreshCw,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DualTrendAreaChart } from "@/components/charts";
+import { openAssistantPanel } from "@/components/assistant-blocks";
 import { DailyBriefingCard } from "@/components/daily-briefing-card";
 import {
     DashboardActionStrip,
@@ -262,6 +263,10 @@ export default function OwnerDashboard() {
     const [chartType, setChartType] = useState<"line" | "bar">("line");
     const [summary, setSummary] = useState<ExecutiveSummary>(initialSummary);
     const [loadingSummary, setLoadingSummary] = useState(false);
+
+    useEffect(() => {
+        setSummary(initialSummary);
+    }, [initialSummary]);
 
     const workspaceTabs: WorkspaceTabItem<
         "overview" | "live" | "tiktok" | "meta"
@@ -1180,17 +1185,31 @@ export default function OwnerDashboard() {
                                 : `Dibuat dengan ${summary.provider}`
                         }
                         action={
-                            <button
-                                type="button"
-                                onClick={refreshSummary}
-                                disabled={loadingSummary}
-                                className="inline-flex items-center gap-1.5 text-[13px] font-medium text-navy transition-colors duration-150 hover:underline disabled:opacity-50"
-                            >
-                                <RefreshCw
-                                    className={`h-3.5 w-3.5 ${loadingSummary ? "animate-spin" : ""}`}
-                                />
-                                Perbarui
-                            </button>
+                            <div className="flex items-center gap-3">
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        openAssistantPanel({
+                                            expand: true,
+                                            prompt: "Bandingkan seluruh platform (Website, TikTok, Shopee, Meta) beserta diagram dan 3 prioritas keputusan minggu ini",
+                                        })
+                                    }
+                                    className="inline-flex items-center gap-1 text-[13px] font-medium text-navy transition-colors duration-150 hover:underline"
+                                >
+                                    Bedah di Asisten AI
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={refreshSummary}
+                                    disabled={loadingSummary}
+                                    className="inline-flex items-center gap-1.5 text-[13px] font-medium text-text-secondary transition-colors duration-150 hover:text-navy hover:underline disabled:opacity-50"
+                                >
+                                    <RefreshCw
+                                        className={`h-3.5 w-3.5 ${loadingSummary ? "animate-spin" : ""}`}
+                                    />
+                                    Perbarui
+                                </button>
+                            </div>
                         }
                     >
                         <div className="junso-prose">

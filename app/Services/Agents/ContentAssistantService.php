@@ -8,6 +8,7 @@ use App\Models\ContentBrief;
 use App\Models\MasterSku;
 use App\Models\User;
 use App\Services\AiInsightService;
+use App\Services\Assistant\JunsoMarketingBrain;
 use Carbon\CarbonImmutable;
 use RuntimeException;
 
@@ -45,8 +46,9 @@ class ContentAssistantService
             default => 'Buat brief konten berisi tujuan, target penonton, hook, pesan utama, alur visual, CTA, dan kebutuhan aset. body berupa poin-poin dengan judul bagian.',
         };
 
-        $prompt = "Kamu agen Asisten Konten untuk Junso, merek skincare khusus pria. Platform {$platformLabel}. Topik: {$topic}. {$productLine} "
-            .$shape.' Bahasa Indonesia santai, tanpa tanda kurung, tanpa klaim medis berlebihan, tanpa harga atau diskon. '
+        $prompt = JunsoMarketingBrain::platformCore('content_agent', false)."\n\n"
+            ."Platform {$platformLabel}. Topik: {$topic}. {$productLine} "
+            .$shape.' Bahasa Indonesia sehari-hari yang natural untuk pria Indonesia, tanpa tanda kurung, patuh PerBPOM tanpa klaim medis/hasil instan, tanpa harga atau diskon. '
             .'Balas JSON murni dengan kunci title dan body. body berupa teks biasa dengan baris baru.';
 
         $raw = $this->ai->promptJson($prompt, 'agent.content');

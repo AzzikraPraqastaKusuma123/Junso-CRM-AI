@@ -1167,7 +1167,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
             <aside
                 className={`z-40 hidden shrink-0 bg-navy transition-[width] duration-150 md:block ${
                     tabletExpanded
-                        ? "md:fixed md:inset-y-0 md:left-0 md:z-50 md:w-[240px] md:shadow-2xl lg:relative lg:z-40 lg:shadow-none"
+                        ? "md:fixed md:inset-y-0 md:left-0 md:z-50 md:w-[240px] md:shadow-lg lg:relative lg:z-40 lg:shadow-none"
                         : collapsed
                           ? "relative md:w-[68px]"
                           : "relative md:w-[68px] lg:w-[240px]"
@@ -1187,7 +1187,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         className="fixed inset-0 bg-slate-950/45"
                         onClick={() => setMobileOpen(false)}
                     />
-                    <aside className="relative z-10 w-[280px] max-w-[85vw] bg-navy shadow-2xl">
+                    <aside className="relative z-10 w-[280px] max-w-[85vw] bg-navy shadow-lg">
                         <button
                             type="button"
                             onClick={() => setMobileOpen(false)}
@@ -1747,7 +1747,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                                                 ? "Cari produk / log sinkron..."
                                                 : "Cari NOT, pesanan, pelanggan..."
                                         }
-                                        className="w-full rounded-xl border border-border-subtle bg-surface-muted/80 py-2 pr-9 pl-3.5 text-xs font-medium text-text-primary placeholder:text-text-muted focus:border-navy focus:bg-surface focus:outline-none"
+                                        className="w-full rounded-lg border border-border-subtle bg-surface-muted/80 py-2 pr-9 pl-3.5 text-[14px] sm:text-[13px] font-medium text-text-primary placeholder:text-text-muted focus:border-navy focus:bg-surface focus:outline-none"
                                     />
                                     <button
                                         type="submit"
@@ -1894,6 +1894,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                 <AssistantWidget
                     userId={user.id}
                     firstName={(user.name ?? "").split(" ")[0]}
+                    userRole={user.role}
                     currentUrl={url}
                     assistantName={props.assistant?.name}
                     avatarUrl={props.assistant?.avatar_url ?? null}
@@ -1980,7 +1981,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
                         className="fixed inset-0"
                         onClick={() => setQuickSheetOpen(false)}
                     />
-                    <div className="pb-safe relative z-10 max-h-[85dvh] w-full overflow-y-auto rounded-t-[12px] border-t border-border-subtle bg-surface p-5 shadow-2xl">
+                    <div className="pb-safe relative z-10 max-h-[85dvh] w-full overflow-y-auto rounded-t-[12px] border-t border-border-subtle bg-surface p-5 shadow-lg">
                         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-border-subtle" />
                         <div className="mb-3.5 flex items-center justify-between">
                             <h3 className="text-[15px] font-semibold text-text-primary">

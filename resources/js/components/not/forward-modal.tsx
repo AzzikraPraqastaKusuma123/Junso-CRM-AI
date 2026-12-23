@@ -141,7 +141,7 @@ export function ForwardModal({
                 aria-modal="true"
                 aria-label="Teruskan pesan"
                 onClick={(e) => e.stopPropagation()}
-                className="flex max-h-[88dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-surface shadow-2xl sm:rounded-2xl"
+                className="flex max-h-[88dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[12px] border border-border-subtle bg-surface shadow-lg sm:rounded-[12px]"
             >
                 <div className="flex items-center justify-between gap-2 border-b border-border-subtle px-4 py-3">
                     <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-text-primary">

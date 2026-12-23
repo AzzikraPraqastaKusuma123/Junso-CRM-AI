@@ -390,7 +390,7 @@ export function StorefrontControlPanel({
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Cari SKU atau produk..."
-                                className="h-8 w-full rounded-lg border border-border-subtle bg-surface pr-3 pl-8 text-xs outline-none focus:border-navy"
+                                className="h-8 w-full rounded-lg border border-border-subtle bg-surface pr-3 pl-8 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                             />
                         </div>
                         <button
@@ -1348,7 +1348,7 @@ function CreatePromotionModal({
                         placeholder="Contoh: Promo Gajian Desember"
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
-                        className="w-full rounded-lg border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                        className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                     />
                 </div>
 
@@ -1466,7 +1466,7 @@ function CreatePromotionModal({
                                     ),
                                 )
                             }
-                            className="w-full rounded-lg border border-border-subtle px-3 py-2 text-xs font-semibold tabular-nums outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] font-semibold tabular-nums outline-none focus:border-navy"
                         />
                     </div>
                 )}
@@ -1481,7 +1481,7 @@ function CreatePromotionModal({
                             required
                             value={startsAt}
                             onChange={(e) => setStartsAt(e.target.value)}
-                            className="w-full rounded-lg border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                     <div>
@@ -1493,7 +1493,7 @@ function CreatePromotionModal({
                             required
                             value={endsAt}
                             onChange={(e) => setEndsAt(e.target.value)}
-                            className="w-full rounded-lg border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
+                            className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] outline-none focus:border-navy"
                         />
                     </div>
                 </div>
@@ -1512,7 +1512,7 @@ function CreatePromotionModal({
                                 Math.max(0, Number(e.target.value) || 0),
                             )
                         }
-                        className="w-full rounded-lg border border-border-subtle px-3 py-2 text-xs tabular-nums outline-none focus:border-navy"
+                        className="w-full rounded-lg border border-border-subtle px-3 py-2 text-[14px] sm:text-[13px] tabular-nums outline-none focus:border-navy"
                     />
                 </div>
 

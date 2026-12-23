@@ -29,7 +29,7 @@ import {
 } from "./shared";
 
 const inputCls =
-    "w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-sm outline-none focus:border-navy";
+    "w-full rounded-lg border border-border-subtle bg-surface px-3 py-2 text-sm outline-none focus:border-navy";
 const labelCls = "mb-1 block text-xs font-semibold text-text-primary";
 const hintCls = "mt-1 text-[11px] text-text-muted";
 
@@ -617,7 +617,7 @@ export function BriefPanel({
                                         e.dataTransfer.files?.[0] ?? null,
                                     );
                                 }}
-                                className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-6 text-center transition ${
+                                className={`flex cursor-pointer flex-col items-center justify-center rounded-[10px] border-2 border-dashed px-4 py-6 text-center transition ${
                                     dragging
                                         ? "border-navy bg-navy/[0.06]"
                                         : "border-border-subtle bg-surface-muted/40 hover:border-navy/50"
@@ -635,7 +635,7 @@ export function BriefPanel({
                                 </p>
                             </div>
                         ) : (
-                            <div className="space-y-2 rounded-2xl border border-border-subtle bg-surface-muted/40 p-3">
+                            <div className="space-y-2 rounded-[10px] border border-border-subtle bg-surface-muted/40 p-3">
                                 {previewUrl ? (
                                     <video
                                         src={previewUrl}
@@ -1505,7 +1505,7 @@ function ProductFactEditor({
                                 }
                                 placeholder="Sumber, mis. hasil uji lab, dokumen BPOM, atau data pemasok bahan"
                                 aria-label={`Sumber klaim ${i + 1}`}
-                                className={`${inputCls} text-xs`}
+                                className={`${inputCls} text-[14px] sm:text-[13px]`}
                             />
                         </div>
                     ))}
@@ -1629,7 +1629,7 @@ export function BrandPanel({
                     {facts.map((f) => (
                         <div
                             key={f.id}
-                            className="overflow-hidden rounded-2xl border border-border-subtle bg-surface"
+                            className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface"
                         >
                             <button
                                 type="button"

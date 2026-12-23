@@ -1,7 +1,9 @@
 import { Link } from "@inertiajs/react";
 import {
+    AlertTriangle,
     ArrowRight,
     ArrowUp,
+    Calculator,
     CalendarCheck,
     Check,
     Copy,
@@ -84,33 +86,93 @@ type Stored = { messages: Message[]; context: Record<string, unknown> };
 
 const MAX_STORED = 40;
 
-/** Pintasan kemampuan utama di layar pembuka (aman untuk semua peran: angka uang disaring di server). */
-const CAPABILITIES = [
-    {
-        icon: TrendingUp,
-        title: "Penjualan",
-        desc: "Tren pesanan dan kanal terkuat",
-        prompt: "Ringkas performa penjualan 7 hari terakhir per kanal",
-    },
-    {
-        icon: Package,
-        title: "Stok dan Produk",
-        desc: "SKU menipis dan produk terlaris",
-        prompt: "Produk mana yang stoknya menipis dan perlu restock?",
-    },
-    {
-        icon: Radio,
-        title: "LIVE dan Konten",
-        desc: "Jam LIVE terbaik dan video unggulan",
-        prompt: "Evaluasi performa LIVE dan konten TikTok minggu ini",
-    },
-    {
-        icon: FileSpreadsheet,
-        title: "Laporan File",
-        desc: "Excel/Word siap unduh",
-        prompt: "Buatkan laporan penjualan 30 hari terakhir dalam file Excel",
-    },
-] as const;
+/** Pintasan kemampuan utama di layar pembuka per peran (angka uang disaring ketat di server). */
+function capabilitiesForRole(role?: string) {
+    if (role === "administrator") {
+        return [
+            {
+                icon: ShieldCheck,
+                title: "Kesehatan API",
+                desc: "Status koneksi 12 platform dan gangguan",
+                prompt: "Status koneksi dan antisipasi gangguan API",
+            },
+            {
+                icon: TrendingUp,
+                title: "Kuota Token AI",
+                desc: "Pemakaian token dan proyeksi bulanan",
+                prompt: "Analisis pemakaian token AI dan proyeksi kuota",
+            },
+            {
+                icon: AlertTriangle,
+                title: "Audit Keamanan",
+                desc: "Login gagal 24 jam dan aktivitas akun",
+                prompt: "Audit keamanan dan login gagal 24 jam",
+            },
+            {
+                icon: CalendarCheck,
+                title: "Jadwal Sistem",
+                desc: "Sinkron otomatis dan notifikasi harian",
+                prompt: "Cek jadwal notifikasi harian",
+            },
+        ] as const;
+    }
+
+    if (role === "owner") {
+        return [
+            {
+                icon: TrendingUp,
+                title: "Hub Semua Platform",
+                desc: "Website, TikTok, Shopee, Meta, dan Agen AI + diagram",
+                prompt: "Bandingkan seluruh platform (Website, TikTok, Shopee, Meta) beserta diagram",
+            },
+            {
+                icon: AlertTriangle,
+                title: "Radar Anomali",
+                desc: "Cek bocor margin, retur, dan stok kritis",
+                prompt: "Cek radar anomali dan kebocoran margin hari ini",
+            },
+            {
+                icon: Calculator,
+                title: "Promo Bertingkat",
+                desc: "Hitung K1/K2 Beli 2+1 vs Beli 3+2 dan batas diskon",
+                prompt: "Simulasi promo bertingkat Beli 2 Gratis 1 vs Beli 3 Gratis 2",
+            },
+            {
+                icon: FileText,
+                title: "Rapat Mingguan",
+                desc: "Ringkasan 7 hari dan file Word siap unduh",
+                prompt: "Buatkan paket bahan rapat mingguan dalam Word",
+            },
+        ] as const;
+    }
+
+    return [
+        {
+            icon: TrendingUp,
+            title: "Hub Semua Platform",
+            desc: "Performa lintas kanal, Meta, dan Agen AI + diagram",
+            prompt: "Bandingkan seluruh platform (Website, TikTok, Shopee, Meta) beserta diagram",
+        },
+        {
+            icon: AlertTriangle,
+            title: "Radar Anomali",
+            desc: "Paket terhambat, stok kritis, dan video 0 order",
+            prompt: "Cek radar anomali operasional hari ini",
+        },
+        {
+            icon: Radio,
+            title: "Formula Menang",
+            desc: "Jam beli WIB, host LIVE, dan hook konten",
+            prompt: "Analisis formula menang jam beli WIB, host LIVE, dan pilar konten",
+        },
+        {
+            icon: FileText,
+            title: "Rapat Mingguan",
+            desc: "Ringkasan 7 hari dan file Word siap unduh",
+            prompt: "Buatkan paket bahan rapat mingguan dalam Word",
+        },
+    ] as const;
+}
 
 const LOADING_PHASES = [
     "Membaca data terbaru dari database…",
@@ -125,6 +187,7 @@ const LOADING_PHASES = [
 export function AssistantWidget({
     userId,
     firstName,
+    userRole,
     currentUrl,
     assistantName = "Asisten Junso",
     avatarUrl = null,
@@ -132,11 +195,13 @@ export function AssistantWidget({
 }: {
     userId: number;
     firstName: string;
+    userRole?: string;
     currentUrl: string;
     assistantName?: string;
     avatarUrl?: string | null;
     aiEnabled?: boolean;
 }) {
+    const capabilities = capabilitiesForRole(userRole);
     const storageKey = `junso.assistant.v1.${userId}`;
     const seenKey = `junso.assistant.briefing.${userId}`;
     const expandKey = `junso.assistant.fullscreen.${userId}`;
@@ -162,6 +227,7 @@ export function AssistantWidget({
     const [busy, setBusy] = useState(false);
     const [loadingPhase, setLoadingPhase] = useState(0);
     const [pageSuggestions, setPageSuggestions] = useState<string[]>([]);
+    const [pageLabel, setPageLabel] = useState<string>("Halaman Ini");
     const [suggestionsLoaded, setSuggestionsLoaded] = useState(false);
     const [briefingLoaded, setBriefingLoaded] = useState(false);
     const [briefing, setBriefing] = useState<Briefing | null>(null);
@@ -535,7 +601,11 @@ export function AssistantWidget({
             signal: ctrl.signal,
         })
             .then((r) => (r.ok ? r.json() : null))
-            .then((d) => d && setPageSuggestions(d.suggestions ?? []))
+            .then((d: { suggestions?: string[]; page_label?: string } | null) => {
+                if (!d) return;
+                setPageSuggestions(d.suggestions ?? []);
+                if (d.page_label) setPageLabel(d.page_label);
+            })
             .catch(() => undefined)
             .finally(() => {
                 if (!ctrl.signal.aborted) setSuggestionsLoaded(true);
@@ -691,7 +761,7 @@ export function AssistantWidget({
                     onClick={() => setOpen(true)}
                     aria-label="Buka asisten"
                     title="Asisten Junso · Ctrl + J"
-                    className={`group fixed z-40 items-center justify-center rounded-full bg-navy p-[2px] text-white shadow-lg ring-1 ring-white/20 transition-colors duration-150 hover:bg-navy-hover ${
+                    className={`group fixed z-40 items-center justify-center rounded-full border border-white/15 bg-navy p-[2px] text-white shadow-md transition-colors duration-150 hover:bg-navy-hover ${
                         currentUrl.startsWith("/tasks") ||
                         currentUrl.startsWith("/update-tim")
                             ? "hidden md:right-5 md:bottom-5 md:inline-flex md:h-11 md:w-11"
@@ -888,7 +958,7 @@ export function AssistantWidget({
                                 className={`mx-auto space-y-4 pt-1 ${expanded ? "max-w-4xl" : "max-w-2xl"}`}
                             >
                                 {/* Pembuka: sapaan + kemampuan utama */}
-                                <div className="rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs sm:p-5">
+                                <div className="rounded-[10px] border border-border-subtle/90 bg-surface p-4 shadow-xs sm:p-5">
                                     <div className="flex items-start gap-3">
                                         <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-navy ring-1 ring-indigo-100">
                                             <Sparkles className="h-4.5 w-4.5" />
@@ -916,14 +986,14 @@ export function AssistantWidget({
                                     <div
                                         className={`mt-4 grid grid-cols-2 gap-2 ${expanded ? "lg:grid-cols-4" : ""}`}
                                     >
-                                        {CAPABILITIES.map((c) => (
+                                        {capabilities.map((c) => (
                                             <button
                                                 key={c.title}
                                                 type="button"
                                                 onClick={() =>
                                                     void ask(c.prompt)
                                                 }
-                                                className="group flex min-w-0 items-start gap-2.5 rounded-xl border border-border-subtle/90 bg-surface-muted/45 p-3 text-left transition-all hover:border-navy/30 hover:bg-indigo-50/45 active:scale-[0.99]"
+                                                className="group flex min-w-0 items-start gap-2.5 rounded-[10px] border border-border-subtle bg-surface-muted/45 p-3 text-left transition-colors hover:border-navy/35 hover:bg-surface-muted"
                                             >
                                                 <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface text-navy shadow-2xs ring-1 ring-border-subtle">
                                                     <c.icon className="h-4 w-4" />
@@ -944,7 +1014,7 @@ export function AssistantWidget({
                                 {/* Kerangka saat laporan harian masih dimuat */}
                                 {!briefing && !briefingLoaded && (
                                     <div
-                                        className="rounded-2xl border border-border-subtle/90 bg-surface p-4 shadow-xs sm:p-5"
+                                        className="rounded-[10px] border border-border-subtle/90 bg-surface p-4 shadow-xs sm:p-5"
                                         aria-busy="true"
                                         aria-label="Memuat laporan hari ini"
                                     >
@@ -965,7 +1035,7 @@ export function AssistantWidget({
 
                                 {/* Hero Card Laporan dan Strategi Harian */}
                                 {briefing && (
-                                    <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface-muted/60 p-4 text-text-primary shadow-2xs sm:p-5">
+                                    <div className="overflow-hidden rounded-[10px] border border-border-subtle bg-surface-muted/60 p-4 text-text-primary shadow-2xs sm:p-5">
                                         <div className="flex flex-wrap items-start justify-between gap-2">
                                             <div className="flex items-center gap-2.5">
                                                 <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-navy text-white">
@@ -1071,7 +1141,7 @@ export function AssistantWidget({
                                 {pageSuggestions.length > 0 && (
                                     <div>
                                         <p className="mb-2 text-[11px] font-semibold tracking-wider text-text-muted uppercase">
-                                            Pertanyaan untuk halaman ini
+                                            Saran untuk halaman {pageLabel}
                                         </p>
                                         <div
                                             className={`grid grid-cols-1 gap-2 sm:grid-cols-2 ${expanded ? "xl:grid-cols-3" : ""}`}
@@ -1130,7 +1200,7 @@ export function AssistantWidget({
                                     size={28}
                                     className="mt-0.5 hidden shrink-0 sm:block"
                                 />
-                                <div className="flex-1 space-y-2 rounded-2xl border border-border-subtle bg-surface px-4 py-3.5 shadow-xs">
+                                <div className="flex-1 space-y-2 rounded-[10px] border border-border-subtle bg-surface px-4 py-3.5 shadow-xs">
                                     <div className="flex items-center gap-2 text-[12.5px] font-medium text-navy">
                                         <Loader2 className="h-4 w-4 animate-spin text-accent" />
                                         <span>
@@ -1262,7 +1332,28 @@ export function AssistantWidget({
                                 </div>
                             )}
 
-                            <div className="flex items-end gap-2 rounded-2xl border border-border-subtle bg-surface-muted/65 p-1.5 shadow-2xs transition-all focus-within:border-navy/50 focus-within:bg-surface focus-within:ring-3 focus-within:ring-navy/[0.08]">
+                            {messages.length > 0 &&
+                                !busy &&
+                                pageSuggestions.length > 0 &&
+                                reportDraft === null && (
+                                    <div className="no-scrollbar mb-2 flex items-center gap-1.5 overflow-x-auto">
+                                        <span className="shrink-0 text-[11px] font-medium text-text-muted">
+                                            {pageLabel}:
+                                        </span>
+                                        {pageSuggestions.slice(0, 3).map((s) => (
+                                            <button
+                                                key={s}
+                                                type="button"
+                                                onClick={() => void ask(s)}
+                                                className="shrink-0 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11.5px] font-medium text-text-secondary transition-colors hover:border-navy/35 hover:bg-surface-muted hover:text-navy"
+                                            >
+                                                {s}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+
+                            <div className="flex items-end gap-2 rounded-[10px] border border-border-subtle bg-surface-muted/65 p-1.5 shadow-2xs transition-all focus-within:border-navy/50 focus-within:bg-surface focus-within:ring-3 focus-within:ring-navy/[0.08]">
                                 <input
                                     ref={fileRef}
                                     type="file"
@@ -1375,7 +1466,7 @@ function MessageView({
                         <FileCard file={f} compact />
                     </div>
                 ))}
-                <p className="max-w-[88%] rounded-2xl rounded-br-sm bg-navy px-4 py-2.5 text-[13.5px] leading-relaxed whitespace-pre-wrap text-white shadow-xs">
+                <p className="max-w-[88%] rounded-[12px] rounded-br-sm bg-navy px-4 py-2.5 text-[13.5px] leading-relaxed whitespace-pre-wrap text-white shadow-xs">
                     {message.text}
                 </p>
             </div>
@@ -1478,7 +1569,7 @@ function MessageView({
                     </span>
                 )}
 
-                <div className="rounded-2xl border border-border-subtle/85 bg-surface px-3.5 py-3 shadow-2xs sm:rounded-tl-sm sm:px-4 sm:py-3.5">
+                <div className="rounded-[10px] border border-border-subtle/85 bg-surface px-3.5 py-3 shadow-2xs sm:rounded-tl-sm sm:px-4 sm:py-3.5">
                     <AssistantRichText text={message.reply} />
                 </div>
 

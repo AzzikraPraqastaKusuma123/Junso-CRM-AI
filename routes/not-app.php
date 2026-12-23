@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AndroidAppController;
 use App\Http\Controllers\NotAppController;
 use Illuminate\Support\Facades\Route;
 
@@ -21,4 +22,11 @@ Route::middleware(['auth', 'role'])->group(function (): void {
             // Aplikasi Android mengambil notifikasinya sendiri, karena tidak bisa menerima notifikasi web.
             Route::get('/notifications', [NotAppController::class, 'notifications'])->middleware('throttle:60,1')->name('notifications');
         });
+
+    // Update otomatis aplikasi Android CRM Junso untuk semua akun yang login.
+    Route::prefix('/app/android')->name('android-app.')->group(function (): void {
+        Route::get('/latest', [AndroidAppController::class, 'latest'])->middleware('throttle:60,1')->name('latest');
+        Route::get('/download', [AndroidAppController::class, 'download'])->middleware('throttle:10,1')->name('download');
+        Route::post('/', [AndroidAppController::class, 'store'])->middleware(['role:administrator', 'throttle:10,1'])->name('store');
+    });
 });
