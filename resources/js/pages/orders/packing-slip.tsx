@@ -75,7 +75,7 @@ export default function PackingSlipPage() {
                                 onClick={() => switchStatus(s.key)}
                                 className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
                                     filterStatus === s.key
-                                        ? "bg-[#0B1739] text-white"
+                                        ? "bg-navy text-white"
                                         : "border border-slate-200 bg-white text-slate-600"
                                 }`}
                             >
@@ -86,7 +86,7 @@ export default function PackingSlipPage() {
                     <button
                         type="button"
                         onClick={() => window.print()}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0B1739] px-4 text-xs font-semibold text-white hover:bg-[#132559]"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-4 text-xs font-semibold text-white transition-colors hover:bg-navy-hover"
                     >
                         <Printer className="h-3.5 w-3.5" />
                         Cetak Packing Slip ({orders.length})
@@ -99,7 +99,7 @@ export default function PackingSlipPage() {
                 <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs print:rounded-none print:border-slate-300 print:shadow-none">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
                         <div className="flex items-center gap-2">
-                            <PackageCheck className="h-5 w-5 text-[#0B1739]" />
+                            <PackageCheck className="h-5 w-5 text-navy" />
                             <div>
                                 <h1 className="text-base font-bold text-slate-900">
                                     Rekap Pengambilan Barang Gudang
@@ -142,7 +142,7 @@ export default function PackingSlipPage() {
                                             <td className="px-2 py-1.5 text-center">
                                                 <span className="inline-block h-3.5 w-3.5 rounded border border-slate-400" />
                                             </td>
-                                            <td className="px-2 py-1.5 font-mono font-semibold text-[#0B1739]">
+                                            <td className="px-2 py-1.5 font-mono font-semibold text-navy">
                                                 {row.sku}
                                             </td>
                                             <td className="px-2 py-1.5 text-slate-800">
@@ -171,7 +171,7 @@ export default function PackingSlipPage() {
                                     <p className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
                                         JUNSO PACKING SLIP · {ord.channel_name}
                                     </p>
-                                    <p className="mt-0.5 font-mono text-sm font-bold text-[#0B1739]">
+                                    <p className="mt-0.5 font-mono text-sm font-bold text-navy">
                                         {ord.order_number}
                                     </p>
                                     <p className="text-[11px] text-slate-500">

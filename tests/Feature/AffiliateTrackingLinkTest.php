@@ -504,7 +504,7 @@ class AffiliateTrackingLinkTest extends TestCase
                     ],
                 ],
             ], 200),
-            'https://open-api.tiktokglobalshop.com/analytics/202509/shop_lives/performance*' => Http::response([
+            'https://open-api.tiktokglobalshop.com/analytics/202609/shop_lives/performance*' => Http::response([
                 'code' => 0,
                 'data' => [
                     'live_stream_sessions' => [
@@ -684,7 +684,7 @@ class AffiliateTrackingLinkTest extends TestCase
                     'video' => ['id' => '7665567393745292565', 'title' => 'Video Resmi Lama JUNSO', 'username' => 'junsoofficial'],
                 ]]],
             ], 200),
-            'https://open-api.tiktokglobalshop.com/analytics/202509/shop_lives/performance*' => Http::response([
+            'https://open-api.tiktokglobalshop.com/analytics/202609/shop_lives/performance*' => Http::response([
                 'code' => 0,
                 'data' => ['live_stream_sessions' => []],
             ], 200),

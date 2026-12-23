@@ -2,7 +2,6 @@ import { Head, Link, router, usePage } from "@inertiajs/react";
 import {
     ArrowRight,
     BookCheck,
-    Bot,
     ChevronDown,
     CircleAlert,
     ClipboardList,
@@ -16,6 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { requestAccess } from "@/components/activity-feed";
+import { AssistantAvatar } from "@/components/assistant-avatar";
 import {
     BrandPanel,
     BriefPanel,
@@ -123,7 +123,7 @@ function HowItWorks({ open }: { open: boolean }) {
         >
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
                 <span className="flex items-center gap-2 text-[13.5px] font-semibold text-text-primary">
-                    <Bot className="h-4 w-4 text-navy" />
+                    <AssistantAvatar size={20} shape="circle" />
                     Cara kerja tim
                 </span>
                 <ChevronDown className="h-4 w-4 text-text-muted transition group-open:rotate-180" />
@@ -510,7 +510,7 @@ export default function AiMarketingIndex() {
                             </ul>
                         ) : counts.semua === 0 ? (
                             <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border-subtle px-4 py-10 text-center">
-                                <Bot className="h-7 w-7 text-navy" />
+                                <AssistantAvatar size={44} shape="circle" className="shadow-xs ring-1 ring-navy/15" />
                                 <p className="text-sm font-semibold text-text-primary">
                                     Belum ada pekerjaan
                                 </p>

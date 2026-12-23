@@ -27,10 +27,12 @@ import {
     ViewerChart,
 } from "@/components/live-monitor";
 import type { LiveMonitorData } from "@/components/live-monitor";
+import { HostRecap } from "@/components/live/host-recap";
+import type { HostRecapData } from "@/components/live/host-recap";
 import { PageHeader, Pagination, Tabs } from "@/components/ui";
 import type { Paginated, SharedProps } from "@/types";
 
-type Tab = "now" | "history" | "content" | "ai";
+type Tab = "now" | "history" | "content" | "host" | "ai";
 
 type SessionRow = {
     id: number;
@@ -153,6 +155,7 @@ type PageProps = SharedProps & {
     };
     contents: Paginated<ContentRow>;
     contentSummary?: ContentSummary;
+    hostRecap?: HostRecapData;
     financial: boolean;
 };
 
@@ -339,6 +342,7 @@ export default function LivePage() {
             label: "Riwayat Konten",
             count: contents.total,
         },
+        { key: "host" as const, label: "Rekap Host" },
         { key: "ai" as const, label: "Analisis AI" },
     ];
 
@@ -699,6 +703,10 @@ export default function LivePage() {
                         financial={financial}
                         onSelect={setSelectedContent}
                     />
+                )}
+
+                {tab === "host" && props.hostRecap && (
+                    <HostRecap data={props.hostRecap} financial={financial} />
                 )}
 
                 {tab === "ai" && (

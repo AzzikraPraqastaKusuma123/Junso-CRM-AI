@@ -9,6 +9,7 @@ use App\Models\LoginAuditLog;
 use App\Models\PasswordHelpRequest;
 use App\Models\User;
 use App\Models\UserPermission;
+use App\Services\Not\NotGroupService;
 use App\Support\PasswordPolicy;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Http\JsonResponse;
@@ -237,6 +238,8 @@ class UserManagementController extends Controller
             'email_verified_at' => now(),
             'password_changed_at' => now(),
         ]);
+
+        app(NotGroupService::class)->enrollUser($created);
 
         $this->recordSecurityAudit(
             $request,

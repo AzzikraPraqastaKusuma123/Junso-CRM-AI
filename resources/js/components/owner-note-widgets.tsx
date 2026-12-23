@@ -229,7 +229,7 @@ export function RolePersonAvatar({
     dotClass,
     title,
 }: {
-    variant: "owner" | "karyawan" | "team";
+    variant: "owner" | "karyawan" | "admin" | "team";
     avatarUrl?: string | null;
     preset?: string | null;
     size?: "xs" | "sm" | "md" | "lg";
@@ -243,7 +243,7 @@ export function RolePersonAvatar({
               ? "h-7 w-7"
               : size === "lg"
                 ? "h-12 w-12"
-                : "h-9 w-9";
+                : "h-10 w-10";
     const sizeIcon =
         size === "xs"
             ? "h-3 w-3"
@@ -263,7 +263,9 @@ export function RolePersonAvatar({
             ? preset
             : variant === "owner"
               ? "owner_female"
-              : "staff_casual";
+              : variant === "admin"
+                ? "admin_ops"
+                : "staff_casual";
 
     return (
         <div
@@ -1099,7 +1101,7 @@ export function OwnerQuickNoteModal({
                                                 ? p.value === "urgent"
                                                     ? "border-rose-600 bg-rose-600 text-white"
                                                     : p.value === "high"
-                                                      ? "border-amber-500 bg-amber-500 text-white"
+                                                      ? "border-amber-600 bg-amber-600 text-white"
                                                       : "border-navy bg-navy text-white"
                                                 : "border-border-subtle bg-surface-muted/50 text-text-muted hover:text-text-primary"
                                         }`}

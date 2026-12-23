@@ -101,7 +101,10 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
 
     const [pushState, setPushState] = useState<PushState>("checking");
     const [publicKey, setPublicKey] = useState<string | null>(null);
-    const [pushNote, setPushNote] = useState<string | null>(null);
+    const [pushNote, setPushNote] = useState<{
+        tone: "success" | "error";
+        text: string;
+    } | null>(null);
     const [bannerHidden, setBannerHidden] = useState(true);
     const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(
         null,
@@ -115,16 +118,37 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
         height: number;
         keyboard: boolean;
     } | null>(null);
+    const [androidImeOpen, setAndroidImeOpen] = useState(false);
+    const maxViewportHeightRef = useRef<number>(
+        typeof window !== "undefined" ? window.innerHeight : 0,
+    );
 
     // Tinggi aplikasi mengikuti area yang terlihat, supaya kolom ketik selalu di atas keyboard.
     useEffect(() => {
+        const onAndroidIme = (ev: Event) => {
+            const detail = (ev as CustomEvent<{ open?: boolean }>).detail;
+            setAndroidImeOpen(Boolean(detail?.open));
+        };
+        window.addEventListener("junso:android-ime", onAndroidIme);
+
         const vv = window.visualViewport;
         if (!vv) {
-            return;
+            return () =>
+                window.removeEventListener("junso:android-ime", onAndroidIme);
         }
         const update = () => {
             const height = Math.round(vv.height * vv.scale);
-            const keyboard = window.innerHeight - height > 150;
+            if (window.innerHeight > maxViewportHeightRef.current) {
+                maxViewportHeightRef.current = window.innerHeight;
+            }
+            if (height > maxViewportHeightRef.current) {
+                maxViewportHeightRef.current = height;
+            }
+            const baseline = Math.max(
+                window.innerHeight,
+                maxViewportHeightRef.current,
+            );
+            const keyboard = baseline - height > 150;
             setViewport(keyboard ? { height, keyboard } : null);
             if (keyboard && vv.scale <= 1.01) {
                 window.scrollTo(0, 0);
@@ -132,7 +156,10 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
         };
         update();
         vv.addEventListener("resize", update);
-        return () => vv.removeEventListener("resize", update);
+        return () => {
+            window.removeEventListener("junso:android-ime", onAndroidIme);
+            vv.removeEventListener("resize", update);
+        };
     }, []);
 
     const flashText = props.flash.error ?? props.flash.success;
@@ -277,14 +304,16 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
                 throw new Error("server");
             }
             setPushState("on");
-            setPushNote(
-                "Notifikasi aktif. Notifikasi uji dikirim ke HP ini sekarang.",
-            );
+            setPushNote({
+                tone: "success",
+                text: "Notifikasi aktif. Notifikasi uji dikirim ke HP ini sekarang.",
+            });
         } catch {
             setPushState("off");
-            setPushNote(
-                "Notifikasi belum bisa diaktifkan. Pastikan internet tersambung lalu coba lagi.",
-            );
+            setPushNote({
+                tone: "error",
+                text: "Notifikasi belum bisa diaktifkan. Pastikan internet tersambung lalu coba lagi.",
+            });
         }
     };
 
@@ -300,7 +329,10 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
                 });
                 await sub.unsubscribe();
             }
-            setPushNote("Notifikasi dimatikan untuk HP ini.");
+            setPushNote({
+                tone: "success",
+                text: "Notifikasi dimatikan untuk HP ini.",
+            });
         } catch {
             // Tetap anggap mati di HP ini.
         }
@@ -350,14 +382,17 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
         return null;
     })();
 
+    const keyboardOpen = Boolean(viewport?.keyboard) || androidImeOpen;
+
     return (
         <div
+            data-ime-open={keyboardOpen ? "1" : "0"}
             className="not-app flex h-dvh flex-col overflow-hidden bg-surface lg:bg-surface-muted"
             style={viewport ? { height: viewport.height } : undefined}
         >
             <header
                 className={`relative z-40 shrink-0 bg-navy px-3.5 pt-[max(env(safe-area-inset-top),0.65rem)] pb-2.5 text-white shadow-sm ${
-                    viewport?.keyboard
+                    keyboardOpen
                         ? "hidden"
                         : mobileRoomOpen && !onProfile
                           ? "hidden lg:block"
@@ -365,30 +400,32 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
                 }`}
             >
                 <div className="mx-auto flex max-w-[1440px] items-center gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/12 ring-1 ring-white/15">
-                        <svg
-                            viewBox="110 70 292 380"
-                            className="h-5 w-5"
-                            aria-hidden="true"
-                        >
-                            <path
-                                d="M320 114 L384 94 V300 A128 128 0 0 1 128 300 H192 A64 64 0 0 0 320 300 Z"
-                                fill="#ffffff"
-                            />
-                            <circle cx="256" cy="300" r="36" fill="#F2B544" />
-                        </svg>
-                    </span>
                     <Link
-                        href="/account/security"
-                        aria-label="Buka Profil Akun"
-                        className="min-w-0 flex-1"
+                        href="/tasks?app=not"
+                        aria-label="Beranda NOT Junso"
+                        className="flex min-w-0 flex-1 items-center gap-3"
                     >
-                        <p className="text-[16px] leading-tight font-bold tracking-tight">
-                            NOT Junso
-                        </p>
-                        <p className="mt-0.5 truncate text-[11.5px] font-medium text-white/75">
-                            {user ? `${user.name} · ${user.role_label}` : ""}
-                        </p>
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/12 ring-1 ring-white/15">
+                            <svg
+                                viewBox="110 70 292 380"
+                                className="h-5 w-5"
+                                aria-hidden="true"
+                            >
+                                <path
+                                    d="M320 114 L384 94 V300 A128 128 0 0 1 128 300 H192 A64 64 0 0 0 320 300 Z"
+                                    fill="#ffffff"
+                                />
+                                <circle cx="256" cy="300" r="36" fill="#F2B544" />
+                            </svg>
+                        </span>
+                        <span className="min-w-0 flex-1">
+                            <span className="block text-[16px] leading-tight font-bold tracking-tight">
+                                NOT Junso
+                            </span>
+                            <span className="mt-0.5 block truncate text-[11.5px] font-medium text-white/75">
+                                {user ? `${user.name} · ${user.role_label}` : ""}
+                            </span>
+                        </span>
                     </Link>
                     {!isAndroidApk && installEvent && (
                         <button
@@ -481,7 +518,7 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
                             type="button"
                             onClick={hideBanner}
                             aria-label="Sembunyikan"
-                            className="shrink-0 rounded p-1 text-indigo-700 hover:bg-indigo-100"
+                            className="inline-flex shrink-0 items-center justify-center rounded-lg p-1 text-indigo-700 hover:bg-indigo-100"
                         >
                             <X className="h-3.5 w-3.5" />
                         </button>
@@ -491,9 +528,24 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
 
             {pushNote && (
                 <div className="mx-auto mt-2 w-full max-w-[1440px] px-2">
-                    <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
-                        {pushNote}
-                    </p>
+                    <div
+                        role="status"
+                        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                            pushNote.tone === "error"
+                                ? "border-rose-200 bg-rose-50 text-rose-900"
+                                : "border-emerald-200 bg-emerald-50 text-emerald-900"
+                        }`}
+                    >
+                        <span>{pushNote.text}</span>
+                        <button
+                            type="button"
+                            onClick={() => setPushNote(null)}
+                            aria-label="Tutup pesan"
+                            className="inline-flex shrink-0 items-center justify-center rounded-lg p-1 opacity-70 hover:bg-black/5 hover:opacity-100"
+                        >
+                            <X className="h-3.5 w-3.5" />
+                        </button>
+                    </div>
                 </div>
             )}
 
@@ -522,7 +574,7 @@ export default function NotAppLayout({ children }: { children: ReactNode }) {
                             type="button"
                             onClick={() => setDismissedFlash(flashKey)}
                             aria-label="Tutup pemberitahuan"
-                            className="shrink-0 rounded-lg p-1 opacity-70 hover:bg-black/5"
+                            className="inline-flex shrink-0 items-center justify-center rounded-lg p-1 opacity-70 hover:bg-black/5"
                         >
                             <X className="h-3.5 w-3.5" />
                         </button>

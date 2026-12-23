@@ -1079,7 +1079,7 @@ function AddExpenseModal({
                     <div className="flex items-center gap-2">
                         <Calculator className="h-4 w-4 text-navy" />
                         <h2 className="text-base font-semibold text-text-primary">
-                            Catat Biaya / Iklan ERP
+                            Catat Biaya dan Iklan
                         </h2>
                     </div>
                     <button
@@ -1109,7 +1109,7 @@ function AddExpenseModal({
                     </div>
                     <div>
                         <label className="mb-1 block text-xs font-semibold text-text-primary">
-                            No Bukti # (Accurate)
+                            No. Bukti
                         </label>
                         <input
                             value={form.data.voucher_no}
@@ -1270,21 +1270,21 @@ function ImportAccurateBankModal({ onClose }: { onClose: () => void }) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
             <form
                 onSubmit={submit}
-                className="w-full max-w-md space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
                 <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
                     <div>
                         <h2 className="text-base font-semibold text-text-primary">
-                            Impor Histori Bank Accurate Online
+                            Impor Mutasi Bank (Excel)
                         </h2>
                         <p className="mt-1 text-xs leading-relaxed text-text-muted">
-                            Unggah file Excel mentah{" "}
+                            Unggah file Excel{" "}
                             <strong className="text-text-primary">
-                                Histori Bank
-                            </strong>{" "}
-                            dari Accurate. Transaksi keluar (Kredit) otomatis
-                            dicatat sebagai pengeluaran sesuai kategori, sedangkan
-                            Transfer Bank / Topup dilewati.
+                                Histori / Mutasi Bank
+                            </strong>
+                            . Transaksi keluar (Kredit) otomatis dicatat sebagai
+                            pengeluaran sesuai kategori, sedangkan Transfer Bank
+                            / Topup dilewati.
                         </p>
                     </div>
                     <button

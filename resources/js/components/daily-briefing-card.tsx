@@ -9,6 +9,7 @@ import {
     Sparkles,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { AssistantAvatar } from "@/components/assistant-avatar";
 import {
     AssistantBlockView,
     AssistantRichText,
@@ -52,11 +53,14 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
     const [activeId, setActiveId] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
-    const [collapsed, setCollapsed] = useState(false);
+    const [collapsed, setCollapsed] = useState(true);
 
     useEffect(() => {
         try {
-            setCollapsed(window.localStorage.getItem(collapseKey) === "1");
+            const saved = window.localStorage.getItem(collapseKey);
+            if (saved !== null) {
+                setCollapsed(saved === "1");
+            }
         } catch {
             /* ignore */
         }
@@ -206,29 +210,28 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
     return (
         <section
             aria-label={meta.title}
-            className="animate-fade-up overflow-hidden rounded-2xl border border-navy/15 bg-surface shadow-sm"
+            className="animate-fade-up overflow-hidden rounded-2xl border border-border-subtle border-l-4 border-l-navy bg-surface shadow-xs"
         >
-            {/* Header Navy Executive — responsif rapi di HP dan Desktop */}
-            <div className="flex flex-col gap-3 bg-gradient-to-r from-[#09103a] via-[#111e5a] to-[#1b2b72] px-3.5 py-3.5 text-white sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            {/* Header Ringkas Executive — bersih tanpa gradasi berat */}
+            <div className="flex flex-col gap-3 border-b border-border-subtle/70 bg-surface px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <div className="flex min-w-0 items-start gap-3 sm:items-center">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/14 text-white ring-1 ring-white/20 shadow-xs">
-                        <Sparkles className="h-4 w-4 text-amber-300" />
-                    </span>
+                    <AssistantAvatar
+                        size={36}
+                        shape="circle"
+                        className="shadow-2xs ring-1 ring-navy/15"
+                    />
                     <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                            <h2 className="text-[14px] font-semibold tracking-tight text-white sm:text-[15px]">
+                            <h2 className="text-[14px] font-semibold tracking-tight text-text-primary sm:text-[15px]">
                                 {meta.title}
                             </h2>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-white/14 px-2 py-0.5 text-[10px] font-semibold text-white/95 ring-1 ring-white/15">
-                                <CalendarCheck className="h-2.5 w-2.5 text-emerald-300" />
+                            <span className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-surface-muted px-2 py-0.5 text-[10.5px] font-medium text-text-muted">
+                                <CalendarCheck className="h-3 w-3 text-navy" />
                                 {active.date_label}
                                 {updatedWib ? ` · ${updatedWib} WIB` : ""}
                             </span>
-                            <span className="hidden rounded-full bg-emerald-400/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-200 ring-1 ring-emerald-300/25 md:inline-flex">
-                                {eng.label}
-                            </span>
                         </div>
-                        <p className="mt-0.5 line-clamp-1 text-[11.5px] text-white/72">
+                        <p className="mt-0.5 line-clamp-1 text-[12px] text-text-muted">
                             {meta.subtitle}
                         </p>
                     </div>
@@ -240,10 +243,10 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                         disabled={refreshing}
                         onClick={() => void handleRefresh()}
                         title="Hitung ulang laporan dan strategi dari data database terbaru"
-                        className="inline-flex h-8.5 items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 text-[12px] font-medium text-white transition-colors hover:bg-white/20 disabled:opacity-50"
+                        className="inline-flex h-8.5 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 text-[12px] font-medium text-text-primary transition-colors hover:bg-surface-muted disabled:opacity-50"
                     >
                         <RotateCcw
-                            className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+                            className={`h-3.5 w-3.5 text-text-muted ${refreshing ? "animate-spin" : ""}`}
                         />
                         <span>{refreshing ? "Memuat…" : "Perbarui"}</span>
                     </button>
@@ -251,14 +254,14 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                         type="button"
                         onClick={() =>
                             openAssistantPanel({
-                                expand: true,
+                                expand: false,
                                 showBriefing: active,
                             })
                         }
-                        className="inline-flex h-8.5 flex-1 items-center justify-center gap-1.5 rounded-xl bg-white px-3.5 text-[12px] font-semibold text-navy shadow-xs transition-colors hover:bg-indigo-50 sm:flex-none"
+                        className="inline-flex h-8.5 flex-1 items-center justify-center gap-1.5 rounded-xl bg-navy px-3.5 text-[12px] font-semibold text-white shadow-xs transition-colors hover:bg-navy-hover sm:flex-none"
                     >
                         <MessageSquareText className="h-3.5 w-3.5" />
-                        <span>Layar Penuh AI</span>
+                        <span>Tanya Asisten</span>
                     </button>
                     <button
                         type="button"
@@ -269,8 +272,11 @@ export function DailyBriefingCard({ role }: { role: RoleKey }) {
                                 ? "Buka laporan harian"
                                 : "Ringkas laporan harian"
                         }
-                        className="inline-flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/8 text-white/85 transition-colors hover:bg-white/18 hover:text-white"
+                        className="inline-flex h-8.5 shrink-0 items-center justify-center gap-1 rounded-xl border border-border-subtle bg-surface px-2.5 text-[12px] font-medium text-text-secondary transition-colors hover:bg-surface-muted hover:text-text-primary"
                     >
+                        <span className="hidden sm:inline">
+                            {collapsed ? "Lihat Ringkasan" : "Sembunyikan"}
+                        </span>
                         {collapsed ? (
                             <ChevronDown className="h-4 w-4" />
                         ) : (

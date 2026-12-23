@@ -19,6 +19,7 @@
     --color-surface-muted: #f4f6fa;
     --color-border-subtle: #e3e7ef;
     --color-text-primary: #0f172a;
+    --color-text-secondary: #334155;
     --color-text-muted: #526075;
 
     /* Status */
@@ -90,9 +91,7 @@
         outline-offset: 2px;
     }
 
-    input:focus-visible,
-    select:focus-visible,
-    textarea:focus-visible {
+    :where(input, select, textarea):focus-visible {
         outline: none;
         box-shadow: 0 0 0 3px rgb(9 16 58 / 0.12);
     }
@@ -106,8 +105,8 @@
     font-variant-numeric: tabular-nums;
 }
 
-.pb-safe {
-    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+@utility pb-safe {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 
 @keyframes junso-fade-up {
@@ -143,6 +142,13 @@
     );
     background-size: 200% 100%;
     animation: junso-shimmer 1.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-fade-up,
+    .junso-shimmer {
+        animation: none;
+    }
 }
 
 /* Scrollbar tipis dan netral (desktop) */
@@ -234,6 +240,9 @@
             justify-content: center;
             min-width: 36px;
             min-height: 36px;
+        }
+        .not-app[data-ime-open="1"] nav[aria-label="Navigasi utama NOT Junso"] {
+            display: none;
         }
     }
 }

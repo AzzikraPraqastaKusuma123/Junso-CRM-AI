@@ -10,6 +10,7 @@ use App\Models\OmnichannelOrder;
 use App\Models\User;
 use App\Models\WeeklyRecap;
 use App\Services\Assistant\GeminiAssistant;
+use App\Services\Not\NotGroupService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -109,16 +110,16 @@ class WeeklyRecapService
         // Judul NOT pribadi diganti tulisan umum karena ringkasan ini dibaca seluruh tim.
         $titleOf = fn (?DailyTask $t): string => $t?->is_private ? 'NOT pribadi' : Str::limit((string) $t?->title, 70);
 
-        $completed = DailyTask::query()->regular()->with('assignee:id,name')
+        $completed = DailyTask::query()->tasksOnly()->with('assignee:id,name')
             ->where('status', TaskStatus::Completed->value)
             ->whereBetween('completed_at', [$from, $to])
             ->orderBy('completed_at')
             ->get();
 
-        $created = DailyTask::query()->regular()->whereBetween('created_at', [$from, $to])->count();
+        $created = DailyTask::query()->tasksOnly()->whereBetween('created_at', [$from, $to])->count();
 
         // NOT yang masih berjalan per akhir minggu (dijadwalkan s.d. minggu ini, belum selesai).
-        $open = DailyTask::query()->regular()->with('assignee:id,name')
+        $open = DailyTask::query()->tasksOnly()->with('assignee:id,name')
             ->where('status', '!=', TaskStatus::Completed->value)
             ->whereDate('task_date', '<=', $endWib->toDateString())
             ->orderBy('task_date')
@@ -152,6 +153,30 @@ class WeeklyRecapService
 
         $orders = OmnichannelOrder::query()->whereBetween('ordered_at', [$from, $to]);
 
+        // Laporan dari grup Asisten AI dan laporan kendala dari grup Masalah Teknis pada minggu tersebut.
+        $groupsSvc = app(NotGroupService::class);
+        $assistantRoom = $groupsSvc->room(NotGroupService::DAILY);
+        $assistantMessages = $assistantRoom !== null
+            ? DailyTaskMessage::query()
+                ->where('daily_task_id', $assistantRoom->id)
+                ->whereBetween('created_at', [$from, $to])
+                ->latest('created_at')
+                ->latest('id')
+                ->get(['id', 'daily_task_id', 'message', 'created_at'])
+            : collect();
+
+        $techRoom = $groupsSvc->room(NotGroupService::IT);
+        $techMessages = $techRoom !== null
+            ? DailyTaskMessage::query()
+                ->with('sender:id,name,role')
+                ->where('daily_task_id', $techRoom->id)
+                ->where('message_type', '!=', 'status_update')
+                ->whereBetween('created_at', [$from, $to])
+                ->latest('created_at')
+                ->latest('id')
+                ->get(['id', 'daily_task_id', 'user_id', 'message', 'attachment_name', 'attachment_path', 'created_at'])
+            : collect();
+
         return [
             'period' => ['start' => $startWib->toDateString(), 'end' => $endWib->toDateString()],
             'totals' => [
@@ -164,7 +189,38 @@ class WeeklyRecapService
                 'proofs' => (clone $messages)->where('is_proof', true)->count(),
                 'orders' => (clone $orders)->count(),
                 'orders_shipped' => OmnichannelOrder::query()->whereBetween('shipped_at', [$from, $to])->count(),
+                'assistant_reports' => $assistantMessages->count(),
+                'technical_issues' => $techMessages->count(),
             ],
+            'assistant_room_id' => $assistantRoom?->id,
+            'assistant_reports' => $assistantMessages->take(15)->map(function (DailyTaskMessage $m): array {
+                $atWib = $m->created_at?->copy()->timezone(self::TZ);
+                $meta = NotGroupService::classifyAssistantMessage((string) $m->message);
+
+                return [
+                    'id' => $m->id,
+                    'task_id' => $m->daily_task_id,
+                    'kind' => $meta['kind'],
+                    'kind_label' => $meta['label'],
+                    'title' => $meta['title'],
+                    'excerpt' => Str::limit(trim((string) $m->message), 220),
+                    'at_label' => $atWib ? $atWib->translatedFormat('D, j M · H:i').' WIB' : '',
+                ];
+            })->values()->all(),
+            'technical_room_id' => $techRoom?->id,
+            'technical_issues' => $techMessages->take(15)->map(function (DailyTaskMessage $m): array {
+                $atWib = $m->created_at?->copy()->timezone(self::TZ);
+
+                return [
+                    'id' => $m->id,
+                    'task_id' => $m->daily_task_id,
+                    'sender' => $m->sender?->name ?? 'Tim',
+                    'role' => $m->sender?->userRole()->label() ?? 'Karyawan',
+                    'text' => Str::limit(trim((string) ($m->message ?: ($m->attachment_name ? "Lampiran: {$m->attachment_name}" : 'Lampiran'))), 200),
+                    'has_attachment' => $m->attachment_path !== null,
+                    'at_label' => $atWib ? $atWib->translatedFormat('D, j M · H:i').' WIB' : '',
+                ];
+            })->values()->all(),
             'completed' => $completed->take(self::LIST_LIMIT)->map(fn (DailyTask $t): array => [
                 'id' => $t->id,
                 'title' => $titleOf($t),
@@ -191,8 +247,8 @@ class WeeklyRecapService
     private function prompt(array $facts): string
     {
         return 'Kamu adalah asisten internal brand skincare Junso. Tulis ringkasan mingguan tim (3–5 kalimat, bahasa Indonesia natural dan hangat) '
-            .'dari data JSON NOT (catatan/tugas) dan chat minggu lalu berikut. Sebut apa yang selesai, apa yang masih tertunda/terlambat dan siapa yang perlu dibantu, '
-            .'serta keputusan penting bila ada. Apresiasi yang berkontribusi dengan menyebut nama. Gunakan **tebal** untuk angka penting. '
+            .'dari data JSON NOT (catatan/tugas), chat, laporan grup Asisten AI, dan laporan grup Masalah Teknis minggu lalu berikut. Sebut apa yang selesai, apa yang masih tertunda/terlambat dan siapa yang perlu dibantu, '
+            .'soroti ringkas laporan Asisten AI atau kendala Masalah Teknis bila ada, serta keputusan penting bila ada. Apresiasi yang berkontribusi dengan menyebut nama. Gunakan **tebal** untuk angka penting. '
             .'JANGAN menyebut rupiah atau angka keuangan. Jangan mengarang data. Jangan membuat daftar poin karena rincian sudah ditampilkan terpisah. '
             .'Akhiri dengan satu kalimat fokus minggu ini.'
             ."\n\n".json_encode($facts, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
@@ -202,14 +258,20 @@ class WeeklyRecapService
     private function fallbackSummary(array $facts): string
     {
         $t = $facts['totals'];
-        if ($t['created'] + $t['completed'] + $t['open'] + $t['messages'] === 0) {
-            return 'Minggu lalu belum ada aktivitas NOT maupun chat yang tercatat.';
+        $aiCount = (int) ($t['assistant_reports'] ?? 0);
+        $techCount = (int) ($t['technical_issues'] ?? 0);
+        if ($t['created'] + $t['completed'] + $t['open'] + $t['messages'] + $aiCount + $techCount === 0) {
+            return 'Minggu ini belum ada aktivitas NOT, laporan Asisten AI, maupun catatan masalah teknis yang tercatat.';
         }
 
-        $parts = ["Minggu lalu tim menyelesaikan **{$t['completed']} NOT** dari **{$t['created']}** NOT baru, dengan **{$t['messages']}** pesan dan **{$t['proofs']}** bukti kerja."];
+        $parts = ["Tim menyelesaikan **{$t['completed']} NOT** dari **{$t['created']}** NOT baru, dengan **{$t['messages']}** pesan dan **{$t['proofs']}** bukti kerja."];
 
         if ($t['open'] > 0) {
             $parts[] = "Masih ada **{$t['open']} NOT berjalan**".($t['overdue'] > 0 ? ", **{$t['overdue']}** di antaranya lewat jadwal" : '').($t['revision'] > 0 ? " dan **{$t['revision']}** perlu revisi" : '').'.';
+        }
+
+        if ($aiCount > 0 || $techCount > 0) {
+            $parts[] = "Tercatat **{$aiCount} laporan di grup Asisten AI** dan **{$techCount} catatan di grup Masalah Teknis** pada periode ini.";
         }
 
         if (($facts['decisions'] ?? []) !== []) {

@@ -71,7 +71,7 @@ class TikTokRealtimeAndAdminAlertTest extends TestCase
         ]);
 
         Http::fake([
-            'https://open-api.tiktokglobalshop.com/analytics/202509/shop_lives/performance*' => Http::response([
+            'https://open-api.tiktokglobalshop.com/analytics/202609/shop_lives/performance*' => Http::response([
                 'code' => 0,
                 'message' => 'Success',
                 'data' => [
@@ -201,7 +201,7 @@ class TikTokRealtimeAndAdminAlertTest extends TestCase
         CrmSetting::set('alert_telegram_chat_id', '99887766');
 
         Http::fake([
-            'https://open-api.tiktokglobalshop.com/analytics/202509/shop_lives/performance*' => Http::sequence()
+            'https://open-api.tiktokglobalshop.com/analytics/202609/shop_lives/performance*' => Http::sequence()
                 ->push(['code' => 105002, 'message' => 'Missing scope data.shop_analytics.public.read'])
                 ->push(['code' => 0, 'data' => ['live_stream_sessions' => [], 'next_page_token' => '']]),
             'https://open-api.tiktokglobalshop.com/analytics/202605/shop_videos/performance*' => Http::sequence()

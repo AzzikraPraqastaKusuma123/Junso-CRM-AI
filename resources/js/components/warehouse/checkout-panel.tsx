@@ -501,7 +501,7 @@ function CreateCheckoutModal({
 
                         return (
                             <div key={idx}>
-                                <div className="grid grid-cols-[1fr_5rem_7rem_2rem] items-center gap-2">
+                                <div className="grid grid-cols-[1fr_1fr_auto] items-center gap-2 sm:grid-cols-[1fr_5rem_7rem_2rem]">
                                     <select
                                         value={it.master_sku_id}
                                         onChange={(e) => {
@@ -516,7 +516,7 @@ function CreateCheckoutModal({
                                             });
                                         }}
                                         aria-label="Barang"
-                                        className={fieldClass}
+                                        className={`col-span-3 sm:col-span-1 ${fieldClass}`}
                                     >
                                         {choices.map((i) => (
                                             <option

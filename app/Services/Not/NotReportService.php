@@ -34,7 +34,7 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Isi otomatis grup NOT: Laporan Harian Junso, Laporan Konten dan Live, dan laporan Maintenance IT mingguan.
+ * Isi otomatis grup NOT: Laporan Harian Junso, Laporan Konten dan Live, dan grup Masalah Teknis (real-time + rekap mingguan).
  * Semua angka diambil langsung dari data sistem tanpa AI. Tidak ada data pembeli, HPP, atau isi log.
  */
 class NotReportService
@@ -536,21 +536,22 @@ class NotReportService
     }
 
     /* ---------------------------------------------------------------------
-     | Maintenance IT mingguan
+     | Grup Masalah Teknis (Khusus Chat Admin/Staf IT, Owner & Karyawan)
      * ------------------------------------------------------------------- */
 
-    /** Kirim laporan IT mingguan sekali per minggu kecuali dipaksa. */
+    /**
+     * Grup "Masalah Teknis" khusus chat manusia (Admin/Staf IT, Owner, Karyawan)
+     * tanpa kiriman bot otomatis agar tidak mengganggu laporan kendala tim.
+     */
+    public function technicalFeed(): int
+    {
+        return 0;
+    }
+
+    /** Tidak mengirim bot laporan mingguan ke grup chat Masalah Teknis. */
     public function sendWeeklyIt(bool $force = false): bool
     {
-        $room = $this->groups->room(NotGroupService::IT);
-        $week = now(self::TZ)->startOfWeek()->toDateString();
-        if ($room === null || (! $force && CrmSetting::get('not_group_it_weekly_date') === $week)) {
-            return false;
-        }
-        $this->groups->post($room, $this->weeklyIt());
-        CrmSetting::set('not_group_it_weekly_date', $week);
-
-        return true;
+        return false;
     }
 
     public function weeklyIt(): string
@@ -559,7 +560,7 @@ class NotReportService
         $from = $now->copy()->subDays(7);
         $prev = $now->copy()->subDays(14);
         $issues = 0;
-        $lines = ['Laporan Maintenance IT Mingguan, '.$from->copy()->timezone(self::TZ)->translatedFormat('j M').' sampai '.$now->copy()->timezone(self::TZ)->translatedFormat('j M Y'), ''];
+        $lines = ['Laporan Masalah Teknis Mingguan, '.$from->copy()->timezone(self::TZ)->translatedFormat('j M').' sampai '.$now->copy()->timezone(self::TZ)->translatedFormat('j M Y'), ''];
 
         // 1. Backup tiap hari.
         try {

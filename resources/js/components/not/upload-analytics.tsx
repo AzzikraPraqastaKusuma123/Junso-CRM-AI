@@ -1,6 +1,7 @@
 import { AlertTriangle, CalendarClock, CheckCircle2, Clock, ExternalLink, Hourglass, Loader2, RefreshCw, Table2, BarChart3, XCircle } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PlatformGlyph } from "@/components/not/upload-preview";
+import { WeeklyReport } from "@/components/not/weekly-report";
 import type { PlatformKey } from "@/components/not/upload-shared";
 import { Segmented, btn } from "@/components/ui";
 
@@ -175,6 +176,8 @@ export function UploadAnalytics() {
                     </div>
 
                     <PerformanceCard data={data} />
+
+                    <WeeklyReport />
                 </>
             )}
         </div>

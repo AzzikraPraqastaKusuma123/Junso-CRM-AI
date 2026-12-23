@@ -32,7 +32,7 @@ use Throwable;
  * - "Laporan Harian Junso": ringkasan bisnis kemarin tiap pagi pukul 08.00 WIB.
  * - "Laporan Konten dan Live": link konten yang tayang dan LIVE yang mulai atau selesai, langsung saat terjadi.
  * - "Konten Video Baru": video yang dikirim di grup menjadi draf Content Planner.
- * - "Maintenance IT": laporan kesehatan sistem tiap pagi dan laporan mingguan tiap Senin.
+ * - "Masalah Teknis": grup chat khusus antara Admin (Staf IT), Owner, dan Karyawan untuk melaporkan kendala teknis (tanpa pesan bot otomatis).
  * Grup memakai ruang grup NOT biasa, jadi anggota diatur Administrator lewat menu grup yang sudah ada.
  * Grup ini tidak bisa dihapus.
  */
@@ -51,8 +51,8 @@ class NotGroupService
     /** Urutan pembuatan: Laporan Harian Junso dibuat paling awal. */
     public const GROUPS = [
         self::DAILY => [
-            'title' => 'Laporan Harian Junso',
-            'description' => 'Ruang Asisten Harian JUNSO: kirim otomatis link LIVE & konten baru secara real-time, kabar aktivitas penting (stok, QC, affiliate, persetujuan konten), serta rekap harian otomatis pagi pukul 08.00 WIB dan sore pukul 18.00 WIB.',
+            'title' => 'Asisten AI',
+            'description' => 'Ruang Asisten AI JUNSO: kirim otomatis link LIVE dan konten baru secara real-time, kabar aktivitas penting (stok, QC, affiliate, persetujuan konten), serta rekap harian otomatis pagi pukul 08.00 WIB dan sore pukul 18.00 WIB.',
         ],
         self::CONTENT => [
             'title' => 'Laporan Konten dan Live',
@@ -63,8 +63,8 @@ class NotGroupService
             'description' => 'Kirim video konten yang sudah jadi di sini. Tiap video otomatis menjadi draf di Content Planner, menunggu APPROVED, lalu bisa dijadwalkan lewat Jadwal AI. Link saat tayang masuk ke grup Laporan Konten dan Live.',
         ],
         self::IT => [
-            'title' => 'Maintenance IT',
-            'description' => 'Laporan kesehatan sistem dikirim otomatis tiap pagi pukul 07.00 WIB, dan laporan mingguan tiap Senin pukul 08.00 WIB. Diskusi perbaikan IT di sini.',
+            'title' => 'Masalah Teknis',
+            'description' => 'Grup khusus chat masalah teknis antara Admin (Staf IT), Owner, dan Karyawan. Laporkan kendala aplikasi, error, atau kirim screenshot di sini agar segera ditangani Staf IT.',
         ],
     ];
 
@@ -79,12 +79,133 @@ class NotGroupService
         private readonly DatabaseBackupService $backups,
     ) {}
 
-    /** Buat grup khusus yang belum ada. Aman dipanggil berulang. */
+    /** Buat grup khusus yang belum ada dan migrasikan grup IT lama menjadi Masalah Teknis sekali saja. Aman dipanggil berulang. */
     public function ensure(): void
     {
         foreach (array_keys(self::GROUPS) as $key) {
             if ($this->room($key) === null) {
                 $this->create($key);
+            }
+        }
+
+        $this->migrateItRoomToMasalahTeknis();
+        $this->ensureMasalahTeknisHumanOnly();
+        $this->ensureDailyRenamedAsistenAi();
+    }
+
+    /**
+     * Upgrade 1x nama ruang "Laporan Harian Junso" menjadi "Asisten AI" pada DB yang sudah ada.
+     */
+    private function ensureDailyRenamedAsistenAi(): void
+    {
+        if (CrmSetting::get('not_group_daily_renamed_asisten_ai_v1') === '1') {
+            return;
+        }
+
+        $room = $this->room(self::DAILY);
+        if ($room === null) {
+            return;
+        }
+
+        if (trim((string) $room->title) === 'Laporan Harian Junso') {
+            $room->forceFill([
+                'title' => self::GROUPS[self::DAILY]['title'],
+                'description' => self::GROUPS[self::DAILY]['description'],
+            ])->save();
+        }
+
+        CrmSetting::set('not_group_daily_renamed_asisten_ai_v1', '1');
+    }
+
+    /**
+     * Pastikan 1x bahwa grup "Masalah Teknis" bersih dari pesan bot otomatis lama
+     * sehingga murni dipakai chat Admin (Staf IT), Owner, dan Karyawan.
+     */
+    private function ensureMasalahTeknisHumanOnly(): void
+    {
+        if (CrmSetting::get('not_group_it_human_only_v1') === '1') {
+            return;
+        }
+
+        $room = $this->room(self::IT);
+        if ($room === null) {
+            return;
+        }
+
+        $room->forceFill([
+            'description' => self::GROUPS[self::IT]['description'],
+        ])->save();
+
+        // Hapus hanya pesan otomatis lama (status_update); pesan chat manusia tidak disentuh.
+        DailyTaskMessage::query()
+            ->where('daily_task_id', $room->id)
+            ->where('message_type', 'status_update')
+            ->delete();
+
+        $activeIds = User::query()
+            ->where('is_active', true)
+            ->pluck('id')
+            ->reject(fn (int $id): bool => $id === (int) $room->created_by)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($activeIds !== []) {
+            $room->recipients()->syncWithoutDetaching($activeIds);
+        }
+
+        CrmSetting::set('not_group_it_human_only_v1', '1');
+    }
+
+    /**
+     * Upgrade otomatis 1x untuk database lama (Hostinger/lokal):
+     * gabungkan grup "Maintenance IT" / "Maintenance IT Harian" menjadi "Masalah Teknis"
+     * dan tambahkan seluruh akun aktif (Admin, Owner, Karyawan) agar tidak ada 2 grup teknis.
+     */
+    private function migrateItRoomToMasalahTeknis(): void
+    {
+        if (CrmSetting::get('not_group_it_migrated_masalah_teknis') === '1') {
+            return;
+        }
+
+        $room = $this->room(self::IT);
+        if ($room === null) {
+            return;
+        }
+
+        if (in_array(trim((string) $room->title), ['Maintenance IT', 'Maintenance IT Harian'], true)) {
+            $room->forceFill([
+                'title' => self::GROUPS[self::IT]['title'],
+                'description' => self::GROUPS[self::IT]['description'],
+            ])->save();
+        }
+
+        $activeIds = User::query()
+            ->where('is_active', true)
+            ->pluck('id')
+            ->reject(fn (int $id): bool => $id === (int) $room->created_by)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($activeIds !== []) {
+            $room->recipients()->syncWithoutDetaching($activeIds);
+        }
+
+        CrmSetting::set('not_group_it_migrated_masalah_teknis', '1');
+    }
+
+    /** Masukkan akun baru aktif ke grup wajib tim (Laporan Harian Junso & Masalah Teknis). */
+    public function enrollUser(User $user): void
+    {
+        if (! $user->is_active) {
+            return;
+        }
+
+        foreach ([self::DAILY, self::IT] as $key) {
+            $room = $this->room($key);
+            if ($room !== null && (int) $room->created_by !== (int) $user->id) {
+                $room->recipients()->syncWithoutDetaching([$user->id]);
             }
         }
     }
@@ -132,14 +253,35 @@ class NotGroupService
         return null;
     }
 
-    /** Nama identitas Asisten Otomatis untuk ruang grup khusus. */
+    /** True bila ruang adalah grup asisten otomatis (memakai kartu Asisten). */
+    public function isAssistantRoom(DailyTask $task): bool
+    {
+        return in_array($this->specialKey($task), [self::DAILY, self::CONTENT, self::VIDEO], true);
+    }
+
+    /** Jenis ikon profil ruang grup untuk UI NOT & Chat Tim. */
+    public function roomAvatarType(DailyTask $task): string
+    {
+        if ($task->is_system_room) {
+            return 'all_team';
+        }
+
+        return match ($this->specialKey($task)) {
+            self::DAILY => 'daily_assistant',
+            self::IT => 'tech_support',
+            self::CONTENT => 'content_live',
+            self::VIDEO => 'content_video',
+            default => 'custom_group',
+        };
+    }
+
+    /** Nama identitas Asisten Otomatis untuk ruang grup khusus yang memakai bot. */
     public function botLabel(DailyTask $task): ?string
     {
         return match ($this->specialKey($task)) {
-            self::DAILY => 'Asisten Harian JUNSO',
+            self::DAILY => 'Asisten AI',
             self::CONTENT => 'Asisten Konten & LIVE',
             self::VIDEO => 'Asisten Konten Video',
-            self::IT => 'Asisten Sistem IT',
             default => null,
         };
     }
@@ -154,7 +296,7 @@ class NotGroupService
         [$creator, $members] = match ($key) {
             self::DAILY => [$owners->first() ?? $admins->first(), $users],
             self::CONTENT, self::VIDEO => [$owners->first() ?? $admins->first(), $owners->merge($contentTeam)],
-            default => [$admins->first() ?? $owners->first(), $admins->merge($owners)],
+            default => [$admins->first() ?? $owners->first(), $users],
         };
         if ($creator === null) {
             return null;
@@ -282,27 +424,21 @@ class NotGroupService
         $this->post($room, "Video \"{$item->title}\" dari {$message->sender->name} masuk Content Planner sebagai draf. Setelah APPROVED, buat jadwalnya di Jadwal AI. Link saat tayang masuk ke grup Laporan Konten dan Live.");
     }
 
-    /** Laporan kesehatan sistem harian ke grup "Maintenance IT Harian". Sekali per hari kecuali dipaksa. */
+    /**
+     * Grup "Masalah Teknis" khusus chat langsung Admin (Staf IT), Owner, dan Karyawan
+     * tanpa kiriman otomatis bot agar tidak membanjiri percakapan.
+     */
     public function sendItReport(bool $force = false): bool
     {
-        $room = $this->room(self::IT);
-        $today = now(self::TZ)->toDateString();
-        if ($room === null || (! $force && CrmSetting::get('not_group_it_report_date') === $today)) {
-            return false;
-        }
-
-        $this->post($room, $this->itReport());
-        CrmSetting::set('not_group_it_report_date', $today);
-
-        return true;
+        return false;
     }
 
-    /** Isi laporan IT. Hanya angka dan nama koneksi; tidak ada isi log, token, atau data pelanggan. */
+    /** Isi laporan teknis harian. Hanya angka dan nama koneksi; tidak ada isi log, token, atau data pelanggan. */
     public function itReport(): string
     {
         $since = now()->subDay();
         $issues = 0;
-        $lines = ['Laporan Maintenance IT, '.now(self::TZ)->translatedFormat('l, j F Y').' pukul '.now(self::TZ)->format('H.i').' WIB', ''];
+        $lines = ['Laporan Masalah Teknis & Kesehatan Sistem, '.now(self::TZ)->translatedFormat('l, j F Y').' pukul '.now(self::TZ)->format('H.i').' WIB', ''];
 
         // Backup database.
         try {
@@ -376,7 +512,7 @@ class NotGroupService
         $lines[] = '8. Error di log hari ini: '.($errors === null ? 'log tidak bisa dibaca.' : $errors.'.'.($errors > 0 ? ' Perlu dicek.' : ' Aman.'));
 
         $lines[] = '';
-        $lines[] = $issues === 0 ? 'Kesimpulan: semua aman.' : "Kesimpulan: {$issues} hal perlu dicek tim IT hari ini.";
+        $lines[] = $issues === 0 ? 'Kesimpulan: semua sistem berjalan normal.' : "Kesimpulan: {$issues} hal teknis perlu dicek tim hari ini.";
 
         return implode("\n", $lines);
     }
@@ -401,6 +537,31 @@ class NotGroupService
         fclose($handle);
 
         return preg_match_all('/^\['.preg_quote($today, '/').'[^\]]*\] \w+\.(ERROR|CRITICAL|ALERT|EMERGENCY):/m', $chunk);
+    }
+
+    /** Klasifikasikan pesan dari grup Asisten AI untuk tampilan Minggu Ini dan Laporan Mingguan. */
+    public static function classifyAssistantMessage(string $message): array
+    {
+        $trimmed = trim($message);
+        $firstLine = trim((string) (preg_split('/\r?\n/', $trimmed)[0] ?? $trimmed));
+        $lower = mb_strtolower($firstLine);
+
+        [$kind, $label] = match (true) {
+            str_starts_with($lower, 'laporan harian') => ['daily_report', 'Laporan Harian'],
+            str_starts_with($lower, 'rekap aktivitas') => ['evening_recap', 'Rekap Sore'],
+            str_starts_with($lower, 'live ') => ['live', 'LIVE'],
+            str_starts_with($lower, 'konten ') || str_starts_with($lower, 'draf konten') || str_contains($lower, 'baru tayang') => ['content', 'Konten'],
+            str_contains($lower, 'stok') => ['stock', 'Stok'],
+            str_contains($lower, 'affiliate') => ['affiliate', 'Affiliate'],
+            str_contains($lower, 'qc') => ['qc', 'QC'],
+            default => ['activity', 'Aktivitas'],
+        };
+
+        return [
+            'kind' => $kind,
+            'label' => $label,
+            'title' => Str::limit($firstLine !== '' ? $firstLine : 'Laporan Asisten AI', 110),
+        ];
     }
 
     /** Pesan sistem di grup, tampil sebagai catatan status atas nama pembuat grup. */

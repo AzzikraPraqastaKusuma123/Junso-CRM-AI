@@ -541,7 +541,7 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                     <DailyTable rows={data.daily} financial={data.financial} />
                 ) : (
                     <div>
-                        <div className="mb-1 h-5 text-[11px] text-text-muted tabular-nums">
+                        <div className="mb-1.5 min-h-5 text-[11px] leading-snug text-text-muted tabular-nums">
                             {hovered ? (
                                 <>
                                     <b className="text-text-primary">
@@ -553,7 +553,7 @@ export function LiveMonitorCard({ initial }: { initial: LiveMonitorData }) {
                                     {hovered.new_posts} konten baru
                                 </>
                             ) : (
-                                <>Arahkan ke batang untuk melihat rincian.</>
+                                <>Ketuk atau arahkan ke batang untuk melihat rincian.</>
                             )}
                         </div>
                         <div
@@ -785,15 +785,15 @@ export function LiveAiInsight({ compact = false }: { compact?: boolean }) {
         <div>
             <div className="mb-2 flex flex-wrap items-center gap-2">
                 <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-text-primary">
-                    <Sparkles className="h-3.5 w-3.5 text-violet-600" />
-                    Analisis AI LIVE dan Konten
+                    <Sparkles className="h-3.5 w-3.5 text-navy" />
+                    Analisis LIVE dan Konten
                 </h3>
                 <span className="text-[11px] text-text-muted">
                     30 hari terakhir
                 </span>
                 {data && (
-                    <span className="rounded bg-violet-50 px-1.5 py-px text-[10px] font-medium text-violet-700">
-                        {data.engine === "gemini" ? "Ditulis AI" : "Otomatis"}
+                    <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-navy">
+                        {data.engine === "gemini" ? "Asisten AI" : "Otomatis"}
                     </span>
                 )}
                 <button

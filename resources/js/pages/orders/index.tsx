@@ -948,21 +948,12 @@ function ManualOrderModal({
     };
 
     return (
-        <SidePanel onClose={onClose}>
+        <SidePanel
+            title="Catat Pesanan Toko / Event Acara"
+            description="Catat penjualan offline di Event/Acara, Shopee, TikTok Shop, atau Website agar stok gudang dan omzet langsung terhitung otomatis."
+            onClose={onClose}
+        >
             <div className="space-y-4">
-                <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
-                    <div>
-                        <h2 className="text-base font-semibold text-text-primary">
-                            Catat Pesanan Toko / Event Acara
-                        </h2>
-                        <p className="mt-0.5 text-xs text-text-muted">
-                            Catat penjualan offline di Event/Acara, Shopee,
-                            TikTok Shop, atau Website agar stok gudang dan omzet
-                            langsung terhitung otomatis.
-                        </p>
-                    </div>
-                </div>
-
                 <form onSubmit={submit} className="space-y-3.5">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
@@ -1107,7 +1098,7 @@ function ManualOrderModal({
                                 placeholder={
                                     isOfflineEvent
                                         ? "mis. Jakarta X Beauty / Booth"
-                                        : "Catatan faktur Accurate"
+                                        : "Catatan faktur pesanan"
                                 }
                                 className="w-full rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                             />
@@ -1139,7 +1130,7 @@ function ManualOrderModal({
                                 >
                                     <div className="col-span-12 sm:col-span-5">
                                         <label className="mb-1 block text-[10px] font-semibold text-text-muted">
-                                            Kode &amp; Nama Barang
+                                            Kode dan Nama Barang
                                         </label>
                                         <select
                                             value={item.master_sku_id}
@@ -1410,24 +1401,12 @@ function ImportMarketplaceCsvModal({
     };
 
     return (
-        <SidePanel onClose={onClose}>
+        <SidePanel
+            title="Impor Pesanan Shopee, TikTok, atau Excel"
+            description="Mendukung file Excel/CSV ekspor Shopee Seller Centre, TikTok Shop Seller Center, dan Faktur Penjualan Excel (.xlsx multi-sheet)."
+            onClose={onClose}
+        >
             <form onSubmit={submit} className="space-y-4">
-                <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
-                    <div>
-                        <h2 className="text-base font-semibold text-text-primary">
-                            Impor Pesanan Shopee, TikTok, atau Accurate
-                        </h2>
-                        <p className="mt-1 text-xs text-text-muted">
-                            Mendukung file Excel/CSV ekspor Shopee Seller
-                            Centre, TikTok Shop Seller Center, serta{" "}
-                            <strong className="text-text-primary">
-                                Faktur Penjualan Accurate (.xlsx multi-sheet)
-                            </strong>
-                            .
-                        </p>
-                    </div>
-                </div>
-
                 <div>
                     <label className="mb-1 block text-xs font-semibold text-text-primary">
                         Pilih Kanal Asal Order

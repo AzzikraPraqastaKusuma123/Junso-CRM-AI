@@ -790,6 +790,8 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
     /**
      * Tarik performa sesi TikTok LIVE dari TikTok Shop Analytics API
      * (membutuhkan scope `data.shop_analytics.public.read` pada aplikasi Partner Center).
+     * Versi 202509 dipensiunkan TikTok (kode 36009034), jadi memakai 202609 dengan
+     * account_type OFFICIAL_ACCOUNTS, MARKETING_ACCOUNTS, atau AFFILIATE_ACCOUNTS.
      *
      * @return list<array<string, mixed>>
      */
@@ -803,14 +805,13 @@ class TikTokShopAdapter implements MarketplaceChannelInterface
 
         $rows = $this->fetchAnalyticsPages(
             $channel,
-            '/analytics/202509/shop_lives/performance',
+            '/analytics/202609/shop_lives/performance',
             [
                 'start_date_ge' => $from->format('Y-m-d'),
                 'end_date_lt' => $to->format('Y-m-d'),
                 'account_type' => $accountType,
                 'currency' => 'LOCAL',
-                'sort_field' => 'gmv',
-                'sort_order' => 'DESC',
+                // Versi 202609 menolak sort_field gmv; TikTok menyarankan tanpa sort_field.
             ],
             ['live_stream_sessions', 'live_performance_list', 'shop_lives', 'lives', 'list']
         );

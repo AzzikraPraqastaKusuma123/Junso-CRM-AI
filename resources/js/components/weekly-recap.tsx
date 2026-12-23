@@ -1,15 +1,18 @@
 import { router } from "@inertiajs/react";
 import {
+    ArrowUpRight,
     CalendarRange,
     CheckCircle2,
     Clock3,
     Flag,
+    Paperclip,
     RefreshCw,
     Sparkles,
     Users,
     X,
 } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
+import { GroupRoomAvatar } from "@/components/not/group-room-avatar";
 
 export type WeeklyRecapRow = {
     id: number;
@@ -30,7 +33,29 @@ export type WeeklyRecapRow = {
             proofs: number;
             orders: number;
             orders_shipped: number;
+            assistant_reports?: number;
+            technical_issues?: number;
         };
+        assistant_room_id?: number | null;
+        assistant_reports?: {
+            id: number;
+            task_id: number;
+            kind: string;
+            kind_label: string;
+            title: string;
+            excerpt: string;
+            at_label: string;
+        }[];
+        technical_room_id?: number | null;
+        technical_issues?: {
+            id: number;
+            task_id: number;
+            sender: string;
+            role: string;
+            text: string;
+            has_attachment: boolean;
+            at_label: string;
+        }[];
         completed: { id: number; title: string; who: string }[];
         open: {
             id: number;
@@ -91,13 +116,19 @@ export function WeeklyRecapModal({
     initialId: number | null;
     canRegenerate: boolean;
     onClose: () => void;
-    onOpenTask: (taskId: number) => void;
+    onOpenTask: (taskId: number, messageId?: number | null) => void;
 }) {
     const [currentId, setCurrentId] = useState<number | null>(
         recaps.find((r) => r.id === initialId)?.id ?? recaps[0]?.id ?? null,
     );
-    const [busy, setBusy] = useState(false);
+    const [busyScope, setBusyScope] = useState<"last" | "current" | null>(null);
     const recap = recaps.find((r) => r.id === currentId) ?? recaps[0] ?? null;
+
+    useEffect(() => {
+        if (initialId && recaps.some((r) => r.id === initialId)) {
+            setCurrentId(initialId);
+        }
+    }, [initialId, recaps]);
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -105,41 +136,43 @@ export function WeeklyRecapModal({
         return () => window.removeEventListener("keydown", onKey);
     }, [onClose]);
 
-    const regenerate = () => {
-        setBusy(true);
+    const regenerate = (scope: "last" | "current" = "last") => {
+        setBusyScope(scope);
         router.post(
             "/tasks/weekly-recap/regenerate",
-            {},
+            { scope },
             {
                 preserveScroll: true,
-                onFinish: () => setBusy(false),
+                onFinish: () => setBusyScope(null),
             },
         );
     };
 
     const t = recap?.facts.totals;
+    const assistantReports = recap?.facts.assistant_reports ?? [];
+    const technicalIssues = recap?.facts.technical_issues ?? [];
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
             onClick={onClose}
         >
             <div
                 role="dialog"
                 aria-modal="true"
-                aria-label="Ringkasan mingguan"
+                aria-label="Laporan Mingguan NOT"
                 onClick={(e) => e.stopPropagation()}
-                className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-surface shadow-xl sm:rounded-2xl"
+                className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl border border-border-subtle bg-surface shadow-2xl sm:rounded-2xl"
             >
                 <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-5 py-4">
                     <div className="min-w-0">
                         <h2 className="flex items-center gap-2 text-base font-semibold text-text-primary">
-                            <CalendarRange className="h-4 w-4 text-violet-600" />
-                            Ringkasan Mingguan
+                            <CalendarRange className="h-4 w-4 text-navy" />
+                            Laporan Mingguan
                         </h2>
                         <p className="mt-0.5 text-xs text-text-muted">
-                            Dibuat otomatis setiap Senin pagi untuk minggu
-                            sebelumnya dan disimpan permanen.
+                            Mencakup tugas NOT, keputusan penting, laporan grup
+                            Asisten AI, dan catatan grup Masalah Teknis.
                         </p>
                     </div>
                     <button
@@ -155,25 +188,37 @@ export function WeeklyRecapModal({
                 {recap === null ? (
                     <div className="space-y-3 px-5 py-10 text-center text-sm text-text-muted">
                         <p>
-                            Belum ada ringkasan. Ringkasan pertama akan muncul
-                            Senin depan pukul 07.30 WIB.
+                            Belum ada laporan mingguan tersimpan. Laporan
+                            otomatis dibuat setiap Senin pagi pukul 07.30 WIB.
                         </p>
                         {canRegenerate && (
-                            <button
-                                type="button"
-                                onClick={regenerate}
-                                disabled={busy}
-                                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-navy px-3 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
-                            >
-                                <Sparkles className="h-4 w-4" />
-                                {busy
-                                    ? "Membuat..."
-                                    : "Buat ringkasan minggu lalu"}
-                            </button>
+                            <div className="flex flex-wrap items-center justify-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => regenerate("current")}
+                                    disabled={busyScope !== null}
+                                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-3.5 text-[13px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
+                                >
+                                    <Sparkles className="h-4 w-4" />
+                                    {busyScope === "current"
+                                        ? "Membuat..."
+                                        : "Buat laporan minggu ini"}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => regenerate("last")}
+                                    disabled={busyScope !== null}
+                                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-[13px] font-medium text-text-primary hover:bg-surface-muted disabled:opacity-60"
+                                >
+                                    {busyScope === "last"
+                                        ? "Membuat..."
+                                        : "Buat laporan minggu lalu"}
+                                </button>
+                            </div>
                         )}
                     </div>
                 ) : (
-                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+                    <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
                         <div className="flex flex-wrap items-center gap-2">
                             <select
                                 value={recap.id}
@@ -181,7 +226,7 @@ export function WeeklyRecapModal({
                                     setCurrentId(Number(e.target.value))
                                 }
                                 aria-label="Pilih minggu"
-                                className="h-8 rounded-lg border border-border-subtle bg-surface px-2 text-[13px] font-medium text-text-primary outline-none focus:border-navy"
+                                className="h-8.5 rounded-xl border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary outline-none focus:border-navy"
                             >
                                 {recaps.map((r) => (
                                     <option key={r.id} value={r.id}>
@@ -189,50 +234,74 @@ export function WeeklyRecapModal({
                                     </option>
                                 ))}
                             </select>
-                            <span className="rounded-md bg-violet-50 px-2 py-1 text-[11px] font-medium text-violet-700">
+                            <span className="rounded-full border border-navy/15 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-medium text-navy">
                                 {recap.engine === "gemini"
-                                    ? "Ditulis asisten AI"
-                                    : "Ringkasan otomatis"}
+                                    ? "Ringkasan Asisten AI"
+                                    : "Ringkasan Otomatis"}
                             </span>
-                            {canRegenerate && recap.id === recaps[0]?.id && (
-                                <button
-                                    type="button"
-                                    onClick={regenerate}
-                                    disabled={busy}
-                                    title="Hitung ulang ringkasan minggu lalu dengan data terbaru"
-                                    className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle px-2.5 text-xs text-text-muted hover:bg-surface-muted hover:text-text-primary disabled:opacity-60"
-                                >
-                                    <RefreshCw
-                                        className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`}
-                                    />
-                                    Perbarui
-                                </button>
+                            {canRegenerate && (
+                                <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => regenerate("current")}
+                                        disabled={busyScope !== null}
+                                        title="Hitung ulang laporan untuk minggu berjalan saat ini"
+                                        className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-navy px-2.5 text-xs font-medium text-white hover:bg-navy-hover disabled:opacity-60"
+                                    >
+                                        <RefreshCw
+                                            className={`h-3.5 w-3.5 ${busyScope === "current" ? "animate-spin" : ""}`}
+                                        />
+                                        Minggu Ini
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => regenerate("last")}
+                                        disabled={busyScope !== null}
+                                        title="Hitung ulang laporan minggu lalu dengan data terbaru"
+                                        className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-2.5 text-xs font-medium text-text-secondary hover:bg-surface-muted hover:text-text-primary disabled:opacity-60"
+                                    >
+                                        <RefreshCw
+                                            className={`h-3.5 w-3.5 ${busyScope === "last" ? "animate-spin" : ""}`}
+                                        />
+                                        Minggu Lalu
+                                    </button>
+                                </div>
                             )}
                         </div>
 
-                        <p className="rounded-xl border border-violet-100 bg-violet-50/50 p-3.5 text-[13px] leading-relaxed text-text-secondary">
+                        <p className="rounded-xl border border-navy/15 bg-indigo-50/45 p-3.5 text-[13px] leading-relaxed text-text-secondary">
                             <Bold text={recap.summary} />
                         </p>
 
                         {t && (
-                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
                                 {[
                                     ["NOT selesai", t.completed],
                                     ["Masih berjalan", t.open],
                                     ["Lewat jadwal", t.overdue],
                                     [
-                                        "Pesan dan bukti",
+                                        "Pesan · Bukti",
                                         `${t.messages} · ${t.proofs}`,
+                                    ],
+                                    [
+                                        "Laporan Asisten AI",
+                                        t.assistant_reports ??
+                                            assistantReports.length,
+                                    ],
+                                    [
+                                        "Masalah Teknis",
+                                        t.technical_issues ??
+                                            technicalIssues.length,
                                     ],
                                 ].map(([label, value]) => (
                                     <div
                                         key={label}
-                                        className="rounded-lg border border-border-subtle px-3 py-2"
+                                        className="rounded-xl border border-border-subtle bg-surface-muted/35 px-3 py-2.5"
                                     >
-                                        <p className="text-[11px] text-text-muted">
+                                        <p className="truncate text-[11px] text-text-muted">
                                             {label}
                                         </p>
-                                        <p className="text-lg font-semibold text-text-primary tabular-nums">
+                                        <p className="mt-0.5 text-base font-semibold text-text-primary tabular-nums">
                                             {value}
                                         </p>
                                     </div>
@@ -240,10 +309,123 @@ export function WeeklyRecapModal({
                             </div>
                         )}
 
+                        {/* 2 Bagian Baru: Laporan Grup Asisten AI & Masalah Teknis */}
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <Section
+                                icon={
+                                    <GroupRoomAvatar
+                                        type="daily_assistant"
+                                        size={18}
+                                    />
+                                }
+                                title="Laporan Grup Asisten AI"
+                                empty="Belum ada laporan Asisten AI pada minggu ini."
+                                headerAction={
+                                    recap.facts.assistant_room_id ? (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                onOpenTask(
+                                                    recap.facts
+                                                        .assistant_room_id!,
+                                                )
+                                            }
+                                            className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-navy hover:underline"
+                                        >
+                                            Buka grup
+                                            <ArrowUpRight className="h-3 w-3" />
+                                        </button>
+                                    ) : undefined
+                                }
+                                items={assistantReports.map((rep) => (
+                                    <button
+                                        key={rep.id}
+                                        type="button"
+                                        onClick={() =>
+                                            onOpenTask(rep.task_id, rep.id)
+                                        }
+                                        className="block w-full px-3 py-2.5 text-left transition-colors hover:bg-surface-muted/60"
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="rounded bg-indigo-50 px-1.5 py-px text-[10px] font-semibold text-navy">
+                                                {rep.kind_label}
+                                            </span>
+                                            <span className="text-[10.5px] text-text-muted tabular-nums">
+                                                {rep.at_label}
+                                            </span>
+                                        </div>
+                                        <span className="mt-1 block line-clamp-1 text-[12.5px] font-semibold text-text-primary">
+                                            {rep.title}
+                                        </span>
+                                        <span className="mt-0.5 block line-clamp-2 text-[11.5px] text-text-muted">
+                                            {rep.excerpt}
+                                        </span>
+                                    </button>
+                                ))}
+                            />
+
+                            <Section
+                                icon={
+                                    <GroupRoomAvatar
+                                        type="tech_support"
+                                        size={18}
+                                    />
+                                }
+                                title="Laporan Grup Masalah Teknis"
+                                empty="Tidak ada laporan masalah teknis pada minggu ini."
+                                headerAction={
+                                    recap.facts.technical_room_id ? (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                onOpenTask(
+                                                    recap.facts
+                                                        .technical_room_id!,
+                                                )
+                                            }
+                                            className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-navy hover:underline"
+                                        >
+                                            Buka grup
+                                            <ArrowUpRight className="h-3 w-3" />
+                                        </button>
+                                    ) : undefined
+                                }
+                                items={technicalIssues.map((iss) => (
+                                    <button
+                                        key={iss.id}
+                                        type="button"
+                                        onClick={() =>
+                                            onOpenTask(iss.task_id, iss.id)
+                                        }
+                                        className="block w-full px-3 py-2.5 text-left transition-colors hover:bg-surface-muted/60"
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="truncate text-[12px] font-semibold text-text-primary">
+                                                {iss.sender}{" "}
+                                                <span className="font-normal text-text-muted">
+                                                    · {iss.role}
+                                                </span>
+                                            </span>
+                                            <span className="shrink-0 text-[10.5px] text-text-muted tabular-nums">
+                                                {iss.at_label}
+                                            </span>
+                                        </div>
+                                        <span className="mt-1 block line-clamp-2 text-[12px] text-text-secondary">
+                                            {iss.text}
+                                        </span>
+                                        {iss.has_attachment && (
+                                            <span className="mt-1 inline-flex items-center gap-1 text-[10.5px] text-text-muted">
+                                                <Paperclip className="h-2.5 w-2.5" />
+                                                Lampiran tersedia
+                                            </span>
+                                        )}
+                                    </button>
+                                ))}
+                            />
+                        </div>
+
                         <Section
-                            icon={
-                                <Flag className="h-3.5 w-3.5 text-violet-600" />
-                            }
+                            icon={<Flag className="h-3.5 w-3.5 text-navy" />}
                             title="Keputusan penting"
                             empty="Tidak ada pesan yang ditandai keputusan."
                             items={recap.facts.decisions.map((d, i) => (
@@ -251,7 +433,7 @@ export function WeeklyRecapModal({
                                     key={i}
                                     type="button"
                                     onClick={() => onOpenTask(d.task_id)}
-                                    className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-surface-muted"
+                                    className="block w-full px-3 py-2 text-left hover:bg-surface-muted/60"
                                 >
                                     <span className="block text-[13px] text-text-primary">
                                         {d.text}
@@ -274,7 +456,7 @@ export function WeeklyRecapModal({
                                     key={c.id}
                                     type="button"
                                     onClick={() => onOpenTask(c.id)}
-                                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-muted"
+                                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-surface-muted/60"
                                 >
                                     <span className="truncate text-[13px] text-text-primary">
                                         {c.title}
@@ -297,7 +479,7 @@ export function WeeklyRecapModal({
                                     key={o.id}
                                     type="button"
                                     onClick={() => onOpenTask(o.id)}
-                                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-muted"
+                                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-surface-muted/60"
                                 >
                                     <span className="min-w-0">
                                         <span className="block truncate text-[13px] text-text-primary">
@@ -315,15 +497,13 @@ export function WeeklyRecapModal({
                         />
 
                         <Section
-                            icon={
-                                <Users className="h-3.5 w-3.5 text-sky-600" />
-                            }
-                            title="Per orang"
+                            icon={<Users className="h-3.5 w-3.5 text-navy" />}
+                            title="Aktivitas per orang"
                             empty="Belum ada aktivitas per orang."
                             items={recap.facts.people.map((p) => (
                                 <div
                                     key={p.name}
-                                    className="flex items-center justify-between gap-2 px-2 py-1.5 text-[13px]"
+                                    className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]"
                                 >
                                     <span className="min-w-0 truncate text-text-primary">
                                         {p.name}{" "}
@@ -351,29 +531,36 @@ function Section({
     title,
     empty,
     items,
+    headerAction,
 }: {
     icon: React.ReactNode;
     title: string;
     empty: string;
     items: React.ReactNode[];
+    headerAction?: React.ReactNode;
 }) {
     return (
         <div>
-            <h3 className="mb-1 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-text-muted uppercase">
-                {icon}
-                {title}
-                {items.length > 0 && (
-                    <span className="font-normal tabular-nums">
-                        ({items.length})
-                    </span>
-                )}
-            </h3>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+                <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-text-muted uppercase">
+                    {icon}
+                    {title}
+                    {items.length > 0 && (
+                        <span className="font-normal tabular-nums">
+                            ({items.length})
+                        </span>
+                    )}
+                </h3>
+                {headerAction}
+            </div>
             {items.length > 0 ? (
-                <div className="divide-y divide-border-subtle/60 rounded-xl border border-border-subtle">
+                <div className="max-h-60 divide-y divide-border-subtle/60 overflow-y-auto rounded-xl border border-border-subtle bg-surface">
                     {items}
                 </div>
             ) : (
-                <p className="px-2 text-[13px] text-text-muted">{empty}</p>
+                <p className="rounded-xl border border-dashed border-border-subtle px-3 py-4 text-center text-xs text-text-muted">
+                    {empty}
+                </p>
             )}
         </div>
     );

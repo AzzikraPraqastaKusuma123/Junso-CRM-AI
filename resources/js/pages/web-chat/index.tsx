@@ -1,18 +1,21 @@
-import { Head, router, usePage } from "@inertiajs/react";
+import { Head, Link, router, usePage } from "@inertiajs/react";
 import {
-    Bot,
+    ArrowLeft,
     CheckCircle2,
     ExternalLink,
     Globe,
     Headphones,
+    Info,
     Mail,
     MessageSquare,
     Phone,
     Search,
     Send,
+    Sparkles,
     UserCheck,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { SidePanel } from "@/components/side-panel";
 import { PageHeader } from "@/components/ui";
 import { formatDateTime, formatRupiah } from "@/lib/format";
 import type { SharedProps } from "@/types";
@@ -93,7 +96,7 @@ function modeBadge(s: WebChatSessionRow): { label: string; cls: string } {
     if (s.mode === "admin") {
         return {
             label: "Mode Admin",
-            cls: "border-sky-200 bg-sky-50 text-sky-700",
+            cls: "border-indigo-200 bg-indigo-50 text-navy",
         };
     }
     if (s.mode === "closed") {
@@ -103,8 +106,8 @@ function modeBadge(s: WebChatSessionRow): { label: string; cls: string } {
         };
     }
     return {
-        label: "Bot AI",
-        cls: "border-emerald-200 bg-emerald-50 text-emerald-700",
+        label: "Asisten JUNSO",
+        cls: "border-border-subtle bg-surface-muted text-text-secondary",
     };
 }
 
@@ -136,6 +139,10 @@ export default function WebChatIndex() {
     const [draft, setDraft] = useState("");
     const [sending, setSending] = useState(false);
     const [busyAction, setBusyAction] = useState<string | null>(null);
+    const [mobileShowChat, setMobileShowChat] = useState(
+        Boolean(props.activeSession),
+    );
+    const [infoDrawerOpen, setInfoDrawerOpen] = useState(false);
     const bottomRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
@@ -204,6 +211,7 @@ export default function WebChatIndex() {
     }, [sessions, search]);
 
     const selectSession = (sessionId: number, nextFilter = filter) => {
+        setMobileShowChat(true);
         router.get(
             "/web-chat",
             { filter: nextFilter, session: sessionId },
@@ -256,7 +264,7 @@ export default function WebChatIndex() {
             <div className="space-y-3.5">
                 <PageHeader
                     title="Chat Website junso.id"
-                    description="Pantau percakapan Bot AI dan balas pengunjung yang perlu bantuan."
+                    description="Pantau percakapan Asisten JUNSO dan balas pengunjung yang perlu bantuan admin."
                 />
 
                 {/* Filter bar */}
@@ -273,7 +281,7 @@ export default function WebChatIndex() {
                             },
                             {
                                 key: "bot",
-                                label: `Bot AI (${counts.bot_mode})`,
+                                label: `Asisten JUNSO (${counts.bot_mode})`,
                             },
                             {
                                 key: "closed",
@@ -284,7 +292,7 @@ export default function WebChatIndex() {
                                 key={tab.key}
                                 type="button"
                                 onClick={() => changeFilter(tab.key)}
-                                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                                className={`h-8.5 rounded-xl border px-3 text-xs font-medium transition-colors ${
                                     filter === tab.key
                                         ? "border-navy bg-navy text-white"
                                         : "border-border-subtle bg-surface text-text-muted hover:text-text-primary"
@@ -301,19 +309,23 @@ export default function WebChatIndex() {
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             placeholder="Cari nama, nomor WA, pesan..."
-                            className="h-8.5 w-full rounded-lg border border-border-subtle bg-surface pr-3 pl-8 text-xs outline-none focus:border-navy"
+                            className="h-9 w-full rounded-xl border border-border-subtle bg-surface pr-3 pl-8 text-xs outline-none focus:border-navy"
                         />
                     </div>
                 </div>
 
-                {/* Layout 3 Kolom */}
-                <div className="grid min-h-[580px] grid-cols-1 overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xs lg:grid-cols-12">
+                {/* Layout 3 Kolom — di HP/Tablet berganti antara daftar & ruang chat */}
+                <div className="grid h-[calc(100dvh-14rem)] min-h-[480px] grid-cols-1 overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs lg:grid-cols-12">
                     {/* Kolom Kiri: Daftar Sesi */}
-                    <div className="flex flex-col border-b border-border-subtle lg:col-span-4 lg:border-r lg:border-b-0 xl:col-span-3">
-                        <div className="border-b border-border-subtle bg-surface-muted/50 px-3.5 py-2.5 text-[11px] font-semibold text-text-muted">
+                    <div
+                        className={`min-h-0 flex-col border-b border-border-subtle lg:col-span-4 lg:flex lg:border-r lg:border-b-0 xl:col-span-3 ${
+                            mobileShowChat && activeSession ? "hidden" : "flex"
+                        }`}
+                    >
+                        <div className="shrink-0 border-b border-border-subtle bg-surface-muted/50 px-3.5 py-2.5 text-[11px] font-semibold text-text-muted">
                             Daftar Percakapan ({visibleSessions.length})
                         </div>
-                        <div className="max-h-[300px] flex-1 divide-y divide-border-subtle overflow-y-auto lg:max-h-[620px]">
+                        <div className="min-h-0 flex-1 divide-y divide-border-subtle overflow-y-auto">
                             {visibleSessions.length === 0 ? (
                                 <div className="px-4 py-12 text-center text-xs text-text-muted">
                                     Belum ada chat dari website junso.id pada
@@ -372,35 +384,61 @@ export default function WebChatIndex() {
                     </div>
 
                     {/* Kolom Tengah: Ruang Percakapan */}
-                    <div className="flex flex-col lg:col-span-8 xl:col-span-6 xl:border-r xl:border-border-subtle">
+                    <div
+                        className={`min-h-0 flex-col lg:col-span-8 lg:flex xl:col-span-6 xl:border-r xl:border-border-subtle ${
+                            mobileShowChat && activeSession ? "flex" : "hidden"
+                        }`}
+                    >
                         {activeSession ? (
                             <>
                                 {/* Header Sesi */}
-                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-surface-muted/40 px-4 py-3">
-                                    <div className="min-w-0">
-                                        <div className="flex items-center gap-2">
-                                            <h2 className="truncate text-sm font-semibold text-text-primary">
-                                                {activeSession.visitor_name}
-                                            </h2>
-                                            <span
-                                                className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
-                                                    modeBadge(activeSession).cls
-                                                }`}
-                                            >
-                                                {modeBadge(activeSession).label}
-                                            </span>
+                                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-surface-muted/40 px-3.5 py-3 sm:px-4">
+                                    <div className="flex min-w-0 items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setMobileShowChat(false)
+                                            }
+                                            aria-label="Kembali ke daftar percakapan"
+                                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface text-text-primary hover:bg-surface-muted lg:hidden"
+                                        >
+                                            <ArrowLeft className="h-4 w-4" />
+                                        </button>
+                                        <div className="min-w-0">
+                                            <div className="flex items-center gap-2">
+                                                <h2 className="truncate text-sm font-semibold text-text-primary">
+                                                    {activeSession.visitor_name}
+                                                </h2>
+                                                <span
+                                                    className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                                        modeBadge(activeSession).cls
+                                                    }`}
+                                                >
+                                                    {modeBadge(activeSession).label}
+                                                </span>
+                                            </div>
+                                            <p className="mt-0.5 truncate text-[11px] text-text-muted">
+                                                {activeSession.visitor_phone ||
+                                                    activeSession.visitor_email ||
+                                                    "Pengunjung Website junso.id"}
+                                                {activeSession.assigned_user_name
+                                                    ? ` · Ditangani ${activeSession.assigned_user_name}`
+                                                    : ""}
+                                            </p>
                                         </div>
-                                        <p className="mt-0.5 text-[11px] text-text-muted">
-                                            {activeSession.visitor_phone ||
-                                                activeSession.visitor_email ||
-                                                "Pengunjung Website junso.id"}
-                                            {activeSession.assigned_user_name
-                                                ? ` · Ditangani ${activeSession.assigned_user_name}`
-                                                : ""}
-                                        </p>
                                     </div>
 
                                     <div className="flex flex-wrap items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setInfoDrawerOpen(true)
+                                            }
+                                            className="inline-flex h-8 items-center gap-1 rounded-xl border border-border-subtle bg-surface px-2.5 text-[11px] font-medium text-text-primary hover:bg-surface-muted xl:hidden"
+                                        >
+                                            <Info className="h-3.5 w-3.5 text-navy" />
+                                            Info
+                                        </button>
                                         {activeSession.mode === "bot" && (
                                             <button
                                                 type="button"
@@ -408,7 +446,7 @@ export default function WebChatIndex() {
                                                 onClick={() =>
                                                     runAction("takeover")
                                                 }
-                                                className="inline-flex h-7.5 items-center gap-1 rounded-lg border border-navy bg-navy px-2.5 text-[11px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
+                                                className="inline-flex h-8 items-center gap-1 rounded-xl border border-navy bg-navy px-2.5 text-[11px] font-medium text-white hover:bg-navy-hover disabled:opacity-60"
                                             >
                                                 <Headphones className="h-3.5 w-3.5" />
                                                 Ambil Alih
@@ -421,10 +459,10 @@ export default function WebChatIndex() {
                                                 onClick={() =>
                                                     runAction("resume-bot")
                                                 }
-                                                className="inline-flex h-7.5 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-[11px] font-medium text-text-primary hover:bg-surface-muted disabled:opacity-60"
+                                                className="inline-flex h-8 items-center gap-1 rounded-xl border border-border-subtle bg-surface px-2.5 text-[11px] font-medium text-text-primary hover:bg-surface-muted disabled:opacity-60"
                                             >
-                                                <Bot className="h-3.5 w-3.5" />
-                                                Aktifkan Bot
+                                                <Sparkles className="h-3.5 w-3.5 text-navy" />
+                                                Aktifkan Asisten
                                             </button>
                                         )}
                                         {activeSession.mode !== "closed" && (
@@ -434,7 +472,7 @@ export default function WebChatIndex() {
                                                 onClick={() =>
                                                     runAction("close")
                                                 }
-                                                className="inline-flex h-7.5 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
+                                                className="inline-flex h-8 items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
                                             >
                                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                                 Selesai
@@ -444,7 +482,7 @@ export default function WebChatIndex() {
                                 </div>
 
                                 {/* Stream Pesan */}
-                                <div className="max-h-[440px] flex-1 space-y-3 overflow-y-auto bg-surface-muted/25 p-4 lg:max-h-[490px]">
+                                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-surface-muted/25 p-4">
                                     {messages.map((msg) => {
                                         if (msg.sender_type === "system") {
                                             return (
@@ -548,7 +586,7 @@ export default function WebChatIndex() {
                                                     handleSendReply(e);
                                                 }
                                             }}
-                                            placeholder="Ketik balasan untuk pengunjung junso.id (Bot otomatis jeda saat Anda membalas)..."
+                                            placeholder="Ketik balasan untuk pengunjung junso.id (Asisten otomatis jeda saat Anda membalas)..."
                                             className="flex-1 resize-none rounded-xl border border-border-subtle px-3 py-2 text-xs outline-none focus:border-navy"
                                         />
                                         <button
@@ -666,9 +704,17 @@ export default function WebChatIndex() {
 
                                 {activeSession.customer && (
                                     <div className="space-y-2 rounded-xl border border-border-subtle bg-surface p-3">
-                                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-navy">
-                                            <UserCheck className="h-3.5 w-3.5" />
-                                            Terdaftar di CRM Pelanggan
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="flex items-center gap-1.5 text-[11px] font-semibold text-navy">
+                                                <UserCheck className="h-3.5 w-3.5" />
+                                                Terdaftar di CRM Pelanggan
+                                            </span>
+                                            <Link
+                                                href={`/customers/${activeSession.customer.id}`}
+                                                className="text-[11px] font-semibold text-navy hover:underline"
+                                            >
+                                                Buka →
+                                            </Link>
                                         </div>
                                         <p className="text-[11px] text-text-muted">
                                             Total pesanan:{" "}
@@ -713,6 +759,112 @@ export default function WebChatIndex() {
                     </div>
                 </div>
             </div>
+
+            {/* Panel Info Pengunjung untuk layar Laptop / Tablet / HP (< xl) */}
+            {infoDrawerOpen && activeSession && (
+                <SidePanel
+                    title="Info Pengunjung"
+                    description={activeSession.visitor_name}
+                    onClose={() => setInfoDrawerOpen(false)}
+                    width="24rem"
+                >
+                    <div className="space-y-3 text-xs">
+                        <div className="space-y-2.5 rounded-xl border border-border-subtle bg-surface-muted/40 p-3.5">
+                            <div>
+                                <p className="text-[10.5px] text-text-muted">Nama</p>
+                                <p className="font-semibold text-text-primary">
+                                    {activeSession.visitor_name}
+                                </p>
+                            </div>
+                            {activeSession.visitor_phone && (
+                                <div>
+                                    <p className="text-[10.5px] text-text-muted">WhatsApp</p>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="inline-flex items-center gap-1 font-mono text-text-primary">
+                                            <Phone className="h-3 w-3 text-text-muted" />
+                                            {activeSession.visitor_phone}
+                                        </span>
+                                        {waLink(activeSession.visitor_phone) && (
+                                            <a
+                                                href={waLink(activeSession.visitor_phone)!}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="inline-flex items-center gap-0.5 text-[11px] font-medium text-emerald-700 hover:underline"
+                                            >
+                                                WA
+                                                <ExternalLink className="h-3 w-3" />
+                                            </a>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+                            {activeSession.visitor_email && (
+                                <div>
+                                    <p className="text-[10.5px] text-text-muted">Email</p>
+                                    <p className="inline-flex items-center gap-1 text-text-primary">
+                                        <Mail className="h-3 w-3 text-text-muted" />
+                                        {activeSession.visitor_email}
+                                    </p>
+                                </div>
+                            )}
+                            {activeSession.page_url && (
+                                <div>
+                                    <p className="text-[10.5px] text-text-muted">Halaman Dibuka</p>
+                                    <p className="inline-flex items-center gap-1 break-all text-[11px] text-text-muted">
+                                        <Globe className="h-3 w-3 shrink-0" />
+                                        {activeSession.page_url}
+                                    </p>
+                                </div>
+                            )}
+                            {activeSession.handoff_reason && (
+                                <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-900">
+                                    <p className="font-semibold">Alasan Pengalihan:</p>
+                                    <p className="mt-0.5">{activeSession.handoff_reason}</p>
+                                </div>
+                            )}
+                        </div>
+
+                        {activeSession.customer && (
+                            <div className="space-y-2 rounded-xl border border-border-subtle bg-surface p-3.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="flex items-center gap-1.5 text-[11px] font-semibold text-navy">
+                                        <UserCheck className="h-3.5 w-3.5" />
+                                        Terdaftar di CRM Pelanggan
+                                    </span>
+                                    <Link
+                                        href={`/customers/${activeSession.customer.id}`}
+                                        className="text-[11px] font-semibold text-navy hover:underline"
+                                    >
+                                        Buka →
+                                    </Link>
+                                </div>
+                                <p className="text-[11px] text-text-muted">
+                                    Total pesanan:{" "}
+                                    <strong className="text-text-primary tabular-nums">
+                                        {activeSession.customer.orders_count}
+                                    </strong>
+                                </p>
+                                {activeSession.customer.rfm_segment && (
+                                    <p className="text-[11px] text-text-muted">
+                                        Segmen:{" "}
+                                        <strong className="text-text-primary uppercase">
+                                            {activeSession.customer.rfm_segment}
+                                        </strong>
+                                    </p>
+                                )}
+                                {activeSession.customer.membership_status && (
+                                    <p className="text-[11px] text-text-muted">
+                                        Skin Club:{" "}
+                                        <strong className="text-text-primary">
+                                            {activeSession.customer.membership_status}
+                                        </strong>
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </SidePanel>
+            )}
         </>
     );
 }

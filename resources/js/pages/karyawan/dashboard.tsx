@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { DailyBriefingCard } from "@/components/daily-briefing-card";
+import { DataReminders } from "@/components/data-reminders";
 import { SalesSnapshotBody } from "@/components/sales-snapshot";
 import type { SalesSnapshot } from "@/components/sales-snapshot";
 import { LiveMonitorCard } from "@/components/live-monitor";
@@ -21,7 +22,6 @@ import {
     PageHeader,
     RoleOnboardingChecklist,
     SectionCard,
-    WorkflowStepsBar,
 } from "@/components/ui";
 import {
     isStaffNavigablePath,
@@ -141,35 +141,35 @@ export default function KaryawanDashboard() {
                         <>
                             <Link
                                 href="/orders?open=manual"
-                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
+                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-navy px-3.5 text-[13px] font-medium text-white shadow-xs transition-colors hover:bg-navy-hover"
                             >
                                 <Plus className="h-4 w-4" />
                                 Catat Pesanan
                             </Link>
                             <Link
                                 href="/orders?channel=offline_event"
-                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
+                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs transition-colors hover:bg-surface-muted"
                             >
                                 <CalendarDays className="h-4 w-4" />
                                 Acara Offline
                             </Link>
                             <Link
                                 href="/orders?open=import"
-                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
+                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs transition-colors hover:bg-surface-muted"
                             >
                                 <Upload className="h-4 w-4" />
                                 Impor Excel
                             </Link>
                             <Link
                                 href="/inventory?open=import"
-                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
+                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs transition-colors hover:bg-surface-muted"
                             >
                                 <Package className="h-4 w-4" />
                                 Stok Gudang
                             </Link>
                             <Link
                                 href="/tasks"
-                                className="inline-flex justify-center items-center gap-1.5 rounded-lg border border-border-subtle bg-surface shadow-xs px-3 h-9 text-[13px] font-medium text-text-primary hover:bg-surface-muted"
+                                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 text-[13px] font-medium text-text-primary shadow-xs transition-colors hover:bg-surface-muted"
                             >
                                 <ClipboardCheck className="h-4 w-4" />
                                 Tugas
@@ -178,36 +178,8 @@ export default function KaryawanDashboard() {
                     }
                 />
 
-                <WorkflowStepsBar
-                    steps={[
-                        {
-                            step: 1,
-                            title: "Tugas Owner",
-                            count: opsKpis.tasks_active,
-                            countLabel: "aktif",
-                            href: "/tasks",
-                            tone: "teal",
-                        },
-                        {
-                            step: 2,
-                            title: "Paket Siap Kirim",
-                            count: opsKpis.ready_to_ship,
-                            countLabel: "paket",
-                            href: "/orders?status=ready_to_ship",
-                            tone: "indigo",
-                        },
-                        {
-                            step: 3,
-                            title: "Stok Menipis",
-                            count: opsKpis.low_stock_count,
-                            countLabel: "produk",
-                            href: "/inventory?filter=low_stock",
-                            tone: "amber",
-                        },
-                    ]}
-                />
-
                 <DailyBriefingCard role="karyawan" />
+                <DataReminders />
 
                 {/* Ringkasan Jumlah Order dan Kemas Per Toko */}
                 {channelOpsSummary.length > 0 && (

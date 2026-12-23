@@ -17,6 +17,7 @@ import {
 import { useState } from "react";
 import { DualTrendAreaChart } from "@/components/charts";
 import { DailyBriefingCard } from "@/components/daily-briefing-card";
+import { DataReminders } from "@/components/data-reminders";
 import type { SalesSnapshot } from "@/components/sales-snapshot";
 import { LiveMonitorCard } from "@/components/live-monitor";
 import type { LiveMonitorData } from "@/components/live-monitor";
@@ -345,7 +346,7 @@ export default function OwnerDashboard() {
                             </a>
                             <Link
                                 href={`/reports/executive-print?period=${period}`}
-                                className={`${btnSecondary} col-span-2 justify-center sm:col-span-1`}
+                                className={`${btnSecondary} justify-center`}
                             >
                                 <Printer className="h-4 w-4" />
                                 Cetak PDF
@@ -396,6 +397,7 @@ export default function OwnerDashboard() {
 
                 {/* Laporan dan Strategi AI Harian */}
                 <DailyBriefingCard role="owner" />
+                <DataReminders />
 
                 {/* Perlu tindakan */}
                 <section

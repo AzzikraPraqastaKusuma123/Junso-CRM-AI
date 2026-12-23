@@ -1,11 +1,11 @@
 import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import {
-    Bot,
     ExternalLink,
     MessagesSquare,
     Power,
     Send,
     ShieldCheck,
+    Sparkles,
     UserCog,
     Users,
 } from "lucide-react";
@@ -507,7 +507,7 @@ function Conversation({
         });
     };
 
-    const modeBtn = (mode: WaSession["mode"], label: string, Icon: typeof Bot) => (
+    const modeBtn = (mode: WaSession["mode"], label: string, Icon: typeof Sparkles) => (
         <button
             type="button"
             onClick={() => onSetMode(session.id, mode)}
@@ -558,7 +558,7 @@ function Conversation({
             )}
 
             <div className="mb-3 flex flex-wrap gap-1.5">
-                {modeBtn("bot", "Bot", Bot)}
+                {modeBtn("bot", "Asisten", Sparkles)}
                 {modeBtn("admin", "Admin", UserCog)}
                 {modeBtn("off", "Mati", Power)}
             </div>

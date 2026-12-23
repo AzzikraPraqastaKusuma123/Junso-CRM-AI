@@ -379,14 +379,14 @@ export function ActivityFeedList({
 
 /** Ikon lonceng per jenis kabar, agar posting, LIVE, dan affiliate mudah dibedakan. */
 const MODULE_ICONS: Record<string, { icon: LucideIcon; tone: string }> = {
-    LIVE: { icon: Radio, tone: "bg-red-50 text-red-600" },
-    "Posting Konten": { icon: Send, tone: "bg-sky-50 text-sky-700" },
-    Affiliate: { icon: Handshake, tone: "bg-emerald-50 text-emerald-700" },
+    LIVE: { icon: Radio, tone: "bg-rose-50 text-rose-700" },
+    "Posting Konten": { icon: Send, tone: "bg-indigo-50 text-navy" },
+    Affiliate: { icon: Handshake, tone: "bg-indigo-50 text-navy" },
     "QC Pesanan": { icon: ClipboardCheck, tone: "bg-amber-50 text-amber-700" },
-    "Grup WA": { icon: MessagesSquare, tone: "bg-green-50 text-green-700" },
-    Stok: { icon: Boxes, tone: "bg-violet-50 text-violet-700" },
-    Pesanan: { icon: ShoppingBag, tone: "bg-orange-50 text-orange-700" },
-    "Koneksi API": { icon: Wifi, tone: "bg-slate-100 text-slate-700" },
+    "Grup WA": { icon: MessagesSquare, tone: "bg-surface-muted text-navy" },
+    Stok: { icon: Boxes, tone: "bg-amber-50 text-amber-700" },
+    Pesanan: { icon: ShoppingBag, tone: "bg-indigo-50 text-navy" },
+    "Koneksi API": { icon: Wifi, tone: "bg-surface-muted text-text-secondary" },
 };
 
 function ModuleIcon({ module, unread, size }: { module: string; unread: boolean; size: "sm" | "md" }) {
@@ -414,9 +414,11 @@ function ModuleIcon({ module, unread, size }: { module: string; unread: boolean;
 export function ActivityToast({
     item,
     onClose,
+    stacked = false,
 }: {
     item: ActivityFeedData["items"][number] | null;
     onClose: () => void;
+    stacked?: boolean;
 }) {
     if (!item) return null;
     const isBriefing =
@@ -425,9 +427,13 @@ export function ActivityToast({
     return (
         <div
             role="status"
-            className={`animate-fade-up fixed top-16 right-3 z-[65] w-[min(380px,calc(100vw-1.5rem))] rounded-2xl border p-3.5 shadow-xl ${
+            className={`animate-fade-up w-full rounded-2xl border p-3.5 shadow-xl ${
+                stacked
+                    ? ""
+                    : "fixed top-16 right-3 z-[65] w-[min(380px,calc(100vw-1.5rem))]"
+            } ${
                 isBriefing
-                    ? "border-navy/25 bg-gradient-to-r from-[#09103a] to-[#172669] text-white"
+                    ? "border-navy/25 bg-navy text-white"
                     : "border-border-subtle bg-surface text-text-primary"
             }`}
         >

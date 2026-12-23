@@ -14,7 +14,6 @@ import {
     PageHeader,
     RoleOnboardingChecklist,
     SectionCard,
-    WorkflowStepsBar,
 } from "@/components/ui";
 import { formatDateTime, statusBadgeClass } from "@/lib/format";
 import type { AdminAlertsSummary, SharedProps } from "@/types";
@@ -180,42 +179,6 @@ export default function AdminDashboard() {
                     }
                 />
 
-                <WorkflowStepsBar
-                    steps={[
-                        {
-                            step: 1,
-                            title: "Akun Tim",
-                            count: securityStats.active_users,
-                            countLabel: "aktif",
-                            href: "/users",
-                            tone: "slate",
-                        },
-                        {
-                            step: 2,
-                            title: "Toko Online",
-                            count: activeChannels,
-                            countLabel: "aktif",
-                            href: "/channels",
-                            tone: "indigo",
-                        },
-                        {
-                            step: 3,
-                            title: "Alert Sistem",
-                            count:
-                                (systemAlerts?.open_count ?? 0) > 0
-                                    ? (systemAlerts?.open_count ?? 0)
-                                    : securityStats.login_blocked_24h +
-                                      systemConfig.sync_failed_24h,
-                            countLabel:
-                                (systemAlerts?.open_count ?? 0) > 0
-                                    ? "gangguan aktif"
-                                    : "perlu cek",
-                            href: "/admin/alerts",
-                            tone: "amber",
-                        },
-                    ]}
-                />
-
                 <DailyBriefingCard role="administrator" />
 
                 {systemAlerts && (
@@ -363,7 +326,13 @@ export default function AdminDashboard() {
                         <p className="tabular-nums mt-1.5 text-xl font-semibold text-text-primary sm:text-2xl">
                             {securityStats.login_success_24h} Sukses
                         </p>
-                        <p className="mt-1 text-[11px] text-rose-700">
+                        <p
+                            className={`mt-1 text-[11px] tabular-nums ${
+                                securityStats.login_blocked_24h > 0
+                                    ? "font-medium text-rose-700"
+                                    : "text-text-muted"
+                            }`}
+                        >
                             {securityStats.login_blocked_24h} gagal atau ditolak
                         </p>
                     </Link>
@@ -378,9 +347,9 @@ export default function AdminDashboard() {
                             </span>
                             <KeyRound className="h-4 w-4 shrink-0 text-emerald-600" />
                         </div>
-                        <p className="mt-1.5 text-base font-semibold text-text-primary sm:text-lg">
+                        <p className="mt-1.5 text-xl font-semibold text-text-primary sm:text-2xl">
                             {systemConfig.junso_web_configured
-                                ? "Sudah Terpasang"
+                                ? "Terpasang"
                                 : "Belum Lengkap"}
                         </p>
                         <p className="truncate text-[11px] text-text-muted">
@@ -401,7 +370,13 @@ export default function AdminDashboard() {
                         <p className="tabular-nums mt-1.5 text-xl font-semibold text-emerald-700 sm:text-2xl">
                             {systemConfig.sync_success_24h} Berhasil
                         </p>
-                        <p className="mt-1 text-[11px] text-rose-700">
+                        <p
+                            className={`mt-1 text-[11px] tabular-nums ${
+                                systemConfig.sync_failed_24h > 0
+                                    ? "font-medium text-rose-700"
+                                    : "text-text-muted"
+                            }`}
+                        >
                             {systemConfig.sync_failed_24h} gagal dikirim
                         </p>
                     </Link>
@@ -533,7 +508,7 @@ export default function AdminDashboard() {
                                                 `/channels/${ch.id}/test`,
                                             )
                                         }
-                                        className="flex-1 rounded-lg bg-slate-800 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-900"
+                                        className="flex-1 rounded-xl bg-navy px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-navy-hover"
                                     >
                                         Cek Koneksi
                                     </button>

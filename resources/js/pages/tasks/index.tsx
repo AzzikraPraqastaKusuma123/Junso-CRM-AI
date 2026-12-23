@@ -74,6 +74,7 @@ import {
     MAX_FILES,
     VIDEO_MAX_MB,
 } from "@/components/not/file-rules";
+import { GroupRoomAvatar } from "@/components/not/group-room-avatar";
 import { RecipientPicker } from "@/components/not/recipient-picker";
 import {
     formatRange,
@@ -1562,7 +1563,9 @@ export default function TasksIndex() {
                             currentUserId={auth?.user?.id ?? null}
                             categories={categories}
                             priorities={priorities}
-                            onOpenTask={(id) => openTaskChat(id)}
+                            onOpenTask={(id, msgId) =>
+                                openTaskChat(id, msgId ?? null)
+                            }
                         />
                     </div>
                 ) : (
@@ -1570,7 +1573,7 @@ export default function TasksIndex() {
                     <div className={`grid ${boardHeightClass} grid-cols-1 overflow-hidden lg:grid-cols-12 ${boardFrameClass}`}>
                         {/* PANEL KIRI: Daftar Obrolan Tugas */}
                         <aside
-                            className={`min-h-0 min-w-0 flex-col border-border-subtle bg-surface lg:col-span-4 lg:flex lg:border-r ${
+                            className={`min-h-0 min-w-0 flex-col border-border-subtle bg-surface lg:col-span-4 lg:flex lg:border-r 2xl:col-span-3 ${
                                 mobileChatOpen ? "hidden" : "flex"
                             }`}
                         >
@@ -2099,9 +2102,17 @@ export default function TasksIndex() {
                                                                                 : "hover:bg-surface-muted/60"
                                                                         } ${selectTasksMode ? "opacity-60" : ""}`}
                                                                     >
-                                                                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-navy text-white shadow-2xs">
-                                                                            <Users className="h-4 w-4" />
-                                                                        </span>
+                                                                        <GroupRoomAvatar
+                                                                            type={
+                                                                                globalRoom.room_avatar_type ??
+                                                                                "all_team"
+                                                                            }
+                                                                            size={40}
+                                                                            title={
+                                                                                globalRoom.title
+                                                                            }
+                                                                            className="shadow-2xs ring-1 ring-navy/15"
+                                                                        />
                                                                         <div className="min-w-0 flex-1">
                                                                             <div className="flex items-center justify-between gap-2">
                                                                                 <p className="truncate text-[13px] font-semibold text-text-primary">
@@ -2225,19 +2236,17 @@ export default function TasksIndex() {
                                                                         )}
                                                                     </span>
                                                                 )}
-                                                                {g.is_assistant_room ? (
-                                                                    <AssistantAvatar
-                                                                        size={36}
-                                                                        shape="circle"
-                                                                        className="shadow-2xs ring-1 ring-navy/15"
-                                                                    />
-                                                                ) : (
-                                                                    <RolePersonAvatar
-                                                                        variant="team"
-                                                                        size="md"
-                                                                        title={`Grup ${g.title}`}
-                                                                    />
-                                                                )}
+                                                                <GroupRoomAvatar
+                                                                    type={
+                                                                        g.room_avatar_type ??
+                                                                        (g.is_assistant_room
+                                                                            ? "daily_assistant"
+                                                                            : "custom_group")
+                                                                    }
+                                                                    size={40}
+                                                                    title={`Grup ${g.title}`}
+                                                                    className="shadow-2xs ring-1 ring-navy/15"
+                                                                />
                                                                 <div className="min-w-0 flex-1">
                                                                     <div className="flex items-center justify-between gap-2">
                                                                         <p className="truncate text-[13px] font-semibold text-text-primary">
@@ -2610,7 +2619,7 @@ export default function TasksIndex() {
                                     handlePickedFiles(dropped);
                                 }
                             }}
-                            className={`relative flex min-h-0 flex-col bg-[#F3F5F9] lg:col-span-8 lg:flex ${
+                            className={`relative flex min-h-0 flex-col bg-[#F3F5F9] lg:col-span-8 lg:flex 2xl:col-span-9 ${
                                 mobileChatOpen ? "flex" : "hidden"
                             }`}
                         >
@@ -2665,10 +2674,20 @@ export default function TasksIndex() {
                                                 <ArrowLeft className="h-5 w-5" />
                                             </button>
 
-                                            {activeTask.is_assistant_room ? (
-                                                <AssistantAvatar
-                                                    size={36}
-                                                    shape="circle"
+                                            {activeTask.is_system_room ||
+                                            activeTask.room_kind === "group" ||
+                                            activeTask.is_group ? (
+                                                <GroupRoomAvatar
+                                                    type={
+                                                        activeTask.room_avatar_type ??
+                                                        (activeTask.is_system_room
+                                                            ? "all_team"
+                                                            : activeTask.is_assistant_room
+                                                              ? "daily_assistant"
+                                                              : "custom_group")
+                                                    }
+                                                    size={38}
+                                                    title={activeTask.title}
                                                     className="shadow-2xs ring-1 ring-white/25 lg:ring-navy/15"
                                                 />
                                             ) : (
@@ -2680,42 +2699,29 @@ export default function TasksIndex() {
                                                               "Owner"
                                                                 ? "owner"
                                                                 : "karyawan"
-                                                            : activeTask.room_kind ===
-                                                                    "group" ||
-                                                                activeTask.is_group ||
-                                                                activeTask.is_system_room
-                                                              ? "team"
-                                                              : isOwner
-                                                                ? activeTask.assigned_to ===
-                                                                      null &&
-                                                                  !activeTask.is_private
-                                                                    ? "team"
-                                                                    : "karyawan"
-                                                                : "owner"
+                                                            : isOwner
+                                                              ? activeTask.assigned_to ===
+                                                                    null &&
+                                                                !activeTask.is_private
+                                                                  ? "team"
+                                                                  : "karyawan"
+                                                              : "owner"
                                                     }
                                                     avatarUrl={
                                                         activeTask.room_kind ===
                                                         "direct"
                                                             ? activeTask.peer_avatar_url
-                                                            : activeTask.room_kind ===
-                                                                    "group" ||
-                                                                activeTask.is_group
-                                                              ? null
-                                                              : isOwner
-                                                                ? activeTask.assignee_avatar_url
-                                                                : activeTask.creator_avatar_url
+                                                            : isOwner
+                                                              ? activeTask.assignee_avatar_url
+                                                              : activeTask.creator_avatar_url
                                                     }
                                                     preset={
                                                         activeTask.room_kind ===
                                                         "direct"
                                                             ? activeTask.peer_avatar_preset
-                                                            : activeTask.room_kind ===
-                                                                    "group" ||
-                                                                activeTask.is_group
-                                                              ? null
-                                                              : isOwner
-                                                                ? activeTask.assignee_avatar_preset
-                                                                : activeTask.creator_avatar_preset
+                                                            : isOwner
+                                                              ? activeTask.assignee_avatar_preset
+                                                              : activeTask.creator_avatar_preset
                                                     }
                                                     size="md"
                                                 />
@@ -2806,7 +2812,7 @@ export default function TasksIndex() {
                                                         )}
                                                     <span className="truncate">
                                                         {activeTask.is_system_room
-                                                            ? "Owner, Admin & seluruh Karyawan"
+                                                            ? "Owner, Admin dan seluruh Karyawan"
                                                             : activeTask.room_kind ===
                                                                 "direct"
                                                               ? (activeTask.peer_role_label ??
@@ -2814,7 +2820,15 @@ export default function TasksIndex() {
                                                               : activeTask.room_kind ===
                                                                       "group" ||
                                                                   activeTask.is_group
-                                                                ? `Grup Tim (dibuat Admin) · ${activeTask.member_count ?? 0} anggota`
+                                                                ? activeTask.room_avatar_type ===
+                                                                  "tech_support"
+                                                                    ? `Admin (Staf IT), Owner, dan Karyawan · ${activeTask.member_count ?? 0} anggota`
+                                                                    : activeTask.room_avatar_type ===
+                                                                        "daily_assistant"
+                                                                      ? `Asisten AI · ${activeTask.member_count ?? 0} anggota`
+                                                                      : activeTask.is_assistant_room
+                                                                        ? `Asisten Otomatis · ${activeTask.member_count ?? 0} anggota`
+                                                                        : `Grup Tim · ${activeTask.member_count ?? 0} anggota`
                                                                 : `Dari ${activeTask.creator_name} untuk ${activeTask.assignee_name} · ${formatRange(activeTask.start_date, activeTask.end_date)}${activeTask.due_time ? `, batas ${activeTask.due_time} WIB` : ""}`}
                                                         {activeTask.attachments_count >
                                                         0
@@ -3092,6 +3106,88 @@ export default function TasksIndex() {
                                         </div>
                                     </header>
 
+                                    {/* Bar Pin Keputusan Penting — tepat di bawah header, tidak mengambang menutupi pesan chat */}
+                                    {activeTask.messages.some(
+                                        (m) => m.is_decision,
+                                    ) && (
+                                        <div className="shrink-0 border-b border-indigo-200/70 bg-indigo-50/75 px-3.5 py-2 text-xs sm:px-5">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setShowDecisions((v) => !v)
+                                                }
+                                                className="flex w-full items-center justify-between gap-2 font-semibold text-navy"
+                                            >
+                                                <span className="inline-flex items-center gap-1.5">
+                                                    <Flag className="h-3.5 w-3.5 text-navy" />
+                                                    Keputusan penting (
+                                                    {
+                                                        activeTask.messages.filter(
+                                                            (m) =>
+                                                                m.is_decision,
+                                                        ).length
+                                                    }
+                                                    )
+                                                </span>
+                                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-text-muted">
+                                                    {showDecisions
+                                                        ? "Tutup"
+                                                        : "Lihat"}
+                                                    {showDecisions ? (
+                                                        <ChevronUp className="h-3.5 w-3.5" />
+                                                    ) : (
+                                                        <ChevronDown className="h-3.5 w-3.5" />
+                                                    )}
+                                                </span>
+                                            </button>
+                                            {showDecisions && (
+                                                <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto border-t border-indigo-200/60 pt-2">
+                                                    {activeTask.messages
+                                                        .filter(
+                                                            (m) =>
+                                                                m.is_decision,
+                                                        )
+                                                        .map((m) => (
+                                                            <li key={m.id}>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        jumpToMessage(
+                                                                            m.id,
+                                                                        )
+                                                                    }
+                                                                    className="w-full rounded-lg bg-surface/80 px-2.5 py-1.5 text-left transition-colors hover:bg-surface"
+                                                                >
+                                                                    <span className="line-clamp-2 text-text-primary">
+                                                                        {(
+                                                                            m.message ||
+                                                                            m.attachment_name ||
+                                                                            "Lampiran"
+                                                                        ).replace(
+                                                                            /\*/g,
+                                                                            "",
+                                                                        )}
+                                                                    </span>
+                                                                    <span className="text-[11px] text-text-muted">
+                                                                        {
+                                                                            m.sender_name
+                                                                        }{" "}
+                                                                        ·{" "}
+                                                                        {formatClock(
+                                                                            m.created_at,
+                                                                        )}
+                                                                        {m.decision_marked_by
+                                                                            ? ` · ditandai ${m.decision_marked_by}`
+                                                                            : ""}
+                                                                    </span>
+                                                                </button>
+                                                            </li>
+                                                        ))}
+                                                </ul>
+                                            )}
+                                        </div>
+                                    )}
+
                                     {/* Area Bubble Chat */}
                                     <div
                                         onScroll={(e) => {
@@ -3118,8 +3214,8 @@ export default function TasksIndex() {
                                             <div className="flex justify-center">
                                                 <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-surface px-3 py-1 text-[11px] font-semibold text-navy shadow-2xs">
                                                     <Users className="h-3 w-3" />
-                                                    Grup Semua Tim · Owner, Admin
-                                                    &amp; Karyawan
+                                                    Grup Junso · Owner, Admin dan
+                                                    Karyawan
                                                 </span>
                                             </div>
                                         ) : activeTask.room_kind ===
@@ -3202,87 +3298,30 @@ export default function TasksIndex() {
                                             </>
                                         )}
 
-                                        {/* Ringkasan Keputusan Penting */}
-                                        {activeTask.messages.some(
-                                            (m) => m.is_decision,
-                                        ) && (
-                                            <div className="sticky top-0 z-10 rounded-xl border border-violet-200 bg-violet-50/95 p-2.5 text-xs shadow-2xs backdrop-blur">
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setShowDecisions(
-                                                            (v) => !v,
-                                                        )
-                                                    }
-                                                    className="flex w-full items-center justify-between gap-2 font-semibold text-violet-900"
-                                                >
-                                                    <span className="inline-flex items-center gap-1.5">
-                                                        <Flag className="h-3.5 w-3.5" />
-                                                        Keputusan penting (
-                                                        {
-                                                            activeTask.messages.filter(
-                                                                (m) =>
-                                                                    m.is_decision,
-                                                            ).length
-                                                        }
-                                                        )
-                                                    </span>
-                                                    {showDecisions ? (
-                                                        <ChevronUp className="h-3.5 w-3.5" />
-                                                    ) : (
-                                                        <ChevronDown className="h-3.5 w-3.5" />
-                                                    )}
-                                                </button>
-                                                {showDecisions && (
-                                                    <ul className="mt-1.5 space-y-1">
-                                                        {activeTask.messages
-                                                            .filter(
-                                                                (m) =>
-                                                                    m.is_decision,
-                                                            )
-                                                            .map((m) => (
-                                                                <li key={m.id}>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() =>
-                                                                            jumpToMessage(
-                                                                                m.id,
-                                                                            )
-                                                                        }
-                                                                        className="w-full rounded-lg px-2 py-1 text-left hover:bg-violet-100"
-                                                                    >
-                                                                        <span className="line-clamp-2 text-text-primary">
-                                                                            {m.message ||
-                                                                                m.attachment_name ||
-                                                                                "Lampiran"}
-                                                                        </span>
-                                                                        <span className="text-[11px] text-violet-800/80">
-                                                                            {
-                                                                                m.sender_name
-                                                                            }{" "}
-                                                                            ·{" "}
-                                                                            {formatClock(
-                                                                                m.created_at,
-                                                                            )}
-                                                                            {m.decision_marked_by
-                                                                                ? ` · ditandai ${m.decision_marked_by}`
-                                                                                : ""}
-                                                                        </span>
-                                                                    </button>
-                                                                </li>
-                                                            ))}
-                                                    </ul>
-                                                )}
-                                            </div>
-                                        )}
-
                                         {/* Pesan dan Lampiran */}
                                         {activeMessages.length === 0 ? (
-                                            <div className="py-6 text-center text-xs text-text-muted">
-                                                Belum ada pesan. Kirim arahan,
-                                                foto bukti, atau dokumen di
-                                                bawah.
-                                            </div>
+                                            activeTask.room_avatar_type ===
+                                            "tech_support" ? (
+                                                <div className="mx-auto my-8 flex max-w-md flex-col items-center rounded-2xl border border-slate-200/80 bg-surface px-6 py-6 text-center shadow-2xs">
+                                                    <GroupRoomAvatar
+                                                        type="tech_support"
+                                                        size={48}
+                                                        className="mb-3 shadow-sm ring-1 ring-teal-900/15"
+                                                    />
+                                                    <p className="text-sm font-semibold text-text-primary">
+                                                        Grup Masalah Teknis · Staf IT
+                                                    </p>
+                                                    <p className="mt-1.5 text-xs leading-relaxed text-text-muted">
+                                                        Khusus chat Admin (Staf IT), Owner, dan Karyawan. Laporkan kendala aplikasi, error, atau kirim screenshot di sini agar segera ditangani Staf IT.
+                                                    </p>
+                                                </div>
+                                            ) : (
+                                                <div className="py-6 text-center text-xs text-text-muted">
+                                                    Belum ada pesan. Kirim arahan,
+                                                    foto bukti, atau dokumen di
+                                                    bawah.
+                                                </div>
+                                            )
                                         ) : (
                                             activeMessages.map((msg, idx) => {
                                                 const curDateKey =
@@ -3324,10 +3363,15 @@ export default function TasksIndex() {
                                                         msg.id,
                                                     );
                                                 const senderVariant:
-                                                    "owner" | "karyawan" =
+                                                    | "owner"
+                                                    | "karyawan"
+                                                    | "admin" =
                                                     msg.sender_role === "owner"
                                                         ? "owner"
-                                                        : "karyawan";
+                                                        : msg.sender_role ===
+                                                            "administrator"
+                                                          ? "admin"
+                                                          : "karyawan";
 
                                                 const dateDividerNode =
                                                     showDateDivider && (
@@ -3359,7 +3403,7 @@ export default function TasksIndex() {
                                                                         shape="circle"
                                                                         className="mt-0.5 shadow-sm ring-1 ring-navy/15"
                                                                     />
-                                                                    <div className="min-w-0 max-w-2xl flex-1 rounded-2xl rounded-tl-md border border-slate-200/90 bg-surface px-4 py-3 text-xs text-text-primary shadow-[0_1px_3px_rgba(9,16,58,0.04)]">
+                                                                    <div className="min-w-0 max-w-3xl flex-1 rounded-2xl rounded-tl-md border border-slate-200/90 bg-surface px-4 py-3 xl:max-w-4xl text-xs text-text-primary shadow-[0_1px_3px_rgba(9,16,58,0.04)]">
                                                                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
                                                                             <div className="flex items-center gap-2">
                                                                                 <span className="text-[13px] font-semibold tracking-tight text-navy">
@@ -3661,7 +3705,7 @@ export default function TasksIndex() {
                                                             />
                                                         )}
                                                         <div
-                                                            className={`w-fit min-w-[92px] max-w-[85%] rounded-2xl px-3 py-2 shadow-[0_1px_2px_rgba(17,24,39,0.06)] sm:max-w-[70%] ${
+                                                            className={`w-fit min-w-[92px] max-w-[85%] rounded-2xl px-3 py-2 shadow-[0_1px_2px_rgba(17,24,39,0.06)] sm:max-w-[75%] ${
                                                                 msg.is_mine
                                                                     ? `${bubbleMine} rounded-br-sm`
                                                                     : "rounded-bl-sm border border-border-subtle bg-surface text-text-primary"
@@ -4691,7 +4735,7 @@ export default function TasksIndex() {
                                         className={
                                             notApp
                                                 ? "flex flex-row items-end gap-1.5 border-t border-border-subtle/80 bg-surface px-2.5 pt-2 pb-[max(env(safe-area-inset-bottom),0.55rem)] sm:gap-2 sm:p-3"
-                                                : "flex flex-col gap-2 border-t border-slate-200/90 bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3 lg:pr-18"
+                                                : "flex flex-col gap-2 border-t border-slate-200/90 bg-surface p-2.5 sm:flex-row sm:items-end sm:p-3 md:pr-18"
                                         }
                                     >
                                         <input
@@ -4739,8 +4783,8 @@ export default function TasksIndex() {
                                                 onClick={() =>
                                                     fileInputRef.current?.click()
                                                 }
-                                                title="Lampirkan banyak foto, video, atau dokumen sekaligus (maks. 20 file)"
-                                                aria-label="Lampirkan Foto atau Video"
+                                                title="Lampirkan foto, video, PDF, Excel, atau dokumen lainnya (maks. 20 file)"
+                                                aria-label="Lampirkan File"
                                                 className={
                                                     notApp
                                                         ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-muted/80 text-text-primary transition active:scale-95 hover:text-navy sm:h-[38px] sm:w-auto sm:gap-1 sm:rounded-xl sm:border sm:border-border-subtle sm:px-2.5 sm:text-[11px] sm:font-semibold"
@@ -4749,7 +4793,7 @@ export default function TasksIndex() {
                                             >
                                                 <Paperclip className={notApp ? "h-[18px] w-[18px] sm:h-3.5 sm:w-3.5" : "h-3.5 w-3.5"} />
                                                 <span className={notApp ? "hidden sm:inline" : ""}>
-                                                    Foto / Video
+                                                    File
                                                 </span>
                                             </button>
 
@@ -5027,9 +5071,9 @@ export default function TasksIndex() {
                     initialId={selectedRecapId}
                     canRegenerate={isOwner}
                     onClose={() => setShowRecap(false)}
-                    onOpenTask={(taskId) => {
+                    onOpenTask={(taskId, messageId) => {
                         setShowRecap(false);
-                        openTaskChat(taskId);
+                        openTaskChat(taskId, messageId ?? null);
                     }}
                 />
             )}

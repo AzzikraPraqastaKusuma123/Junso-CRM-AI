@@ -46,13 +46,13 @@ export function formatGrowth(value: number | null | undefined): string {
 export function channelBadgeClass(code: string | null | undefined): string {
     switch (code) {
         case 'web_junso':
-            return 'border-[#2C3B7E]/20 bg-[#F2F4FA] text-[#1E2A63]';
+            return 'border-navy/20 bg-indigo-50 text-navy';
         case 'shopee':
             return 'border-orange-200 bg-orange-50 text-orange-800';
         case 'tiktok':
             return 'border-teal-200 bg-teal-50 text-teal-800';
         case 'offline_event':
-            return 'border-purple-200 bg-purple-50 text-purple-800';
+            return 'border-slate-200 bg-slate-100 text-slate-700';
         default:
             return 'border-border-subtle bg-surface-muted text-text-muted';
     }
@@ -61,13 +61,13 @@ export function channelBadgeClass(code: string | null | undefined): string {
 export function channelColorHex(code: string | null | undefined): string {
     switch (code) {
         case 'web_junso':
-            return '#2C3B7E';
+            return '#09103A';
         case 'shopee':
             return '#EE4D2D';
         case 'tiktok':
             return '#0E9F9A';
         case 'offline_event':
-            return '#7C3AED';
+            return '#64748B';
         default:
             return '#94A3B8';
     }

@@ -91,7 +91,7 @@ export function RecipientPicker({
                     ) : isTeam ? (
                         <>
                             <Users className="h-3 w-3" />
-                            Masuk Chat Semua Orang
+                            Masuk Grup Junso
                         </>
                     ) : (
                         <>
@@ -120,10 +120,10 @@ export function RecipientPicker({
                     <RolePersonAvatar variant="team" size="sm" />
                     <span className="min-w-0 flex-1">
                         <span className="block text-xs font-semibold text-text-primary">
-                            Semua tim (Chat Bersama)
+                            Grup Junso (Semua Tim)
                         </span>
                         <span className="block text-[11px] text-text-muted">
-                            Langsung masuk ke Chat Semua Orang (tanpa buat grup baru)
+                            Langsung masuk ke Grup Junso (tanpa buat grup baru)
                         </span>
                     </span>
                     <CheckBox on={isTeam} />

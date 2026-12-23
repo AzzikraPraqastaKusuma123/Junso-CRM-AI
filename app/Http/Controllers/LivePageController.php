@@ -8,6 +8,7 @@ use App\Models\LiveSession;
 use App\Models\LiveSessionSnapshot;
 use App\Models\User;
 use App\Services\LiveContentHealthService;
+use App\Services\LiveHostRecapService;
 use App\Services\LiveInsightService;
 use App\Services\LiveMonitorService;
 use App\Services\ShopeeContentLiveService;
@@ -27,13 +28,14 @@ class LivePageController extends Controller
 {
     private const TZ = 'Asia/Jakarta';
 
-    private const TABS = ['now', 'history', 'content', 'ai'];
+    private const TABS = ['now', 'history', 'content', 'host', 'ai'];
 
     public function index(
         Request $request,
         LiveMonitorService $monitor,
         LiveContentHealthService $health,
         ShopeeContentLiveService $shopeeMedia,
+        LiveHostRecapService $hostRecap,
     ): Response {
         $user = $this->user($request);
         $role = $user->userRole();
@@ -62,6 +64,8 @@ class LivePageController extends Controller
             'historySummary' => $this->historySummary($filters, $financial),
             'contents' => $this->contents($filters, $financial),
             'contentSummary' => $this->contentSummary($filters, $financial),
+            // Rekap per host: dicocokkan dengan Jadwal Host LIVE, sisanya per akun TikTok.
+            'hostRecap' => fn () => $hostRecap->recap($filters['from'], $filters['to'], $financial),
             'financial' => $financial,
         ]);
     }

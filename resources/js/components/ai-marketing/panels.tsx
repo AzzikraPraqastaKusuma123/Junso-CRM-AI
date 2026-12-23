@@ -1,7 +1,6 @@
 import { router, useForm } from "@inertiajs/react";
 import {
     BarChart3,
-    Bot,
     CheckCircle2,
     ChevronDown,
     CircleAlert,
@@ -17,6 +16,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { AssistantAvatar } from "@/components/assistant-avatar";
 import { formatBytes, VIDEO_EXTENSIONS, VIDEO_MAX_MB } from "@/components/not/file-rules";
 import { SidePanel } from "@/components/side-panel";
 import { Segmented, Tabs } from "@/components/ui";
@@ -530,7 +530,7 @@ export function BriefPanel({
         <SidePanel
             title={
                 <span className="flex items-center gap-2">
-                    <Bot className="h-4 w-4 text-navy" />
+                    <AssistantAvatar size={22} shape="circle" />
                     Mulai pekerjaan baru
                 </span>
             }

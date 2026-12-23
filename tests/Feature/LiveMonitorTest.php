@@ -313,7 +313,7 @@ class LiveMonitorTest extends TestCase
         // Http::fake menumpuk stub; closure membaca data terbaru agar tiap sinkron bisa beda.
         $base = 'https://open-api.tiktokglobalshop.com/analytics/';
         Http::fake([
-            $base.'202509/shop_lives/performance*' => fn () => Http::response(['code' => 0, 'message' => 'Success', 'data' => ['live_stream_sessions' => $this->tiktokLives, 'next_page_token' => '']]),
+            $base.'202609/shop_lives/performance*' => fn () => Http::response(['code' => 0, 'message' => 'Success', 'data' => ['live_stream_sessions' => $this->tiktokLives, 'next_page_token' => '']]),
             $base.'202509/shop_lives/product_performance*' => Http::response(['code' => 0, 'data' => ['products' => []]]),
             $base.'202510/shop_lives/*' => fn () => $this->tiktokMinutes === null
                 ? Http::response(['code' => 36009004, 'message' => 'Data not ready'])

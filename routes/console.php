@@ -478,12 +478,10 @@ Schedule::command('crm:qc-watch')->everyTenMinutes()->withoutOverlapping(8);
 // Jadwal AI tiap menit: draf video, pengumuman LIVE, status, dan lonceng posting. Posting foto, carousel, teks, dan LIVE hanya di hosting.
 Schedule::command('crm:jadwal-ai-sync')->everyMinute()->withoutOverlapping(10);
 Schedule::command('crm:broadcast-publish')->everyMinute()->withoutOverlapping(30);
-// Grup NOT otomatis: tiap menit video baru, link konten, LIVE & aktivitas ke Bot Harian; laporan IT 07.00, Laporan Harian 08.00 & rekap sore 18.00, IT mingguan Senin 08.00 WIB.
+// Grup NOT otomatis: tiap menit video baru, link konten, LIVE & aktivitas ke Asisten Harian; Laporan Harian 08.00 & rekap sore 18.00 WIB. (Grup Masalah Teknis khusus chat Admin/Staf IT, Owner & Karyawan tanpa bot).
 Schedule::command('crm:not-groups')->everyMinute()->withoutOverlapping(10);
-Schedule::command('crm:not-groups --report')->timezone('Asia/Jakarta')->dailyAt('07:00')->withoutOverlapping(10);
 Schedule::command('crm:not-groups --daily')->timezone('Asia/Jakarta')->dailyAt('08:00')->withoutOverlapping(10);
 Schedule::command('crm:not-groups --evening')->timezone('Asia/Jakarta')->dailyAt('18:00')->withoutOverlapping(10);
-Schedule::command('crm:not-groups --weekly')->timezone('Asia/Jakarta')->weeklyOn(1, '08:00')->withoutOverlapping(10);
 
 // Google Sheets jadwal konten: tab Meta dan TikTok diisi ulang dari CRM. Diam bila kunci akun layanan belum dipasang.
 Schedule::command('crm:jadwal-sheet')->everyTenMinutes()->withoutOverlapping(10);

@@ -71,6 +71,14 @@ export type TaskRow = {
     source_path: string | null;
     source_label: string | null;
     is_assistant_room?: boolean;
+    room_avatar_type?:
+        | "all_team"
+        | "daily_assistant"
+        | "tech_support"
+        | "content_live"
+        | "content_video"
+        | "custom_group"
+        | null;
     creator_name: string;
     creator_role_label: string;
     creator_avatar_url?: string | null;

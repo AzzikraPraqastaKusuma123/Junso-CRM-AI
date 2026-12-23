@@ -8,9 +8,9 @@
         />
         <meta name="csrf-token" content="{{ csrf_token() }}" />
         <meta name="theme-color" content="#09103A" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         @php($isNotApp = request()->is('not-app') || (request()->is('tasks') && request()->query('app') === 'not'))
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="{{ $isNotApp ? 'black-translucent' : 'default' }}" />
         <meta name="apple-mobile-web-app-title" content="{{ $isNotApp ? 'NOT Junso' : 'CRM Junso' }}" />
         <meta name="mobile-web-app-capable" content="yes" />
         <title inertia>CRM Junso</title>

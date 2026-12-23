@@ -9,18 +9,18 @@ use Illuminate\Console\Command;
 /**
  * Grup NOT otomatis. Tiap menit: pastikan grup ada, jadikan video baru di grup Konten Video Baru sebagai
  * draf Content Planner, dan kirim link konten serta LIVE ke grup Laporan Konten dan Live.
- * Laporan terjadwal: --report untuk Maintenance IT harian, --daily untuk Laporan Harian Junso, --weekly untuk IT mingguan.
+ * Laporan terjadwal: --report untuk Masalah Teknis harian, --daily untuk Laporan Harian Junso, --evening untuk rekap sore, --weekly untuk Masalah Teknis mingguan.
  */
 class NotGroupsCommand extends Command
 {
     protected $signature = 'crm:not-groups
-        {--report : Kirim laporan Maintenance IT harian}
+        {--report : Kirim laporan Masalah Teknis & kesehatan sistem harian (07.00 WIB)}
         {--daily : Kirim Laporan Harian Junso (pagi 08.00 WIB)}
         {--evening : Kirim rekap aktivitas harian sore (18.00 WIB) ke Laporan Harian Junso}
-        {--weekly : Kirim laporan Maintenance IT mingguan}
+        {--weekly : Kirim laporan Masalah Teknis mingguan (Senin 08.00 WIB)}
         {--force : Kirim walau sudah terkirim pada periode ini}';
 
-    protected $description = 'Kelola grup NOT otomatis: Bot Harian (LIVE, konten, aktivitas), laporan harian, video konten baru, dan Maintenance IT';
+    protected $description = 'Kelola grup NOT otomatis: Asisten Harian (LIVE, konten, aktivitas), Masalah Teknis real-time, video konten baru, dan rekap rutin';
 
     public function handle(NotGroupService $groups, NotReportService $reports): int
     {
@@ -50,7 +50,7 @@ class NotGroupsCommand extends Command
 
         $this->info('Video masuk Content Planner: '.$groups->importVideos());
         $this->info('Kabar konten dan LIVE terkirim: '.$reports->contentFeed());
-        $this->info('Bot Harian (LIVE, konten & aktivitas) terkirim: '.$reports->dailyLiveFeed());
+        $this->info('Asisten Harian (LIVE, konten & aktivitas) terkirim: '.$reports->dailyLiveFeed());
 
         return self::SUCCESS;
     }

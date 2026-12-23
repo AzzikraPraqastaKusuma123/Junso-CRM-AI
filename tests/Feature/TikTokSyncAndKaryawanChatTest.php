@@ -45,7 +45,7 @@ class TikTokSyncAndKaryawanChatTest extends TestCase
 
         // 1) Sinkron penuh 30 hari: tarik list LIVE & Video + detail engagement video (like, komen, share, post time)
         Http::fake([
-            'https://open-api.tiktokglobalshop.com/analytics/202509/shop_lives/performance*' => Http::response([
+            'https://open-api.tiktokglobalshop.com/analytics/202609/shop_lives/performance*' => Http::response([
                 'code' => 0,
                 'data' => [
                     'live_stream_sessions' => [
@@ -126,7 +126,7 @@ class TikTokSyncAndKaryawanChatTest extends TestCase
 
         // 2) Poll singkat 3 hari yang hanya melaporkan 5 view tambahan (window 3 hari) TIDAK boleh mengecilkan total view 12.850!
         Http::fake([
-            'https://open-api.tiktokglobalshop.com/analytics/202509/shop_lives/performance*' => Http::response([
+            'https://open-api.tiktokglobalshop.com/analytics/202609/shop_lives/performance*' => Http::response([
                 'code' => 0,
                 'data' => [
                     'live_stream_sessions' => [

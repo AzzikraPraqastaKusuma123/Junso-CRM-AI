@@ -154,7 +154,7 @@ class NotPushNotifier
             }
 
             $title = match (true) {
-                (bool) $task->is_system_room => 'Chat Semua Orang',
+                (bool) $task->is_system_room => 'Grup Junso',
                 $task->room_kind === DailyTask::KIND_DIRECT => $sender,
                 default => Str::limit((string) $task->title, 60),
             };

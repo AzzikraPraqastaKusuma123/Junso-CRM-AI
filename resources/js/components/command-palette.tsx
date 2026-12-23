@@ -3,7 +3,6 @@ import {
     Activity,
     AlertTriangle,
     ArrowRight,
-    Bot,
     BarChart3,
     Boxes,
     Calculator,
@@ -141,7 +140,7 @@ function quickRoutesForRole(role: string): PaletteEntry[] {
                 group: "Navigasi Cepat",
                 title: "Log Run Aplikasi",
                 subtitle:
-                    "Console log Laravel, status server, database & scheduler real-time",
+                    "Console log Laravel, status server, database dan scheduler real-time",
                 href: "/admin/run-logs",
                 keywords: "log run aplikasi laravel error console terminal server",
                 icon: Terminal,
@@ -277,7 +276,7 @@ function quickRoutesForRole(role: string): PaletteEntry[] {
             href: "/ai-marketing",
             keywords:
                 "tim ai marketing konten skrip ide caption raka cleo nara tara ari not tugas",
-            icon: Bot,
+            icon: Sparkles,
         },
         {
             id: "nav-analytics",
@@ -325,12 +324,12 @@ function quickRoutesForRole(role: string): PaletteEntry[] {
             {
                 id: "nav-accurate",
                 group: "Keuangan Owner",
-                title: "Accurate dan Analisis AI",
+                title: "Laporan Akuntansi",
                 subtitle:
-                    "Impor Faktur, Histori Bank, lalu minta AI membaca omzet dan biaya",
+                    "Impor faktur dan mutasi bank, lalu baca ringkasan omzet dan biaya",
                 href: "/accurate",
-                keywords: "accurate faktur impor excel analisis ai bank biaya",
-                icon: Sparkles,
+                keywords: "accurate akuntansi faktur impor excel analisis ai bank biaya",
+                icon: FileSpreadsheet,
             },
             {
                 id: "nav-audit",
@@ -463,7 +462,7 @@ export function CommandPalette({
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                         placeholder="Ketik nama menu, nomor pesanan, SKU, atau nama pelanggan..."
-                        className="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted"
+                        className="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted focus-visible:shadow-none"
                     />
                     {liveSearch.loading && (
                         <Loader2 className="h-4 w-4 shrink-0 animate-spin text-navy" />

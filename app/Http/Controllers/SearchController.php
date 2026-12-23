@@ -122,7 +122,7 @@ class SearchController extends Controller
             ->values()
             ->all();
 
-        return $this->group('messages', 'Chat Semua Orang', '/update-tim', $items);
+        return $this->group('messages', 'Grup Junso', '/update-tim', $items);
     }
 
     private function orders(string $like, string $q): array

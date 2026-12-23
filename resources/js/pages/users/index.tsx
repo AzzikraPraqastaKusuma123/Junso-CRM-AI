@@ -356,7 +356,7 @@ export default function UsersIndex() {
             case "administrator":
                 return "border-navy/30 bg-navy text-white";
             case "owner":
-                return "border-pink-200 bg-pink-50 text-pink-800";
+                return "border-indigo-200 bg-indigo-50 text-navy";
             default:
                 return "border-slate-200 bg-slate-100 text-slate-700";
         }
@@ -475,7 +475,7 @@ export default function UsersIndex() {
                         </div>
                         <div className="rounded-2xl border border-border-subtle bg-surface p-3.5">
                             <p className="text-[11px] font-semibold text-text-muted">
-                                Proteksi Sesi &amp; Brute-Force
+                                Proteksi Sesi dan Brute-Force
                             </p>
                             <p className="mt-1 text-base font-bold text-text-primary">
                                 Maks. 6x / 15m (Admin)
@@ -494,8 +494,8 @@ export default function UsersIndex() {
                         title="Tambah Akun Pengguna Baru"
                         subtitle={
                             createForm.data.role === "administrator"
-                                ? "Khusus Administrator: wajib minimal 12 karakter (huruf besar, kecil, angka, simbol) & konfirmasi sandi Anda"
-                                : "Password minimal 8 karakter (huruf & angka); khusus Administrator minimal 12 karakter + simbol"
+                                ? "Khusus Administrator: wajib minimal 12 karakter (huruf besar, kecil, angka, simbol) dan konfirmasi sandi Anda"
+                                : "Password minimal 8 karakter (huruf dan angka); khusus Administrator minimal 12 karakter + simbol"
                         }
                     >
                         <form
@@ -1379,7 +1379,7 @@ export default function UsersIndex() {
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
                     <form
                         onSubmit={submitAdminConfirm}
-                        className="w-full max-w-md rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
+                        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
                     >
                         <div className="flex items-center gap-2">
                             <Lock
@@ -1441,7 +1441,7 @@ export default function UsersIndex() {
                             >
                                 {confirmSubmitting
                                     ? "Memverifikasi..."
-                                    : "Konfirmasi & Jalankan"}
+                                    : "Konfirmasi dan Jalankan"}
                             </button>
                         </div>
                     </form>

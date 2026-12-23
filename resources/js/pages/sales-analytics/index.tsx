@@ -702,7 +702,7 @@ function Kpi({
                 </p>
                 {/* "baru" hanya bermakna bila periode ini memang ada isinya */}
                 {growth !== undefined &&
-                    !(growth === null && /^(Rps?)?0(s|$)/.test(value)) && (
+                    !(growth === null && /^(Rp\s*)?0(\s|$|,0)/i.test(value)) && (
                         <Growth value={growth} />
                     )}
             </div>

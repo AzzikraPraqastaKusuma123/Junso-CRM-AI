@@ -8,10 +8,10 @@ import {
 import type { PeriodReportRow } from "@/types";
 
 const CHANNEL_SERIES = [
-    { key: "web_junso" as const, label: "Website junso.id", color: "#1E2D70" },
-    { key: "shopee" as const, label: "Shopee", color: "#EE4D2D" },
-    { key: "tiktok" as const, label: "TikTok Shop", color: "#0E9F9A" },
-    { key: "offline_event" as const, label: "Event Offline", color: "#64748B" },
+    { key: "web_junso" as const, label: "Website junso.id", color: channelColorHex("web_junso") },
+    { key: "shopee" as const, label: "Shopee", color: channelColorHex("shopee") },
+    { key: "tiktok" as const, label: "TikTok Shop", color: channelColorHex("tiktok") },
+    { key: "offline_event" as const, label: "Event Offline", color: channelColorHex("offline_event") },
 ];
 
 function niceMax(raw: number, minFloor = 100_000): number {
@@ -529,7 +529,7 @@ export function DualTrendAreaChart({
                                         rx="8"
                                         fill={
                                             isSelected
-                                                ? "rgba(91, 76, 228, 0.06)"
+                                                ? "rgba(9, 16, 58, 0.06)"
                                                 : "transparent"
                                         }
                                     />

@@ -96,7 +96,7 @@ class DailyTask extends Model
         });
     }
 
-    public const GLOBAL_ROOM_TITLE = 'Chat Semua Orang · Update Terbaru';
+    public const GLOBAL_ROOM_TITLE = 'Grup Junso';
 
     public static function directKeyFor(int $userA, int $userB): string
     {
@@ -185,6 +185,10 @@ class DailyTask extends Model
     {
         $existing = static::query()->where('is_system_room', true)->orderBy('id')->first();
         if ($existing !== null) {
+            if (in_array(trim((string) $existing->title), ['Chat Semua Orang · Update Terbaru', 'Chat Semua Orang'], true)) {
+                $existing->forceFill(['title' => self::GLOBAL_ROOM_TITLE])->saveQuietly();
+            }
+
             return $existing;
         }
 
@@ -218,10 +222,33 @@ class DailyTask extends Model
         ]);
     }
 
-    /** NOT tugas reguler (di luar 1 ruang permanen "Semua Orang"). */
+    /** NOT tugas reguler (di luar 1 ruang permanen "Grup Junso"). */
     public function scopeRegular(Builder $query): Builder
     {
         return $query->where('daily_tasks.is_system_room', false);
+    }
+
+    /**
+     * Khusus NOT tugas terjadwal (mengeluarkan semua grup dan chat personal biasa).
+     * Chat personal 1-ke-1 tetap ikut hanya bila punya jadwal rentang/jam/rutin yang eksplisit.
+     */
+    public function scopeTasksOnly(Builder $query): Builder
+    {
+        return $query
+            ->where('daily_tasks.is_system_room', false)
+            ->where(function (Builder $q): void {
+                $q->whereNull('daily_tasks.room_kind')
+                    ->orWhere('daily_tasks.room_kind', self::KIND_TASK)
+                    ->orWhere(function (Builder $direct): void {
+                        $direct->where('daily_tasks.room_kind', self::KIND_DIRECT)
+                            ->where(function (Builder $sched): void {
+                                $sched->whereColumn('daily_tasks.start_date', '!=', 'daily_tasks.end_date')
+                                    ->orWhereNotNull('daily_tasks.start_time')
+                                    ->orWhereNotNull('daily_tasks.due_time')
+                                    ->orWhere('daily_tasks.is_daily_routine', true);
+                            });
+                    });
+            });
     }
 
     /** @return BelongsTo<User, $this> */

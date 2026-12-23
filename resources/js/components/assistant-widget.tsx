@@ -141,7 +141,7 @@ export function AssistantWidget({
     const seenKey = `junso.assistant.briefing.${userId}`;
     const expandKey = `junso.assistant.fullscreen.${userId}`;
     const [open, setOpen] = useState(false);
-    const [expanded, setExpanded] = useState(true);
+    const [expanded, setExpanded] = useState(false);
     const [messages, setMessages] = useState<Message[]>([]);
     const [context, setContext] = useState<Record<string, unknown>>({});
     const [input, setInput] = useState("");
@@ -474,7 +474,7 @@ export function AssistantWidget({
                 window.sessionStorage.getItem(`${storageKey}.open`) === "1",
             );
             const savedExpand = window.localStorage.getItem(expandKey);
-            setExpanded(savedExpand === null ? true : savedExpand === "1");
+            setExpanded(savedExpand === "1");
         } catch {
             /* data rusak: abaikan */
         }
@@ -676,11 +676,11 @@ export function AssistantWidget({
                     onClick={() => setOpen(true)}
                     aria-label="Buka asisten"
                     title="Asisten Junso · Ctrl + J"
-                    className={`group fixed z-40 inline-flex items-center justify-center rounded-full bg-gradient-to-br from-[#1b2d7a] via-[#101c55] to-[#070d2e] p-[3px] text-white shadow-[0_12px_30px_-6px_rgb(9_16_58/0.55),0_0_0_1px_rgba(255,255,255,0.22)] transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.03] hover:shadow-[0_18px_36px_-6px_rgb(9_16_58/0.65),0_0_0_2px_rgba(245,184,65,0.55)] active:scale-95 ${
+                    className={`group fixed z-40 items-center justify-center rounded-full bg-gradient-to-br from-[#1b2d7a] via-[#101c55] to-[#070d2e] p-[3px] text-white shadow-[0_12px_30px_-6px_rgb(9_16_58/0.55),0_0_0_1px_rgba(255,255,255,0.22)] transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.03] hover:shadow-[0_18px_36px_-6px_rgb(9_16_58/0.65),0_0_0_2px_rgba(245,184,65,0.55)] active:scale-95 ${
                         currentUrl.startsWith("/tasks") ||
                         currentUrl.startsWith("/update-tim")
-                            ? "right-3.5 bottom-[11.5rem] h-[48px] w-[48px] md:right-4 md:bottom-4 md:h-11 md:w-11"
-                            : "right-3.5 bottom-[5.25rem] h-[54px] w-[54px] md:right-6 md:bottom-6 md:h-[58px] md:w-[58px]"
+                            ? "hidden md:right-4 md:bottom-4 md:inline-flex md:h-11 md:w-11"
+                            : "right-3.5 bottom-[5.25rem] inline-flex h-[52px] w-[52px] md:right-6 md:bottom-6 md:h-[56px] md:w-[56px]"
                     }`}
                 >
                     <span className="relative flex h-full w-full items-center justify-center rounded-full ring-1 ring-white/25">
@@ -719,7 +719,7 @@ export function AssistantWidget({
                     }`}
                 >
                     {/* Header Executive Navy */}
-                    <div className="flex shrink-0 items-center justify-between gap-2 bg-gradient-to-r from-[#09103a] via-[#121e5b] to-[#1a2970] px-3.5 py-3 text-white sm:px-5">
+                    <div className="flex shrink-0 items-center justify-between gap-2 bg-navy px-3.5 py-3 text-white sm:px-5">
                         <div className="flex min-w-0 items-center gap-3">
                             <div className="relative shrink-0">
                                 <AssistantAvatar
@@ -736,11 +736,6 @@ export function AssistantWidget({
                                     <p className="truncate text-[14.5px] font-semibold tracking-tight text-white">
                                         {assistantName}
                                     </p>
-                                    <span className="hidden shrink-0 items-center rounded-full bg-white/14 px-2 py-0.5 text-[10px] font-semibold text-white/95 ring-1 ring-white/15 min-[400px]:inline-flex">
-                                        {aiEnabled
-                                            ? "AI + DB Live"
-                                            : "Data CRM"}
-                                    </span>
                                 </div>
                                 <p className="mt-0.5 truncate text-[11.5px] text-white/75">
                                     {aiEnabled
@@ -954,18 +949,18 @@ export function AssistantWidget({
 
                                 {/* Hero Card Laporan dan Strategi Harian */}
                                 {briefing && (
-                                    <div className="overflow-hidden rounded-2xl border border-navy/20 bg-gradient-to-br from-[#09103a] via-[#111d58] to-[#1a296f] p-4 text-white shadow-md sm:p-5">
+                                    <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface-muted/60 p-4 text-text-primary shadow-2xs sm:p-5">
                                         <div className="flex flex-wrap items-start justify-between gap-2">
                                             <div className="flex items-center gap-2.5">
-                                                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white/14 text-white ring-1 ring-white/15">
+                                                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-navy text-white">
                                                     <CalendarCheck className="h-4.5 w-4.5" />
                                                 </span>
                                                 <div>
-                                                    <p className="text-[14px] font-semibold tracking-tight text-white">
+                                                    <p className="text-[14px] font-semibold tracking-tight text-text-primary">
                                                         Laporan dan Strategi
                                                         Hari Ini
                                                     </p>
-                                                    <p className="text-[11.5px] text-white/75">
+                                                    <p className="text-[11.5px] text-text-muted">
                                                         {briefing.date_label}
                                                         {briefingUpdatedTime
                                                             ? ` · ${briefingUpdatedTime} WIB`
@@ -973,13 +968,9 @@ export function AssistantWidget({
                                                     </p>
                                                 </div>
                                             </div>
-                                            <span className="inline-flex items-center gap-1 rounded-full bg-white/14 px-2.5 py-0.5 text-[10.5px] font-semibold text-white/95 ring-1 ring-white/15">
-                                                <Sparkles className="h-2.5 w-2.5 text-amber-300" />
-                                                {briefingEngine.label}
-                                            </span>
                                         </div>
 
-                                        <p className="mt-3 line-clamp-2 text-[12.5px] leading-relaxed text-white/85">
+                                        <p className="mt-3 line-clamp-2 text-[12.5px] leading-relaxed text-text-secondary">
                                             {stripLeadingEmojis(
                                                 briefing.reply.replace(
                                                     /[#*`]/g,
@@ -992,7 +983,7 @@ export function AssistantWidget({
                                             <button
                                                 type="button"
                                                 onClick={showBriefing}
-                                                className="inline-flex h-9.5 flex-1 items-center justify-center gap-1.5 rounded-xl bg-white px-4 text-[13px] font-semibold text-navy shadow-xs transition-all hover:bg-indigo-50 active:scale-[0.98]"
+                                                className="inline-flex h-9.5 flex-1 items-center justify-center gap-1.5 rounded-xl bg-navy px-4 text-[13px] font-semibold text-white shadow-xs transition-all hover:bg-navy-hover active:scale-[0.98]"
                                             >
                                                 Buka Laporan Lengkap
                                                 <ArrowRight className="h-4 w-4" />
@@ -1005,10 +996,10 @@ export function AssistantWidget({
                                                 }
                                                 title="Perbarui laporan dan strategi hari ini dengan data terbaru"
                                                 aria-label="Perbarui laporan hari ini"
-                                                className="inline-flex h-9.5 items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 text-[12.5px] font-medium text-white transition-colors hover:bg-white/18 disabled:opacity-50"
+                                                className="inline-flex h-9.5 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-[12.5px] font-medium text-text-primary transition-colors hover:bg-surface-muted disabled:opacity-50"
                                             >
                                                 <RotateCcw
-                                                    className={`h-3.5 w-3.5 ${refreshingBriefing ? "animate-spin" : ""}`}
+                                                    className={`h-3.5 w-3.5 text-text-muted ${refreshingBriefing ? "animate-spin" : ""}`}
                                                 />
                                                 <span>
                                                     {refreshingBriefing
@@ -1019,8 +1010,8 @@ export function AssistantWidget({
                                         </div>
 
                                         {briefingHistory.length > 1 && (
-                                            <div className="no-scrollbar mt-3.5 flex items-center gap-1.5 overflow-x-auto border-t border-white/12 pt-3">
-                                                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-white/70">
+                                            <div className="no-scrollbar mt-3.5 flex items-center gap-1.5 overflow-x-auto border-t border-border-subtle pt-3">
+                                                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-text-muted">
                                                     <History className="h-3 w-3" />
                                                     Arsip:
                                                 </span>
@@ -1035,7 +1026,7 @@ export function AssistantWidget({
                                                                     item,
                                                                 )
                                                             }
-                                                            className="shrink-0 rounded-lg border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white/90 transition-colors hover:bg-white/20"
+                                                            className="shrink-0 rounded-lg border border-border-subtle bg-surface px-2.5 py-0.5 text-[11px] font-medium text-text-secondary transition-colors hover:border-navy/30 hover:text-navy"
                                                         >
                                                             {formatShortDate(
                                                                 item.date,

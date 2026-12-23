@@ -314,7 +314,7 @@ export default function Login() {
                                                 setShowPassword((prev) => !prev)
                                             }
                                             aria-label="Lihat atau sembunyikan kata sandi"
-                                            className="absolute top-1/2 right-3 -translate-y-1/2 text-text-muted hover:text-navy"
+                                            className="absolute top-1/2 right-1 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-text-muted hover:bg-surface-muted hover:text-navy"
                                         >
                                             {showPassword ? (
                                                 <EyeOff className="h-4 w-4" />
@@ -405,7 +405,7 @@ export default function Login() {
                                 <button
                                     type="submit"
                                     disabled={form.processing}
-                                    className="flex w-full items-center justify-center gap-2 h-11 rounded-lg bg-navy text-sm font-medium text-white shadow-xs transition-colors hover:bg-navy-hover disabled:opacity-60"
+                                    className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-navy text-sm font-medium text-white shadow-xs transition-colors hover:bg-navy-hover disabled:opacity-60"
                                 >
                                     <Lock className="h-4 w-4" />
                                     {form.processing
@@ -413,18 +413,6 @@ export default function Login() {
                                         : "Masuk"}
                                 </button>
                             </form>
-
-                            <p className="mt-4 text-center text-[11px] leading-relaxed text-text-muted">
-                                Setelah masuk, Anda otomatis diarahkan ke ruang
-                                kerja sesuai akun Anda.{" "}
-                                <button
-                                    type="button"
-                                    onClick={openHelp}
-                                    className="font-semibold text-navy hover:underline"
-                                >
-                                    Lupa kata sandi? Hubungi Admin
-                                </button>
-                            </p>
                         </>
                     )}
                 </div>

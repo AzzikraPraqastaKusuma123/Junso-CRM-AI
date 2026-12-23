@@ -123,7 +123,7 @@ class DailyTaskController extends Controller
         }
 
         // Angka ringkasan karyawan tetap menghitung NOT miliknya sendiri (tidak termasuk ruang permanen).
-        $statsTasks = DailyTask::query()->visibleTo($user)->regular()->when(!$canAssign, $mine)->get(['id', 'status', 'task_date', 'start_date', 'end_date', 'is_daily_routine']);
+        $statsTasks = DailyTask::query()->visibleTo($user)->tasksOnly()->when(!$canAssign, $mine)->get(['id', 'status', 'task_date', 'start_date', 'end_date', 'is_daily_routine']);
         $todayStats = $statsTasks->filter(fn(DailyTask $t): bool => $this->coversDate($t, $todayWib));
 
         // "Hari Ini" = gabungan NOT bertanggal hari ini & NOT rutin yang masih aktif.
@@ -407,7 +407,7 @@ class DailyTaskController extends Controller
                     isSystemRoom: true,
                     isDailyNote: true,
                     routedCategory: $category,
-                    successText: 'Note langsung masuk ke Chat Semua Orang · Update Terbaru.',
+                    successText: 'Note langsung masuk ke Grup Junso.',
                 );
 
                 $request->attributes->set('activity_skip', true);
@@ -415,7 +415,7 @@ class DailyTaskController extends Controller
                 app(ActivityService::class)->record(
                     actor: $user,
                     module: 'Update Tim',
-                    message: 'Note di Chat Semua Orang: ' . Str::limit($firstText, 90),
+                    message: 'Note di Grup Junso: ' . Str::limit($firstText, 90),
                     link: "/tasks?task={$globalRoom->id}",
                     action: 'team-chat.messages.store',
                 );
@@ -638,11 +638,15 @@ class DailyTaskController extends Controller
         return back()->with('created_task_id', $task->id)->with('success', $successText);
     }
 
-    /** Owner membuat ulang ringkasan minggu lalu (mis. setelah ada NOT yang telat ditutup). */
+    /** Owner membuat ulang ringkasan mingguan (default minggu lalu, atau minggu ini bila scope=current). */
     public function regenerateRecap(Request $request, WeeklyRecapService $recaps): RedirectResponse
     {
         $request->attributes->set('activity_skip', true);
-        $recap = $recaps->generate(null, true);
+        $scope = (string) $request->input('scope', 'last');
+        $weekStart = $scope === 'current'
+            ? now(self::TZ)->startOfWeek(Carbon::MONDAY)->startOfDay()
+            : null;
+        $recap = $recaps->generate($weekStart, true);
 
         return redirect("/tasks?recap={$recap->id}")->with('success', "Ringkasan mingguan {$recap->label()} sudah diperbarui.");
     }
@@ -1460,7 +1464,7 @@ class DailyTaskController extends Controller
 
         $items = DailyTask::query()
             ->visibleTo($user)
-            ->regular()
+            ->tasksOnly()
             ->with(['assignee:id,name', 'creator:id,name', 'recipients:id,name'])
             ->where(fn($q) => $q
                 ->where(fn($r) => $r->whereDate('start_date', '<=', $to->toDateString())->whereDate('end_date', '>=', $from->toDateString()))
@@ -1502,6 +1506,73 @@ class DailyTaskController extends Controller
             ->values()
             ->all();
 
+        $groupsSvc = app(NotGroupService::class);
+        $rangeStartUtc = $from->copy()->startOfDay()->utc();
+        $rangeEndUtc = $to->copy()->endOfDay()->utc();
+
+        $assistantRoom = $groupsSvc->room(NotGroupService::DAILY);
+        $assistantRoomVisible = $assistantRoom !== null && $assistantRoom->isVisibleTo($user);
+        $assistantReports = $assistantRoomVisible
+            ? DailyTaskMessage::query()
+                ->where('daily_task_id', $assistantRoom->id)
+                ->whereBetween('created_at', [$rangeStartUtc, $rangeEndUtc])
+                ->latest('created_at')
+                ->latest('id')
+                ->limit(40)
+                ->get(['id', 'daily_task_id', 'message', 'message_type', 'created_at'])
+                ->map(function (DailyTaskMessage $m): array {
+                    $atWib = $m->created_at?->copy()->timezone(self::TZ);
+                    $meta = NotGroupService::classifyAssistantMessage((string) $m->message);
+
+                    return [
+                        'id' => $m->id,
+                        'task_id' => $m->daily_task_id,
+                        'date_wib' => $atWib?->toDateString() ?? '',
+                        'day_label' => $atWib ? $atWib->translatedFormat('D, j M') : '',
+                        'time_wib' => $atWib ? $atWib->format('H:i') : '',
+                        'kind' => $meta['kind'],
+                        'kind_label' => $meta['label'],
+                        'title' => $meta['title'],
+                        'body' => (string) $m->message,
+                    ];
+                })
+                ->values()
+                ->all()
+            : [];
+
+        $techRoom = $groupsSvc->room(NotGroupService::IT);
+        $techRoomVisible = $techRoom !== null && $techRoom->isVisibleTo($user);
+        $technicalIssues = $techRoomVisible
+            ? DailyTaskMessage::query()
+                ->with('sender:id,name,role')
+                ->where('daily_task_id', $techRoom->id)
+                ->where('message_type', '!=', 'status_update')
+                ->whereBetween('created_at', [$rangeStartUtc, $rangeEndUtc])
+                ->latest('created_at')
+                ->latest('id')
+                ->limit(40)
+                ->get(['id', 'daily_task_id', 'user_id', 'message', 'attachment_name', 'attachment_path', 'created_at'])
+                ->map(function (DailyTaskMessage $m): array {
+                    $atWib = $m->created_at?->copy()->timezone(self::TZ);
+
+                    return [
+                        'id' => $m->id,
+                        'task_id' => $m->daily_task_id,
+                        'date_wib' => $atWib?->toDateString() ?? '',
+                        'day_label' => $atWib ? $atWib->translatedFormat('D, j M') : '',
+                        'time_wib' => $atWib ? $atWib->format('H:i') : '',
+                        'sender_name' => $m->sender?->name ?? 'Tim',
+                        'sender_role' => $m->sender?->userRole()->value ?? 'karyawan',
+                        'sender_role_label' => $m->sender?->userRole()->label() ?? 'Karyawan',
+                        'message' => trim((string) ($m->message ?: ($m->attachment_name ? "Lampiran: {$m->attachment_name}" : 'Lampiran'))),
+                        'has_attachment' => $m->attachment_path !== null,
+                        'attachment_name' => $m->attachment_name,
+                    ];
+                })
+                ->values()
+                ->all()
+            : [];
+
         return [
             'mode' => $mode,
             'from' => $from->toDateString(),
@@ -1510,6 +1581,10 @@ class DailyTaskController extends Controller
             'today' => $todayWib,
             'can_edit' => $this->canManageSchedule($user),
             'items' => $items,
+            'assistant_room_id' => $assistantRoomVisible ? $assistantRoom->id : null,
+            'assistant_reports' => $assistantReports,
+            'technical_room_id' => $techRoomVisible ? $techRoom->id : null,
+            'technical_issues' => $technicalIssues,
         ];
     }
 
@@ -2090,7 +2165,8 @@ class DailyTaskController extends Controller
                 : ($isGroup ? "{$memberCount} anggota" : ($isDirect ? ($peer?->userRole()->label() ?? 'Chat Personal') : $task->status->label())),
             'room_kind' => $roomKind,
             'is_group' => $isGroup,
-            'is_assistant_room' => $isGroup && app(NotGroupService::class)->isSpecial($task),
+            'is_assistant_room' => $isGroup && app(NotGroupService::class)->isAssistantRoom($task),
+            'room_avatar_type' => ($isSystemRoom || $isGroup) ? app(NotGroupService::class)->roomAvatarType($task) : null,
             'member_count' => $memberCount,
             'peer_name' => $peer?->name,
             'peer_role_label' => $peer?->userRole()->label(),
@@ -2440,8 +2516,8 @@ class DailyTaskController extends Controller
                 actor: $user,
                 module: 'Update Tim',
                 message: $isNotInstruction
-                ? 'NOT (' . $catText . ") di Chat Semua Orang: {$snippet}"
-                : "Update terbaru di Chat Semua Orang: {$snippet}",
+                ? 'NOT (' . $catText . ") di Grup Junso: {$snippet}"
+                : "Update terbaru di Grup Junso: {$snippet}",
                 link: $primaryRoutedRoomId !== null ? "/tasks?task={$primaryRoutedRoomId}" : '/update-tim',
                 action: 'team-chat.messages.store',
             );
@@ -2450,7 +2526,7 @@ class DailyTaskController extends Controller
         if ($isNotInstruction) {
             $successText = $targetPeerNames !== []
                 ? 'NOT masuk ke chat personal ' . implode(', ', $targetPeerNames) . " ({$catText})."
-                : "NOT terkirim di Chat Semua Orang ({$catText}) untuk semua tim.";
+                : "NOT terkirim di Grup Junso ({$catText}) untuk semua tim.";
         } else {
             $successText = $isSystemRoom
                 ? 'Update terbaru berhasil dikirim ke semua tim.'

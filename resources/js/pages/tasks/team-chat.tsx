@@ -23,6 +23,7 @@ import {
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { AssistantAvatar } from "@/components/assistant-avatar";
 import { LiveCameraModal } from "@/components/live-camera-modal";
+import { GroupRoomAvatar } from "@/components/not/group-room-avatar";
 import {
     AttachmentBlock,
     formatChatDateDivider,
@@ -77,12 +78,8 @@ export default function TeamUpdateChatPage({
 }: TeamChatProps) {
     const { auth } = usePage<SharedProps>().props;
     const role = auth?.user?.role ?? "karyawan";
-    const accentBg =
-        role === "karyawan"
-            ? "bg-teal-700 hover:bg-teal-800"
-            : "bg-navy hover:bg-navy-hover";
-    const bubbleMine =
-        role === "karyawan" ? "bg-teal-700 text-white" : "bg-navy text-white";
+    const accentBg = "bg-navy hover:bg-navy-hover";
+    const bubbleMine = "bg-navy text-white";
 
     const allRooms = useMemo(() => [room, ...groups], [room, groups]);
     const [activeRoomId, setActiveRoomId] = useState<number>(
@@ -660,23 +657,19 @@ export default function TeamUpdateChatPage({
                                                 : "hover:bg-surface-muted/60"
                                         }`}
                                     >
-                                        {item.is_assistant_room ? (
-                                            <AssistantAvatar
-                                                size={36}
-                                                shape="circle"
-                                                className="mt-0.5 shadow-2xs ring-1 ring-navy/15"
-                                            />
-                                        ) : (
-                                            <span
-                                                className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                                                    itemSys
-                                                        ? "bg-indigo-100 text-navy"
-                                                        : "bg-sky-100 text-sky-800"
-                                                }`}
-                                            >
-                                                <Users className="h-4 w-4" />
-                                            </span>
-                                        )}
+                                        <GroupRoomAvatar
+                                            type={
+                                                item.room_avatar_type ??
+                                                (itemSys
+                                                    ? "all_team"
+                                                    : item.is_assistant_room
+                                                      ? "daily_assistant"
+                                                      : "custom_group")
+                                            }
+                                            size={38}
+                                            title={item.title}
+                                            className="mt-0.5 shadow-2xs ring-1 ring-navy/15"
+                                        />
                                         <div className="min-w-0 flex-1">
                                             <div className="flex items-center justify-between gap-1.5">
                                                 <p className="flex min-w-0 items-center gap-1 text-xs font-semibold text-text-primary">
@@ -765,23 +758,19 @@ export default function TeamUpdateChatPage({
                                     <ArrowLeft className="h-4 w-4" />
                                 </button>
                             )}
-                            {activeRoom.is_assistant_room ? (
-                                <AssistantAvatar
-                                    size={36}
-                                    shape="circle"
-                                    className="shadow-2xs ring-1 ring-navy/15"
-                                />
-                            ) : (
-                                <span
-                                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                                        isSystemRoom
-                                            ? "bg-indigo-100 text-navy"
-                                            : "bg-sky-100 text-sky-800"
-                                    }`}
-                                >
-                                    <Users className="h-4 w-4" />
-                                </span>
-                            )}
+                            <GroupRoomAvatar
+                                type={
+                                    activeRoom.room_avatar_type ??
+                                    (isSystemRoom
+                                        ? "all_team"
+                                        : activeRoom.is_assistant_room
+                                          ? "daily_assistant"
+                                          : "custom_group")
+                                }
+                                size={38}
+                                title={activeRoom.title}
+                                className="shadow-2xs ring-1 ring-navy/15"
+                            />
                             <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                     <h1 className="truncate text-sm font-semibold text-text-primary">
@@ -1084,7 +1073,10 @@ export default function TeamUpdateChatPage({
                                                         msg.sender_role ===
                                                         "owner"
                                                             ? "owner"
-                                                            : "karyawan"
+                                                            : msg.sender_role ===
+                                                                "administrator"
+                                                              ? "admin"
+                                                              : "karyawan"
                                                     }
                                                     avatarUrl={
                                                         msg.sender_avatar_url
@@ -1581,7 +1573,7 @@ export default function TeamUpdateChatPage({
                             <button
                                 type="button"
                                 onClick={() => setCameraOpen(true)}
-                                className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-teal-200 bg-teal-50/80 px-2.5 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 sm:h-[38px]"
+                                className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
                             >
                                 <Camera className="h-3.5 w-3.5" />
                                 <span>Kamera</span>
@@ -1589,11 +1581,12 @@ export default function TeamUpdateChatPage({
                             <button
                                 type="button"
                                 onClick={() => fileInputRef.current?.click()}
-                                title="Pilih banyak foto, video, atau dokumen sekaligus (maks. 20 file)"
+                                title="Lampirkan foto, video, PDF, Excel, atau dokumen lainnya (maks. 20 file)"
+                                aria-label="Lampirkan File"
                                 className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-muted/60 px-2.5 text-[11px] font-semibold text-text-primary hover:border-navy hover:text-navy sm:h-[38px]"
                             >
                                 <Paperclip className="h-3.5 w-3.5" />
-                                <span>Foto / Video</span>
+                                <span>File</span>
                             </button>
                             {isSystemRoom && (
                                 <button

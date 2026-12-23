@@ -863,7 +863,7 @@ function ModalShell({
                 onSubmit={onSubmit}
                 className="max-h-[90dvh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:p-6"
             >
-                <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+                <div className="sticky top-0 z-10 -mx-5 -mt-5 mb-2 flex items-center justify-between border-b border-border-subtle bg-surface px-5 py-3.5 sm:-mx-6 sm:-mt-6 sm:px-6">
                     <h2 className="text-base font-semibold text-text-primary">
                         {title}
                     </h2>

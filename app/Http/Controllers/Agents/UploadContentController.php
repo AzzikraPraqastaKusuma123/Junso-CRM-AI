@@ -21,6 +21,7 @@ use App\Services\Social\ScheduleSheetService;
 use App\Services\Social\UploadLibraryService;
 use App\Services\Social\UploadPageService;
 use App\Services\Social\UploadRules;
+use App\Services\Social\WeeklyContentReportService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -556,6 +557,34 @@ class UploadContentController extends Controller
         $days = (int) ($request->validate(['days' => ['nullable', Rule::in(['7', '30', '90'])]])['days'] ?? 30);
 
         return response()->json($library->analytics($days, $request->user()));
+    }
+
+    /** Laporan konten mingguan, Senin sampai Minggu WIB. */
+    public function report(Request $request, WeeklyContentReportService $weekly): JsonResponse
+    {
+        $this->authorizeView($request->user());
+
+        return response()->json($weekly->report($weekly->weekStart($this->reportWeek($request))));
+    }
+
+    /** Catatan AI untuk laporan mingguan. Hanya draf untuk rapat, tidak mengubah apa pun. */
+    public function reportNote(Request $request, WeeklyContentReportService $weekly): JsonResponse
+    {
+        $this->authorizeUpload($request->user());
+
+        return response()->json(['note' => $weekly->note($weekly->weekStart($this->reportWeek($request)))]);
+    }
+
+    public function reportExport(Request $request, WeeklyContentReportService $weekly): BinaryFileResponse
+    {
+        $this->authorizeView($request->user());
+
+        return $weekly->export($weekly->weekStart($this->reportWeek($request)));
+    }
+
+    private function reportWeek(Request $request): ?string
+    {
+        return $request->validate(['week' => ['nullable', 'date_format:Y-m-d']])['week'] ?? null;
     }
 
     /** Media rencana untuk pratinjau di halaman, hanya untuk staf yang login. */

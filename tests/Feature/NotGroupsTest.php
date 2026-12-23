@@ -23,7 +23,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
-/** Grup NOT otomatis: Konten Video Baru dan Maintenance IT Harian. */
+/** Grup NOT otomatis: Asisten AI, Masalah Teknis, Laporan Konten dan Live, dan Konten Video Baru. */
 class NotGroupsTest extends TestCase
 {
     use RefreshDatabase;
@@ -79,8 +79,8 @@ class NotGroupsTest extends TestCase
 
         $this->assertSame(4, DailyTask::query()->where('room_kind', DailyTask::KIND_GROUP)->count());
         $daily = $groups->room(NotGroupService::DAILY);
-        $this->assertSame('Laporan Harian Junso', $daily->title);
-        $this->assertSame($daily->id, DailyTask::query()->where('room_kind', DailyTask::KIND_GROUP)->min('id'), 'Laporan Harian Junso dibuat paling awal.');
+        $this->assertSame('Asisten AI', $daily->title);
+        $this->assertSame($daily->id, DailyTask::query()->where('room_kind', DailyTask::KIND_GROUP)->min('id'), 'Asisten AI dibuat paling awal.');
         $this->assertTrue($daily->isVisibleTo($this->staff));
         $content = $groups->room(NotGroupService::CONTENT);
         $this->assertTrue($content->isVisibleTo($this->editor));
@@ -88,6 +88,7 @@ class NotGroupsTest extends TestCase
         $video = $groups->room(NotGroupService::VIDEO);
         $it = $groups->room(NotGroupService::IT);
         $this->assertSame('Konten Video Baru', $video->title);
+        $this->assertSame('Masalah Teknis', $it->title);
         $this->assertTrue($video->is_private);
 
         $this->assertTrue($video->isVisibleTo($this->owner));
@@ -95,7 +96,8 @@ class NotGroupsTest extends TestCase
         $this->assertFalse($video->isVisibleTo($this->staff));
         $this->assertTrue($it->isVisibleTo($this->admin));
         $this->assertTrue($it->isVisibleTo($this->owner));
-        $this->assertFalse($it->isVisibleTo($this->editor));
+        $this->assertTrue($it->isVisibleTo($this->editor));
+        $this->assertTrue($it->isVisibleTo($this->staff));
 
         $this->actingAs($this->admin)->delete("/update-tim/groups/{$video->id}")->assertStatus(422);
         $this->assertNotNull(DailyTask::query()->find($video->id));
@@ -254,7 +256,7 @@ class NotGroupsTest extends TestCase
         $this->assertStringContainsString('Omzet Rp0', $reports->daily($room->refresh()));
     }
 
-    public function test_laporan_it_mingguan_dikirim_sekali_seminggu(): void
+    public function test_laporan_it_mingguan_tidak_spam_ke_grup_masalah_teknis(): void
     {
         $groups = app(NotGroupService::class);
         $groups->ensure();
@@ -262,14 +264,16 @@ class NotGroupsTest extends TestCase
 
         $this->artisan('crm:not-groups --weekly')->assertSuccessful();
         $this->assertFalse($reports->sendWeeklyIt());
+        $this->assertSame(0, DailyTaskMessage::query()->where('daily_task_id', $groups->room(NotGroupService::IT)->id)->count());
 
-        $text = (string) DailyTaskMessage::query()->where('daily_task_id', $groups->room(NotGroupService::IT)->id)->value('message');
-        foreach (['Laporan Maintenance IT Mingguan', 'Backup: ada di', 'Sinkron gagal', 'minggu lalu', 'Posting gagal', 'Antrean gagal', 'Error di log', 'Ruang disk', 'Token koneksi', 'Gangguan sistem terbuka', 'Kesimpulan'] as $part) {
+        // Helper diagnostik tetap menghasilkan ringkasan lengkap bila dipanggil Admin secara internal.
+        $text = $reports->weeklyIt();
+        foreach (['Laporan Masalah Teknis Mingguan', 'Backup: ada di', 'Sinkron gagal', 'minggu lalu', 'Posting gagal', 'Antrean gagal', 'Error di log', 'Ruang disk', 'Token koneksi', 'Gangguan sistem terbuka', 'Kesimpulan'] as $part) {
             $this->assertStringContainsString($part, $text);
         }
     }
 
-    public function test_laporan_maintenance_it_dikirim_sekali_sehari(): void
+    public function test_laporan_maintenance_it_tidak_spam_ke_grup_masalah_teknis(): void
     {
         $groups = app(NotGroupService::class);
         $groups->ensure();
@@ -277,13 +281,13 @@ class NotGroupsTest extends TestCase
 
         $this->artisan('crm:not-groups --report')->assertSuccessful();
         $this->assertFalse($groups->sendItReport());
-        $this->assertTrue($groups->sendItReport(true));
+        $this->assertFalse($groups->sendItReport(true));
+        $this->assertSame(0, DailyTaskMessage::query()->where('daily_task_id', $room->id)->count());
 
-        $reports = DailyTaskMessage::query()->where('daily_task_id', $room->id)->pluck('message');
-        $this->assertCount(2, $reports);
-        $this->assertStringContainsString('Laporan Maintenance IT', $reports[0]);
+        $diag = $groups->itReport();
+        $this->assertStringContainsString('Laporan Masalah Teknis & Kesehatan Sistem', $diag);
         foreach (['Backup', 'Koneksi API', 'Gangguan sistem terbuka', 'Sinkron gagal', 'Posting gagal', 'Antrean gagal', 'Ruang disk', 'Error di log', 'Kesimpulan'] as $part) {
-            $this->assertStringContainsString($part, $reports[0]);
+            $this->assertStringContainsString($part, $diag);
         }
     }
 
@@ -349,13 +353,137 @@ class NotGroupsTest extends TestCase
         $this->assertStringContainsString('LIVE Selesai · TikTok', $msgs[3]);
         $this->assertStringContainsString('Rekap Aktivitas Hari Ini', $msgs[4]);
 
-        // Tampil di UI sebagai "Asisten Harian JUNSO" (is_bot = true), bukan atas nama Owner.
+        // Tampil di UI sebagai "Asisten AI" (is_bot = true), bukan atas nama Owner.
         $tasks = $this->actingAs($this->staff)->get('/tasks?mode=chat')->assertOk()->viewData('page')['props']['tasks'];
         $dailyPayload = collect($tasks)->firstWhere('id', $daily->id);
         $this->assertNotNull($dailyPayload);
         $this->assertTrue((bool) $dailyPayload['is_assistant_room']);
         $this->assertTrue((bool) $dailyPayload['messages'][0]['is_bot']);
-        $this->assertSame('Asisten Harian JUNSO', $dailyPayload['messages'][0]['sender_name']);
+        $this->assertSame('Asisten AI', $dailyPayload['messages'][0]['sender_name']);
         $this->assertFalse((bool) $dailyPayload['messages'][0]['is_mine']);
+    }
+
+    public function test_grup_masalah_teknis_khusus_chat_admin_owner_karyawan_dengan_avatar_khusus(): void
+    {
+        $groups = app(NotGroupService::class);
+        $groups->ensure();
+        $techRoom = $groups->room(NotGroupService::IT);
+        $this->assertNotNull($techRoom);
+
+        // Simulasikan database lama: nama masih "Maintenance IT Harian", anggota hanya Admin+Owner,
+        // ada pesan bot lama (status_update) DAN ada pesan chat manusia dari Karyawan.
+        $techRoom->forceFill(['title' => 'Maintenance IT Harian'])->save();
+        $techRoom->recipients()->sync([$this->owner->id]);
+        DailyTaskMessage::query()->create([
+            'daily_task_id' => $techRoom->id,
+            'user_id' => $this->admin->id,
+            'message' => 'Sinkronisasi Gagal · cURL error 28',
+            'message_type' => 'status_update',
+        ]);
+        DailyTaskMessage::query()->create([
+            'daily_task_id' => $techRoom->id,
+            'user_id' => $this->staff->id,
+            'message' => 'Mas Admin IT, tombol cetak resi agak lambat hari ini',
+            'message_type' => 'feedback',
+        ]);
+        \App\Models\CrmSetting::set('not_group_it_migrated_masalah_teknis', '');
+        \App\Models\CrmSetting::set('not_group_it_human_only_v1', '');
+        $this->assertFalse($techRoom->fresh()->isVisibleTo($this->staff));
+
+        // Jalankan ensure() -> upgrade ke "Masalah Teknis", masukkan seluruh tim aktif, bersihkan bot spam, pertahankan chat manusia.
+        $groups->ensure();
+        $techRoom->refresh();
+        $this->assertSame('Masalah Teknis', $techRoom->title);
+        $this->assertTrue($techRoom->isVisibleTo($this->admin));
+        $this->assertTrue($techRoom->isVisibleTo($this->owner));
+        $this->assertTrue($techRoom->isVisibleTo($this->editor));
+        $this->assertTrue($techRoom->isVisibleTo($this->staff));
+        $this->assertSame(4, DailyTask::query()->where('room_kind', DailyTask::KIND_GROUP)->count());
+
+        $remaining = DailyTaskMessage::query()->where('daily_task_id', $techRoom->id)->pluck('message');
+        $this->assertCount(1, $remaining);
+        $this->assertStringContainsString('tombol cetak resi agak lambat', $remaining[0]);
+
+        // User baru otomatis masuk Laporan Harian Junso & Masalah Teknis.
+        $newStaff = User::factory()->create(['role' => UserRole::Karyawan->value, 'is_active' => true]);
+        $groups->enrollUser($newStaff);
+        $this->assertTrue($techRoom->fresh()->isVisibleTo($newStaff));
+        $this->assertTrue($groups->room(NotGroupService::DAILY)->fresh()->isVisibleTo($newStaff));
+
+        // Bot otomatis tidak mengirim pesan spam error ke Masalah Teknis.
+        $this->assertSame(0, app(NotReportService::class)->technicalFeed());
+
+        // Verifikasi ikon profil berbeda tiap grup (all_team vs daily_assistant vs tech_support).
+        $page = $this->actingAs($this->staff)->get('/tasks?mode=chat')->assertOk()->viewData('page')['props'];
+        $this->assertSame('all_team', $page['globalRoom']['room_avatar_type']);
+        $dailyPayload = collect($page['tasks'])->firstWhere('id', $groups->room(NotGroupService::DAILY)->id);
+        $techPayload = collect($page['tasks'])->firstWhere('id', $techRoom->id);
+        $this->assertSame('daily_assistant', $dailyPayload['room_avatar_type']);
+        $this->assertTrue((bool) $dailyPayload['is_assistant_room']);
+        $this->assertSame('tech_support', $techPayload['room_avatar_type']);
+        $this->assertFalse((bool) $techPayload['is_assistant_room']);
+        $this->assertFalse((bool) $techPayload['messages'][0]['is_bot']);
+    }
+
+    public function test_rename_grup_dan_laporan_asisten_ai_serta_masalah_teknis_di_minggu_ini_dan_ringkasan(): void
+    {
+        // 1. Auto-rename ruang global lama -> "Grup Junso" dan grup harian lama -> "Asisten AI".
+        $global = DailyTask::ensureGlobalRoom();
+        $this->assertNotNull($global);
+        $global->forceFill(['title' => 'Chat Semua Orang · Update Terbaru'])->saveQuietly();
+        $this->assertSame('Grup Junso', DailyTask::ensureGlobalRoom()->title);
+
+        $groups = app(NotGroupService::class);
+        $groups->ensure();
+        $daily = $groups->room(NotGroupService::DAILY);
+        $tech = $groups->room(NotGroupService::IT);
+        $daily->forceFill(['title' => 'Laporan Harian Junso'])->saveQuietly();
+        \App\Models\CrmSetting::set('not_group_daily_renamed_asisten_ai_v1', '');
+        $groups->ensure();
+        $this->assertSame('Asisten AI', $daily->fresh()->title);
+
+        // 2. Buat chat personal biasa (tanpa jadwal khusus), laporan Asisten AI, dan laporan Masalah Teknis minggu ini.
+        $direct = DailyTask::findOrCreateDirectRoom($this->owner, $this->staff);
+        DailyTaskMessage::query()->create([
+            'daily_task_id' => $direct->id,
+            'user_id' => $this->staff->id,
+            'message' => 'test chat biasa',
+            'message_type' => 'feedback',
+        ]);
+
+        $groups->post($daily, "Laporan Harian Junso, Kamis, 17 Desember 2026\n1. Penjualan: 5 pesanan lunas.");
+        DailyTaskMessage::query()->create([
+            'daily_task_id' => $tech->id,
+            'user_id' => $this->staff->id,
+            'message' => 'Printer resi di gudang tidak merespons',
+            'message_type' => 'feedback',
+        ]);
+
+        // 3. Halaman Minggu Ini: grup & chat personal biasa TIDAK masuk daftar jadwal tugas,
+        //    namun laporan Asisten AI dan Masalah Teknis tersedia di payload schedule.
+        $weekPage = $this->actingAs($this->staff)->get('/tasks?mode=week')->assertOk()->viewData('page')['props'];
+        $schedule = $weekPage['schedule'];
+        $this->assertCount(0, $schedule['items'], 'Grup dan chat personal biasa tidak boleh menjadi kartu tugas terlambat.');
+        $this->assertSame($daily->id, $schedule['assistant_room_id']);
+        $this->assertSame($tech->id, $schedule['technical_room_id']);
+        $this->assertCount(1, $schedule['assistant_reports']);
+        $this->assertStringContainsString('Laporan Harian Junso', $schedule['assistant_reports'][0]['body']);
+        $this->assertCount(1, $schedule['technical_issues']);
+        $this->assertStringContainsString('Printer resi di gudang', $schedule['technical_issues'][0]['message']);
+
+        // 4. Laporan Mingguan (WeeklyRecapService) juga memuat Asisten AI & Masalah Teknis untuk minggu berjalan.
+        $weekStart = Carbon::now('Asia/Jakarta')->startOfWeek(Carbon::MONDAY)->startOfDay();
+        $recap = app(\App\Services\WeeklyRecapService::class)->generate($weekStart, true);
+        $this->assertSame(1, $recap->facts['totals']['assistant_reports']);
+        $this->assertSame(1, $recap->facts['totals']['technical_issues']);
+        $this->assertCount(1, $recap->facts['assistant_reports']);
+        $this->assertCount(1, $recap->facts['technical_issues']);
+        $this->assertStringContainsString('Asisten AI', $recap->summary);
+        $this->assertStringContainsString('Masalah Teknis', $recap->summary);
+
+        // 5. Owner dapat regenerate ringkasan untuk minggu berjalan (scope=current).
+        $this->actingAs($this->owner)
+            ->post('/tasks/weekly-recap/regenerate', ['scope' => 'current'])
+            ->assertRedirect("/tasks?recap={$recap->id}");
     }
 }

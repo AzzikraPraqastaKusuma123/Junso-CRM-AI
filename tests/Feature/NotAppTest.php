@@ -211,7 +211,7 @@ class NotAppTest extends TestCase
 
         $this->assertEqualsCanonicalizing([$this->owner->id, $this->sari->id], $this->pushedTo());
         $payload = $this->pushed[0]['payload'];
-        $this->assertSame('Chat Semua Orang', $payload['title']);
+        $this->assertSame('Grup Junso', $payload['title']);
         $this->assertSame('Budi: Stok kardus habis', $payload['body']);
         $this->assertSame('/tasks?app=not&task='.$global->id, $payload['url']);
         $this->assertSame('not-'.$global->id, $this->pushed[0]['headers']['Topic'][0]);

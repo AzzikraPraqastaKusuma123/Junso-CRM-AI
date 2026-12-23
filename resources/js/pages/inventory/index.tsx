@@ -1425,34 +1425,12 @@ function ImportAccurateCsvModal({
     };
 
     return (
-        <SidePanel onClose={onClose}>
+        <SidePanel
+            title="Impor Excel Barang"
+            description="Unggah file Excel Daftar Barang, Faktur Penjualan, Penjualan Pelanggan per Barang, atau Histori Bank. Sistem otomatis memperbarui SKU dan stok gudang tanpa pemotongan ganda."
+            onClose={onClose}
+        >
             <form onSubmit={submit} className="space-y-4">
-                <div className="border-b border-border-subtle pb-3">
-                    <h2 className="text-base font-semibold text-text-primary">
-                        Impor Excel Barang
-                    </h2>
-                    <p className="mt-1 text-xs leading-relaxed text-text-muted">
-                        Unggah file Excel{" "}
-                        <strong className="text-text-primary">
-                            Daftar Barang
-                        </strong>
-                        ,{" "}
-                        <strong className="text-text-primary">
-                            Faktur Penjualan
-                        </strong>
-                        ,{" "}
-                        <strong className="text-text-primary">
-                            Penjualan Pelanggan per Barang
-                        </strong>
-                        , atau{" "}
-                        <strong className="text-text-primary">
-                            Histori Bank
-                        </strong>
-                        . Sistem otomatis memperbarui SKU dan stok gudang tanpa
-                        pemotongan ganda.
-                    </p>
-                </div>
-
                 <div>
                     <div className="mb-1.5 flex items-center justify-between gap-2">
                         <label className="block text-xs font-semibold text-text-primary">
@@ -1653,19 +1631,16 @@ function AccurateSkuFormModal({
     };
 
     return (
-        <SidePanel onClose={onClose}>
+        <SidePanel
+            title={
+                mode === "create"
+                    ? "Tambah Barang"
+                    : `Edit Barang (${sku?.sku})`
+            }
+            description="Lengkapi detail barang, harga jual, dan stok per gudang."
+            onClose={onClose}
+        >
             <form onSubmit={submit} className="space-y-4">
-                <div className="border-b border-border-subtle pb-3">
-                    <h2 className="text-base font-semibold text-text-primary">
-                        {mode === "create"
-                            ? "Tambah Barang"
-                            : `Edit Barang (${sku?.sku})`}
-                    </h2>
-                    <p className="mt-0.5 text-[11px] text-text-muted">
-                        Lengkapi detail barang, harga jual, dan stok per gudang.
-                    </p>
-                </div>
-
                 <div className="no-scrollbar flex gap-1.5 overflow-x-auto rounded-xl border border-border-subtle bg-surface-muted/50 p-1 text-xs font-semibold">
                     {[
                         { id: "umum" as const, label: "1. Informasi Barang" },
@@ -2234,18 +2209,12 @@ function LinkListingModal({
     };
 
     return (
-        <SidePanel onClose={onClose}>
+        <SidePanel
+            title={`Tautkan ${sku.sku} ke Toko / Marketplace`}
+            description="Petakan ID produk dan varian Shopee atau TikTok Shop agar stok otomatis diperbarui ke semua toko."
+            onClose={onClose}
+        >
             <form onSubmit={submit} className="space-y-4">
-                <div className="border-b border-border-subtle pb-3">
-                    <h2 className="text-base font-semibold text-text-primary">
-                        Tautkan {sku.sku} ke Toko / Marketplace
-                    </h2>
-                    <p className="mt-0.5 text-xs text-text-muted">
-                        Petakan ID produk dan varian Shopee atau TikTok Shop
-                        agar stok otomatis diperbarui ke semua toko.
-                    </p>
-                </div>
-
                 <div>
                     <label className="mb-1 block text-xs font-semibold text-text-primary">
                         Pilih Kanal Toko
@@ -2364,17 +2333,12 @@ function AdjustStockModal({
     };
 
     return (
-        <SidePanel onClose={onClose}>
+        <SidePanel
+            title={`Ubah Jumlah Stok (${sku.sku})`}
+            description={`Stok gudang saat ini: ${sku.stock_on_hand}. Ketik angka positif (mis. 10) untuk menambah, atau minus (mis. -2) untuk mengurangi.`}
+            onClose={onClose}
+        >
             <form onSubmit={submit} className="space-y-4">
-                <h2 className="text-base font-semibold text-text-primary">
-                    Ubah Jumlah Stok ({sku.sku})
-                </h2>
-                <p className="text-xs leading-relaxed text-text-muted">
-                    Stok gudang saat ini: <strong>{sku.stock_on_hand}</strong>.
-                    Ketik angka positif (mis. <code>10</code>) untuk menambah
-                    stok, atau angka minus (mis. <code>-2</code>) jika ada
-                    barang rusak.
-                </p>
                 <div>
                     <label className="mb-1 block text-xs font-semibold text-text-primary">
                         Tambah / Kurangi Sebanyak
@@ -2461,18 +2425,12 @@ function RemapListingModal({
     };
 
     return (
-        <SidePanel onClose={onClose}>
+        <SidePanel
+            title="Pindahkan / Gabungkan SKU Toko Online"
+            description="Petakan listing marketplace ini ke Master SKU gudang yang benar agar stok dan laporan terhubung otomatis."
+            onClose={onClose}
+        >
             <form onSubmit={submit} className="space-y-4">
-                <div className="border-b border-border-subtle pb-3">
-                    <h2 className="text-base font-semibold text-text-primary">
-                        Pindahkan / Gabungkan SKU Toko Online
-                    </h2>
-                    <p className="mt-0.5 text-xs text-text-muted">
-                        Petakan listing marketplace ini ke Master SKU gudang
-                        yang benar agar stok dan laporan terhubung otomatis.
-                    </p>
-                </div>
-
                 <div className="rounded-xl border border-border-subtle bg-surface-muted/50 p-3 text-xs">
                     <p className="font-semibold text-text-primary">
                         {listing.channel_name} ·{" "}

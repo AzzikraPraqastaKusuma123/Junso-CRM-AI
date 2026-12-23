@@ -1,4 +1,5 @@
 import { Head, router, useForm } from "@inertiajs/react";
+import { CameraScanButton } from "@/components/agents/camera-scan";
 import {
     AlertTriangle,
     CheckCircle2,
@@ -389,7 +390,7 @@ function PackageCard({
             {mode === "check" && <CheckForm pkg={p} onDone={() => setMode("")} />}
             {mode === "assign" && <AssignForm pkg={p} team={team} onDone={() => setMode("")} />}
             {mode === "hold" && <InlineInput placeholder="Alasan tahan" button="Tahan" onSubmit={(v) => post("hold", { reason: v })} />}
-            {mode === "handover" && <InlineInput placeholder="Scan resi di depan kurir" button="Catat serah-terima" onSubmit={(v) => post("handover", { awb: v })} />}
+            {mode === "handover" && <InlineInput scan placeholder="Scan resi di depan kurir" button="Catat serah-terima" onSubmit={(v) => post("handover", { awb: v })} />}
 
             {p.logs.length > 0 && (
                 <button type="button" className="mt-2 text-[11.5px] text-text-muted underline" onClick={() => setShowLog((v) => !v)}>
@@ -453,7 +454,7 @@ function AssignForm({ pkg, team, onDone }: { pkg: Pkg; team: { id: number; name:
     );
 }
 
-function InlineInput({ placeholder, button, onSubmit }: { placeholder: string; button: string; onSubmit: (v: string) => void }) {
+function InlineInput({ placeholder, button, onSubmit, scan = false }: { placeholder: string; button: string; onSubmit: (v: string) => void; scan?: boolean }) {
     const [v, setV] = useState("");
     return (
         <form
@@ -464,6 +465,7 @@ function InlineInput({ placeholder, button, onSubmit }: { placeholder: string; b
             }}
         >
             <input autoFocus className={`${field} max-w-xs`} placeholder={placeholder} value={v} onChange={(e) => setV(e.target.value)} />
+            {scan && <CameraScanButton onResult={setV} />}
             <button type="submit" className={btn.primary}>
                 {button}
             </button>
@@ -494,7 +496,10 @@ function CheckForm({ pkg, onDone }: { pkg: Pkg; onDone: () => void }) {
         >
             <div>
                 <label className={label}>Scan resi paket</label>
-                <input className={field} value={form.data.awb_scanned} onChange={(e) => form.setData("awb_scanned", e.target.value)} />
+                <div className="flex gap-2">
+                    <input className={field} value={form.data.awb_scanned} onChange={(e) => form.setData("awb_scanned", e.target.value)} />
+                    <CameraScanButton onResult={(v) => form.setData("awb_scanned", v)} />
+                </div>
             </div>
             <div>
                 <label className={label}>Hasil cek fisik</label>
@@ -598,7 +603,10 @@ function PackageForm({ sources, team, products, liveSessions, onDone }: Props & 
                 </div>
                 <div>
                     <label className={label}>Resi pesanan</label>
-                    <input className={field} value={form.data.awb_expected} onChange={(e) => form.setData("awb_expected", e.target.value)} />
+                    <div className="flex gap-2">
+                        <input className={field} value={form.data.awb_expected} onChange={(e) => form.setData("awb_expected", e.target.value)} />
+                        <CameraScanButton onResult={(v) => form.setData("awb_expected", v)} />
+                    </div>
                 </div>
                 <div>
                     <label className={label}>Jam masuk</label>

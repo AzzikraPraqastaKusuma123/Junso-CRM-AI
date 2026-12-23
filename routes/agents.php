@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Agents\AffiliateAgentController;
 use App\Http\Controllers\Agents\ContentAgentController;
+use App\Http\Controllers\Agents\DataReminderController;
 use App\Http\Controllers\Agents\LiveNoticeController;
 use App\Http\Controllers\Agents\MarketplaceAgentController;
 use App\Http\Controllers\Agents\QcAgentController;
@@ -74,6 +75,12 @@ Route::prefix('/agen')->middleware('throttle:120,1')->group(function (): void {
     Route::get('/upload/library/file', [UploadContentController::class, 'libraryFile'])->withoutMiddleware('throttle:120,1')->middleware('throttle:600,1,upload-library-file')->name('agents.upload.library.file');
     Route::post('/upload/library/use', [UploadContentController::class, 'libraryUse'])->middleware('throttle:30,1,upload-library-use')->name('agents.upload.library.use');
     Route::get('/upload/analytics', [UploadContentController::class, 'analytics'])->middleware('throttle:30,1,upload-analytics')->name('agents.upload.analytics');
+    // Pengingat isi data di Beranda: fitur yang datanya masih kosong.
+    Route::get('/pengingat-data', DataReminderController::class)->middleware('throttle:30,1,data-reminder')->name('agents.data-reminders');
+    // Laporan konten mingguan: data, catatan AI berupa draf, dan unduhan Excel.
+    Route::get('/upload/report', [UploadContentController::class, 'report'])->middleware('throttle:30,1,upload-report')->name('agents.upload.report');
+    Route::post('/upload/report/note', [UploadContentController::class, 'reportNote'])->middleware('throttle:6,1,upload-report-note')->name('agents.upload.report.note');
+    Route::get('/upload/report/export', [UploadContentController::class, 'reportExport'])->middleware('throttle:10,1,upload-report-export')->name('agents.upload.report.export');
     Route::get('/upload/temp', [UploadContentController::class, 'tempMedia'])->withoutMiddleware('throttle:120,1')->middleware('throttle:300,1,upload-temp')->name('agents.upload.temp');
     Route::put('/upload/slots/{slot}', [UploadContentController::class, 'updateSlot'])->name('agents.upload.slot.update');
     Route::post('/upload/slots/{slot}/approve', [UploadContentController::class, 'approve'])->middleware('throttle:30,1')->name('agents.upload.slot.approve');

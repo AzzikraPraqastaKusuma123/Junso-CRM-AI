@@ -494,7 +494,7 @@ export default function AccountSecurity() {
                 </div>
 
                 <SectionCard
-                    title="Perangkat & Sesi Login Aktif"
+                    title="Perangkat dan Sesi Login Aktif"
                     subtitle="Kelola perangkat yang sedang terhubung dengan akun Anda"
                     action={
                         activeSessions.length > 1 ? (
